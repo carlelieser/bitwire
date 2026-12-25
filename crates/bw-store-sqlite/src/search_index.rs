@@ -19,9 +19,10 @@ pub fn register(connection: &Connection) -> rusqlite::Result<()> {
 fn indexed_words(context: &mut Context<'_>) -> rusqlite::Result<String> {
     let name: String = context.get(0)?;
     let input: String = context.get(1)?;
+    // A fixed text: the link is a job's, and SQLite returns this as the
+    // statement's error (A-76).
     let locator = Locator::parse(&input).map_err(|_| {
-        let message = format!("stored locator {input:?} does not decode");
-        rusqlite::Error::UserFunctionError(message.into())
+        rusqlite::Error::UserFunctionError("stored jobs.input does not decode: it is not a locator".into())
     })?;
     Ok(job_words(&name, &locator).join(" "))
 }

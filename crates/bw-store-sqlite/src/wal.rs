@@ -7,7 +7,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use bw_core::ports::StateError;
 use rusqlite::{Connection, ErrorCode};
+
+use crate::codec::state_error;
 
 /// How long a statement waits for another connection's lock, as the
 /// store's `PRAGMA busy_timeout` sets it.
@@ -27,9 +30,10 @@ impl OwedTruncation {
         &self,
         done: rusqlite::Result<T>,
         connection: &Connection,
-    ) -> rusqlite::Result<T> {
-        let done = done?;
-        self.settle(connection).map(|()| done)
+    ) -> Result<T, StateError> {
+        let done = done.map_err(state_error)?;
+        self.settle(connection).map_err(state_error)?;
+        Ok(done)
     }
 
     /// Empties the WAL if a commit owes it; one a reader holds stays owed.

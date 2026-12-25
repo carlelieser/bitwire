@@ -7,6 +7,7 @@ mod challenge_migration;
 mod checkpoint_writes;
 mod completion_migration;
 mod conflict;
+mod corrupt_values;
 mod counts_agreement;
 mod cut;
 mod erased;

@@ -8,7 +8,7 @@ use bw_core::time::Timestamp;
 use bw_core::trusted_time::Reading;
 
 use super::Jobs;
-use super::trust::{quoted, read_write};
+use super::trust::read_write;
 use crate::AppError;
 
 /// The last place handed out in the completion order. It only grows, so
@@ -83,8 +83,7 @@ impl Jobs {
         let held = self.state.highest_completion().await?.unwrap_or(0);
         let highest = held.max(self.belief().await?.highest_place());
         let _ = self.warnings.send(format!(
-            "{COMPLETIONS_SETTING} holds {}, which is not a count; the completion order goes on after {highest}, the highest place a job holds or the clock belief notes",
-            quoted(&stored)
+            "{COMPLETIONS_SETTING} does not hold a count; the completion order goes on after the highest place a job holds or the clock belief notes"
         ));
         Ok(highest)
     }

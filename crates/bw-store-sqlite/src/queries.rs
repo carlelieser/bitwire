@@ -5,8 +5,8 @@ use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::codec::{
-    corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
-    encode_validator, from_sql_int, parsed, to_sql_int,
+    Column, corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile,
+    encode_queue_policy, encode_validator, from_sql_int, parsed, to_sql_int,
 };
 use crate::wal::OwedTruncation;
 use crate::{checksums, jobs, log, responses, search_index, torrents};
@@ -200,9 +200,13 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
     let Some(text) = row.get::<_, Option<String>>(column)? else {
         return Ok(None);
     };
-    decode_validator(&text)
-        .map(Some)
-        .ok_or_else(|| corrupt(column, "validator", &text))
+    decode_validator(&text).map(Some).ok_or_else(|| {
+        corrupt(
+            Column::new("resources", "validator", column),
+            None,
+            "it is not a validator",
+        )
+    })
 }
 
 pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {
@@ -212,7 +216,7 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
         let policy: String = row.get(3)?;
         let policy = decode_queue_policy(&policy)?;
         Ok(QueueRecord {
-            id: parsed(row, 0, "queue id", |text| text.parse().ok())?,
+            id: parsed(row, Column::new("queues", "id", 0), |text| text.parse().ok())?,
             name: row.get(1)?,
             max_active: row.get(2)?,
             directory: policy.directory,
@@ -229,8 +233,10 @@ pub fn resources(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<Re
         .prepare("SELECT id, job_id, name, size, validator FROM resources WHERE job_id = ?1 ORDER BY id")?;
     let rows = statement.query_map([job.to_string()], |row| {
         Ok(ResourceRecord {
-            id: parsed(row, 0, "resource id", |text| text.parse().ok())?,
-            job: parsed(row, 1, "job id", |text| text.parse().ok())?,
+            id: parsed(row, Column::new("resources", "id", 0), |text| text.parse().ok())?,
+            job: parsed(row, Column::new("resources", "job_id", 1), |text| {
+                text.parse().ok()
+            })?,
             name: row.get(2)?,
             size: row.get::<_, Option<i64>>(3)?.map(from_sql_int),
             validator: optional_validator(row, 4)?,

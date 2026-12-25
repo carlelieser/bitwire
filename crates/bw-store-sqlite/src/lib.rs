@@ -27,8 +27,9 @@ mod queries;
 mod removal_files;
 mod removal_work;
 mod responses;
-mod scrub;
 mod search_index;
+#[cfg(test)]
+mod search_index_tests;
 mod swarm_options;
 mod torrent_hashes;
 mod torrents;
@@ -111,8 +112,7 @@ impl SqliteStore {
             let mut connection = connection
                 .lock()
                 .map_err(|_| StateError::new(StateErrorKind::Io, "connection lock poisoned"))?;
-            let done = owed.settled(work(&mut connection), &connection);
-            done.map_err(codec::state_error)
+            owed.settled(work(&mut connection), &connection)
         })
         .await;
         joined.map_err(|error| StateError::new(StateErrorKind::Io, format!("store task failed: {error}")))?

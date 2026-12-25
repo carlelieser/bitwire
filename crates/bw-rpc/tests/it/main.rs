@@ -41,6 +41,7 @@ mod palette_search;
 mod plugins;
 mod private_downloads;
 mod probes;
+mod proxy_settings;
 mod queues;
 mod refresh_origins;
 mod request_options;

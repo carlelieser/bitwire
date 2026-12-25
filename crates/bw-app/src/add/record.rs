@@ -69,8 +69,10 @@ impl Engine {
         self.check_input(&add.input)
     }
 
-    /// Refuses an input no protocol takes, as an add does.
+    /// Refuses an input no protocol takes, or one whose host is an
+    /// unspecified address, as an add does.
     pub fn check_input(&self, input: &Locator) -> Result<(), AppError> {
+        AppError::check_target(input)?;
         if self.core.shared.protocol_for_input(input).is_none() {
             return Err(AppError::unsupported(input));
         }

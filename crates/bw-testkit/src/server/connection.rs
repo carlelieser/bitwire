@@ -9,6 +9,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 
+use super::tls::Handshake;
 use super::wire::track;
 use super::{ConnectionId, State, respond};
 
@@ -23,6 +24,12 @@ pub(super) async fn accept_loop(listener: TcpListener, tls: Option<TlsAcceptor>,
             match tls {
                 Some(acceptor) => {
                     if let Ok(stream) = acceptor.accept(stream).await {
+                        let handshake = Handshake::of(stream.get_ref().1);
+                        state
+                            .lock()
+                            .expect("fault server lock")
+                            .handshakes
+                            .push(handshake);
                         serve_connection(stream, state, ConnectionId(accepted)).await;
                     }
                 }

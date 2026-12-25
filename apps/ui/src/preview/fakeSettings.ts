@@ -24,12 +24,12 @@ function isBadAddress(host: string): boolean {
   return parts.every((part) => /^\d+$/.test(part)) && parts.some((part) => Number(part) > 255);
 }
 
-/** The list as the engine keeps it: lower case, sorted, each once; refuses what is not a host. */
+/** The list as the engine keeps it: lower case, sorted, each once; refuses what is not a host by its place, never quoting it. */
 function canonicalHosts(entries: readonly string[]): string[] {
   const hosts = entries.map((entry) => entry.toLowerCase());
-  const invalid = hosts.find((host) => !HOST.test(host) || isBadAddress(host));
-  if (invalid !== undefined) {
-    throw settingRefused("tls.insecure_hosts", `"${invalid}" is not a host name or IP address`);
+  const invalid = hosts.findIndex((host) => !HOST.test(host) || isBadAddress(host));
+  if (invalid >= 0) {
+    throw settingRefused("tls.insecure_hosts", `entry ${invalid + 1} is not a host name or IP address`);
   }
   return [...new Set(hosts)].sort();
 }
@@ -40,10 +40,10 @@ const FIXED: ReadonlySet<string> = new Set(["environment", "flag", "policy"]);
 /** What the engine makes of a list of extensions: lower case, no dot, one letter or digit at least, none twice. */
 function normalizeExtensions(values: readonly string[]): string[] {
   const kept = new Set<string>();
-  for (const value of values) {
+  for (const [index, value] of values.entries()) {
     const extension = value.trim().replace(/^\./, "").toLowerCase();
     if (!/^[a-z0-9]{1,16}$/.test(extension)) {
-      throw new Error(`clipboard.extensions has ${JSON.stringify(value)}, which is not a file extension`);
+      throw new Error(`clipboard.extensions has entry ${index + 1}, which is not a file extension`);
     }
     kept.add(extension);
   }
@@ -90,7 +90,8 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const { "limits.download": limit, "limits.presets": presets, "history.retention": retention, ...rest } = params;
+    const { "limits.download": limit, "limits.presets": presets, "history.retention": retention, ...given } = params;
+    const rest = unsetNulls(given);
     const hasCategories = "categories.builtin" in params || "categories.user" in params;
     const normalized = {
       ...rest,
@@ -149,4 +150,10 @@ function refuseFolder(folder: string | undefined): void {
   if (refusal !== undefined) {
     throw settingRefused("storage.default_dir", refusal[1]);
   }
+}
+
+/** A `null` in a patch unsets its key: the engine leaves an unset key out. */
+function unsetNulls<T extends object>(patch: T): { [K in keyof T]: Exclude<T[K], null> } {
+  const entries = Object.entries(patch).map(([key, value]) => [key, value ?? undefined]);
+  return Object.fromEntries(entries) as { [K in keyof T]: Exclude<T[K], null> };
 }

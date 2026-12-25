@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
+use bw_core::proxy::ProxyField;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::{AllowedValues, choices};
 use bw_core::text_bounds::{self, JobText};
@@ -26,6 +27,8 @@ pub(crate) enum Refusal {
     Limit(LimitRefusal),
     Category(CategoryRefusal),
     Retention(RetentionRule),
+    /// A proxy key's value, refused with that key named in its data.
+    Proxy(ProxyField, Reason),
 }
 
 impl From<RetentionRule> for Refusal {
@@ -54,6 +57,7 @@ impl std::fmt::Display for Refusal {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "{rule}"),
+            Self::Proxy(_, reason) => formatter.write_str(reason),
         }
     }
 }
@@ -210,11 +214,12 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
         return Err(format!("must have at most {MAX_EXTENSIONS} extensions"));
     }
     let mut kept: Vec<String> = Vec::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         let text = item.as_str().ok_or("must be a list of text")?;
         let extension = text.trim().trim_start_matches('.').to_ascii_lowercase();
         if !is_extension(&extension) {
-            return Err(format!("has {text:?}, which is not a file extension"));
+            // By its place, from 1: what it holds is the person's (A-123).
+            return Err(format!("has entry {}, which is not a file extension", index + 1));
         }
         if !kept.contains(&extension) {
             kept.push(extension);

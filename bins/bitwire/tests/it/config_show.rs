@@ -1,7 +1,7 @@
 //! `bitwire config show` and `get`.
 
 use crate::support::{Running, Setup, pairs, schema};
-use bw_core::api::settings::{ABSENT_WHEN_UNLIMITED, SETTING_KINDS};
+use bw_core::api::settings::{KEYS_WITHOUT_DEFAULT, SETTING_KINDS};
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -19,9 +19,9 @@ async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {
     answered.retain(|key| !["sources", "policy"].contains(key));
     answered.sort_unstable();
     let mut kinds: Vec<&str> = SETTING_KINDS.iter().map(|(key, _)| *key).collect();
-    kinds.retain(|key| *key != ABSENT_WHEN_UNLIMITED);
+    kinds.retain(|key| !KEYS_WITHOUT_DEFAULT.contains(key));
     kinds.sort_unstable();
-    assert_eq!(answered, kinds, "only the download limit may be left out");
+    assert_eq!(answered, kinds, "only a key with no value may be left out");
 }
 
 #[tokio::test]
@@ -36,6 +36,7 @@ async fn show_prints_every_setting_with_its_value() {
     assert_eq!(shown["storage.preallocate"], "auto");
     assert_eq!(shown["clipboard.enabled"], "false");
     assert_eq!(shown["limits.download"], "unlimited");
+    assert_eq!(shown["proxy.manual.host"], "", "an unset value is empty");
     assert_eq!(shown["limits.presets"], "1MB,5MB,10MB");
     assert_eq!(shown["categories.user"], "[]");
     assert_eq!(shown.len(), SETTING_KINDS.len());

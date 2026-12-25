@@ -11,7 +11,8 @@ use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrit
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
 
-use crate::{SqliteStore, latest_schema, migrate, scrub};
+use super::super::scrub;
+use crate::{SqliteStore, latest_schema, migrate};
 
 const PRIVATE: JobId = JobId::from_parts(1, 1);
 const PUBLIC: JobId = JobId::from_parts(2, 2);

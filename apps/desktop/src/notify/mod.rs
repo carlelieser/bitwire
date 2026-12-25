@@ -165,9 +165,19 @@ fn show<R: Runtime>(app: &AppHandle<R>, prepared: Result<Notification, String>) 
     }
 }
 
+/// What shows the notifications, as a refusal's log line names it.
+const BACKEND: &str = if cfg!(target_os = "macos") {
+    "the notification center"
+} else if cfg!(windows) {
+    "Windows"
+} else {
+    "the notification server"
+};
+
 /// The system refused to show notification `id` (or none could be made), with why; a desk reports it here.
 pub fn refused<R: Runtime>(app: &AppHandle<R>, id: Option<&str>, cause: &str) {
-    eprintln!("bitwire: a notification was refused: {cause}");
+    // The cause can quote the notification, which names a job.
+    crate::logged::failed("a notification was refused", crate::logged::Why::Said(BACKEND));
     let unshown = id.and_then(|id| app.state::<Alerts<R>>().notifier().unreached(id));
     if let Some(notice) = unshown {
         defer(app, notice);

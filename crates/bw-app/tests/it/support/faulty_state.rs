@@ -192,7 +192,7 @@ impl StatePort for FaultyState {
         if self.is_response_corrupt {
             return Err(StateError::new(
                 StateErrorKind::Corrupt,
-                "stored last response does not decode",
+                format!("stored last response {:?} does not decode", super::SENTINEL),
             ));
         }
         self.inner.last_response(job).await

@@ -10,7 +10,8 @@ use bw_core::ports::{StateError, StateErrorKind};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::codec::state_error;
-use crate::scrub;
+#[path = "scrub.rs"]
+mod scrub;
 
 mod embedded {
     refinery::embed_migrations!("migrations");

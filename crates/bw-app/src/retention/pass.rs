@@ -115,7 +115,8 @@ async fn remove_in_batches(engine: &Engine, listing: &Listing, failing: &mut Fai
         match engine.expire(*entry).await {
             Ok(()) => drop(failing.0.remove(&id)),
             Err(error) if failing.0.insert(id) => engine.warn(format!(
-                "history could not remove job {id}: {error}; each pass tries again"
+                "history could not remove job {id} ({}); each pass tries again",
+                error.logged()
             )),
             // Reported as its failures began; the job stays listed.
             Err(_) => {}

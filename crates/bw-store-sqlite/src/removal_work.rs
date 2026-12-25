@@ -7,7 +7,7 @@ use bw_core::ids::JobId;
 use bw_core::ports::{FileWork, RemovalWork};
 use rusqlite::{Connection, Row, Transaction, params};
 
-use crate::codec::{corrupt, to_sql_int};
+use crate::codec::{Column, corrupt, to_sql_int};
 use crate::removal_files;
 
 pub fn put(transaction: &Transaction<'_>, row: &RemovalWork) -> rusqlite::Result<usize> {
@@ -56,7 +56,13 @@ pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<Remo
 
 fn decode(row: &Row<'_>) -> rusqlite::Result<RemovalWork> {
     let (job, kind, path): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
-    let job = job.parse().map_err(|_| corrupt(0, "job id", &job))?;
+    let job = job.parse().map_err(|_| {
+        corrupt(
+            Column::new("removal_work", "job_id", 0),
+            None,
+            "it is not a job id",
+        )
+    })?;
     let path = PathBuf::from(path);
     let work = match kind.as_str() {
         "trash" => FileWork::Trash(path),
@@ -65,7 +71,13 @@ fn decode(row: &Row<'_>) -> rusqlite::Result<RemovalWork> {
             folder: path,
             files: Vec::new(),
         },
-        _ => return Err(corrupt(1, "file work", &kind)),
+        _ => {
+            return Err(corrupt(
+                Column::new("removal_work", "kind", 1),
+                Some(job),
+                "it names no file work",
+            ));
+        }
     };
     Ok(RemovalWork { job, work })
 }
