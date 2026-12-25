@@ -19,12 +19,15 @@ mod calls;
 mod change;
 mod learning;
 mod slot;
+mod stopping;
 
 pub use calls::{call, request, settings};
 pub use change::SessionInfo;
 use change::{Change, announce};
 pub use learning::settings_learned;
 pub use slot::{Held, OnClient, Slot};
+pub use stopping::{LinkStop, StopEngine, Stopping};
+use stopping::stop_engine;
 
 use learning::learn_settings;
 
@@ -39,15 +42,22 @@ pub struct Connection {
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
     engine: Mutex<Option<link::Started>>,
+    stopper: Box<dyn StopEngine>,
 }
 
 impl Connection {
     /// The engine of `folders`; none when the system gives the person no such folders.
     pub fn new(folders: Option<Folders>) -> Self {
+        Self::stopped_by(folders, Box::new(LinkStop))
+    }
+
+    /// As [`Connection::new`], with the engine stopped by `stopper`.
+    pub fn stopped_by(folders: Option<Folders>, stopper: Box<dyn StopEngine>) -> Self {
         Self {
             folders,
             session: Slot::default(),
             engine: Mutex::default(),
+            stopper,
         }
     }
 
@@ -119,12 +129,11 @@ pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<SessionInfo
 pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
+    // A failed stop keeps the session, its generation and its calls (§10.1).
+    stop_engine(app).await?;
     announce(app, Change::Restarting);
     drop(session.take());
-    let restarted = match stop_engine(app).await {
-        Ok(()) => open(app, &mut session).await,
-        Err(cause) => Err(cause.into()),
-    };
+    let restarted = open(app, &mut session).await;
     if let Err(failure) = &restarted {
         announce(
             app,
@@ -176,9 +185,10 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
 }
 
 /// Installs the update that is ready and starts the app again. Comes back
-/// only when that failed, with the engine running again. With nothing to
-/// install the engine is never stopped, so its session, its generation and
-/// the calls out on it stay (ARCHITECTURE §10.1).
+/// only when that failed, with the engine running again. The session is
+/// given up only once the engine was seen to stop: with nothing to install,
+/// or a stop that failed, its session, its generation and the calls out on
+/// it stay (ARCHITECTURE §10.1).
 pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
@@ -186,29 +196,24 @@ pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let Some(package) = update::take_kept(app, &data_dir)? else {
         return Ok(());
     };
+    stop_engine(app).await.map_err(|cause| update::failed(app, cause))?;
     announce(app, Change::Restarting);
     drop(session.take());
-    let installed = update::install_taken(app, package, &data_dir).await;
+    let installed = update::install_taken(app, package).await;
     if let Err(failure) = open(app, &mut session).await {
         announce(app, Change::Failed { failure });
     }
     installed
 }
 
-/// Stops the engine, which saves its work first.
+/// Stops the engine, which saves its work first, then ends its session; a
+/// failed stop keeps the session (§10.1).
 pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
+    stop_engine(app).await?;
     close(app, &mut session);
-    stop_engine(app).await
-}
-
-async fn stop_engine<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let connection = app.state::<Connection>();
-    let data_dir = connection.folders()?.data;
-    let mut engine = connection.engine.lock().await.take();
-    let owned = engine.as_mut().map(|engine| engine as &mut dyn link::Owned);
-    link::stop_owned(&data_dir, &link::engine_binary(), owned).await
+    Ok(())
 }
 
 /// The window words a failure from its values (FEATURES §5 "Engine errors").

@@ -127,7 +127,10 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 /// or it failed. The engine must have no session with this app.
 pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
     match take_kept(app, data_dir)? {
-        Some(package) => install_taken(app, package, data_dir).await,
+        Some(package) => {
+            link::stop(data_dir).await.map_err(|cause| failed(app, cause))?;
+            install_taken(app, package).await
+        }
         None => Ok(()),
     }
 }
@@ -144,28 +147,22 @@ pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Opti
 }
 
 /// Installs `package`, then starts the app again; returns only when it
-/// failed. The engine must have no session with this app; it is stopped
-/// first, so its files can change and its jobs resume from their
-/// checkpoints.
-pub async fn install_taken<R: Runtime>(
-    app: &AppHandle<R>,
-    package: Package,
-    data_dir: &Path,
-) -> Result<(), String> {
-    let installed = install(package, data_dir).await;
-    if let Err(cause) = installed {
-        set(app, Status::Failed { cause: cause.clone() });
-        return Err(cause);
-    }
+/// failed. The engine must have stopped first, so its files can change and
+/// its jobs resume from their checkpoints.
+pub async fn install_taken<R: Runtime>(app: &AppHandle<R>, package: Package) -> Result<(), String> {
+    // It unpacks, and may wait for the user to allow it.
+    let installed = tauri::async_runtime::spawn_blocking(move || package.install())
+        .await
+        .map_err(|error| format!("The update failed: {error}."))
+        .and_then(|unpacked| unpacked);
+    installed.map_err(|cause| failed(app, cause))?;
     app.restart()
 }
 
-async fn install(package: Package, data_dir: &Path) -> Result<(), String> {
-    link::stop(data_dir).await?;
-    // It unpacks, and may wait for the user to allow it.
-    tauri::async_runtime::spawn_blocking(move || package.install())
-        .await
-        .map_err(|error| format!("The update failed: {error}."))?
+/// Shows that the install failed for `cause`, and gives `cause` back.
+pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
+    set(app, Status::Failed { cause: cause.clone() });
+    cause
 }
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {

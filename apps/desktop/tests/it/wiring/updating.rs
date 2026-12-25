@@ -14,7 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bitwire_desktop::call_failure::{CallFailure, Rejection};
-use bitwire_desktop::session::{self, Connection};
+use bitwire_desktop::link::Owned;
+use bitwire_desktop::session::{self, Connection, StopEngine, Stopping};
 use serde_json::{Value, json};
 use tauri::App;
 use tauri::Manager;
@@ -24,7 +25,7 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use super::support::{FakeDesk, Running, app, connect, engine, engine_at};
+use super::support::{FakeDesk, Running, app, app_stopped_by, connect, engine, engine_at};
 
 /// A server that tells `asked` when a request came, and answers it only once
 /// `answer` is sent.
@@ -63,6 +64,15 @@ fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Value, Reject
     ))
 }
 
+/// Waits until the engine has asked the server; a probe that ended before
+/// that fails the test at once.
+async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<Result<Value, Rejection>>) {
+    tokio::select! {
+        told = asked => told.expect("asked"),
+        ended = probed => panic!("the probe ended before the engine fetched anything: {ended:?}"),
+    }
+}
+
 /// The generation a window joining now is told.
 async fn generation(app: &App<MockRuntime>) -> u64 {
     let joined = session::engine_connect(app.handle().clone(), app.state::<Connection>()).await;
@@ -80,8 +90,8 @@ async fn update_during_a_probe(
     connect(&app).await;
     keep(&running.data_dir.join("updates"));
     let held = held_server().await;
-    let probed = probe(&app, &held.input);
-    held.asked.await.expect("asked");
+    let mut probed = probe(&app, &held.input);
+    asked(held.asked, &mut probed).await;
 
     let updated = session::update(app.handle()).await;
     held.answer.send(()).expect("the server waits");
@@ -118,6 +128,52 @@ async fn restart_to_update_with_a_damaged_update_kept_leaves_a_call_out_its_real
     assert_eq!(after, 1, "a new generation began on the same running engine");
 }
 
+/// A stop that fails before the engine took its shutdown, as one whose ask
+/// went unanswered and whose signal could not be sent.
+struct FailingStop;
+
+impl StopEngine for FailingStop {
+    fn stop<'a>(&'a self, _: &'a Path, _: Option<&'a mut dyn Owned>) -> Stopping<'a> {
+        Box::pin(async { Err("The engine didn't stop in time.".to_owned()) })
+    }
+}
+
+/// Runs `act` while a probe is out on a session whose engine fails to stop:
+/// whether `act` failed, the probe's reply, and the generation after.
+async fn with_a_stop_that_fails(act: impl AsyncFnOnce(&App<MockRuntime>) -> bool) -> (bool, Result<Value, Rejection>, u64) {
+    let running = engine().await;
+    let app = app_stopped_by(&Arc::new(FakeDesk::default()), &running.data_dir, Box::new(FailingStop));
+    connect(&app).await;
+    let held = held_server().await;
+    let mut probed = probe(&app, &held.input);
+    asked(held.asked, &mut probed).await;
+
+    let failed = act(&app).await;
+    held.answer.send(()).expect("the server waits");
+    let reply = probed.await.expect("joined");
+    let after = generation(&app).await;
+    stop(running).await;
+    (failed, reply, after)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_whose_stop_fails_keeps_the_session_and_a_call_out_its_real_reply() {
+    let (failed, reply, after) = with_a_stop_that_fails(async |app| session::restart(app.handle()).await.is_err()).await;
+
+    assert!(failed, "the restart was not reported as failed");
+    assert!(reply.is_ok(), "the probe failed: {reply:?}");
+    assert_eq!(after, 1, "the session was given up though its engine still ran");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_that_fails_keeps_the_session_and_a_call_out_its_real_reply() {
+    let (failed, reply, after) = with_a_stop_that_fails(async |app| session::stop(app.handle()).await.is_err()).await;
+
+    assert!(failed, "the stop was not reported as failed");
+    assert!(reply.is_ok(), "the probe failed: {reply:?}");
+    assert_eq!(after, 1, "the session was given up though its engine still ran");
+}
+
 /// An engine for `dir` on a runtime of its own, which ends as a process
 /// does when `exit` is sent: every connection closes at once, mid-call or
 /// not.
@@ -151,8 +207,8 @@ async fn a_call_out_when_the_engine_really_stops_fails_as_stale() {
     let app = app(&Arc::new(FakeDesk::default()), &dir.path().join("data"));
     connect(&app).await;
     let held = held_server().await;
-    let probed = probe(&app, &held.input);
-    held.asked.await.expect("asked");
+    let mut probed = probe(&app, &held.input);
+    asked(held.asked, &mut probed).await;
 
     exiting.exit.send(()).expect("the engine waits");
     let reply = probed.await.expect("joined");

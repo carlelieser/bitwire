@@ -10,7 +10,7 @@ use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::notify::refused;
-use bitwire_desktop::session::{self, Connection};
+use bitwire_desktop::session::{self, Connection, LinkStop, StopEngine};
 use bitwire_desktop::{Dock, clipboard, crash_reports, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
@@ -96,8 +96,14 @@ impl WindowActivator<MockRuntime> for StillWindows {
 
 /// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
 pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
+    app_stopped_by(desk, data_dir, Box::new(LinkStop))
+}
+
+/// As [`app`], with the engine stopped by `stopper`.
+pub fn app_stopped_by(desk: &Arc<FakeDesk>, data_dir: &Path, stopper: Box<dyn StopEngine>) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
-    app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
+    let folders = Some(Folders::in_data(data_dir.to_owned()));
+    app.manage(Connection::stopped_by(folders, stopper));
     app.manage(Tray::default());
     app.manage(Dock::default());
     app.manage(Activator::new(
