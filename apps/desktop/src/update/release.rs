@@ -2,10 +2,12 @@
 //! keeping it until it is installed. Every package must carry a signature by
 //! the project's key that names its version (ARCHITECTURE §15 "Updates").
 
+use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
 use bw_core::api::settings::UpdateChannel;
+use bw_rpc_client::location::CheckedFolder;
 use serde_json::Value;
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
@@ -19,6 +21,8 @@ const SILENCE: Duration = Duration::from_secs(30);
 /// The feed entry of the kept package, written last: without it there is none.
 const RELEASE_FILE: &str = "release.json";
 const PACKAGE_FILE: &str = "package";
+/// The folder of the kept package, in the data folder.
+pub const FOLDER: &str = "updates";
 
 /// A downloaded release whose signature checks out.
 pub struct Package {
@@ -63,14 +67,17 @@ impl Package {
         &self.update.version
     }
 
-    /// Keeps the package in `folder`, in place of any other. The folder
-    /// above it, the data folder, is the engine's to make (ARCHITECTURE
-    /// §9.1): when it is not there yet, nothing is kept.
-    pub fn save(&self, folder: &Path) -> std::io::Result<()> {
-        discard(folder)?;
-        std::fs::create_dir(folder)?;
-        std::fs::write(folder.join(PACKAGE_FILE), &self.bytes)?;
-        std::fs::write(folder.join(RELEASE_FILE), self.update.raw_json.to_string())
+    /// Keeps the package in [`FOLDER`] of the data folder `data_dir`, in
+    /// place of any other, once the data folder passes the shell's own
+    /// check, and only through its checked handle (ARCHITECTURE §9.1,
+    /// #489). The data folder is the engine's to make: when it is not there
+    /// yet, or does not pass, nothing is kept.
+    pub fn save(&self, data_dir: &Path) -> std::io::Result<()> {
+        let data = CheckedFolder::open(data_dir)?;
+        discard(&data_dir.join(FOLDER))?;
+        let folder = data.folder(FOLDER)?;
+        write_new(&folder, PACKAGE_FILE, &self.bytes)?;
+        write_new(&folder, RELEASE_FILE, self.update.raw_json.to_string().as_bytes())
     }
 
     /// The package kept in `folder`; `None` when there is none, or it is
@@ -91,6 +98,12 @@ impl Package {
     pub fn install(&self) -> Result<(), String> {
         self.update.install(&self.bytes).map_err(|error| explain(&error))
     }
+}
+
+/// A new file `name` in `folder` holding `bytes`; refused when anything has
+/// its name.
+fn write_new(folder: &CheckedFolder, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    folder.create_new(name)?.write_all(bytes)
 }
 
 /// Removes the package kept in `folder`, if any.

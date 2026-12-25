@@ -10,6 +10,10 @@ use bw_core::paths::{self, Endpoint};
 
 use crate::Client;
 
+/// The data folder as a client process checked it itself, for the files a
+/// client keeps there (ARCHITECTURE §9.1): the shell's own.
+pub use bw_private::CheckedFolder;
+
 /// The variables and platform folders of this process. A `portable.flag`
 /// beside the program is not read: portable mode (F-7.2) is not built.
 pub fn surroundings() -> Surroundings {

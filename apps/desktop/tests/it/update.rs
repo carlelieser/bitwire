@@ -158,7 +158,7 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     let kept = folder.path().join("updates");
 
     let package = downloaded(&first).await.expect("download");
-    package.save(&kept).expect("save");
+    package.save(folder.path()).expect("save");
 
     let next = app(server.config());
     let restored = Package::restore(next.handle(), &kept).expect("restore");
@@ -178,7 +178,7 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
     let data = folder.path().join("data");
     let package = downloaded(&app).await.expect("download");
 
-    let saved = package.save(&data.join("updates"));
+    let saved = package.save(&data);
 
     assert_eq!(
         saved.map_err(|error| error.kind()),
@@ -187,18 +187,36 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
     assert!(!data.exists(), "the shell made the data folder");
 }
 
+/// The shell writes only in a data folder it checked itself (#489).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_package_is_not_kept_in_a_data_folder_others_can_write_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let server = UpdateServer::start().await;
+    server.publish("stable", &signed("1.1.0"));
+    let data = tempfile::tempdir().expect("data folder");
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o777)).expect("open it");
+    let package = downloaded(&app(server.config())).await.expect("download");
+
+    let saved = package.save(data.path());
+
+    assert!(saved.is_err());
+    assert_eq!(std::fs::read_dir(data.path()).expect("data folder").count(), 0);
+}
+
 #[tokio::test]
 async fn a_kept_package_that_changed_on_disk_is_not_used() {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
     let folder = tempfile::tempdir().expect("folder");
+    let kept = folder.path().join("updates");
     let package = downloaded(&app).await.expect("download");
     package.save(folder.path()).expect("save");
 
-    std::fs::write(folder.path().join("package"), b"something else").expect("tamper");
+    std::fs::write(kept.join("package"), b"something else").expect("tamper");
 
-    assert!(Package::restore(app.handle(), folder.path()).is_none());
+    assert!(Package::restore(app.handle(), &kept).is_none());
 }
 
 /// NFR-S7: no cookies and nothing that tells one install from another.

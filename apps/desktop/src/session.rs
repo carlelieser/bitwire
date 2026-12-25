@@ -253,6 +253,7 @@ async fn open<R: Runtime>(
     let folders = app.state::<Connection>().folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
+    crash_reports::hold();
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
     **session = Some(Session {

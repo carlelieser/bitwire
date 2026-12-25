@@ -175,7 +175,8 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
 /// Leaves the channel's newer release, if it has one, ready to install, and
 /// returns its version.
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
-    let folder = folder().ok_or("Bitwire can't find a folder for its data.")?;
+    let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
+    let folder = folder_in(&data_dir);
     let Some(update) = release::find(app, channel).await? else {
         // A kept one was withdrawn, or is from the other channel.
         release::discard(&folder).map_err(|error| cannot_keep(&error))?;
@@ -194,7 +195,7 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         },
     );
     let package = release::download(update, |progress| downloading(app, &version, progress)).await?;
-    package.save(&folder).map_err(|error| cannot_keep(&error))?;
+    package.save(&data_dir).map_err(|error| cannot_keep(&error))?;
     Ok(Some(version))
 }
 
@@ -211,12 +212,8 @@ fn downloading(app: &AppHandle, version: &str, progress: Progress) {
     );
 }
 
-fn folder() -> Option<PathBuf> {
-    link::data_dir().map(|data| folder_in(&data))
-}
-
 fn folder_in(data_dir: &Path) -> PathBuf {
-    data_dir.join("updates")
+    data_dir.join(release::FOLDER)
 }
 
 fn cannot_keep(error: &std::io::Error) -> String {
