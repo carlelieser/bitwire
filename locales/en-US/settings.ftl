@@ -39,6 +39,7 @@ settings-proxy-kind-socks5 = SOCKS5
 settings-proxy-changes-apply = Changes apply to new connections at once, including those of downloads already running.
 settings-proxy-system-unread = Bitwire doesn't use this computer's proxy settings yet, so downloads connect directly.
 settings-proxy-manual-pending = Enter the proxy's host and port to use it.
+settings-proxy-manual-unset = Downloads can't connect until both a host and a port are set. Bitwire won't connect directly instead.
 settings-proxy-updates = Update checks use this computer's proxy settings, not these, for now.
 
 settings-proxy-host-invalid = Enter a host name or address, such as proxy.example.com.

@@ -90,8 +90,10 @@ export function createProxyState(engine: EngineSettingsStore) {
     keys,
     heldEngine: heldStoreOf(engine, hold),
     shownMode,
-    /** Manual is shown but the proxy has no host or no port saved yet. */
-    isMissing: () => shownMode() === "manual" && keys() !== undefined && !isSaved(),
+    /** Manual is only chosen in the window, and the proxy has no host or no port saved yet. */
+    isMissing: () => isHolding() && keys() !== undefined && !isSaved(),
+    /** Manual is saved, and the proxy has no host or no port (P-130). */
+    isUnset: () => mode() === "manual" && keys() !== undefined && !isSaved(),
     hostText: () => hold.typed().host ?? keys()?.host ?? "",
     portText: () => String(hold.typed().port ?? keys()?.port ?? ""),
     problemOf: refusals.problemOf,
