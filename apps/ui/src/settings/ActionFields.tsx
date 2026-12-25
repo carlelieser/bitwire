@@ -68,7 +68,6 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
           confirm="Clear"
           busy={message("settings-clearing")}
           isHeld={true}
-          isFocusReturned={true}
           onClose={() => setCount(0)}
           onConfirm={clear}
         />
@@ -123,7 +122,6 @@ export function ResetAll(props: SectionsProps & { label: string }) {
           confirm="Reset"
           busy={message("settings-resetting")}
           isHeld={true}
-          isFocusReturned={true}
           onClose={() => setAsking(false)}
           onConfirm={() => resetAll(props)}
         />

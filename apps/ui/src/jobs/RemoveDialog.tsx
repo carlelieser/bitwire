@@ -31,7 +31,6 @@ function Question(props: { plan: RemovalPlan; sizeBase: SizeBase; removal: Remov
       busy={message(asked.finished.length === 0 ? "jobs-cancelling" : "jobs-removing")}
       checks={dialog().checks}
       isHeld={true}
-      isFocusReturned={true}
       fallbackFocus={props.focusList}
       onClose={props.removal.close}
       onConfirm={(checked) => props.removal.confirm(asked, checked)}

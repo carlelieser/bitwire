@@ -48,7 +48,6 @@ export function RestoreDialog(props: { editor: CategoryEditor; fixedBy: string |
       confirm="Restore"
       busy={message("settings-restoring")}
       isHeld={true}
-      isFocusReturned={true}
       isConfirmOff={block() !== undefined}
       onClose={props.onClose}
       onConfirm={() => props.editor.restoreBuiltin()}
