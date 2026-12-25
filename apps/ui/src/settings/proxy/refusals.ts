@@ -28,8 +28,8 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
     /** The text under `field`; a refusal of a row that is not shown reads under Mode, which always is. */
     problemOf: (field: ProxyField): string | undefined => {
       const current = refusal();
-      const isHere = current?.field === field || (field === "mode" && current !== undefined && !isShown(current.field));
-      return isHere ? current?.text : undefined;
+      const isOrphan = field === "mode" && current !== undefined && !isShown(current.field);
+      return current?.field === field || isOrphan ? current?.text : undefined;
     },
   };
 }

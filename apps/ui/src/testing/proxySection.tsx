@@ -1,4 +1,4 @@
-import { render, screen } from "@solidjs/testing-library";
+import { cleanup, render, screen } from "@solidjs/testing-library";
 import { createRoot, createSignal } from "solid-js";
 import { vi } from "vitest";
 
@@ -23,6 +23,7 @@ export const UPDATES_LINE = "Update checks use this computer's proxy settings, n
 export const PENDING_LINE = "Enter the proxy's host and port to use it.";
 export const HOST_PROBLEM = "Enter a host name or address, such as proxy.example.com.";
 export const PORT_PROBLEM = "Enter a port from 1 to 65535.";
+export const PORT_BLOCKED = "That port can't be used for a proxy. Enter another port.";
 export const isolated = (text: string | number) => `\u2068${text}\u2069`;
 export const POLICY_NOTE = "Set by your organization's policy.";
 
@@ -36,8 +37,11 @@ export async function open(scenario: ScenarioName = "proxies") {
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
   const connection = { isConnected: () => true } as unknown as EngineConnection;
   await flush();
-  render(() => <SectionContent api={api} engine={settings} client={client} shell={{} as Shell} connection={connection} dataDir={undefined} section={proxiesSection()} />);
-  await flush();
+  const show = async () => {
+    render(() => <SectionContent api={api} engine={settings} client={client} shell={{} as Shell} connection={connection} dataDir={undefined} section={proxiesSection()} />);
+    await flush();
+  };
+  await show();
   const patches: SettingsPatchParams[] = [];
   const patch = engine.settingsPatch.bind(engine);
   vi.spyOn(engine, "settingsPatch").mockImplementation((params = {}) => (patches.push(params), patch(params)));
@@ -46,7 +50,13 @@ export async function open(scenario: ScenarioName = "proxies") {
     setConnected(true);
     await flush();
   };
+  /** The person goes to another section and comes back: the section is built again, the window stays. */
+  const remount = async () => {
+    cleanup();
+    await show();
+  };
   return {
+    remount,
     user: person(),
     engine,
     patches,

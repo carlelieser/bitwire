@@ -15,14 +15,22 @@ function withProxy(values: ProxyValues, source: SettingSource): () => SettingsVi
   };
 }
 
-const MANUAL: ProxyValues = { "proxy.mode": "manual", "proxy.manual.type": "socks5", "proxy.manual.host": "proxy.example.com", "proxy.manual.port": 1080, "proxy.remote_dns": true, "proxy.bypass": ["files.example.com", "*.lan", "10.0.0.0/8"] };
+const MANUAL: ProxyValues = {
+  "proxy.mode": "manual",
+  "proxy.manual.type": "socks5",
+  "proxy.manual.host": "proxy.example.com",
+  "proxy.manual.port": 1080,
+  "proxy.remote_dns": true,
+  "proxy.bypass": ["files.example.com", "*.lan", "10.0.0.0/8"],
+};
 
 /** The scenarios built on `base`, a scenario with everything in it. */
 export function proxyScenarios(base: Scenario) {
   return {
     proxies: {
       ...base,
-      description: "Settings → Proxies (`window=settings&section=proxies`) at its defaults: Mode is System, which the engine does not read yet, so its line says downloads connect directly. The fake engine refuses as the real one does: Manual with no host or port (the section holds the choice and says what is missing), a host that is not one, a port outside 1 to 65535, a blocked port such as 6000 or 25, a bypass line that is none of the four forms, and more than 256 bypass entries.",
+      description:
+        "Settings → Proxies (`window=settings&section=proxies`) at its defaults: Mode is System, which the engine does not read yet, so its line says downloads connect directly. The fake engine refuses as the real one does: Manual with no host or port (the section holds the choice and says what is missing), a host that is not one, a port outside 1 to 65535, a blocked port such as 6000 or 25, a bypass line that is none of the four forms, and more than 256 bypass entries.",
     },
     "proxies-manual": {
       ...base,
@@ -41,8 +49,14 @@ export function proxyScenarios(base: Scenario) {
     },
     "proxies-variable-manual": {
       ...base,
-      description: "Settings → Proxies with a variable setting the mode to Manual while no host or port is set: Mode is disabled, Host and Port are editable, and the section saves the two together once both are valid.",
+      description:
+        "Settings → Proxies with a variable setting the mode to Manual while no host or port is set: Mode is disabled, Host and Port are editable, and the section saves the two together once both are valid.",
       settings: withProxy({ "proxy.mode": "manual" }, { layer: "environment", origin: "BITWIRE_PROXY_MODE" }),
+    },
+    "proxies-variable-host": {
+      ...base,
+      description: "Settings → Proxies with a variable setting the mode to Manual and the host, while no port is set: Mode and Host are disabled, Port is editable, and a port typed is saved alone.",
+      settings: withProxy({ "proxy.mode": "manual", "proxy.manual.host": "proxy.example.com" }, { layer: "environment", origin: "BITWIRE_PROXY_MODE" }),
     },
   } satisfies Record<string, Scenario>;
 }
