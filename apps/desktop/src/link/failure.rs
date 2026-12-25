@@ -94,12 +94,17 @@ impl Spawned {
 }
 
 /// A refused data folder, in the Product owner's words, naming the folder
-/// this shell asked for, as the engine's stderr does not (P-83).
+/// this shell asked for, as the engine's stderr does not (P-83), and the
+/// link at fault when that is a link above it, which only the marked line
+/// tells (P-134).
 fn data_folder(code: Option<i32>, said: &str, folders: &Folders) -> Option<String> {
-    let refusal = code.and_then(exit::Refusal::of_status)?;
+    let by_status = code.and_then(exit::Refusal::of_status)?;
     let (refused, _) = Refused::read(said);
-    let reason = refused.as_ref().map_or("", |refused| refused.reason.as_str());
-    refusal.data_folder_sentence(&folders.data, reason)
+    let refusal = match refused.as_ref().and_then(|refused| refused.kind) {
+        Some(Refusal::ForeignLinkAbove) if by_status == Refusal::DataFolderForeign => Refusal::ForeignLinkAbove,
+        _ => by_status,
+    };
+    refusal.data_folder_sentence(&folders.data, refused.as_ref())
 }
 
 /// What the window says when the managed policy cannot be applied; the
@@ -144,7 +149,28 @@ mod tests {
         Refused {
             kind: Some(kind),
             reason: reason.to_owned(),
+            link: None,
         }
+    }
+
+    /// The window's cause for a link above the folder names both paths in
+    /// full; for the folder itself it is P-83's (P-134, E1, E2).
+    #[test]
+    fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
+        let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
+        let said = "bitwired: refused: {\"kind\":\"foreign_link_above\",\"reason\":\"a link on the way to it is another user's\",\"link\":\"/home/me/.local\"}\n";
+        let foreign = Some(i32::from(exit::DATA_FOLDER_FOREIGN));
+
+        let cause = data_folder(foreign, said, &folders);
+        let other_status = data_folder(Some(i32::from(exit::DATA_FOLDER_UNKEPT)), said, &folders);
+
+        assert_eq!(
+            cause.as_deref(),
+            Some(
+                "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because /home/me/.local, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed."
+            )
+        );
+        assert!(other_status.is_some_and(|cause| cause.contains("drive")), "the status decides the case");
     }
 
     #[test]

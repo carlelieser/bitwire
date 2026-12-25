@@ -2,7 +2,7 @@
 //! without reading what it printed, and the line it prints first for a
 //! client to read the refusal by.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,8 +24,11 @@ pub const INVALID_SETTINGS: u8 = 78;
 /// (ARCHITECTURE §12.4). Not a `sysexits.h` code; it follows `EX_CONFIG`, as
 /// the person to act is an administrator, not the user.
 pub const INVALID_POLICY: u8 = 79;
-/// The data folder, or a link on its path, belongs to another user
-/// (ARCHITECTURE §9.1). Not a `sysexits.h` code, as are the two after it.
+/// The data folder, or a link anywhere on its path, belongs to another
+/// user (ARCHITECTURE §9.1): the folder itself or the link its path ends
+/// in, or a link on the way to it, which the marked line names
+/// ([`Refusal::ForeignLinkAbove`]). Not a `sysexits.h` code, as are the
+/// two after it.
 pub const DATA_FOLDER_FOREIGN: u8 = 80;
 /// The data folder could not be read or made private to the user.
 pub const DATA_FOLDER_NOT_PRIVATE: u8 = 81;
@@ -49,6 +52,11 @@ pub enum Refusal {
     InvalidConfigFile,
     InvalidPolicy,
     DataFolderForeign,
+    /// A link on the way to the data folder, above it, is another user's.
+    /// It ends with [`DATA_FOLDER_FOREIGN`], so only the marked line tells
+    /// it from [`Refusal::DataFolderForeign`], and names the link as
+    /// [`Refused::link`] (P-134).
+    ForeignLinkAbove,
     DataFolderNotPrivate,
     DataFolderUnkept,
     OthersCanChange,
@@ -75,32 +83,42 @@ impl Refusal {
     }
 
     /// What a person reads for a refused data folder, in the Product
-    /// owner's words (P-83, P-114): `path` is the folder the client asked for,
-    /// which the engine's stderr does not name, and `reason` the marked
-    /// reason. None for any other refusal.
-    pub fn data_folder_sentence(self, path: &Path, reason: &str) -> Option<String> {
+    /// owner's words (P-83, P-114, P-134): `path` is the folder the client
+    /// asked for, which the engine's stderr does not name, and `marked` the
+    /// refusal the engine marked, whose reason and link the sentence
+    /// names. None for any other refusal.
+    pub fn data_folder_sentence(self, path: &Path, marked: Option<&Refused>) -> Option<String> {
+        let reason = marked.map_or("", |marked| marked.reason.as_str());
+        let link = marked.and_then(|marked| marked.link.as_deref());
         let path = path.display();
-        Some(match self {
-            Self::DataFolderForeign => {
+        Some(match (self, link) {
+            (Self::ForeignLinkAbove, Some(link)) => format!(
+                "Bitwire can't use its data folder, {path}, because {}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+                link.display()
+            ),
+            (Self::DataFolderForeign | Self::ForeignLinkAbove, _) => {
                 format!(
                     "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer."
                 )
             }
-            Self::DataFolderNotPrivate => format!(
+            (Self::DataFolderNotPrivate, _) => format!(
                 "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}."
             ),
-            Self::DataFolderUnkept => format!(
+            (Self::DataFolderUnkept, _) => format!(
                 "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
             ),
-            Self::OthersCanChange => format!(
+            (Self::OthersCanChange, _) => format!(
                 "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
             ),
-            Self::AlreadyRunning
-            | Self::NewerDatabase
-            | Self::InvalidSettings
-            | Self::InvalidConfigFile
-            | Self::InvalidPolicy
-            | Self::Unknown => {
+            (
+                Self::AlreadyRunning
+                | Self::NewerDatabase
+                | Self::InvalidSettings
+                | Self::InvalidConfigFile
+                | Self::InvalidPolicy
+                | Self::Unknown,
+                _,
+            ) => {
                 return None;
             }
         })
@@ -116,6 +134,10 @@ pub struct Refused {
     pub kind: Option<Refusal>,
     /// The reason only, such as the setting and the rule it breaks.
     pub reason: String,
+    /// The link at fault, for [`Refusal::ForeignLinkAbove`]: a path, not
+    /// words, which the client words with the folder it asked for (P-134).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<PathBuf>,
 }
 
 impl Refused {
@@ -126,6 +148,7 @@ impl Refused {
         let capped = Self {
             kind: self.kind,
             reason: capped(&self.reason),
+            link: self.link.clone(),
         };
         let fields = serde_json::to_string(&capped).expect("a refusal always encodes");
         format!("{MARK}{fields}")
@@ -151,125 +174,4 @@ fn capped(reason: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_refusal_is_told_by_its_status() {
-        assert_eq!(Refusal::of_status(3), Some(Refusal::AlreadyRunning));
-        assert_eq!(Refusal::of_status(65), Some(Refusal::NewerDatabase));
-        assert_eq!(Refusal::of_status(78), Some(Refusal::InvalidSettings));
-        assert_eq!(Refusal::of_status(79), Some(Refusal::InvalidPolicy));
-        assert_eq!(Refusal::of_status(80), Some(Refusal::DataFolderForeign));
-        assert_eq!(Refusal::of_status(81), Some(Refusal::DataFolderNotPrivate));
-        assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
-        assert_eq!(Refusal::of_status(83), Some(Refusal::OthersCanChange));
-        assert_eq!(Refusal::of_status(84), None);
-        assert_eq!(Refusal::of_status(1), None);
-        assert_eq!(Refusal::of_status(-1), None);
-    }
-
-    #[test]
-    fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
-        let path = Path::new("/home/me/.local/share/bitwire");
-        let sentence =
-            |refusal: Refusal| refusal.data_folder_sentence(path, "Permission denied (os error 13)");
-
-        let table = [
-            (
-                Refusal::DataFolderForeign,
-                "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer.",
-            ),
-            (
-                Refusal::DataFolderNotPrivate,
-                "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: Permission denied (os error 13).",
-            ),
-            (
-                Refusal::DataFolderUnkept,
-                "Bitwire didn't start because its data folder, /home/me/.local/share/bitwire, is on a drive that can't keep it private to your account. Choose a folder on another drive.",
-            ),
-            (
-                Refusal::OthersCanChange,
-                "Bitwire didn't start because other people on this computer can change its data folder, /home/me/.local/share/bitwire. Choose a folder inside your home folder, or have its permissions set so only your account can change it.",
-            ),
-        ];
-        for (refusal, expected) in table {
-            assert_eq!(sentence(refusal).as_deref(), Some(expected), "{refusal:?}");
-        }
-        assert_eq!(sentence(Refusal::InvalidSettings), None);
-    }
-
-    #[test]
-    fn a_data_folder_refusal_is_marked_by_its_code() {
-        let line = |kind| {
-            Refused {
-                kind: Some(kind),
-                reason: String::new(),
-            }
-            .line()
-        };
-
-        assert!(line(Refusal::DataFolderUnkept).contains("\"kind\":\"data_folder_unkept\""));
-        assert!(line(Refusal::OthersCanChange).contains("\"kind\":\"others_can_change\""));
-    }
-
-    fn settings(reason: &str) -> Refused {
-        Refused {
-            kind: Some(Refusal::InvalidSettings),
-            reason: reason.into(),
-        }
-    }
-
-    #[test]
-    fn a_refusal_is_read_from_the_first_line_only() {
-        let refused = settings("config.toml: line 1\n  per_jobs is not a setting");
-        let said = format!("{}\nbitwired: warning: x\n", refused.line());
-        let late = format!(
-            "bitwired: notice: /a/config.toml is not read\n{}\n",
-            refused.line()
-        );
-
-        assert_eq!(Refused::read(&said), (Some(refused), "bitwired: warning: x\n"));
-        assert_eq!(Refused::read(&late), (None, late.as_str()));
-        assert_eq!(Refused::read("bitwired: invalid settings: x\n").0, None);
-    }
-
-    #[test]
-    fn a_reason_that_holds_a_marked_line_stays_inside_its_own() {
-        let forged = Refused {
-            kind: Some(Refusal::NewerDatabase),
-            reason: "forged".into(),
-        };
-        let refused = settings(&format!("x\n{}\n", forged.line()));
-        let said = format!(
-            "{}\nbitwired: invalid settings: {}\n",
-            refused.line(),
-            refused.reason
-        );
-
-        assert!(!refused.line().contains('\n'), "{}", refused.line());
-        assert_eq!(Refused::read(&said).0, Some(refused));
-    }
-
-    #[test]
-    fn a_long_reason_is_cut_so_its_line_stays_within_what_a_client_keeps() {
-        let refused = settings(&"\u{1}".repeat(100_000));
-
-        let line = refused.line();
-
-        assert!(line.len() <= 8 * 1024, "{} bytes", line.len());
-        let read = Refused::read(&line).0.expect("the line reads back");
-        assert_eq!(read.kind, Some(Refusal::InvalidSettings));
-        assert_eq!(read.reason, format!("{}…", "\u{1}".repeat(REASON_CAP)));
-    }
-
-    #[test]
-    fn a_kind_this_version_does_not_know_keeps_its_reason() {
-        let said = "bitwired: refused: {\"kind\":\"disk_full\",\"reason\":\"/d: no space\"}\n";
-
-        let read = Refused::read(said).0.expect("a refusal");
-
-        assert_eq!(read.kind, Some(Refusal::Unknown));
-        assert_eq!(read.reason, "/d: no space");
-    }
-}
+mod tests;
