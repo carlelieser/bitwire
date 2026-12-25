@@ -50,11 +50,7 @@ pub(super) fn serve(resource: &Resource, request: &Request<Incoming>, sending: S
         },
     ));
     response.headers_mut().extend(digests);
-    *response.status_mut() = if is_partial {
-        StatusCode::PARTIAL_CONTENT
-    } else {
-        StatusCode::OK
-    };
+    *response.status_mut() = status(is_partial);
     let content_range =
         is_partial.then(|| format!("bytes {}-{}/{len}", sent.start, sent.end.saturating_sub(1)));
     set_headers(
@@ -90,11 +86,7 @@ pub(super) fn serve_generated(
         len: body_len,
     };
     let mut response = Response::new(stream(source, sending));
-    *response.status_mut() = if is_partial {
-        StatusCode::PARTIAL_CONTENT
-    } else {
-        StatusCode::OK
-    };
+    *response.status_mut() = status(is_partial);
     let content_range = is_partial.then(|| format!("bytes {}-{}/{len}", sent.start, sent.end - 1));
     set_headers(
         &mut response,
@@ -141,6 +133,14 @@ fn set_headers(
     }
     if let Some(content_range) = content_range {
         headers.insert(CONTENT_RANGE, content_range.parse().expect("header"));
+    }
+}
+
+fn status(is_partial: bool) -> StatusCode {
+    if is_partial {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
     }
 }
 
