@@ -3860,7 +3860,26 @@ deltas rather than full snapshots:
   (`--activation-token=`, `--qa-webdriver-port`, and any flag added later)
   and is never a link or a path; the bare `--` goes, and what follows it is
   taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
-  name that was not Unicode), is ignored. A network location is refused in
+  name that was not Unicode), is ignored. No text of a path that isn't
+  valid text is ever made (#617): the shell reads its own arguments with
+  `OsString::into_string`, and one that isn't valid text stands as
+  `opened::NOT_UNICODE`, U+FFFD alone. The single-instance plugin (2.5.5)
+  rewrites a second start's arguments and working folder lossily on every
+  system, so there U+FFFD is the only sign left; one rule
+  (`opened::unreadable_count`) counts each given argument holding it, the
+  shell's own flags aside, and a genuine U+FFFD in a name counts too. When
+  the working folder holds U+FFFD, each relative argument stands as the
+  marker (`opened::against_folder`), as it would name a file below that
+  folder; absolute paths and links go on. A `file:` link whose path decodes
+  to bytes that aren't UTF-8 (a drop, or a link argument; on Unix, since
+  Windows refuses the URL) counts the same. Each start or drop with any
+  pushes its count to the `Refusals` store, emits `start-not-unicode` to
+  the window the person sees, and that window takes the counts with
+  `take_start_not_unicode` while it is shown: one P-151 toast per count;
+  with nothing else to open, no add dialog opens. The folder and file
+  pickers (`choose_folder`, `choose_plugin_package`) answer `{kind:
+  "chosen", path}` or `{kind: "not_unicode"}` (`picked::Picked`), never a
+  rewritten path; logs may still use `display()`. A network location is refused in
   every spelling (`opened::is_network_location`, which asks the engine's
   own rule, `bw_core::locator::check_local`), so no argument, and no
   line of a list one names, makes the shell reach another host:
