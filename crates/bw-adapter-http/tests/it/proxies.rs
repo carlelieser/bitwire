@@ -8,7 +8,8 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use bw_core::ports::{FailureDetail, JobErrorKind};
+use bw_core::job::JobErrorKind;
+use bw_core::ports::FailureDetail;
 use bw_core::proxy::{Bypass, ProxyKind, ProxySettings, ProxyUse};
 use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
