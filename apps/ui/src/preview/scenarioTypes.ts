@@ -2,7 +2,7 @@
 // (`scenario.ts` lists them).
 
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
-import type { FailureReason } from "../engine/transport";
+import type { FailureReason, KeepsStopping } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import type { UpdateStatus } from "../update/status";
 import type { FailedReads } from "./failedReads";
@@ -21,8 +21,8 @@ export type ConnectionPlan =
   /** `startsOn`: the start, restarts counted from 1, that the engine makes, and every one after; none when absent. */
   | ({ kind: "refused"; startsOn?: number } & StartRefusal);
 
-/** Why the engine refused to start, as the shell tells it. */
-export interface StartRefusal {
+/** Why the engine refused to start, as the shell tells it; and for an engine that keeps stopping, how its last session ended. */
+export interface StartRefusal extends KeepsStopping {
   cause: string;
   reason?: FailureReason;
 }
