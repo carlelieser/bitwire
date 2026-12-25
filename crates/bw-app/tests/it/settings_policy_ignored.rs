@@ -46,7 +46,7 @@ async fn keys_no_setting_has_are_skipped_listed_and_the_others_still_lock() {
 
     let view = start(layers(policy)).await.engine.settings();
 
-    assert_eq!(view.connections_per_job, 6);
+    assert_eq!(view.connections.per_job, 6);
     assert_eq!(view.sources["connections.per_job"].layer, SettingLayer::Policy);
     let policy = view.policy.expect("a policy");
     assert_eq!(policy.origin, ORIGIN);

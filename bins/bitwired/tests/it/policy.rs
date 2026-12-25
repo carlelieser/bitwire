@@ -58,7 +58,7 @@ async fn the_policy_file_locks_its_keys_over_the_config_file_and_flags() {
 
     let settings = settings_of(&config).await;
 
-    assert_eq!(settings.connections_per_job, 6);
+    assert_eq!(settings.connections.per_job, 6);
     let source = &settings.sources["connections.per_job"];
     assert_eq!(source.layer, SettingLayer::Policy);
     let file = folder.path().join("policy.toml").display().to_string();
@@ -71,7 +71,7 @@ async fn no_policy_file_is_no_policy() {
 
     let settings = settings_of(&config(folder.path())).await;
 
-    assert_eq!(settings.connections_per_job, 8);
+    assert_eq!(settings.connections.per_job, 8);
     assert_eq!(
         settings.sources["connections.per_job"].layer,
         SettingLayer::Default
@@ -87,7 +87,7 @@ async fn an_unmanaged_engine_reads_no_policy_though_a_file_is_there() {
 
     let settings = settings_of(&config).await;
 
-    assert_eq!(settings.connections_per_job, 8);
+    assert_eq!(settings.connections.per_job, 8);
 }
 
 #[tokio::test]

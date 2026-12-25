@@ -87,7 +87,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
 | Welcome flow steps 4 and 5 (FEATURES F-5.1): not built; until they are, the flow shows without them | MVP build | MVP |
 | Welcome flow step 3, Browser integration (FEATURES F-5.1): not built; until it is, the flow shows without it | Browser extension | With the extension |
-| Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
+| Crash reports, the rest (FEATURES F-7.3): the **Keep crash reports** switch in Settings → Privacy and welcome step 5; the next-launch preview with **Save report…**; removing reports; a report for a crash of the app before it reaches the engine, and of every CLI command, not only `config`; QA's crash trigger | Crash reports, later slices | MVP |
+| The crash reports' `N more not written` warning (ARCHITECTURE §12.2): not yet reported by `engine.diagnostics` among the warnings of its summary (P-78: `summary.txt` gains `Crash reports not saved: {n}` when n is above 0) | Diagnostics | MVP |
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |

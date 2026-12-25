@@ -96,6 +96,7 @@ async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, F
             .map_err(|error| Failure::new(exit::FAILURE, error.to_string()))?,
         Err(error) => return Err(refusal::of_change(error, (key, text), client).await),
     };
+    client.heard(&view);
     Ok(entry(&Settings::new(view)?, key))
 }
 

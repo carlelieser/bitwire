@@ -11,6 +11,7 @@ mod appearance;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
+pub mod crash_reports;
 mod data_folder;
 mod first_showing;
 pub mod job_file;
@@ -152,19 +153,9 @@ pub fn run() {
     }
     #[cfg(not(target_os = "linux"))]
     let given = activation::Given::None;
-    let builder = with_commands(with_state(tauri::Builder::default()))
-        .manage(this_start(given))
-        // First, so a second start ends before it does anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            window::on_second_start(app, argv);
-        }))
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(setup)
-        .on_window_event(window::on_window_event)
-        .on_page_load(on_page_load)
-        .on_menu_event(on_menu_event);
+    // A panic on this path, the event loop's, ends the app.
+    let _main = bw_crash::fatal_here();
+    let builder = builder_for(given);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -178,8 +169,28 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// What the shell starts once the app is built.
-fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+/// The app this start builds: its state, commands, plugins and handlers,
+/// with the crash reports kept from here on.
+fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
+    let keeping = crash_reports::install();
+    with_commands(with_state(tauri::Builder::default().manage(keeping)))
+        .manage(this_start(given))
+        // First, so a second start ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            window::on_second_start(app, argv);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(start_services)
+        .on_window_event(window::on_window_event)
+        .on_page_load(on_page_load)
+        .on_menu_event(on_menu_event)
+}
+
+/// Starts what runs beside the windows, once the app is set up, after
+/// setting this start's first showing of the main window going.
+fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
     update::start(app.handle());
     notify::start(app.handle());
@@ -229,10 +240,12 @@ fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) 
 }
 
 /// What the shell does as the run goes: on quitting, removes the
-/// notifications no later run can answer.
+/// notifications no later run can answer, and prunes the crash reports as
+/// a finished run's.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     if let RunEvent::Exit = event {
         notify::stop(app);
+        bw_crash::end_runs();
     }
     #[cfg(target_os = "macos")]
     on_macos_event(app, &event);
