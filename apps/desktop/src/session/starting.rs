@@ -10,8 +10,9 @@ use crate::link::{self, EngineInfo, Failure, Folders, Process};
 
 /// A start's outcome: the connection, the engine's hello, and the process
 /// when this start began it.
-pub type Starting<'a> =
-    Pin<Box<dyn Future<Output = Result<(Client, EngineInfo, Option<Box<dyn Process>>), Failure>> + Send + 'a>>;
+pub type Starting<'a> = Pin<
+    Box<dyn Future<Output = Result<(Client, EngineInfo, Option<Box<dyn Process>>), Failure>> + Send + 'a>,
+>;
 
 /// Connects to the engine of `folders`, starting it if none listens.
 pub trait StartEngine: Send + Sync {

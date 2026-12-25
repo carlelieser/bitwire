@@ -31,7 +31,8 @@ async fn pause_all_and_resume_all_before_any_setup_state_act_at_once_and_hold_no
     app.manage(SetupState::new(Arc::new(ManualClock::new())));
     connect(&app).await;
     let held = held_server().await;
-    let added = bitwire_desktop::session::request(app.handle(), "job.add", json!({ "inputs": [held.input] })).await;
+    let inputs = json!({ "inputs": [held.input] });
+    let added = bitwire_desktop::session::request(app.handle(), "job.add", inputs).await;
     added.expect("added");
     held.asked.await.expect("asked");
 

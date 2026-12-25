@@ -86,9 +86,11 @@ impl StartEngine for Shared {
         Box::pin(async move {
             let (client, info, _) = join_running(folders).await?;
             let (end, ends) = channel();
-            self.0.ends.lock().unwrap_or_else(PoisonError::into_inner).push(end);
+            let mut kept = self.0.ends.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.push(end);
             let id = FIRST_PID + self.0.started.fetch_add(1, Ordering::SeqCst);
-            let process: Box<dyn Process> = Box::new(FakeProcess { id, ends, ended: None });
+            let ended = None;
+            let process: Box<dyn Process> = Box::new(FakeProcess { id, ends, ended });
             Ok((client, info, Some(process)))
         })
     }
@@ -169,6 +171,14 @@ fn keeps_stopping(ended_by: &Value, has_crash_report: bool) -> Value {
     })
 }
 
+/// An end with this exit code, as any system gives it.
+fn exit_code(code: i32) -> Exit {
+    Exit {
+        code: Some(code),
+        signal: None,
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_third_early_end_tells_the_exit_code_of_the_engine_the_shell_started_and_its_crash_report() {
     let shell = Shell::new();
@@ -176,19 +186,19 @@ async fn the_third_early_end_tells_the_exit_code_of_the_engine_the_shell_started
     let crashes = shell.dir.path().join("data").join("crashes");
     std::fs::create_dir(&crashes).expect("crashes folder");
     std::fs::write(crashes.join(format!("1766590212-{}-0.json", FIRST_PID + 2)), "{}").expect("a report");
-    shell.start.end(2, Exit { code: Some(3), signal: None });
+    shell.start.end(2, exit_code(3));
 
     shell.end(engine).await;
 
-    assert_eq!(shell.told(), keeps_stopping(&json!({ "kind": "exit", "code": 3 }), true));
+    let ended_by = json!({ "kind": "exit", "code": 3 });
+    assert_eq!(shell.told(), keeps_stopping(&ended_by, true));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_engine_that_crashed_on_windows_tells_its_exit_code_and_no_signal() {
     let shell = Shell::new();
     let engine = shell.third_session().await;
-    let code = ACCESS_VIOLATION.cast_signed();
-    shell.start.end(2, Exit { code: Some(code), signal: None });
+    shell.start.end(2, exit_code(ACCESS_VIOLATION.cast_signed()));
 
     shell.end(engine).await;
 
