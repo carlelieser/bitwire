@@ -22,7 +22,8 @@ pub use categories::CategorySetting;
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
 pub use text::{
-    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, SETTING_KINDS, SettingKind, kind_of,
+    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, READ_ONLY_KEYS, SETTING_KINDS, SettingKind,
+    kind_of,
 };
 
 /// Which releases the desktop app offers (`update.channel`).
@@ -110,6 +111,23 @@ pub struct IgnoredSetting {
     /// The layer that holds the entry.
     pub layer: SettingLayer,
     pub reason: IgnoredReason,
+}
+
+/// How the manual proxy signs in, as `settings.get` shows it: the user
+/// name, and whether a password is saved, never the password itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProxySignInView {
+    /// The user name the manual proxy signs in with; absent until set.
+    #[serde(
+        rename = "proxy.manual.user",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub user: Option<String>,
+    /// Whether the credential store holds the manual proxy's password, set
+    /// by `proxy.setPassword`; read only, and never in `settings.patch`.
+    #[serde(rename = "proxy.manual.passwordSaved")]
+    pub password_saved: bool,
 }
 
 /// The managed policy in effect (ARCHITECTURE §12.4), absent when the
@@ -213,13 +231,8 @@ pub struct SettingsView {
     /// Whether a SOCKS5 proxy looks up the names of targets.
     #[serde(rename = "proxy.remote_dns")]
     pub proxy_remote_dns: bool,
-    /// The user name the manual proxy signs in with; absent until set.
-    #[serde(
-        rename = "proxy.manual.user",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub proxy_user: Option<String>,
+    #[serde(flatten)]
+    pub proxy_sign_in: ProxySignInView,
     /// What goes direct, in canonical form and in order: hosts, `*.domain`
     /// or `.domain`, addresses, and CIDR ranges.
     #[serde(rename = "proxy.bypass")]

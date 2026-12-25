@@ -22,7 +22,7 @@ use crate::gateway::Gateway;
 use crate::jobs::Jobs;
 use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::removals::Removals;
-use crate::settings::{Layers, LiveSettings};
+use crate::settings::{Layers, LiveSettings, ProxyPassword, learn_at_start};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
@@ -40,6 +40,7 @@ pub(crate) struct Shared {
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Gateway>,
     pub settings: LiveSettings,
+    pub proxy_password: ProxyPassword,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
@@ -163,7 +164,8 @@ impl Engine {
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
             caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
-            contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
+            contexts: Contexts::new(Arc::clone(&ports.credentials), Arc::clone(&jobs.state)),
+            proxy_password: ProxyPassword::new(ports.credentials),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
@@ -276,6 +278,7 @@ impl Core {
 /// scheduling on each kick, checkpointing, and the retention pass.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
     tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
+    tokio::spawn(learn_at_start(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;

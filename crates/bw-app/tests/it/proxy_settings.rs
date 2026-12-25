@@ -58,7 +58,7 @@ async fn the_proxy_follows_the_system_by_default_with_remote_dns_on() {
     assert_eq!(view.proxy_mode, ProxyMode::System);
     assert_eq!(view.proxy_type, ProxyKind::Http);
     assert_eq!(
-        (view.proxy_host, view.proxy_port, view.proxy_user),
+        (view.proxy_host, view.proxy_port, view.proxy_sign_in.user),
         (None, None, None)
     );
     assert!(view.proxy_remote_dns);

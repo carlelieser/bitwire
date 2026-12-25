@@ -9,6 +9,7 @@ mod entries;
 mod keys;
 mod layers;
 mod parse;
+mod password;
 mod policy;
 mod proxy;
 mod table;
@@ -17,17 +18,19 @@ mod values;
 use std::sync::{Arc, RwLock};
 
 use bw_core::api::settings::{SettingSources, SettingsPatch, SettingsView};
-use bw_core::ports::{DomainEvent, StateWrite, StoragePort};
+use bw_core::ports::{DomainEvent, StateWrite};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
 
 use crate::category;
+use crate::engine::Shared;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
+pub(crate) use password::{ProxyPassword, learn_at_start};
 pub(crate) use table::PER_JOB;
 use values::{invalid, refused_value, usable_folder, view};
 
@@ -107,22 +110,17 @@ impl LiveSettings {
     }
 
     /// The settings in effect with the layer of each value.
-    pub fn view(&self) -> SettingsView {
+    pub fn view(&self, is_password_saved: bool) -> SettingsView {
         let current = self.current.read().expect("settings lock");
         SettingsView {
             policy: self.layers.policy(),
-            ..view(&current.settings, current.sources.clone())
+            ..view(&current.settings, current.sources.clone(), is_password_saved)
         }
     }
 
     /// Checks every value, stores the changed keys, then puts them in
     /// effect. Refuses a key a variable or flag sets.
-    pub async fn patch(
-        &self,
-        jobs: &Jobs,
-        storage: &dyn StoragePort,
-        patch: &SettingsPatch,
-    ) -> Result<SettingsView, AppError> {
+    pub async fn patch(&self, shared: &Shared, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let changes = as_map(patch);
         for name in changes.keys() {
@@ -131,14 +129,16 @@ impl LiveSettings {
         let mut next_stored = stored.clone();
         next_stored.extend(changes.clone());
         let next = self.layers.effective(&next_stored)?;
+        let storage = shared.storage.as_ref();
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
         categories::usable_folders(storage, patch, &next.categories).await?;
-        self.apply(jobs, (next, self.layers.sources(&next_stored)), writes(changes))
-            .await?;
+        self.forget_password_if_unset(shared, &next).await?;
+        let next = (next, self.layers.sources(&next_stored));
+        self.apply(&shared.jobs, next, writes(changes)).await?;
         *stored = next_stored;
-        Ok(self.view())
+        Ok(self.view(shared.proxy_password.is_saved()))
     }
 
     /// Forgets what was stored for `keys`, or every key but the category
@@ -146,7 +146,7 @@ impl LiveSettings {
     /// applies; a key a variable or flag sets keeps that value. Refuses a
     /// named key the policy locks; resetting every key leaves those as the
     /// policy sets them.
-    pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
+    pub async fn reset(&self, shared: &Shared, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let explicit = keys.is_some();
         let keys = keys.unwrap_or_else(every_preference);
@@ -159,11 +159,12 @@ impl LiveSettings {
             next_stored.remove(name);
         }
         let next = self.layers.effective(&next_stored)?;
+        self.forget_password_if_unset(shared, &next).await?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
-        self.apply(jobs, (next, self.layers.sources(&next_stored)), writes)
+        self.apply(&shared.jobs, (next, self.layers.sources(&next_stored)), writes)
             .await?;
         *stored = next_stored;
-        Ok(self.view())
+        Ok(self.view(shared.proxy_password.is_saved()))
     }
 
     /// Stores `writes`, and hands the jobs of a category `next` drops back

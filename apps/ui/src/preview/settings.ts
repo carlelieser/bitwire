@@ -31,6 +31,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "proxy.manual.port": undefined,
   "proxy.remote_dns": true,
   "proxy.manual.user": undefined,
+  "proxy.manual.passwordSaved": false,
   "proxy.mode": "system",
   "resume.on_remote_change": "restart",
   "retry.base": "1s",

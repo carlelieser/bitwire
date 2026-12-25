@@ -13,7 +13,11 @@ const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const ALL_KEYS = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
 /** What a reset of every key leaves, as the engine's `kept_by_reset_all`: the categories, and whether the welcome flow is finished. */
 const KEPT_BY_RESET_ALL: ReadonlySet<string> = new Set(["categories.builtin", "categories.user", "welcome.version"]);
-const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key));
+/** Keys a reset never names: whether the proxy's password is saved follows its user. */
+const READ_ONLY: ReadonlySet<string> = new Set(["proxy.manual.passwordSaved"]);
+const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key) && !READ_ONLY.has(key));
+/** The most bytes `proxy.setPassword` takes. */
+const MAX_PASSWORD_BYTES = 1024;
 
 /** A host name or a bracketed IPv6 address, as the engine keeps them. */
 const HOST = /^([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;
@@ -122,6 +126,25 @@ export class FakeSettings {
     return this.publish(next);
   }
 
+  /** As `proxy.setPassword`: refused while no user is set, empty, or too long; the password itself is never kept. */
+  savePassword(password: string): SettingsView {
+    if (password === "") {
+      throw settingRefused("password", "is empty");
+    }
+    if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+      throw settingRefused("password", `may hold at most ${MAX_PASSWORD_BYTES} bytes`);
+    }
+    if (this.view["proxy.manual.user"] === undefined) {
+      throw settingRefused("proxy.manual.user", "is not set");
+    }
+    return this.publish({ ...this.view, "proxy.manual.passwordSaved": true });
+  }
+
+  /** As `proxy.clearPassword`. */
+  clearPassword(): SettingsView {
+    return this.publish({ ...this.view, "proxy.manual.passwordSaved": false });
+  }
+
   private isFixed(key: string): boolean {
     return FIXED.has(this.view.sources[key]?.layer ?? "default");
   }
@@ -133,7 +156,10 @@ export class FakeSettings {
     }
   }
 
-  private publish(next: SettingsView): SettingsView {
+  /** A change that unsets the proxy's user deletes its password, as the engine does. */
+  private publish(changed: SettingsView): SettingsView {
+    const isUserUnset = changed["proxy.manual.user"] === undefined;
+    const next = isUserUnset ? { ...changed, "proxy.manual.passwordSaved": false } : changed;
     const limit = next["limits.download"];
     const hasLimitChanged = limit !== this.view["limits.download"];
     this.view = next;

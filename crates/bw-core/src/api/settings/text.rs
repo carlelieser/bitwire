@@ -68,6 +68,10 @@ pub const KEYS_WITHOUT_DEFAULT: [&str; 4] = [
     "proxy.manual.user",
 ];
 
+/// Keys `settings.get` shows that are derived, not set: `settings.patch`
+/// refuses them.
+pub const READ_ONLY_KEYS: [&str; 1] = ["proxy.manual.passwordSaved"];
+
 /// How `key` is written, or none when it is not a setting.
 pub fn kind_of(key: &str) -> Option<SettingKind> {
     SETTING_KINDS

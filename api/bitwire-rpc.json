@@ -5111,6 +5111,10 @@
               "null"
             ]
           },
+          "proxy.manual.passwordSaved": {
+            "description": "Whether the credential store holds the manual proxy's password, set\nby `proxy.setPassword`; read only, and never in `settings.patch`.",
+            "type": "boolean"
+          },
           "proxy.manual.port": {
             "description": "The manual proxy's port; absent until set.",
             "format": "uint16",
@@ -5226,6 +5230,7 @@
           "proxy.mode",
           "proxy.manual.type",
           "proxy.remote_dns",
+          "proxy.manual.passwordSaved",
           "proxy.bypass",
           "engine.idle_exit",
           "plugins.allow_sideload",
@@ -6857,7 +6862,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.",
+      "summary": "Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`. `proxy.manual.passwordSaved` is read only.",
       "x-scope": "read"
     },
     {
@@ -7334,6 +7339,41 @@
         }
       },
       "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "proxy.setPassword",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "password",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "1 to 1,024 bytes, kept in the credential store in place of any saved before."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Saves the manual proxy's password in the credential store, in place of any saved; never read back. Refused while `proxy.manual.user` is unset.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "proxy.clearPassword",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Deletes the manual proxy's saved password, if there is one.",
       "x-scope": "admin"
     },
     {

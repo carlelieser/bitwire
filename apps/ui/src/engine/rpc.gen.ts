@@ -2187,6 +2187,11 @@ export interface SettingsView {
    */
   "proxy.manual.host"?: string;
   /**
+   * Whether the credential store holds the manual proxy's password, set
+   * by `proxy.setPassword`; read only, and never in `settings.patch`.
+   */
+  "proxy.manual.passwordSaved": boolean;
+  /**
    * The manual proxy's port; absent until set.
    */
   "proxy.manual.port"?: number;
@@ -2866,6 +2871,16 @@ export interface SettingsResetParams {
 }
 
 /**
+ * `proxy.setPassword` params.
+ */
+export interface ProxySetPasswordParams {
+  /**
+   * 1 to 1,024 bytes, kept in the credential store in place of any saved before.
+   */
+  password: Secret;
+}
+
+/**
  * `history.countExpired` params.
  */
 export interface HistoryCountExpiredParams {
@@ -3193,7 +3208,7 @@ export class EngineApi {
   }
 
   /**
-   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.
+   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`. `proxy.manual.passwordSaved` is read only.
    */
   settingsGet(): Promise<SettingsView> {
     return this.caller.call("settings.get") as Promise<SettingsView>;
@@ -3211,6 +3226,20 @@ export class EngineApi {
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * Saves the manual proxy's password in the credential store, in place of any saved; never read back. Refused while `proxy.manual.user` is unset.
+   */
+  proxySetPassword(params: ProxySetPasswordParams): Promise<SettingsView> {
+    return this.caller.call("proxy.setPassword", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * Deletes the manual proxy's saved password, if there is one.
+   */
+  proxyClearPassword(): Promise<SettingsView> {
+    return this.caller.call("proxy.clearPassword") as Promise<SettingsView>;
   }
 
   /**

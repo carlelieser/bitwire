@@ -164,6 +164,8 @@ impl Session {
             plugin if plugin.starts_with("plugin.") => plugins::call(engine, plugin, params).await,
             setting if setting.starts_with("settings.") => settings::call(engine, setting, params).await,
             "history.countExpired" => settings::count_expired(engine, params).await,
+            "proxy.setPassword" => settings::set_proxy_password(engine, params).await,
+            "proxy.clearPassword" => settings::clear_proxy_password(engine).await,
             "events.subscribe" => self.subscribe(params),
             "events.unsubscribe" => self.unsubscribe(params),
             _ => Err(RpcError::new(

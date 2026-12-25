@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use bw_core::api::settings::{CategorySetting, SettingSources, SettingsView};
+use bw_core::api::settings::{CategorySetting, ProxySignInView, SettingSources, SettingsView};
 use bw_core::category::Category;
 use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::setting_rules::SettingRefusal;
@@ -13,7 +13,7 @@ use bw_core::units::{format_duration, format_rate, format_size};
 use super::parse::Refusal;
 use crate::{AppError, Settings};
 
-pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView {
+pub(crate) fn view(settings: &Settings, sources: SettingSources, is_password_saved: bool) -> SettingsView {
     SettingsView {
         connections_per_job: u16::try_from(settings.connections_per_job).unwrap_or(u16::MAX),
         connections_per_host: u16::try_from(settings.connections_per_host).unwrap_or(u16::MAX),
@@ -44,7 +44,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         proxy_host: settings.proxy.host.as_ref().map(ToString::to_string),
         proxy_port: settings.proxy.port,
         proxy_remote_dns: settings.proxy.remote_dns,
-        proxy_user: settings.proxy.user.clone(),
+        proxy_sign_in: sign_in(settings, is_password_saved),
         proxy_bypass: settings.proxy.bypass.entries().map(str::to_owned).collect(),
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
@@ -53,6 +53,13 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         welcome_version: settings.welcome_version,
         sources,
         policy: None,
+    }
+}
+
+fn sign_in(settings: &Settings, is_password_saved: bool) -> ProxySignInView {
+    ProxySignInView {
+        user: settings.proxy.user.clone(),
+        password_saved: is_password_saved,
     }
 }
 
