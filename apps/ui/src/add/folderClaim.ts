@@ -4,6 +4,7 @@
 
 import { engineData } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
+import { message } from "../i18n";
 
 const ROW = /^inputs\[(\d+)\]$/;
 
@@ -23,10 +24,9 @@ export function folderClaimOf(error: unknown): FolderClaim | undefined {
   return entry === undefined ? { torrent: data.jobId } : { torrent: data.jobId, entry: Number(entry) };
 }
 
-/** The Folder field's message, the torrent's name isolated from the words around it; "another download" when its job can't be read. */
+/** The Folder field's message, the torrent's name set apart from the words around it; "another download" when its job can't be read. */
 export function folderClaimText(name: string | undefined): string {
-  const torrent = name === undefined ? "another download" : `\u2068${name}\u2069`;
-  return `This folder is inside the folder of ${torrent}, which holds that download's files. Choose another folder.`;
+  return name === undefined ? message("add-folder-inside-another") : message("add-folder-inside-torrent", { torrent: name });
 }
 
 /** The message for `claim`, reading the torrent's name from its job; a job that can't be read is "another download", never an error. */

@@ -73,11 +73,11 @@ describe("problem", () => {
     const retry = { label: "Retry", does: "retry" };
 
     expect(failed("a.iso", "https://example.com/a.iso")).toEqual({
-      text: "Every numbered name up to a.iso (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
+      text: "Every numbered name up to \u2068a.iso\u2069 (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
       action: retry,
     });
     expect(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).toEqual({
-      text: "Every numbered name up to album (9999) is taken in this folder. Move or remove some of those files, then retry.",
+      text: "Every numbered name up to \u2068album\u2069 (9999) is taken in this folder. Move or remove some of those files, then retry.",
       action: retry,
     });
   });

@@ -1,6 +1,7 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
 import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -47,9 +48,8 @@ const FAILED: Partial<Record<string, Problem>> = {
 
 /** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
-  const rename = /^magnet:/i.test(job.input ?? "") ? "" : ", or rename this download with Edit…";
-  const text = `Every numbered name up to ${job.name ?? ""} (9999) is taken in this folder. Move or remove some of those files${rename}, then retry.`;
-  return { text, action: RETRY };
+  const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
+  return { text: message("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
 }
 
 /** Failures worded from their detail, whatever their kind. */
