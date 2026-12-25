@@ -86,6 +86,7 @@ pub fn on_first_start<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
     tell_refused(app, opened::refused_names(argv), window::MAIN);
     let read = read(&opened::arguments(argv));
     tell_empty(app, read.empty_lists, window::MAIN);
+    tell_elsewhere(app, read.elsewhere_lists, window::MAIN);
     let not_unicode = opened::unreadable_count(argv) + read.not_unicode;
     tell_not_unicode(app, not_unicode, window::MAIN);
     app.state::<Pending>()
@@ -102,16 +103,19 @@ struct Opening {
     refused: Vec<String>,
     /// Lists with no link in them.
     empty: Vec<String>,
+    /// Lists whose every link is on another host.
+    elsewhere: Vec<String>,
     /// How many files' paths aren't valid text.
     not_unicode: usize,
     activation: Activation,
 }
 
 /// The text to open the add dialog with: none when every list given was
-/// empty, or every file's path isn't valid text, which the person is told
-/// instead, never given an empty dialog.
-fn offered(text: String, empty: &[String], not_unicode: usize) -> Option<String> {
-    (!text.is_empty() || (empty.is_empty() && not_unicode == 0)).then_some(text)
+/// empty or had only links on another host, or every file's path isn't
+/// valid text, which the person is told instead, never given an empty
+/// dialog. `told` is how many such things the person is told.
+fn offered(text: String, told: usize) -> Option<String> {
+    (!text.is_empty() || told == 0).then_some(text)
 }
 
 /// A second start of the app brings the main window forward, on the main
@@ -127,17 +131,16 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     let read = (!urls.is_empty()).then(|| read(&urls));
     let not_unicode =
         opened::unreadable_count(&start.argv) + read.as_ref().map_or(0, |read| read.not_unicode);
-    let (text, empty) = read.map_or((None, Vec::new()), |read| {
-        (
-            offered(read.text, &read.empty_lists, not_unicode),
-            read.empty_lists,
-        )
+    let (text, empty, elsewhere) = read.map_or((None, Vec::new(), Vec::new()), |read| {
+        let told = read.empty_lists.len() + read.elsewhere_lists.len() + not_unicode;
+        (offered(read.text, told), read.empty_lists, read.elsewhere_lists)
     });
     let opening = Opening {
         text,
         origin: Origin::Start,
         refused: opened::refused_names(&start.argv),
         empty,
+        elsewhere,
         not_unicode,
         activation: start.activation,
     };
@@ -152,11 +155,16 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
 /// in the window brought forward, by its name.
 pub fn on_dropped<R: Runtime>(app: &AppHandle<R>, urls: &[Url]) {
     let dropped = opened::dropped(urls, opened::read_list);
+    if dropped.network_lines > 0 {
+        logged::left_out_links("a dropped list", dropped.network_lines);
+    }
+    let told = dropped.empty_lists.len() + dropped.elsewhere_lists.len() + dropped.not_unicode;
     let opening = Opening {
-        text: offered(dropped.text, &dropped.empty_lists, dropped.not_unicode),
+        text: offered(dropped.text, told),
         origin: Origin::Person,
         refused: Vec::new(),
         empty: dropped.empty_lists,
+        elsewhere: dropped.elsewhere_lists,
         not_unicode: dropped.not_unicode,
         activation: Activation::by(Trigger::Dock),
     };
@@ -168,7 +176,8 @@ fn open<R: Runtime>(app: &AppHandle<R>, opening: Opening) {
         window::show(app, &opening.activation);
         tell_refused(app, opening.refused, window::MAIN);
         tell_not_unicode(app, opening.not_unicode, window::MAIN);
-        return tell_empty(app, opening.empty, window::MAIN);
+        tell_empty(app, opening.empty, window::MAIN);
+        return tell_elsewhere(app, opening.elsewhere, window::MAIN);
     };
     let dialog = add::window::dialog_label(app);
     let offer = Offer {
@@ -181,6 +190,13 @@ fn open<R: Runtime>(app: &AppHandle<R>, opening: Opening) {
     tell_refused(app, opening.refused, dialog);
     tell_not_unicode(app, opening.not_unicode, dialog);
     tell_empty(app, opening.empty, dialog);
+    tell_elsewhere(app, opening.elsewhere, dialog);
+}
+
+fn tell_elsewhere<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
+    if refusals::tell_elsewhere(app, names, window).is_err() {
+        logged::said("can't tell a window which lists have only links on another host");
+    }
 }
 
 fn tell_refused<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
@@ -205,12 +221,11 @@ fn tell_empty<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) 
 /// what they hold.
 fn read(urls: &[Url]) -> opened::StartText {
     let read = opened::start_text(urls, opened::read_list);
-    let left_out = read.ignored + read.network_lines;
-    if left_out > 0 {
-        logged::counted(
-            "left out of the start's arguments, past 1 MiB or on another host",
-            left_out,
-        );
+    if read.ignored > 0 {
+        logged::counted("left out of the start's arguments, past 1 MiB", read.ignored);
+    }
+    if read.network_lines > 0 {
+        logged::left_out_links("an opened list", read.network_lines);
     }
     read
 }

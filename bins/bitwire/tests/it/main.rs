@@ -19,6 +19,8 @@ mod config_documents;
 #[cfg(unix)]
 mod config_earlier_engine;
 #[cfg(unix)]
+mod config_folder_refusal;
+#[cfg(unix)]
 mod config_not_private;
 mod config_round_trip;
 mod config_show;

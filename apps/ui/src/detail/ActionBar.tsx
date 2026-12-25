@@ -41,7 +41,7 @@ export function ActionBar(props: ActionBarProps) {
     onCleanup(() => observer.disconnect());
   });
   createEffect(() => (parts(), measure()));
-  const overflow = () => overflowGroups(parts().actions, shown());
+  const overflow = () => overflowGroups(parts().actions, shown(), parts().note);
   const open = (label: string, groups: MenuItemSpec[][]) => (event: MouseEvent) => setPopup({ anchor: boxAnchor(event.currentTarget as Element, event.detail === 0), groups, label });
   const press = (item: MenuItemSpec) => (item.items === undefined ? () => props.onSelect(item.id) : open(item.label, [item.items]));
   return (

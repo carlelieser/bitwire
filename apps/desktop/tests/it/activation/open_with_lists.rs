@@ -55,7 +55,7 @@ fn a_lists_lines_on_another_host_are_left_out_and_counted() {
     assert_eq!(app.state::<Pending>().take(Destination::Sheet).text, LINK);
     assert_eq!(
         captured.written(),
-        "bitwire: left out of the start's arguments, past 1 MiB or on another host: 4\n"
+        "bitwire: left out of an opened list: 4 links to files not on this computer's own drives\n"
     );
 }
 

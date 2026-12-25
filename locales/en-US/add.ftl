@@ -56,3 +56,9 @@ add-files-not-unicode = { $count ->
 # An info toast, one for each such file.
 # $name (file name) The file's own name, never its folder.
 add-list-has-no-links = { $name } has no links to add.
+
+## A list of links given to Bitwire whose every link names a file that isn't on one of this computer's own drives: no add dialog opens (FEATURES F-1.3, P-149).
+
+# An info toast, one for each such file.
+# $name (file name) The file's own name, never its folder.
+add-list-all-elsewhere = None of the links in { $name } can be added: they name files that aren't on one of this computer's own drives.
