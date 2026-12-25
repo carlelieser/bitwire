@@ -4,6 +4,7 @@ import { press } from "../app/ui.ts";
 import { fixtureById } from "../fixtures/catalog.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
+import { waitFor } from "../run/wait.ts";
 import { copyThroughEditor } from "./steps/clipboard.ts";
 import { addThroughDialog, machineOf, openAndType, waitForGone, waitForProbed } from "./steps/dialogs.ts";
 import { downloadedFile, expectedDigest, fixtureUrl, listDownloads, osSize } from "./steps/files.ts";
@@ -110,7 +111,28 @@ const ADD3 = {
   told: spec("3.2", [`${ADD_DIALOG}, messages, Nothing to add: "\"Nothing to add: these links are already in downloads.\" when every checked row is a skipped duplicate" … "Disabled"`, 'DESIGN, Field message (P-113): "A button that is unavailable stays focusable, is announced as unavailable, and is described by the message that says why."'], "Download unavailable (disabled, or aria-disabled=\"true\" while focusable), and the line \"Nothing to add: these links are already in downloads.\" beside it", "S3"),
   skipped: spec("3.1", [`${ADD_DIALOG}, messages: "Skipped rows excluded"`], "still one job for the URL; no new file", "S2"),
   again: spec("4.1", [`${F11}: "A URL equal to an existing job's prompts: skip / add again / replace."`], "two jobs; the second file saved under a free name (small (1).bin)", "S2"),
+  twice: spec("5.1", [`${ADD_DIALOG}, duplicates: "until it is built, every row is asked about, checked or not, and a link given twice in one add shows no line; the add makes one download of it, from the first of its rows"`, "P-98 (#372): one add makes one download of a link, whatever the rows send"], "the link already a download, typed twice, every offered Add again chosen: Download makes one new download, not two", "S2"),
 };
+
+/** Types the existing link twice, chooses Add again on every row that offers it, and counts the new downloads. */
+async function stepTwice(context: ScenarioContext, url: string): Promise<boolean> {
+  const before = (await engineOf(context).jobs()).length;
+  const typed = await openAndType(context, [url, url]);
+  const app = await context.launchedApp();
+  const offers = await app.browser.$('[role="alertdialog"]').$$('.//*[normalize-space(.)="Add again"][not(*)]');
+  for (const offer of offers) await offer.click();
+  const shots = await context.evidence.step("step5-twice-dialog", app);
+  await clickDownload(app, 5_000);
+  await waitForGone(app.browser, "#add-inputs", 5_000);
+  // A second download would come at once with the first; 10 s without it is the one-download answer.
+  const hasSecond = async () => ((await engineOf(context).jobs()).length >= before + 2 ? true : undefined);
+  const isSettled = await waitFor("a second new download", 10_000, hasSecond).then(() => true, () => false);
+  const added = (await engineOf(context).jobs()).length - before;
+  shots.push(...(await context.evidence.step("step5-twice-added", app)));
+  const observed = `rows offering Add again: ${offers.length}; new downloads: ${added}${isSettled ? "" : " (no second came within 10 s)"}\n${typed.dialog}`;
+  context.record.verify(ADD3.twice, { isMet: added === 1, observed, evidence: shots });
+  return added === 1;
+}
 
 /** The selected segment's label in the add dialog, if any. */
 function selectedSegment(browser: WebdriverIO.Browser): Promise<string> {
@@ -169,7 +191,8 @@ async function runAdd03(context: ScenarioContext): Promise<boolean> {
   const isAgain = jobs.length === 2 && copy.sha256 === expectedDigest(fixtureById("FX-SMALL"));
   const againShot = await context.evidence.step("step4-added-again", app);
   record.verify(ADD3.again, { isMet: isAgain, observed: `${jobs.map((j) => j.name).join(", ")}; ${copy.describe()}`, evidence: againShot });
-  return isSkipped && isAgain;
+  const isOnce = await stepTwice(context, url);
+  return isSkipped && isAgain && isOnce;
 }
 
 export const ADD_SCENARIOS: Scenario[] = [
