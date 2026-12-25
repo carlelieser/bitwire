@@ -119,6 +119,8 @@ fn main() -> ExitCode {
     };
     let code = runtime.block_on(serve());
     runtime.shutdown_timeout(EXIT_WAIT);
+    // A clean exit: the crash reports are pruned as a finished run's.
+    bw_crash::end_runs();
     code
 }
 

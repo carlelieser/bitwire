@@ -4,7 +4,7 @@
 //! process is played here by a lock this test holds on a file of its own,
 //! as the system tells one open file's lock from another's.
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::path::Path;
 
 use bw_core::time::Timestamp;
@@ -105,4 +105,34 @@ fn a_report_of_an_earlier_process_with_a_running_ones_id_is_pruned() {
     // four have the places left.
     let kept = of_process_1(21..30).chain([ours(30, 0)]);
     assert_eq!(names_in(&folder), sorted(kept));
+}
+
+#[test]
+fn this_runs_own_lock_is_held_while_it_runs() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let _reports = held(dir.path());
+    let own = dir
+        .path()
+        .join(format!("crashes/run-{}-0.lock", std::process::id()));
+
+    let tried = File::open(own).expect("this run's lock").try_lock();
+
+    assert!(matches!(tried, Err(TryLockError::WouldBlock)), "{tried:?}");
+}
+
+#[test]
+fn a_process_that_cannot_hold_its_lock_writes_no_report() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folder = dir.path().join("crashes");
+    std::fs::create_dir(&folder).expect("folder");
+    let taken = File::create(folder.join(format!("run-{}-7.lock", std::process::id()))).expect("lock");
+    taken.try_lock().expect("the lock is free");
+    let reports = Reports::in_data_dir(dir.path());
+
+    let is_held = reports.hold_run(Timestamp(7));
+    let kept = reports.keep(&report_of(Process::Engine), Timestamp(8));
+
+    assert!(is_held.is_err());
+    assert!(kept.is_err());
+    assert_eq!(reports.list().expect("list"), []);
 }

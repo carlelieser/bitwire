@@ -23,7 +23,7 @@ use bw_core::time::Timestamp;
 use module::Places;
 
 pub use fatal::{Fatal, caught, fatal_here};
-pub use folder::{KEPT, NOT_FATAL_PER_RUN, Reports, Saved};
+pub use folder::{KEPT, NOT_FATAL_PER_RUN, Reports, Saved, end_runs};
 pub use frames::{SymbolTurn, symbol_turn};
 pub use report::{Channel, Frame, Location, Process, Report};
 
@@ -51,8 +51,9 @@ impl Switch {
 /// from in this run, at most [`NOT_FATAL_PER_RUN`] in all, and a fatal one
 /// unless its folder cannot be written. It holds this run's lock in that
 /// folder from now on ([`Reports::hold_run`]); a process that cannot hold
-/// it writes no report. The hook it replaces runs after it, so the panic
-/// is still written to stderr as before.
+/// it writes no report. A process that exits cleanly calls [`end_runs`]
+/// as it does. The hook it replaces runs after it, so the panic is still
+/// written to stderr as before.
 pub fn install(reports: Reports, process: Process, wall: Wall) -> Switch {
     let switch = Switch::default();
     // A folder the lock cannot be held in is one no report is written to.

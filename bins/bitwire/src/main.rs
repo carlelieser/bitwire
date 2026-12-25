@@ -12,5 +12,8 @@ async fn main() -> ExitCode {
     let mut err = std::io::stderr();
     let mut console = Console::new(&mut out, &mut err).with_terminal(Terminal::detect());
     let connector = |global: &_| LocalEngine::new(global).keeping_crash_reports();
-    ExitCode::from(bitwire::run(std::env::args_os(), &mut console, connector).await)
+    let code = bitwire::run(std::env::args_os(), &mut console, connector).await;
+    // A clean exit: the crash reports are pruned as a finished run's.
+    bw_crash::end_runs();
+    ExitCode::from(code)
 }

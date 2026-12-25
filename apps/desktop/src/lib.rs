@@ -150,10 +150,12 @@ pub fn run() {
 }
 
 /// What the shell does as the run goes: on quitting, removes the
-/// notifications no later run can answer.
+/// notifications no later run can answer, and prunes the crash reports as
+/// a finished run's.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     if let RunEvent::Exit = event {
         notify::stop(app);
+        bw_crash::end_runs();
     }
     #[cfg(target_os = "macos")]
     on_macos_event(app, &event);

@@ -69,3 +69,17 @@ fn the_warning_counts_each_report_left_out_and_is_none_before_any_is() {
     assert_eq!(before, None);
     assert_eq!(reports.warning().as_deref(), Some("3 more not written"));
 }
+
+#[test]
+fn a_crash_before_ten_places_leaves_room_for_all_ten() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let reports = held(dir.path());
+    reports
+        .keep(&report_of(Process::Engine), Timestamp(0))
+        .expect("kept");
+
+    keep_not_fatal(&reports, 1..=10);
+
+    assert_eq!(fatal_by_time(&reports).len(), 11);
+    assert_eq!(reports.warning(), None);
+}

@@ -2,7 +2,7 @@
 //! one report at a time, so no thread removes a report another is writing.
 
 use std::cell::Cell;
-use std::fs::File;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -79,14 +79,19 @@ impl Held {
         self.written.iter().any(|saved| saved.time == time)
     }
 
-    /// Whether a report not known to be fatal is past this run's cap, and
-    /// counted only.
-    pub(super) fn is_capped(&mut self) -> bool {
+    /// Counts a report not known to be fatal as not written when this run
+    /// is past its cap; whether it was.
+    pub(super) fn count_if_capped(&mut self) -> bool {
         let is_capped = self.not_fatal >= NOT_FATAL_PER_RUN;
         if is_capped {
             self.not_written += 1;
         }
         is_capped
+    }
+
+    /// Gives back this run's lock, removing its file first: the run is over.
+    pub(super) fn release(self) {
+        drop(fs::remove_file(self.folder.join(self.lock.name())));
     }
 
     pub(super) fn add(&mut self, saved: Saved, fatal: bool) {

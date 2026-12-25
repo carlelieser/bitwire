@@ -63,7 +63,15 @@ impl RunLock {
 pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
     let path = folder.join(&lock.name);
     for _ in 0..TRIES {
-        let file = open(&path, true)?;
+        let file = match open(&path, true) {
+            Ok(file) => file,
+            // A name another's pruning left delete-pending, on Windows.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                std::thread::yield_now();
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         match file.try_lock() {
             // Another's pruning can remove the file before it is held.
             Ok(()) if path.try_exists()? => return Ok(file),
@@ -90,7 +98,9 @@ pub(super) fn running(folder: &Path, names: &[String], ours: &str) -> Vec<RunLoc
 }
 
 /// Whether the lock at `path` is held; one this process can hold is
-/// removed, held until it is gone.
+/// removed, held until it is gone, and only while `path` still names the
+/// file it holds: another's pruning can remove that file and its process
+/// make its lock again under the same name meanwhile.
 fn is_held(path: &Path) -> bool {
     let file = match open(path, false) {
         Ok(file) => file,
@@ -98,11 +108,56 @@ fn is_held(path: &Path) -> bool {
     };
     match file.try_lock() {
         Ok(()) => {
-            drop(fs::remove_file(path));
+            if is_same_file(&file, path) {
+                drop(fs::remove_file(path));
+            }
             false
         }
         Err(TryLockError::WouldBlock | TryLockError::Error(_)) => true,
     }
+}
+
+/// Whether `path` names the file `file` has open; not when either cannot
+/// be told.
+fn is_same_file(file: &File, path: &Path) -> bool {
+    let named = File::open(path).ok().and_then(|named| identity(&named));
+    named.is_some() && named == identity(file)
+}
+
+/// The file's device and inode.
+#[cfg(unix)]
+fn identity(file: &File) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = file.metadata().ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+/// The file's volume and index, which std does not give on stable.
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "GetFileInformationByHandle has no safe wrapper")]
+fn identity(file: &File) -> Option<(u32, u32, u32)> {
+    use std::mem::MaybeUninit;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+
+    let mut information = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+    // SAFETY: the handle is `file`'s own, open while it is borrowed here;
+    // the call fills the whole structure when it returns nonzero, and the
+    // structure is read only then.
+    let information = unsafe {
+        if GetFileInformationByHandle(file.as_raw_handle(), information.as_mut_ptr()) == 0 {
+            return None;
+        }
+        information.assume_init()
+    };
+    let index = (information.nFileIndexHigh, information.nFileIndexLow);
+    Some((information.dwVolumeSerialNumber, index.0, index.1))
+}
+
+/// No system here tells a file's identity, so no lock is removed.
+#[cfg(not(any(unix, windows)))]
+fn identity(_file: &File) -> Option<()> {
+    None
 }
 
 /// The lock file at `path`, the owner's alone on unix; made when `create`
@@ -113,4 +168,25 @@ fn open(path: &Path, create: bool) -> io::Result<File> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path)
+}
+
+// Unix only: on Windows a removed file can keep its name while it is open.
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+
+    use super::{is_same_file, open};
+
+    #[test]
+    fn a_lock_made_again_under_its_name_is_not_the_file_held() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("run-1-0.lock");
+        let held = open(&path, true).expect("a lock");
+        assert!(is_same_file(&held, &path));
+
+        fs::remove_file(&path).expect("removed by another's pruning");
+        let _again = open(&path, true).expect("made again");
+
+        assert!(!is_same_file(&held, &path));
+    }
 }

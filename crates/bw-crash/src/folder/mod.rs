@@ -5,7 +5,8 @@
 //! of the folder holds, so nothing is ever written over. Each writing
 //! process holds its run's lock there; a run writes at most
 //! [`NOT_FATAL_PER_RUN`] reports not known to be fatal, and the newest
-//! [`KEPT`] of the runs that are over are kept, never a running one's.
+//! [`KEPT`] of the runs that are over are kept, never a running one's:
+//! pruned as each process starts, after each write, and at a clean exit.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -51,7 +52,8 @@ impl Reports {
 
     /// Holds this run's lock in the folder, `run-<pid>-<start>.lock`, for
     /// as long as the process runs, making the folder as [`Self::keep`]
-    /// does, and removes the locks of runs that are over. A process writes
+    /// does, then prunes it as after a write: the oldest beyond [`KEPT`] of
+    /// the runs that are over go, and so do their locks. A process writes
     /// a report only into a folder it holds its lock in: [`Self::keep`]
     /// refuses one anywhere else. Held already, it is held still.
     pub fn hold_run(&self, start: Timestamp) -> io::Result<()> {
@@ -65,9 +67,10 @@ impl Reports {
         private_folder(&self.folder)?;
         let lock = RunLock::new(std::process::id(), start);
         let file = lock::hold(&self.folder, &lock)?;
-        let names = self.names()?;
-        drop(lock::running(&self.folder, &names, lock.name()));
         run.held.push(Held::new(self.folder.clone(), lock, file));
+        // Whatever the setting: the runs that are over may have left more
+        // than their share, and this one may write none.
+        drop(self.remove_oldest(run.held.last()));
         Ok(())
     }
 
@@ -123,13 +126,13 @@ impl Reports {
         };
         private_folder(&self.folder)?;
         let at = Timestamp(at.0.max(0));
-        if !report.fatal && (held.is_capped() || held.wrote_at(at)) {
+        if !report.fatal && (held.count_if_capped() || held.wrote_at(at)) {
             return Ok(());
         }
         let text = serde_json::to_vec_pretty(report).map_err(io::Error::other)?;
         let saved = self.write_new(next, at, &text)?;
         held.add(saved, report.fatal);
-        self.remove_oldest(held)
+        self.remove_oldest(Some(held))
     }
 
     /// Writes `text` under this process's next name of `at` that no file
@@ -167,14 +170,16 @@ impl Reports {
     /// ones alike, never one of a running process's: this run's, whatever
     /// the clock said when they were written, and those another process
     /// holds its run's lock for. They take their places first. The lock of
-    /// a run that is over goes too.
-    fn remove_oldest(&self, held: &Held) -> io::Result<()> {
+    /// a run that is over goes too. `ours` is this run, none once it is over.
+    fn remove_oldest(&self, ours: Option<&Held>) -> io::Result<()> {
         let names = self.names()?;
-        let running = lock::running(&self.folder, &names, held.lock.name());
+        let own_lock = ours.map_or("", |held| held.lock.name());
+        let running = lock::running(&self.folder, &names, own_lock);
         let mut others = Vec::new();
         let mut kept = 0;
         for saved in names.iter().filter_map(|name| Saved::of_file(name)) {
-            if held.wrote(saved.name()) || running.iter().any(|lock| lock.covers(&saved)) {
+            let is_ours = ours.is_some_and(|held| held.wrote(saved.name()));
+            if is_ours || running.iter().any(|lock| lock.covers(&saved)) {
                 kept += 1;
             } else {
                 others.push(saved);
@@ -195,6 +200,24 @@ impl Reports {
             names.extend(entry?.file_name().into_string().ok());
         }
         Ok(names)
+    }
+}
+
+/// Ends this process's runs as it exits cleanly: gives back each folder's
+/// run lock, then prunes the folder as one of runs that are over, so its
+/// newest [`KEPT`] of them are kept once the process quits. A panic after
+/// this writes no report.
+pub fn end_runs() {
+    let Some(_here) = WritingHere::enter() else {
+        return;
+    };
+    let mut run = Run::now();
+    for held in run.held.drain(..) {
+        let reports = Reports {
+            folder: held.folder.clone(),
+        };
+        held.release();
+        drop(reports.remove_oldest(None));
     }
 }
 
