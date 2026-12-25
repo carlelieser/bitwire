@@ -175,6 +175,10 @@ impl AuthChallenge {
     }
 }
 
+/// A failure's message for a reply, boxed so the failure stays small.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyMessage(pub String);
+
 /// An adapter error: what the job fails with if retries run out, and how to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterFailure {
@@ -192,6 +196,10 @@ pub struct AdapterFailure {
     /// What the server answered, redacted, for a failure that has an answer
     /// to show; boxed, as most failures have none.
     pub response: Option<Box<ProbeResponse>>,
+    /// `message` without the operating system's own error text, for a
+    /// reply that is not a job's own log (#294); `None` when `message`
+    /// holds none.
+    pub reply_message: Option<Box<ReplyMessage>>,
 }
 
 impl AdapterFailure {
@@ -205,6 +213,30 @@ impl AdapterFailure {
             storage: None,
             challenge: None,
             response: None,
+            reply_message: None,
+        }
+    }
+
+    /// The failure with `reply` as the message a reply to a caller shows.
+    #[must_use]
+    pub fn with_reply_message(self, reply: String) -> Self {
+        Self {
+            reply_message: Some(Box::new(ReplyMessage(reply))),
+            ..self
+        }
+    }
+
+    /// The failure as a reply to a caller shows it: its message without
+    /// the operating system's text.
+    #[must_use]
+    pub fn for_reply(self) -> Self {
+        match self.reply_message {
+            Some(message) => Self {
+                message: message.0,
+                reply_message: None,
+                ..self
+            },
+            None => self,
         }
     }
 

@@ -18,6 +18,7 @@ mod lossy_owed_work;
 mod non_utf8;
 mod owner_only;
 mod privacy_scan;
+mod probe_proxy_text;
 mod proxy_unusable;
 mod refreshed_origin;
 mod request_changes;
