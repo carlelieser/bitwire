@@ -96,7 +96,8 @@ pub fn outcome(checkpointed: rusqlite::Result<()>) -> Checkpoint {
 
 fn fault_kind(error: &rusqlite::Error) -> StorageErrorKind {
     match error.sqlite_error_code() {
-        Some(ErrorCode::SystemIoFailure | ErrorCode::DiskFull) => StorageErrorKind::Io,
+        Some(ErrorCode::DiskFull) => StorageErrorKind::NoSpace,
+        Some(ErrorCode::SystemIoFailure) => StorageErrorKind::Io,
         Some(ErrorCode::PermissionDenied | ErrorCode::ReadOnly) => StorageErrorKind::PermissionDenied,
         _ => StorageErrorKind::Other,
     }

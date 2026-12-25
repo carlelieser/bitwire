@@ -5569,7 +5569,7 @@
           },
           {
             "const": "io",
-            "description": "Reading or writing the disk failed, as a store's I/O error or full\ndisk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).",
+            "description": "Reading or writing the disk failed, as a store's I/O error does\n(SQLite's `SQLITE_IOERR*`); a full disk is `NoSpace`.",
             "type": "string"
           }
         ]

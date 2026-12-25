@@ -2,8 +2,8 @@
 //! the store, whose copy taken before the migration still holds the
 //! context. The engine scrubs once no such commit has come for 1 s, at
 //! most 5 s after the first, and only its scrub clears the mark (#607). A
-//! checkpoint that fails on disk is logged when it happens; a busy one is
-//! not.
+//! checkpoint that fails on disk is logged when it happens, by its kind;
+//! a busy one is not.
 
 use std::time::Duration;
 
@@ -144,6 +144,24 @@ async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     let lines = store_lines(&opened);
     assert_eq!(lines.len(), 1, "{lines:?}");
     let is_named = lines[0].starts_with("store_checkpoint_failed { kind: io }");
+    assert!(is_named, "{lines:?}");
+    assert_eq!(opened.mark().await.as_deref(), Some("1"));
+    opened.engine.stop().await;
+}
+
+/// A full disk, as the store names `SQLITE_FULL` (#634).
+#[tokio::test]
+async fn a_commit_whose_checkpoint_finds_the_disk_full_is_logged_as_no_space() {
+    let (_folders, opened) = Folders::opened().await;
+    let failed = Checkpoint::Failed(StorageErrorKind::NoSpace);
+    opened.store.report_checkpoints(failed);
+
+    let removed = opened.engine.remove(JOB, Data::Keep).await;
+
+    assert!(removed.is_ok(), "{removed:?}");
+    let lines = store_lines(&opened);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let is_named = lines[0].starts_with("store_checkpoint_failed { kind: no_space }");
     assert!(is_named, "{lines:?}");
     assert_eq!(opened.mark().await.as_deref(), Some("1"));
     opened.engine.stop().await;
