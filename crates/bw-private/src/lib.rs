@@ -48,7 +48,7 @@ pub use acl::{
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
     is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
-    lets_others_write_list, lets_others_write_unix, trusted_sids,
+    lets_others_write_list, lets_others_write_own, lets_others_write_unix, trusted_sids,
 };
 pub use checked::CheckedFolder;
 pub use client::{FileRefusal, FileStat, decide_file, read_private};
