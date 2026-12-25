@@ -1,8 +1,5 @@
-//! Writing bencode, the inverse of decoding.
-
 use super::Value;
 
-/// The bencode of `value`, dictionary entries in their given order.
 pub fn encode(value: &Value<'_>) -> Vec<u8> {
     let mut output = Vec::new();
     write_value(value, &mut output);

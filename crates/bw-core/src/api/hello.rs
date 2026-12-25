@@ -1,13 +1,11 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The API version this engine speaks by default.
 pub const API_VERSION: u32 = 1;
 
-/// Every API version this engine can speak, newest first.
+/// Newest first.
 pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
 
-/// The most names `api.hello` lists in `methods`.
 pub const MAX_HELLO_METHODS: usize = 256;
 
 /// What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:
@@ -29,7 +27,6 @@ pub struct ClientInfo {
     pub version: String,
 }
 
-/// `api.hello` parameters; the first call on every connection.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloParams {
     pub token: String,
@@ -69,7 +66,6 @@ pub struct HelloResult {
     pub methods: Vec<String>,
 }
 
-/// The newest version both sides speak.
 pub fn select_version(client: &[u32]) -> Option<u32> {
     SUPPORTED_VERSIONS
         .iter()

@@ -1,6 +1,3 @@
-//! `tls.insecure_hosts` entries: exact host names and IP addresses only,
-//! matched without regard to case or port.
-
 use bw_core::insecure_hosts::InsecureHosts;
 use url::Url;
 

@@ -1,6 +1,3 @@
-//! The record a job starts from: queued, with nothing done and nothing of
-//! its own, which a caller changes only where its job differs.
-
 use std::path::PathBuf;
 
 use super::{JobConflict, JobRecord};
@@ -11,9 +8,7 @@ use crate::path::ConflictPolicy;
 use crate::time::Timestamp;
 use crate::torrent::{SeedLimit, SwarmOptions};
 
-/// Everything of a queued job but its id, queue, and input, which
-/// [`JobRecord::queued`] puts in place of these placeholders. Its options
-/// are their types' defaults, written out because `Default` is not const.
+/// Written out because `Default` is not const.
 const NOTHING_DONE: JobRecord = JobRecord {
     id: JobId::from_parts(0, 0),
     queue: QueueId::from_parts(0, 0),
@@ -63,8 +58,6 @@ const NOTHING_DONE: JobRecord = JobRecord {
 };
 
 impl JobRecord {
-    /// A queued job for `input` that has done nothing yet: no name, folder,
-    /// options, or category, created at time zero, first in its queue.
     pub fn queued(id: JobId, queue: QueueId, input: Locator) -> Self {
         Self {
             id,

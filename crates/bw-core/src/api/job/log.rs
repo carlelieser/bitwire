@@ -1,13 +1,9 @@
-//! The job log as `job.get` returns it with `include: ["log"]`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::listing::encoded_len;
 use crate::log::{JobLog, LogEvent, LogLevel, LoggedEntry};
 
-/// The most bytes of entries a log view holds, as JSON: the newest that
-/// fit; `hasEarlier` says any older were left out (ARCHITECTURE §9.2).
 pub const MAX_LOG_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -43,7 +39,6 @@ impl From<&LoggedEntry> for LogEntryView {
 }
 
 impl From<&JobLog> for JobLogView {
-    /// The newest entries whose JSON fits [`MAX_LOG_BYTES`], oldest first.
     fn from(log: &JobLog) -> Self {
         let mut room = MAX_LOG_BYTES;
         let mut entries = Vec::new();

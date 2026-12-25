@@ -39,8 +39,6 @@ pub fn paused(reason: PauseReason, resume_step: Option<StepIndex>) -> State {
     State::Paused { reason, resume_step }
 }
 
-/// One representative of every state, with every pause reason, paused both
-/// before and during post-processing.
 pub fn all_states() -> Vec<State> {
     let mut states = vec![
         State::Queued,
@@ -62,7 +60,6 @@ pub fn all_states() -> Vec<State> {
     states
 }
 
-/// One representative of every event, with every pause reason and resume scope.
 pub fn all_events() -> Vec<Event> {
     let mut events = vec![
         Event::SlotGranted,

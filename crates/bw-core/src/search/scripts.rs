@@ -1,11 +1,6 @@
-//! The Unicode data search words depend on beyond normalization and case.
-
 use std::ops::RangeInclusive;
 
-/// Combining marks search ignores: the generic diacritics of every script,
-/// and the optional vowel and cantillation marks of Hebrew and Arabic.
-/// Marks a script spells words with, such as Devanagari's vowel signs or
-/// Japanese's voicing marks, are kept.
+/// Marks a script spells words with, such as Devanagari's vowel signs, are kept.
 const ACCENTS: [RangeInclusive<char>; 8] = [
     '\u{0300}'..='\u{036F}',
     '\u{1AB0}'..='\u{1AFF}',
@@ -17,9 +12,6 @@ const ACCENTS: [RangeInclusive<char>; 8] = [
     '\u{0670}'..='\u{0670}',
 ];
 
-/// Lower-case letters that fold to other letters: dotless i and final
-/// sigma to their usual forms, sharp s as full case folding spells it,
-/// and Latin letters whose stroke no decomposition removes.
 const LETTER_FOLDS: [(char, &str); 8] = [
     ('ı', "i"),
     ('ς', "σ"),
@@ -31,8 +23,6 @@ const LETTER_FOLDS: [(char, &str); 8] = [
     ('ŧ', "t"),
 ];
 
-/// Scripts written without spaces between words: Han, Hiragana,
-/// Katakana, Thai, Lao, Khmer, and Myanmar.
 const UNSPACED: [RangeInclusive<char>; 14] = [
     '\u{0E00}'..='\u{0EFF}',
     '\u{1000}'..='\u{109F}',

@@ -1,5 +1,3 @@
-//! Wire types of `job.counts`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

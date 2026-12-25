@@ -1,6 +1,4 @@
-//! `api/text-rule.json` must hold the tables the rule for invisible
-//! characters reads; a client without them reads that file. Run this test
-//! with `BITWIRE_BLESS=1` to rewrite it after the tables change.
+//! Run with `BITWIRE_BLESS=1` to rewrite `api/text-rule.json` after the tables change.
 
 use std::path::PathBuf;
 

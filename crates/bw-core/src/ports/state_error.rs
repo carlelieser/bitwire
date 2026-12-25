@@ -1,36 +1,22 @@
-//! How a [`StatePort`](super::StatePort) call failed.
-
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StateErrorKind {
-    /// A write refers to a queue, job, or resource that does not exist, or
-    /// deletes a queue that jobs are still in.
     MissingParent,
-    /// A write gives a record a value only one may hold, which another
-    /// holds, such as a job's add key.
     Taken,
-    /// The database was written by a newer engine.
     NewerSchema,
-    /// The database's applied migrations, or this engine's, skip a
-    /// version, so migrating would leave a change out without saying so.
+    /// Migrating would leave a change out without saying so.
     SchemaGap,
-    /// A stored value no longer decodes; the store is damaged.
     Corrupt,
-    /// A read no store can answer: a page after a cursor of another order.
-    /// `job.list` decodes a cursor in the order it reads, so this never
-    /// answers a client; met, it is the engine's bug and reported as one.
+    /// `job.list` decodes cursors in its own order, so meeting this is an engine bug.
     InvalidQuery,
-    /// A write holds a path that is not valid Unicode, which no stored
-    /// text names exactly, so nothing of the commit is written (#598).
+    /// No stored text names it exactly, so nothing of the commit is written.
     PathNotUnicode,
-    /// The disk under the store is full (SQLite's `SQLITE_FULL`).
     NoSpace,
     Io,
 }
 
 impl StateErrorKind {
-    /// The kind as text a person reads.
     pub fn name(self) -> &'static str {
         match self {
             Self::MissingParent => "missing_parent",

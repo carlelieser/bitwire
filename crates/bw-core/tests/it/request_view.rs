@@ -1,6 +1,3 @@
-//! What `job.get` shows of a job's request: its method, when it is fetched
-//! over HTTP, the response it last got, and its options.
-
 use bw_core::api::request::{RequestMethod, RequestView};
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;

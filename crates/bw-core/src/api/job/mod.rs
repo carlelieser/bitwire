@@ -1,6 +1,3 @@
-//! Jobs as clients see them, and the parameters and results of the
-//! `job.*` methods.
-
 mod checksum;
 mod log;
 mod params;

@@ -1,6 +1,3 @@
-//! Torrents whose pieces two written files share, for the part store's
-//! tests.
-
 use bw_core::torrent::Metainfo;
 use bw_testkit::torrent::{TorrentBuilder, Version};
 

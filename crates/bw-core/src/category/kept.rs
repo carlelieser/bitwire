@@ -1,6 +1,3 @@
-//! A job category sorting could not move (ARCHITECTURE §9.2): its folder
-//! stayed because its category's would pass a folder's bound.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +20,6 @@ pub struct FolderKept {
 }
 
 impl FolderKept {
-    /// Kept because `category`'s folder is too long.
     pub fn too_long(category: &str) -> Self {
         Self {
             reason: FolderKeptReason::TooLong,

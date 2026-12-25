@@ -1,12 +1,8 @@
-//! Notifications pushed to `events.subscribe` subscribers (ARCHITECTURE §9.4).
-//! Each carries `seq`, which counts up per subscription.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::{JobErrorView, JobState, JobView};
 
-/// The notification methods; `events.subscribe` filters by these names.
 pub const EVENT_KINDS: [&str; 10] = [
     "job.added",
     "job.removed",
@@ -20,11 +16,9 @@ pub const EVENT_KINDS: [&str; 10] = [
     "events.resync",
 ];
 
-/// The events the engine keeps for each subscriber that has not read them;
-/// one that falls further behind is sent `events.resync` (ARCHITECTURE §9.4).
+/// A subscriber that falls further behind than this is sent `events.resync`.
 pub const SUBSCRIBER_BUFFER: usize = 1_024;
 
-/// `events.subscribe`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SubscribeParams {
     /// Event names to receive; all of them when absent. `events.resync` is
@@ -38,7 +32,6 @@ pub struct SubscribeResult {
     pub subscription: u64,
 }
 
-/// `events.unsubscribe`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UnsubscribeParams {
     pub subscription: u64,

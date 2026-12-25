@@ -1,7 +1,4 @@
-//! The status and headers of a probe's response, as a job keeps and shows
-//! them (ARCHITECTURE §5, Last response). Only the value of a header that
-//! is not known to carry a secret is kept, so the stored form is safe in a plain
-//! table.
+//! A header's value is kept only when it is known to carry no secret.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,17 +6,11 @@ use url::Url;
 
 use crate::bounded::OriginText;
 
-/// Most distinct header names kept; the lines of the rest are counted in
-/// `omittedHeaders`.
 pub const MAX_HEADERS: usize = 64;
-/// Longest header name kept, in bytes; a header with a longer one is omitted.
 pub const MAX_NAME_BYTES: usize = 128;
-/// Longest header value kept, in bytes; a longer one is cut and flagged.
 pub const MAX_VALUE_BYTES: usize = 256;
 
-/// Headers whose values are kept: none of them names a person, a session, or
-/// a link. Any other header, `Set-Cookie`, `WWW-Authenticate`, `Location`, and
-/// an echoed `Authorization` among them, keeps its name alone.
+/// None of these names a person, a session, or a link.
 const OPEN_HEADERS: &[&str] = &[
     "accept-ranges",
     "age",
@@ -78,11 +69,7 @@ fn is_zero(count: &u32) -> bool {
 }
 
 impl ProbeResponse {
-    /// Keeps `status` and `headers`, withholding the values that may be
-    /// secret and capping what is kept. A name sent several times is one
-    /// entry, with its first value and how many lines carried it, and the
-    /// headers whose values are kept come before the others, so a flood of
-    /// one cannot push the headers that matter past the cap.
+    /// Kept headers come first, so a flood of one cannot push them past the cap.
     pub fn capture<'a>(status: u16, headers: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
         let mut groups: Vec<Group<'a>> = Vec::new();
         let mut omitted: usize = 0;
@@ -113,8 +100,6 @@ impl ProbeResponse {
         }
     }
 
-    /// Names the site that answered after redirects: `answered`'s origin
-    /// when it is not `link`'s, with nothing else of the URL.
     #[must_use]
     pub fn answered_from(self, link: &Url, answered: &Url) -> Self {
         let is_other = answered.origin() != link.origin();
@@ -125,7 +110,6 @@ impl ProbeResponse {
     }
 }
 
-/// The lines of one header name.
 struct Group<'a> {
     name: &'a str,
     value: &'a [u8],

@@ -1,6 +1,3 @@
-//! What a job keeps of its probe's response: values only of headers that
-//! are not known to carry a secret, and a bounded amount of them.
-
 use bw_core::response::{MAX_HEADERS, MAX_NAME_BYTES, MAX_VALUE_BYTES, ProbeResponse};
 
 fn capture(headers: &[(&str, &[u8])]) -> ProbeResponse {

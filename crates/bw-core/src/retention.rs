@@ -1,6 +1,3 @@
-//! How long finished downloads stay in the history (FEATURES F-3.4,
-//! `history.retention`): the setting's text, and which jobs it has run out for.
-
 use std::fmt;
 use std::str::FromStr;
 use std::time::Duration;
@@ -12,30 +9,23 @@ use crate::ports::HistoryCut;
 use crate::time::Timestamp;
 use crate::trusted_time::Verdict;
 
-/// The most days a policy keeps history for: a hundred years.
 pub const MAX_DAYS: u32 = 36_500;
 
-/// The most items a policy keeps.
 pub const MAX_ITEMS: u32 = 1_000_000;
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
-/// What history `history.retention` keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Retention {
     #[default]
     Forever,
-    /// Finished jobs for this many days after they finished.
     Days(u32),
-    /// The newest this many finished jobs.
     Items(u32),
 }
 
 impl Retention {
-    /// Which complete jobs this policy has run out for at `now`: those
-    /// that started to age more than its days before `now`, or those
-    /// beyond its count by the completion order, never by a time. `None`
-    /// keeps every job.
+    /// By completion order for a count, never by a time. `None` keeps every
+    /// job.
     pub fn cut(self, now: Timestamp) -> Option<HistoryCut> {
         match self {
             Self::Forever => None,
@@ -48,21 +38,13 @@ impl Retention {
     }
 }
 
-/// Which complete jobs a policy removes under a verdict on the clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
-    /// Those a pass removes now.
     pub now: Option<HistoryCut>,
-    /// While a wall clock reading ahead is watched, for days: those that
-    /// go once it is believed, and the running time still to watch it.
     pub pending: Option<(HistoryCut, Duration)>,
 }
 
 impl Retention {
-    /// What a pass removes under `verdict`, the retention pass and its
-    /// dry run alike. Items go by the completion order alone, so no
-    /// reading of the clock holds them; days go by the time `verdict` lets
-    /// the history age by, if any.
     pub fn select(self, verdict: Verdict) -> Selection {
         let now = match self {
             Self::Items(items) => Some(HistoryCut::BeyondNewest(items)),
@@ -92,7 +74,6 @@ impl fmt::Display for Retention {
 impl FromStr for Retention {
     type Err = RetentionRule;
 
-    /// `forever`, `<N>d`, `1 item`, or `<N> items`, in any case.
     fn from_str(text: &str) -> Result<Self, RetentionRule> {
         let text = text.trim().to_ascii_lowercase();
         if text == "forever" {
@@ -164,7 +145,6 @@ pub enum RetentionRule {
     TooSmall { range: CountRange },
 }
 
-/// Words that follow the setting's name.
 impl fmt::Display for RetentionRule {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

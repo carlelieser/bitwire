@@ -1,5 +1,3 @@
-//! Parameters and results of the `job.*` methods other than `job.add`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -11,15 +9,10 @@ use crate::ports::Probe;
 use crate::sidecar::Published;
 use crate::text_bounds::{CutTexts, JobText, cut_owned};
 
-/// The most jobs one `job.list` page holds.
 pub const MAX_PAGE: u32 = 1_000;
 pub const DEFAULT_PAGE: u32 = 100;
-/// The most jobs `job.list`'s `ids` names.
 pub const MAX_IDS: usize = 1_000;
 
-/// `job.move`: moves jobs to another queue, among the others, or both;
-/// moves none when an id is unknown. The jobs keep their order among
-/// themselves. Without `to` or `before`, jobs that change queue go last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveParams {
     #[serde(flatten)]
@@ -101,8 +94,6 @@ pub enum SortDirection {
     Descending,
 }
 
-/// `job.list`: jobs oldest first, a page at a time; with filters, only
-/// the jobs that match every one given (FEATURES F-3.4).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListParams {
@@ -184,7 +175,6 @@ pub struct ListResult {
     pub total: Option<u64>,
 }
 
-/// `job.probe`: what a download of `input` would be, without adding it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProbeParams {
     pub input: String,

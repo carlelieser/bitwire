@@ -4,47 +4,32 @@ use std::fmt;
 use super::bencode::{DecodeError, DecodeErrorKind};
 use super::limits::{MAX_FILES, MAX_METAINFO_BYTES, MAX_PATH_DEPTH};
 
-/// Why bytes are not a torrent the engine accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetainfoErrorKind {
-    /// Larger than `MAX_METAINFO_BYTES`.
     TooLarge,
     Bencode(DecodeErrorKind),
     NotADictionary,
     MissingInfo,
     MissingName,
-    /// `meta version` names a version other than 2.
     UnsupportedVersion,
-    /// Neither a v1 file list nor a v2 file tree.
     MissingFiles,
     InvalidFile,
     InvalidFileTree,
-    /// A path with no component left once `.`, `..`, and empty ones are out.
     EmptyPath,
     PathTooDeep,
-    /// The files' paths, spelled out, are past `MAX_PATH_COMPONENTS` or
-    /// `MAX_PATH_BYTES`.
     PathsTooLong,
-    /// A symlink (BEP 47) with bytes of its own.
     SymlinkWithData,
     TooManyFiles,
-    /// The sizes add up past what a file system can hold.
     SizeOverflow,
     InvalidPieceLength,
-    /// `pieces` is not one SHA-1 per piece.
     InvalidPieces,
     TooManyPieces,
-    /// A v2 file's piece layer is missing its hashes or does not hash to
-    /// the file's `pieces root`.
     InvalidPieceLayers,
-    /// A hybrid torrent's v1 files and v2 files disagree.
     HybridMismatch,
-    /// Metadata peers sent is not of the torrent the job names.
     InfoHashMismatch,
 }
 
 impl MetainfoErrorKind {
-    /// The reason, as a person reads it; a bound it names is the one held.
     pub fn reason(self) -> Cow<'static, str> {
         match self {
             Self::TooLarge => {
@@ -75,7 +60,6 @@ impl MetainfoErrorKind {
     }
 }
 
-/// `number` with a comma before each group of three digits.
 fn grouped(number: usize) -> String {
     let digits = number.to_string();
     let mut written = String::with_capacity(digits.len() + digits.len() / 3);
@@ -89,11 +73,9 @@ fn grouped(number: usize) -> String {
     written
 }
 
-/// A torrent the engine refuses, and the file the refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MetainfoError {
     pub kind: MetainfoErrorKind,
-    /// The index of the file, in the torrent's own order.
     pub file: Option<usize>,
 }
 

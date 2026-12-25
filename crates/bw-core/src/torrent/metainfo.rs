@@ -1,9 +1,4 @@
-//! A torrent as the engine holds it: a `.torrent` file (BEP 3, BEP 52) or
-//! the info dictionary peers sent for a magnet link (BEP 9), checked
-//! against every bound in `limits`. It keeps the info dictionary's bytes
-//! as they were sent and the v2 piece layers, which is all a swarm needs
-//! to join; trackers and web seeds are `Sources`, which only the engine
-//! uses (FEATURES F-2.10, "Trackers and web seeds").
+//! The info dictionary's bytes are kept as sent, so they hash as sent.
 
 use std::ops::Range;
 
@@ -23,31 +18,22 @@ use super::trackers::Sources;
 
 mod view;
 
-/// One file of a torrent, in the torrent's own order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TorrentFile {
-    /// Where the file goes below the job's folder, in the torrent's
-    /// [`Folders`]; `None` for a file that is never written (padding or a
-    /// symlink). [`Metainfo::path`] spells it out.
     pub place: Option<Placed>,
     pub size: u64,
-    /// Where the file starts in the torrent's piece space.
     pub offset: u64,
     pub attributes: Attributes,
-    /// The root of its v2 hash tree; `None` in a v1 torrent and for an
-    /// empty file.
     pub pieces_root: Option<[u8; 32]>,
 }
 
 impl TorrentFile {
-    /// Whether the file has bytes on disk: padding is zeros no one keeps,
-    /// and a symlink could lead out of the job's folder.
+    /// Padding is zeros no one keeps, and a symlink could lead out of the job's folder.
     pub fn is_written(&self) -> bool {
         !(self.attributes.is_padding || self.attributes.is_symlink)
     }
 }
 
-/// A checked torrent.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Metainfo {
     info_hashes: InfoHashes,
@@ -57,9 +43,7 @@ pub struct Metainfo {
     files: Vec<TorrentFile>,
     folders: Folders,
     is_private: bool,
-    /// The info dictionary, byte for byte as it was hashed.
     info: Bytes,
-    /// Where v1's `pieces` lie in `info`.
     v1_pieces: Option<Range<usize>>,
     piece_layers: PieceLayers,
 }
@@ -79,13 +63,10 @@ fn top_dict<'a>(bytes: &'a [u8]) -> Result<Dict<'a>, MetainfoError> {
 }
 
 impl Metainfo {
-    /// Checks the bytes of a `.torrent` file.
     pub fn parse(bytes: &[u8]) -> Result<Self, MetainfoError> {
         Self::parse_with_sources(bytes).map(|(torrent, _)| torrent)
     }
 
-    /// Checks the bytes of a `.torrent` file, and reads the trackers and
-    /// web seeds it names.
     pub fn parse_with_sources(bytes: &[u8]) -> Result<(Self, Sources), MetainfoError> {
         let root = top_dict(bytes)?;
         let info = root
@@ -102,19 +83,13 @@ impl Metainfo {
         Ok((torrent, Sources::of_torrent(&root)))
     }
 
-    /// Checks an info dictionary the engine itself stored for a magnet
-    /// link once its hashes were checked; it carries no trackers, and v2
-    /// piece layers come from peers. Bytes from anywhere else go through
-    /// [`Metainfo::from_fetched_info`], which checks them against the
-    /// hashes first.
+    /// Only for bytes the engine stored after checking their hashes; anything else goes through
+    /// [`Metainfo::from_fetched_info`].
     pub fn from_stored_info(bytes: &[u8]) -> Result<Self, MetainfoError> {
         Self::checked_info(bytes)
     }
 
-    /// Checks an info dictionary peers sent for the torrent `named` names
-    /// (BEP 9): its bytes are hashed as sent and compared with every hash
-    /// named before any of them is decoded, and the torrent they hold must
-    /// carry each of those hashes.
+    /// The bytes are hashed and compared before any of them is decoded.
     pub fn from_fetched_info(bytes: &[u8], named: &InfoHashes) -> Result<Self, MetainfoError> {
         if bytes.len() > MAX_METAINFO_BYTES {
             return Err(error(MetainfoErrorKind::TooLarge));
@@ -163,7 +138,6 @@ impl Metainfo {
     }
 }
 
-/// Where `inner`, a slice of `outer`, lies in it.
 fn range_in(outer: &[u8], inner: &[u8]) -> Range<usize> {
     let start = (inner.as_ptr() as usize).saturating_sub(outer.as_ptr() as usize);
     start..start + inner.len()

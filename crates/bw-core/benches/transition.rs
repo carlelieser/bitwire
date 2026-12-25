@@ -1,5 +1,3 @@
-//! State machine cost per event along a full job lifecycle.
-
 use std::hint::black_box;
 
 use bw_core::job::{Event, State, transition};

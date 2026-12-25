@@ -1,13 +1,9 @@
-//! The part store's header (A-87): its format, read back as written, and
-//! refused whole when any part of it does not fit.
-
 use bw_core::torrent::{DamagedHeader, PartStoreLayout, SlotTable};
 
 use crate::support::part_store::five_shared;
 
 const PIECE: u64 = 16 * 1024;
 
-/// A store's size large enough for every slot.
 const LARGE: u64 = 1 << 30;
 
 fn read(layout: &PartStoreLayout, header: &[u8], size: u64) -> Result<Option<SlotTable>, DamagedHeader> {
@@ -92,8 +88,7 @@ fn a_count_past_the_store_s_size_is_refused_whatever_bytes_were_read() {
     );
 }
 
-/// A header naming every shared piece and one more, as long as its count
-/// says, so only the room's bound refuses it.
+/// As long as its count says, so only the room's bound refuses it.
 fn past_the_room(layout: &PartStoreLayout) -> Vec<u8> {
     let mut table = SlotTable::new(layout.clone());
     for piece in [1, 2, 3, 4, 6] {
@@ -105,8 +100,6 @@ fn past_the_room(layout: &PartStoreLayout) -> Vec<u8> {
     header
 }
 
-/// A header naming pieces 4 and 1, with one edit per check it must fail:
-/// the edited header, the store's size, and the damage expected.
 fn damaged(layout: &PartStoreLayout) -> Vec<(&'static str, Vec<u8>, u64, DamagedHeader)> {
     let mut table = SlotTable::new(layout.clone());
     for piece in [4, 1] {

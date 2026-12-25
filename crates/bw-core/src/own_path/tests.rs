@@ -4,8 +4,7 @@ use super::{Form, Home, Roots, Style, in_full, in_home};
 use crate::location::{Surroundings, locate};
 use crate::paths::{self, Endpoint};
 
-/// The comparison is a pure function of the style, so every style is
-/// tested on every platform (A-123 R5).
+/// A pure function of the style, so every style is tested on every platform.
 mod comparison {
     use super::*;
 
@@ -87,7 +86,6 @@ mod comparison {
     }
 }
 
-/// An absolute home on this platform, and roots in it.
 fn in_temp_home() -> (PathBuf, Roots) {
     let home = std::env::temp_dir().join("h0me-of-al");
     let data = home.join("x");
@@ -120,8 +118,6 @@ fn an_own_path_is_logged_from_the_home_mark_and_shown_in_full() {
     );
 }
 
-/// A pipe's name and a runtime socket's are a hash of the data folder's
-/// path, so of the account name (A-141): the log names the record.
 #[test]
 fn the_endpoint_is_logged_by_its_record_never_its_hashed_name() {
     const HASH: &str = "0123456789abcdef";
@@ -151,7 +147,6 @@ fn the_endpoint_is_logged_by_its_record_never_its_hashed_name() {
     }
 }
 
-/// A path under the endpoint would carry its hashed name into the log.
 #[test]
 #[should_panic(expected = "nothing is joined on the endpoint")]
 fn nothing_is_joined_on_the_endpoint() {
@@ -183,8 +178,6 @@ fn without_a_home_every_path_is_written_as_it_is() {
     assert_eq!(roots.data().to_string(), data.display().to_string());
 }
 
-/// The engine names its data folder by its resolved path (ARCHITECTURE
-/// §9.1): a home given through a link is told by its resolved path too.
 #[test]
 fn a_folder_in_the_resolved_home_is_logged_from_the_home_mark() {
     let given = std::env::temp_dir().join("h0me-of-al");
@@ -210,9 +203,6 @@ fn a_folder_in_the_resolved_home_is_logged_from_the_home_mark() {
     );
 }
 
-/// Off a terminal stderr names no path at all (A-140): each own path by
-/// its folder's role, which the client that started the engine writes in
-/// full again with the folders it asked for.
 #[test]
 fn a_line_with_no_path_names_each_folder_by_its_role_and_a_client_fills_it_in() {
     let home = std::env::temp_dir().join("h0me-of-al");

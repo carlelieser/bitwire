@@ -1,14 +1,10 @@
-//! The built-in categories (FEATURES F-3.3) as they start: the extensions
-//! a person can change, and the media types, which are fixed.
 //! `api/builtin-categories.json` lists the same table for clients.
 
-/// One built-in category as it ships.
 pub(super) struct Builtin {
     pub id: &'static str,
     pub name: &'static str,
     pub extensions: &'static [&'static str],
-    /// Media types, lowercase, exact or a prefix ending in `*`, such as
-    /// `video/*`.
+    /// Lowercase; exact, or a prefix ending in `*`.
     pub media_types: &'static [&'static str],
 }
 

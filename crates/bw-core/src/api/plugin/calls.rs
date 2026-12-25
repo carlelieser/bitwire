@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use super::CapabilityName;
 use crate::plugin::PluginChange;
 
-/// `plugin.inspect`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInspectParams {
@@ -12,8 +11,7 @@ pub struct PluginInspectParams {
     pub path: String,
 }
 
-/// `plugin.install`: the package `plugin.inspect` read, bound to what the
-/// person reviewed by its digest.
+/// The digest binds the install to the package the person reviewed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInstallParams {
@@ -23,14 +21,12 @@ pub struct PluginInstallParams {
     pub package_hash: String,
 }
 
-/// `plugin.enable`, `plugin.disable`, and `plugin.logs`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginIdParams {
     pub id: String,
 }
 
-/// `plugin.uninstall`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginUninstallParams {
@@ -40,7 +36,6 @@ pub struct PluginUninstallParams {
     pub keep_credentials: bool,
 }
 
-/// `plugin.grant` and `plugin.revoke`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCapabilityParams {

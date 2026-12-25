@@ -1,7 +1,3 @@
-//! A swarm job's part store as a session reads it at join: the header
-//! checked against the pieces the job holds, and any damage refused as
-//! `internal` (A-87, A-89).
-
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
@@ -40,7 +36,6 @@ fn job(have: &[u32]) -> (SwarmJob, Arc<Metainfo>) {
     (job, torrent)
 }
 
-/// A header naming `pieces`, in that slot order.
 fn header(torrent: &Metainfo, pieces: &[u64]) -> Vec<u8> {
     let mut table = SlotTable::new(PartStoreLayout::of(torrent));
     for piece in pieces {

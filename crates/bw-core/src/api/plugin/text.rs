@@ -1,25 +1,16 @@
-//! Bounds on the strings a plugin chooses, so a hostile package cannot
-//! flood a client (PLUGINS §3.2).
+//! Bounds so a hostile package cannot flood a client.
 
-/// `name`.
 pub const MAX_NAME_CHARS: usize = 64;
-/// `description`, `publisher.name`, `license`.
 pub const MAX_SHORT_TEXT_CHARS: usize = 280;
-/// `homepage`.
 pub const MAX_URL_CHARS: usize = 2048;
-/// Each entry of a scope list: a host, a key, a program.
 pub const MAX_SCOPE_ITEM_CHARS: usize = 255;
-/// Entries of one scope list shown.
 pub const MAX_SCOPE_ITEMS: usize = 64;
 
-/// `text` as every client shows plugin text (PLUGINS §7.5): Cc, Cf, Zl
-/// and Zp left out and the ends trimmed, so a name cannot pose as
-/// another, then cut to `limit` characters, a cut ending in `…`.
+/// Drops Cc, Cf, Zl and Zp so a name cannot pose as another.
 pub fn bounded(text: &str, limit: usize) -> String {
     crate::text::shown_within(text, limit)
 }
 
-/// Up to [`MAX_SCOPE_ITEMS`] of `items`, each bounded.
 pub fn bounded_list<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     items
         .into_iter()

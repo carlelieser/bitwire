@@ -1,9 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// What an extension backs (PLUGINS §2): each kind is one exported
-/// interface of `bitwire:plugin`. A release candidate may leave a kind's
-/// interface out, and a manifest naming it is then refused (PLUGINS §10).
+/// A release candidate may leave a kind's interface out; a manifest naming it is
+/// then refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ExtensionKind {
     Resolver,
@@ -18,7 +17,6 @@ pub enum ExtensionKind {
 }
 
 impl ExtensionKind {
-    /// In the order of PLUGINS §2's table.
     pub const ALL: [Self; 9] = [
         Self::Resolver,
         Self::Protocol,
@@ -31,7 +29,6 @@ impl ExtensionKind {
         Self::Ui,
     ];
 
-    /// The manifest's `kind`, which is also the exported interface's name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Resolver => "resolver",
@@ -57,11 +54,8 @@ impl fmt::Display for ExtensionKind {
     }
 }
 
-/// The most bytes an extension name holds.
 pub const MAX_EXTENSION_NAME_BYTES: usize = 32;
 
-/// An extension's `name`: `[a-z0-9-]{1,32}`, `main` when the manifest gives
-/// none. The host passes it to every call (PLUGINS §2, §3.1).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ExtensionName(String);
 
@@ -75,7 +69,6 @@ impl ExtensionName {
     }
 }
 
-/// A string that is not an extension name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtensionNameError;
 

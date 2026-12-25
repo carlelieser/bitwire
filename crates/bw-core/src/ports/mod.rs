@@ -1,9 +1,4 @@
-//! Interfaces the core depends on; adapters implement them (ARCHITECTURE §6).
-//!
-//! Ports are used as trait objects, so async methods go through
-//! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
-//! `RequestSignerPort`, `PostProcessPort`) are added with their first
-//! adapters.
+//! Ports are trait objects, so async methods go through `async_trait`.
 
 mod clock;
 mod committed;

@@ -1,7 +1,3 @@
-//! v2 piece layers (BEP 52): a `.torrent`'s `piece layers` hold, for each
-//! file larger than a piece, one SHA-256 per piece that hashes up to the
-//! file's `pieces root`.
-
 use std::collections::{BTreeMap, HashMap};
 
 use bytes::Bytes;
@@ -11,11 +7,8 @@ use super::error::{MetainfoError, MetainfoErrorKind};
 use super::info::Info;
 use super::merkle::{Node, root_of_layer};
 
-/// The layer of each file that has one, by the file's index.
 pub(crate) type PieceLayers = BTreeMap<usize, Bytes>;
 
-/// Every v2 file larger than a piece has a layer that hashes to its
-/// `pieces root`; the layers are kept, copied out of `layers`.
 pub(crate) fn check_piece_layers(info: &Info<'_>, layers: &Dict<'_>) -> Result<PieceLayers, MetainfoError> {
     let by_root: HashMap<&[u8], &[u8]> = layers
         .entries()

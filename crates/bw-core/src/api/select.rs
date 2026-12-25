@@ -1,11 +1,8 @@
-//! Which jobs a `job.*` command changes.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobState;
 
-/// The most job ids one command takes.
 pub const MAX_COMMAND_IDS: usize = 250_000;
 
 /// The jobs a command changes: give `ids` or `filter`, not both.

@@ -1,6 +1,4 @@
-//! The record a job starts from holds its id, queue, and input as given,
-//! and its options as their types' defaults: the start record writes them
-//! out, so a default that changes must change there too.
+//! The start record writes these defaults out, so a default that changes must change there too.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;

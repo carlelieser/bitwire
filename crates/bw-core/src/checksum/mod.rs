@@ -1,5 +1,3 @@
-//! Expected digests and where they came from (ARCHITECTURE §5, §7.6).
-
 use std::fmt;
 use std::ops::Range;
 
@@ -13,8 +11,8 @@ pub use bounds::{
     with_found, with_pieces,
 };
 
-/// A checksum algorithm. Algorithms outside the built-in set are carried by
-/// name for verifier plugins.
+/// Algorithms outside the built-in set are carried by name for verifier
+/// plugins.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Algorithm {
     Md5,
@@ -25,7 +23,6 @@ pub enum Algorithm {
     Other(String),
 }
 
-/// Built-in algorithms: name and digest length in bytes.
 const BUILT_IN: [(Algorithm, &str, usize); 5] = [
     (Algorithm::Md5, "md5", 16),
     (Algorithm::Sha1, "sha1", 20),
@@ -35,9 +32,7 @@ const BUILT_IN: [(Algorithm, &str, usize); 5] = [
 ];
 
 impl Algorithm {
-    /// Parses a name case-insensitively. Dashes are ignored in telling a
-    /// built-in algorithm, so `SHA-256` is `sha256`; a verifier plugin's
-    /// name keeps them, so `XXH-128` is `xxh-128` wherever it is shown.
+    /// Dashes are ignored only for built-in algorithms; a plugin's name is shown as given.
     pub fn from_name(name: &str) -> Self {
         let lowercase = name.to_ascii_lowercase();
         let undashed: String = lowercase.chars().filter(|&character| character != '-').collect();
@@ -54,12 +49,10 @@ impl Algorithm {
         }
     }
 
-    /// Digest length in bytes, when the algorithm is built in.
     pub fn digest_len(&self) -> Option<usize> {
         built_in(self).map(|(_, _, length)| *length)
     }
 
-    /// MD5 and SHA-1 are flagged as weak in the UI.
     pub fn is_weak(&self) -> bool {
         matches!(self, Self::Md5 | Self::Sha1)
     }
@@ -75,7 +68,6 @@ impl fmt::Display for Algorithm {
     }
 }
 
-/// Raw digest bytes.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Digest(Vec<u8>);
 
@@ -84,7 +76,6 @@ impl Digest {
         Self(bytes)
     }
 
-    /// Parses hexadecimal, case-insensitively.
     pub fn from_hex(hex: &str) -> Option<Self> {
         let is_even = hex.len().is_multiple_of(2);
         let is_hex = hex.bytes().all(|byte| byte.is_ascii_hexdigit());
@@ -107,7 +98,6 @@ impl Digest {
     }
 }
 
-/// Value of an ASCII hex digit; callers check `is_ascii_hexdigit` first.
 fn hex_value(digit: u8) -> u8 {
     match digit {
         b'0'..=b'9' => digit - b'0',
@@ -122,22 +112,16 @@ impl fmt::Debug for Digest {
     }
 }
 
-/// What part of the file a checksum covers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ChecksumScope {
     WholeFile,
-    /// A piece: a Metalink or torrent piece, or one `Content-Digest` response.
     Range(Range<u64>),
 }
 
-/// Where an expected checksum came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChecksumOrigin {
     User,
-    /// A probe's header, such as `Repr-Digest`.
     Header,
-    /// The `Content-Digest` of a body from byte 0 that covers the whole
-    /// file; later probes do not replace it.
     Body,
     Metalink,
     Sidecar,
@@ -170,23 +154,19 @@ impl ChecksumOrigin {
     }
 }
 
-/// An expected digest, and what the last verification computed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Checksum {
     pub algorithm: Algorithm,
     pub expected: Digest,
     pub scope: ChecksumScope,
-    /// The resource whose bytes it covers; `None` for the job's only one.
-    /// Jobs with several resources (torrents, v0.3) name it.
+    /// `None` for the job's only resource; jobs with several, such as torrents,
+    /// name it.
     pub resource: Option<ResourceId>,
     pub origin: ChecksumOrigin,
-    /// The digest the file had when last hashed; differs from `expected`
-    /// after a mismatch.
     pub actual: Option<Digest>,
     pub verified_at: Option<Timestamp>,
 }
 
-/// An expected digest that cannot be right for its algorithm.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChecksumError {
     pub algorithm: Algorithm,
@@ -202,7 +182,6 @@ impl fmt::Display for ChecksumError {
 impl std::error::Error for ChecksumError {}
 
 impl Checksum {
-    /// A whole-file checksum from a hex digest that [`fits`] its algorithm.
     pub fn whole_file(
         algorithm: Algorithm,
         hex: &str,
@@ -225,10 +204,7 @@ impl Checksum {
         })
     }
 
-    /// A whole-file checksum as people write one: `algorithm:hex`, or bare
-    /// hex whose length names the algorithm (32 digits MD5, 40 SHA-1, 64
-    /// SHA-256, 128 SHA-512). BLAKE3 needs its prefix, as its digests are
-    /// as long as SHA-256's.
+    /// BLAKE3 needs its prefix, as its digests are as long as SHA-256's.
     pub fn from_text(text: &str, origin: ChecksumOrigin) -> Result<Self, ChecksumError> {
         let text = text.trim();
         let (algorithm, hex) = match text.split_once(':') {
@@ -239,12 +215,10 @@ impl Checksum {
         Self::whole_file(algorithm, hex, origin)
     }
 
-    /// Whether the last verification found the file matches.
     pub fn is_verified(&self) -> bool {
         self.verified_at.is_some()
     }
 
-    /// Whether the last verification found a different digest.
     pub fn is_mismatch(&self) -> bool {
         self.actual
             .as_ref()
@@ -252,7 +226,6 @@ impl Checksum {
     }
 }
 
-/// Letters, digits, and dashes, as in `sha-256` or `xxh3`.
 fn is_algorithm_name(name: &str) -> bool {
     let is_named = name
         .bytes()
@@ -260,7 +233,6 @@ fn is_algorithm_name(name: &str) -> bool {
     is_named && name.bytes().any(|byte| byte.is_ascii_alphabetic())
 }
 
-/// The built-in algorithm a bare hex digest of `length` digits is taken for.
 fn algorithm_of_length(length: usize) -> Algorithm {
     let guessed = [
         Algorithm::Md5,

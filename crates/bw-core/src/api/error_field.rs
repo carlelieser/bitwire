@@ -1,5 +1,3 @@
-//! The parameter an RPC error is about (ARCHITECTURE §9.3, `data.field`).
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -122,7 +120,6 @@ impl From<ProxyField> for ErrorField {
 }
 
 impl ErrorField {
-    /// The field a refused text of a job is, if a call can give it.
     pub fn of_text(text: JobText) -> Option<Self> {
         match text {
             JobText::Input => Some(Self::Input),

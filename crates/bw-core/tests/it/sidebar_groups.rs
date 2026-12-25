@@ -1,7 +1,3 @@
-//! The sidebar's groups of states (FEATURES §5 "Sidebar") in
-//! `api/sidebar-groups.json`, which the UI's tests run too: each engine
-//! state is in one group, and the file names no other.
-
 use bw_core::job::JobState;
 use serde::Deserialize;
 

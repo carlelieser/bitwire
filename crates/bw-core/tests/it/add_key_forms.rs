@@ -1,6 +1,3 @@
-//! The forms an add key's fingerprint takes a folder in (ARCHITECTURE
-//! §9.2): the system's bytes, tagged by their encoding.
-
 use bw_core::add_key::wide_form;
 
 #[test]

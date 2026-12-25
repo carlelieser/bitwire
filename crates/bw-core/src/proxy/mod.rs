@@ -1,6 +1,3 @@
-//! Which proxy a connection goes through (FEATURES F-2.5, ARCHITECTURE
-//! §12.3): the mode, the manual proxy, and the hosts that bypass it.
-
 mod bypass;
 
 use std::fmt;
@@ -52,53 +49,38 @@ pub enum PasswordRemoved {
     FixedLayer,
 }
 
-/// A proxy the person named, ready to connect to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManualProxy {
     pub kind: ProxyKind,
     pub host: Host<String>,
     pub port: u16,
-    /// For `socks5`: the proxy looks up the target's name, so it is never
-    /// looked up here. HTTP `CONNECT` always names the target.
     pub remote_dns: bool,
 }
 
-/// What a connection's proxy comes from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ProxyUse {
-    /// The system's proxy. Not built yet (F-2.5): connections go direct, as
-    /// before proxies existed.
+    /// Not supported yet: connections go direct.
     #[default]
     System,
     Manual(ManualProxy),
-    /// Manual mode without a host or port: a connection the proxy would
-    /// carry fails as `network` / `proxy_not_set` without connecting;
-    /// loopback and bypassed hosts still go direct (ARCHITECTURE §12.4).
     Unusable,
     None,
 }
 
-/// The proxy settings a connection is made under.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProxySettings {
     pub using: ProxyUse,
     pub bypass: Bypass,
 }
 
-/// How one connection reaches its target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Direct,
     Through(ManualProxy),
-    /// None: the connection fails without connecting.
     Unusable,
 }
 
 impl ProxySettings {
-    /// The route to `target`, decided on its name or address before any
-    /// lookup: loopback and bypassed hosts go direct, under an unusable
-    /// proxy too; any other goes through the proxy, or nowhere when it is
-    /// unusable.
     pub fn route_for<S: AsRef<str>>(&self, target: &Host<S>) -> Route {
         let proxy = match &self.using {
             ProxyUse::Manual(proxy) => Some(proxy),
@@ -112,14 +94,12 @@ impl ProxySettings {
     }
 }
 
-/// The manual proxy's key a refused setting is about (`data.field`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyField {
     Host,
     Port,
 }
 
-/// A proxy host that is not one host name or IP address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidProxyHost;
 
@@ -134,8 +114,6 @@ impl fmt::Display for InvalidProxyHost {
 
 impl std::error::Error for InvalidProxyHost {}
 
-/// `text` as a proxy's host: a name in lower case with IDNA applied, or an
-/// IP address, with or without the brackets of an IPv6 one.
 pub fn proxy_host(text: &str) -> Result<Host<String>, InvalidProxyHost> {
     if let Ok(address) = text.parse::<IpAddr>() {
         return Ok(match address {

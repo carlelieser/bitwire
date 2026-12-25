@@ -1,6 +1,3 @@
-//! The one rule for how much a result lists: the first entries, within a
-//! count and a size, each encoded once.
-
 use std::cell::Cell;
 
 use bw_core::api::add::MAX_ADD_ROWS;
@@ -83,7 +80,6 @@ fn an_entry_larger_than_the_bytes_lists_nothing() {
     assert!(rule.first(entries(1)).expect("listed").is_empty());
 }
 
-/// An entry that counts how often it is encoded.
 struct Counted<'a>(&'a Cell<usize>);
 
 impl Serialize for Counted<'_> {

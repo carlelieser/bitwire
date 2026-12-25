@@ -1,18 +1,9 @@
-//! Which origins a job's secrets may reach (ARCHITECTURE §9.2): cookies,
-//! headers, a credential, and a plugin's answers go to one origin (scheme,
-//! host, and port) only; the user agent and referrer go anywhere.
-
 use crate::locator::Locator;
 use crate::request::RequestContext;
 
 use super::{RequestField, RequestRefusal};
 
-/// Refuses secrets given once for several inputs when the
-/// inputs that take them are on more than one origin (scheme, host, and
-/// port), so no site gets another's secrets; they are checked in the
-/// order a refusal names them.
-/// `takes(index, field)` says whether `inputs[index]` takes the shared
-/// `field` rather than its own. A magnet or file is an origin of its own.
+/// So no site gets another's secrets.
 pub fn check_one_origin(
     shared: &RequestContext,
     inputs: &[Locator],
@@ -36,10 +27,7 @@ pub fn check_one_origin(
     Ok(())
 }
 
-/// Refuses `input` as a job's new link when it is on another origin than
-/// the one the job's secrets are bound to, while the job holds any, so
-/// they never reach a site they were not given for. The user agent and
-/// referrer may move. The refusal names the first secret held.
+/// So secrets never reach a site they were not given for.
 pub fn check_moved(context: &RequestContext, input: &Locator) -> Result<(), RequestRefusal> {
     let is_same_origin = context.origin.as_ref() == Some(&input.origin());
     let Some(field) = held(context).next().filter(|_| !is_same_origin) else {
@@ -52,8 +40,6 @@ pub fn check_moved(context: &RequestContext, input: &Locator) -> Result<(), Requ
     Err(RequestRefusal::new(field, reason))
 }
 
-/// The options `context` holds that only their own origin may receive,
-/// in the order a refusal names them.
 fn held(context: &RequestContext) -> impl Iterator<Item = RequestField> {
     context.held_secrets().into_iter().map(RequestField::from)
 }

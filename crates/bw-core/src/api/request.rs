@@ -1,6 +1,3 @@
-//! Wire types of a job's request options (F-2.6), as `job.add` and
-//! `job.probe` take them and `job.get` shows them.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -247,8 +244,6 @@ pub struct CookiesView {
 }
 
 impl RequestView {
-    /// What a job with link `input` sends with `context`, and the response
-    /// it last got.
     pub fn of(input: &Locator, context: &RequestContext, last_response: Option<ProbeResponse>) -> Self {
         let is_http = matches!(input, Locator::Url(url) if matches!(url.scheme(), "http" | "https"));
         Self {
@@ -279,7 +274,6 @@ impl From<&RequestContext> for RequestView {
     }
 }
 
-/// The pairs of a `Cookie` value; a pair's name is what comes before `=`.
 fn cookie_names(cookies: &str) -> CookiesView {
     let pairs: Vec<&str> = cookies
         .split(';')

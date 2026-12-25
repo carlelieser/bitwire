@@ -1,8 +1,3 @@
-//! Where in a settings file something is, as a refusal names it in place
-//! of quoting the file (A-123, A-150).
-
-/// The line and column, from 1, of the byte `at` of `text`; the column
-/// counts characters.
 pub fn line_and_column(text: &str, at: usize) -> (usize, usize) {
     let before = text.get(..at).unwrap_or(text);
     let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
@@ -10,12 +5,8 @@ pub fn line_and_column(text: &str, at: usize) -> (usize, usize) {
     (line, before[line_start..].chars().count() + 1)
 }
 
-/// Why a file that TOML must be written in UTF-8 is not TOML.
 pub const NOT_UTF8: &str = "not UTF-8";
 
-/// `bytes` as text, or the line and column, from 1, of the first byte that
-/// is not UTF-8 (#457): where a refusal says it stopped, quoting none of
-/// the file.
 pub fn utf8_or_position(bytes: &[u8]) -> Result<&str, (usize, usize)> {
     std::str::from_utf8(bytes).map_err(|error| {
         let before = std::str::from_utf8(&bytes[..error.valid_up_to()])

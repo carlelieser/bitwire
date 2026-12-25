@@ -1,6 +1,3 @@
-//! What a torrent is checked against beyond its form, and against
-//! torrents and hash trees made outside this repository.
-
 use bw_core::torrent::merkle::{block_hash, layer_of_blocks, root_of_blocks, root_of_layer};
 use bw_core::torrent::{Metainfo, MetainfoErrorKind, limits};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version, upstream};
@@ -14,7 +11,6 @@ fn refusal(torrent: &Bencode) -> MetainfoErrorKind {
     Metainfo::parse(&torrent.encode()).expect_err("refused").kind
 }
 
-/// A two-file torrent with `attr` set on its first file in its v1 list.
 fn with_first_file_attr(version: Version, attr: &str) -> Bencode {
     let mut root = TorrentBuilder::new("t", version)
         .file(&["a"], vec![1; 20_000])
@@ -52,7 +48,6 @@ fn a_single_file_hybrid_whose_v2_file_has_another_name_is_refused() {
     assert_eq!(refusal(&root), MetainfoErrorKind::HybridMismatch);
 }
 
-/// A v2 file tree's entry for a one-piece file named `name`.
 fn leaf(name: &str) -> Vec<u8> {
     let mut bytes = format!("{}:{name}d0:d6:lengthi10e11:pieces root32:", name.len()).into_bytes();
     bytes.extend_from_slice(&[7; 32]);
@@ -60,7 +55,6 @@ fn leaf(name: &str) -> Vec<u8> {
     bytes
 }
 
-/// A v2 info dictionary named `t` whose file tree holds `entries`.
 fn v2_info(entries: &[u8]) -> Vec<u8> {
     let mut info = b"d9:file treed".to_vec();
     info.extend_from_slice(entries);
@@ -77,9 +71,7 @@ fn a_v2_file_tree_out_of_order_is_refused() {
     assert_eq!(refused.kind, MetainfoErrorKind::InvalidFileTree);
 }
 
-/// A v2 info dictionary of `files` files, all in one folder 50 deep (a
-/// v2 tree's nesting is bounded by the decode's depth too) whose folders'
-/// names are `name_bytes` long, as the files' names are.
+/// 50 deep, as a v2 tree's nesting is bounded by the decode's depth too.
 fn deep(files: usize, name_bytes: usize) -> Vec<u8> {
     let mut entries = Vec::new();
     for file in 0..files {
@@ -131,7 +123,6 @@ fn libtorrent_s_torrent_named_dot_dot_is_refused_as_nameless() {
     assert_eq!(refused.kind, MetainfoErrorKind::MissingName);
 }
 
-/// The root of a file whose bytes are `data`, as the core works it out.
 fn core_root(data: &[u8], piece_length: u64) -> ([u8; 32], Vec<[u8; 32]>) {
     let blocks: Vec<[u8; 32]> = data.chunks(16 * 1024).map(block_hash).collect();
     if data.len() as u64 <= piece_length {

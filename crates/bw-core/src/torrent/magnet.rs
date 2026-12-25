@@ -1,6 +1,3 @@
-//! Magnet links (BEP 9, BEP 53, BEP 52's `urn:btmh:`), read as untrusted
-//! text: one v1 and one v2 hash at most, and every list bounded.
-
 use std::fmt;
 use std::net::SocketAddr;
 
@@ -12,16 +9,12 @@ use super::limits::{MAX_MAGNET_BYTES, MAX_MAGNET_PEERS};
 use super::selection::SelectedFiles;
 use super::trackers::{Origins, Trackers, add_web_seed};
 
-/// Why text is not a magnet link the engine accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MagnetErrorKind {
     TooLong,
     NotAMagnet,
-    /// No `xt` names a BitTorrent hash.
     MissingInfoHash,
-    /// An `xt` names one in a form that is not a hash.
     InvalidInfoHash,
-    /// Two `xt`s name different torrents.
     ConflictingInfoHashes,
 }
 
@@ -48,23 +41,17 @@ impl fmt::Display for MagnetErrorKind {
 
 impl std::error::Error for MagnetErrorKind {}
 
-/// A checked magnet link. Its `Debug` names trackers and web seeds by
-/// their origins and counts its peers, so a log line never holds a key
-/// in a URL or where a person's peers are.
+/// `Debug` names trackers and web seeds by their origins and counts peers, so a log line never
+/// holds a URL's key or a person's peers.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Magnet {
     pub info_hashes: InfoHashes,
-    /// `dn`, cleaned as a file name is.
     pub display_name: Option<String>,
     pub trackers: Trackers,
     pub web_seeds: Vec<String>,
-    /// `x.pe` peers given as an IP address and port; a host name would
-    /// need a lookup before the job runs, so it is left out.
+    /// A host name would need a lookup before the job runs, so it is left out.
     pub peers: Vec<SocketAddr>,
-    /// `so` (BEP 53): the files to download; the first `so` is read, and
-    /// one that is not indices and ranges within bounds selects nothing.
     pub selected_files: Option<SelectedFiles>,
-    /// `xl`: the size the link says the torrent has.
     pub exact_length: Option<u64>,
 }
 
@@ -113,7 +100,6 @@ fn keep<T: PartialEq>(slot: &mut Option<T>, hash: T) -> Result<(), MagnetErrorKi
     }
 }
 
-/// Whether `key` is `name` or a numbered `name.1`, as BEP 9 allows.
 fn is_key(key: &str, name: &str) -> bool {
     key.strip_prefix(name)
         .is_some_and(|rest| rest.is_empty() || rest.strip_prefix('.').is_some_and(is_digits))
@@ -154,7 +140,6 @@ impl Magnet {
     }
 }
 
-/// Everything in a magnet link but its hashes.
 #[derive(Default)]
 struct Details {
     display_name: Option<String>,

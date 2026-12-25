@@ -54,7 +54,6 @@ fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
     assert_eq!(sentence(Refusal::InvalidSettings), None);
 }
 
-/// P-144: no path, whatever the client asked for or the engine marked.
 #[test]
 fn a_data_folder_path_that_is_not_unicode_is_worded_without_a_path() {
     let sentence = Refusal::DataFolderPathNotUnicode.data_folder_sentence(
@@ -70,9 +69,6 @@ fn a_data_folder_path_that_is_not_unicode_is_worded_without_a_path() {
     );
 }
 
-/// P-134 for a link above the folder, both paths in full, the link
-/// rebuilt from the folder by its depth; P-83 for the folder itself, the
-/// link its path ends in included (E1, E2).
 #[test]
 fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let path = Path::new(PATH);
@@ -96,8 +92,6 @@ fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     );
 }
 
-/// The line holds the link's depth, never a path (A-140), and the link
-/// read back is rebuilt from the folder asked for.
 #[test]
 fn a_link_above_is_marked_by_its_kind_and_its_depth_and_read_back() {
     let refused = marked(Refusal::ForeignLinkAbove, Some(2));
@@ -201,9 +195,6 @@ fn a_kind_this_version_does_not_know_keeps_its_reason() {
     assert_eq!(read.reason, "/d: no space");
 }
 
-/// The depth is a field of the line's own, beside `kind`, as `target` and
-/// `part` are, never inside the kind (#553, the Architect's ruling): the
-/// whole line, exactly.
 #[test]
 fn a_link_aboves_depth_sits_beside_its_kind_in_the_marked_line() {
     let line = marked(Refusal::ForeignLinkAbove, Some(2)).line();

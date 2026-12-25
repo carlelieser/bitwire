@@ -1,6 +1,3 @@
-//! Wire types of the job commands beyond add, pause, resume, and remove,
-//! and of what `job.get` can include for the detail pane.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +6,6 @@ use super::select::Selection;
 use crate::path::ConflictPolicy;
 use crate::request::Secret;
 
-/// `job.get`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetParams {
     pub id: String,
@@ -84,9 +80,7 @@ pub struct ConnectionView {
     pub retries: u32,
 }
 
-/// `job.update`: absent fields stay as they are. Request options and the
-/// connection limit apply from the job's next attempt; a running one keeps
-/// what it started with. The download limit applies at once.
+/// Request options apply from the job's next attempt; the download limit at once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateParams {
@@ -177,7 +171,6 @@ pub struct UpdateParams {
 }
 
 impl UpdateParams {
-    /// The request options and limits the update changes.
     pub fn options(&self) -> OptionsChange {
         OptionsChange {
             max_connections: self.max_connections,
@@ -193,7 +186,6 @@ impl UpdateParams {
     }
 }
 
-/// `job.retry`: queues failed jobs again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RetryParams {
@@ -204,7 +196,6 @@ pub struct RetryParams {
     pub is_restart: bool,
 }
 
-/// `job.refreshSource`: a new link for a failed job.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefreshParams {
     pub id: String,

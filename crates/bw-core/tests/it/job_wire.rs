@@ -8,7 +8,6 @@ use bw_core::ports::{DiskFull, FailureDetail, JobRecord, RecordedFailure};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
-/// The view an engine that computes every algorithm shows.
 fn view(job: &JobRecord) -> JobView {
     JobView::new(job, |_| true)
 }

@@ -1,6 +1,3 @@
-//! Bencode: every value round-trips byte for byte, and every form with a
-//! second spelling, or past a bound, is refused where it starts.
-
 use bw_core::torrent::bencode::{DecodeErrorKind, DecodeLimits, Value, decode, encode};
 use bw_core::torrent::limits;
 use proptest::prelude::*;
@@ -75,7 +72,6 @@ fn refuses_nesting_and_value_counts_past_the_limits() {
     assert_eq!(refusal(many.as_bytes()).0, DecodeErrorKind::TooManyValues);
 }
 
-/// Values whose dictionaries have unique keys, in any order.
 fn values() -> impl Strategy<Value = OwnedValue> {
     let leaf = prop_oneof![
         any::<i64>().prop_map(OwnedValue::Integer),
@@ -98,7 +94,7 @@ enum OwnedValue {
     Dict(Vec<(Vec<u8>, OwnedValue)>),
 }
 
-/// The bencode of `value`, written apart from the core's encoder.
+/// Written apart from the core's encoder.
 fn encoded(value: &OwnedValue) -> Vec<u8> {
     let framed = |bytes: &[u8]| [format!("{}:", bytes.len()).as_bytes(), bytes].concat();
     match value {
@@ -128,8 +124,6 @@ proptest! {
     }
 }
 
-/// The bytes a decoded value holds beyond itself: every list and
-/// dictionary is a slice of exactly its members.
 fn held(value: &Value<'_>) -> usize {
     match value {
         Value::List(items) => size_of_val::<[Value<'_>]>(items) + items.iter().map(held).sum::<usize>(),
@@ -182,9 +176,7 @@ fn a_dictionary_knows_whether_its_keys_came_in_order() {
     assert!(!unsorted.is_sorted());
 }
 
-/// A torrent whose one v2 file sits `folders` folders deep. The root, its
-/// info, the file tree, each folder, the file and its `""` entry each nest
-/// one level.
+/// The root, its info, the file tree, each folder, the file and its `""` entry each nest one level.
 fn v2_torrent_folders_deep(folders: usize) -> Vec<u8> {
     let mut entry = b"1:fd0:d6:lengthi1eee".to_vec();
     for _ in 0..folders {

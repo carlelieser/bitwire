@@ -1,7 +1,3 @@
-//! Why a folder is refused (`data.rule` of an `invalid_input` about a
-//! folder, ARCHITECTURE §9.3), so a client words the refusal from the rule
-//! and never from the engine's text.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

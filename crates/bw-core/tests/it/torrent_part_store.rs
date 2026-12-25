@@ -1,7 +1,3 @@
-//! The part store: a slot, taken and named on first write, for each
-//! piece two written files share; a header that names each slot; and a
-//! bound on its size for the selected files.
-
 use bw_core::torrent::{
     FilePriority, FileSpan, HeaderWrite, Metainfo, PartStoreLayout, SlotTable, StoredSpan, Taken,
 };

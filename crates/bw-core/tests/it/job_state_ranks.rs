@@ -1,6 +1,3 @@
-//! The state ranks index per-state counts, so they are exactly
-//! `0..JobState::COUNT`, one state each.
-
 use std::collections::HashSet;
 
 use bw_core::job::JobState;

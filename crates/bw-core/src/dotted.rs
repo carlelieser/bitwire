@@ -1,9 +1,5 @@
-//! Nested tables read from a settings source as values by dotted key.
-
 use serde_json::{Map, Value};
 
-/// `{"connections": {"per_job": 8}}` as `{"connections.per_job": 8}`. A
-/// value that is not an object is kept whole, so a list stays a list.
 pub fn flatten(value: Value) -> Map<String, Value> {
     let mut values = Map::new();
     if let Value::Object(table) = value {

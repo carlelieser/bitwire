@@ -1,7 +1,4 @@
-//! BitTorrent's data as the core reads it (FEATURES F-2.10): bencode,
-//! torrents and their info hashes, magnet links, where a torrent's files
-//! go, which of them download, and when seeding stops. Everything here
-//! reads untrusted input, so each parser is bounded by `limits`.
+//! Everything here reads untrusted input, so each parser is bounded by `limits`.
 
 pub mod announce;
 pub mod bencode;

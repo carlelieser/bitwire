@@ -1,5 +1,3 @@
-//! Where published checksums are looked for, and how their files are read.
-
 use bw_core::checksum::{Algorithm, ChecksumOrigin};
 use bw_core::sidecar::{SIDECARS, Sidecar, file_name};
 use url::Url;

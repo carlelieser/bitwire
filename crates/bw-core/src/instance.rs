@@ -1,10 +1,7 @@
-//! Which installation an engine is (A-105): a random 128-bit id written
-//! once in the data folder, so two data folders never share a secret the
-//! credential store keeps for them.
+//! So two data folders never share a secret the credential store keeps for them.
 
 use std::fmt;
 
-/// The id of the data folder an engine runs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InstanceId([u8; 16]);
 
@@ -13,7 +10,6 @@ impl InstanceId {
         Self(bytes)
     }
 
-    /// The id as [`fmt::Display`] writes it: 32 lowercase hex digits.
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text.trim().as_bytes();
         if digits.len() != 32 || !digits.iter().all(u8::is_ascii_hexdigit) {

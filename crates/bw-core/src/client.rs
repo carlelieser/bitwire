@@ -1,19 +1,10 @@
-//! What peers and trackers are told about this build: its peer-id prefix
-//! (A-17) and its full version. The workspace version decides both (A-58).
-
-/// The 8-byte peer-id prefix: `-BV`, four version characters, `-`.
 pub type Prefix = [u8; 8];
 
-/// A version component past 35, which has no peer-id character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ComponentTooLarge {
     pub component: u64,
 }
 
-/// The prefix for a version, from its components and its pre-release part
-/// (empty for a release). Each component is one character, `0`-`9` then
-/// `A`-`Z`; the fourth character is `0` for a release and `Z` for a
-/// pre-release.
 pub const fn prefix_for(major: u64, minor: u64, patch: u64, pre: &str) -> Result<Prefix, ComponentTooLarge> {
     let Ok(major) = digit(major) else {
         return Err(ComponentTooLarge { component: major });
@@ -57,7 +48,6 @@ const PREFIX: Prefix = match prefix_for(
     Err(_) => panic!("a version component is past 35 and has no peer-id character"),
 };
 
-/// This build's peer-id prefix, such as `-BV010Z-` for `0.1.0-dev`.
 pub fn client_prefix() -> &'static str {
     const TEXT: &str = match str::from_utf8(&PREFIX) {
         Ok(text) => text,
@@ -66,8 +56,6 @@ pub fn client_prefix() -> &'static str {
     TEXT
 }
 
-/// This build's full version, such as `0.1.0-dev`, for the handshake name
-/// (`Bitwire <version>`) and the `User-Agent` (`Bitwire/<version>`).
 pub fn client_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }

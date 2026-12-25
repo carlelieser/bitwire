@@ -1,13 +1,8 @@
-//! A torrent's paths never leave the job's folder, never clash on any
-//! volume, and never name a device, a stream, or a link.
-
 use std::collections::HashSet;
 
 use bw_core::torrent::{Layout, Placed, clean_component};
 use proptest::prelude::*;
 
-/// Each path cleaned and placed below the folder `t`, in order; a path
-/// that cleans to nothing is left out, as a torrent holding one is refused.
 fn layout(paths: &[&[&str]]) -> Vec<Vec<String>> {
     let mut layout = Layout::default();
     let placed: Vec<Placed> = paths
@@ -111,7 +106,6 @@ fn a_hundred_thousand_files_of_one_name_lay_out_uniquely() {
     assert!(unique.contains("t/same (100000).txt"));
 }
 
-/// The folders a layout holds, and the bytes of their names.
 fn held(layout: &Layout) -> (usize, usize) {
     let folders = layout.folders().as_slice();
     (

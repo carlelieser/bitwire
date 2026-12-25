@@ -1,4 +1,4 @@
-//! Domain types, job state machine, and port traits. No async runtime, no I/O.
+//! No async runtime, no I/O.
 
 pub mod add_key;
 pub mod api;

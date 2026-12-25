@@ -1,7 +1,3 @@
-//! A text a server or the system gives a job is of a type only its cut
-//! makes (ARCHITECTURE §9.2): within its bound however it is made or read
-//! back, and saying whether it was cut.
-
 use bw_core::bounded::{Bounded, Label, Message, OriginText};
 use bw_core::log::{LogEvent, LoggedMessage, LoggedOrigin};
 use bw_core::ports::{AuthChallenge, DiskFull, JobRecord};
@@ -58,9 +54,7 @@ fn a_log_entry_stored_before_the_bounds_is_cut_as_it_is_read_and_says_so() {
     assert_eq!(serde_json::to_value(&whole).expect("JSON"), short);
 }
 
-/// What each text a server or the system gives a job is held as. The
-/// bindings name the bounded types, so this compiles only while every such
-/// field of a job and of a log entry is one, which only its cut can make.
+/// Compiles only while every such field is a bounded type, which only its cut can make.
 fn given_texts(job: &JobRecord, full: &DiskFull, asked: &AuthChallenge, answer: &ProbeResponse) {
     let _: Option<&Message> = job.failure.as_ref().map(|failure| &failure.message);
     let _: &Option<Label> = &job.mime;
@@ -84,8 +78,6 @@ fn logged_texts(event: &LogEvent) {
     }
 }
 
-/// The compiler is the proof (A-27): the checks above build only while
-/// each field is of a bounded type, and only `Bounded::cut` makes one.
 #[test]
 fn every_text_a_server_or_the_system_gives_is_held_bounded() {
     let given: fn(&JobRecord, &DiskFull, &AuthChallenge, &ProbeResponse) = given_texts;

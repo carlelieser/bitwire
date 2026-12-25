@@ -1,12 +1,10 @@
-//! Identifiers. Entity ids are ULIDs; generating them needs a clock and
-//! randomness, so new ids are minted outside the core and passed in.
+//! Minting a ULID needs a clock and randomness, so ids are minted outside the core.
 
 use std::fmt;
 use std::str::FromStr;
 
 use ulid::Ulid;
 
-/// A malformed id string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdError {
     pub input: String,
@@ -31,7 +29,6 @@ macro_rules! ulid_id {
         pub struct $name(Ulid);
 
         impl $name {
-            /// Builds an id from a millisecond timestamp and 80 random bits.
             pub const fn from_parts(unix_millis: u64, random: u128) -> Self {
                 Self(Ulid::from_parts(unix_millis, random))
             }
@@ -74,7 +71,6 @@ ulid_id!(
     RemovalId
 );
 
-/// The id an adapter registers under, such as `http` or `plugin:<id>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AdapterId(String);
 

@@ -1,5 +1,3 @@
-//! Wire types of `job.add`.
-
 use std::fmt;
 
 use schemars::JsonSchema;
@@ -14,10 +12,8 @@ mod options;
 
 pub use options::AddOptions;
 
-/// The most inputs one `job.add` takes (ARCHITECTURE §9.2).
 pub const MAX_ADD_ROWS: usize = 10_000;
 
-/// `job.add`. The whole call is one message, at most 16 MiB.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddParams {
@@ -73,7 +69,6 @@ impl AddInput {
         }
     }
 
-    /// The options the input gives its own job, if any.
     pub fn own_options(&self) -> Option<&OptionsChange> {
         match self {
             Self::Input(_) => None,

@@ -4,40 +4,28 @@ use async_trait::async_trait;
 
 use crate::request::{CredentialRef, Secret};
 
-/// Secrets kept outside the database: the OS keychain, or the file vault
-/// on headless installs (ARCHITECTURE §6, §12.3): the key that seals
-/// request contexts, and the manual proxy's password.
 #[async_trait]
 pub trait CredentialPort: Send + Sync {
-    /// The secret stored under `reference`; `None` when there is none.
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError>;
 
-    /// Stores `secret` under `reference`, which must hold none: an entry
-    /// already there stays as it is and the call fails with `Exists`.
+    /// Fails with `Exists` rather than replace an entry already there.
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
 
-    /// Stores `secret` under `reference`, in place of any entry there.
     async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
 
-    /// Removes the entry stored under exactly `reference`, never one that
-    /// only looks like it; `Ok` when there is none.
+    /// Only exactly `reference`, never one that only looks like it.
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialErrorKind {
-    /// The store is locked, refused the call, or is missing.
     Unavailable,
-    /// `create` found an entry under the reference.
     Exists,
-    /// The store holds something under the reference it cannot hand back
-    /// as a secret: more than one entry, or one that is not text. Unlocking
-    /// the store does not change it.
+    /// More than one entry, or one that is not text; unlocking does not fix it.
     Unreadable,
 }
 
-/// The credential store could not be reached or refused the call. It never
-/// carries the secret.
+/// Never carries the secret.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CredentialError {
     pub reference: CredentialRef,

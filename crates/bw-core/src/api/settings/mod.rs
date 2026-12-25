@@ -1,7 +1,3 @@
-//! `settings.get`, `settings.patch`, and `settings.reset`: the engine settings by their
-//! dotted keys (ARCHITECTURE §12.4). Sizes and durations are text, as in
-//! `config.toml`: `"1MiB"`, `"5m"`.
-
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
@@ -23,8 +19,6 @@ pub use view::{
     SettingsView, StorageSettings, TelemetrySettings, TlsSettings, UpdateSettings, WelcomeSettings,
 };
 
-/// The most connections one job may hold (`connections.per_job`, and a
-/// job's own `maxConnections`).
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
 pub use text::{
@@ -83,8 +77,6 @@ pub struct SettingLocked {
     pub layer: SettingLayer,
 }
 
-/// The variable that sets `key`: `BITWIRE_` and the key in capitals with `_`
-/// for `.`, such as `BITWIRE_CONNECTIONS_PER_JOB`.
 pub fn variable_of(key: &str) -> String {
     format!("BITWIRE_{}", key.to_uppercase().replace('.', "_"))
 }
@@ -172,10 +164,8 @@ pub struct PairMember {
     pub source: SettingSource,
 }
 
-/// Where each setting comes from, by its key.
 pub type SettingSources = BTreeMap<String, SettingSource>;
 
-/// `settings.reset`: back to the defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsResetParams {
     /// The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.

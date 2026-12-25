@@ -1,19 +1,11 @@
-//! How each platform writes and compares paths, and where the home
-//! folder is in one, by whole names (A-123 R4).
-
-/// How a platform writes and compares paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
-    /// `\` or `/` between names, any case alike, `%USERPROFILE%` for home.
     Windows,
-    /// `/` between names, any case alike, as its default volumes are.
     MacOs,
-    /// `/` between names, each case its own.
     Linux,
 }
 
 impl Style {
-    /// This platform's.
     pub const HOST: Self = if cfg!(windows) {
         Self::Windows
     } else if cfg!(target_os = "macos") {
@@ -47,7 +39,6 @@ impl Style {
         }
     }
 
-    /// The path's root and its names; a drive such as `C:` is its first name.
     fn parts(self, path: &str) -> (Root, Vec<&str>) {
         let leading = path
             .chars()
@@ -67,20 +58,15 @@ impl Style {
     }
 }
 
-/// What a path starts from, before its names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Root {
-    /// No separator: relative, or a Windows drive such as `C:`.
     Relative,
-    /// One separator.
     Rooted,
-    /// Two, on Windows: `\\server\share`.
     Unc,
 }
 
-/// `path` with `home` written as the home mark, as `style` compares and
-/// writes paths, matched by whole names; none when `path` is not in `home`
-/// or `home` names no folder.
+/// Matched by whole names; none when `path` is not in `home` or `home` names no
+/// folder.
 pub fn in_home(path: &str, home: &str, style: Style) -> Option<String> {
     let (root, names) = style.parts(path);
     let (home_root, home_names) = style.parts(home);

@@ -1,5 +1,3 @@
-//! File selection and seeding limits of a torrent job.
-
 use std::time::Duration;
 
 use bw_core::torrent::{

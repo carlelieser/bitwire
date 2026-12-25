@@ -1,5 +1,3 @@
-//! The wire names of failure details, and a detail a newer engine sends.
-
 use bw_core::ports::FailureDetail;
 
 #[test]

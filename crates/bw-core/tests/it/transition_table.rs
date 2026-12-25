@@ -1,5 +1,3 @@
-//! Every state × event pair checked against the transition table in ARCHITECTURE §5.1.
-
 use std::collections::HashMap;
 
 use crate::support::{
@@ -13,7 +11,6 @@ use bw_core::job::{
 
 type Row = (State, Event, State);
 
-/// Resume scopes narrower than `job.resume`, and the one reason each resumes.
 const NARROW_SCOPES: [(ResumeScope, PauseReason); 3] = [
     (ResumeScope::All, PauseReason::All),
     (ResumeScope::Queue, PauseReason::Queue),

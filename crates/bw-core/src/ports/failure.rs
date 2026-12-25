@@ -14,17 +14,12 @@ mod detail;
 
 pub use detail::FailureDetail;
 
-/// How the core retries after an adapter error. Retry policy lives in the
-/// core, so adapters only classify (ARCHITECTURE §6.2).
+/// Adapters only classify; retry policy lives in the core.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retry {
-    /// Back off and retry the same source.
     Transient,
-    /// Retry the same source after the given delay (`Retry-After`).
     TransientAfter(Duration),
-    /// Demote this source and try another.
     ChangeSource,
-    /// Do not retry; the job fails.
     Fatal,
 }
 
@@ -60,40 +55,30 @@ pub struct AuthChallenge {
 impl AuthChallenge {
     pub const MAX_REALM_CHARS: usize = 128;
 
-    /// The realm a server sent, as every client shows it: the rule for
-    /// untrusted text ([`text::shown`]), cut to `MAX_REALM_CHARS`
-    /// characters, and the rule again, so a cut never leaves a joiner parted
-    /// from what it joins; `None` when nothing is left.
+    /// Cleaned again after the cut, so a cut never parts a joiner from what it joins.
     pub fn shown_realm(raw: &str) -> Option<String> {
         let head: String = invisible::keep(raw).chars().take(Self::MAX_REALM_CHARS).collect();
         Some(text::shown(&head)).filter(|realm| !realm.is_empty())
     }
 }
 
-/// A failure's message for a reply, boxed so the failure stays small.
+/// Boxed so the failure stays small.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReplyMessage(pub String);
 
-/// An adapter error: what the job fails with if retries run out, and how to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterFailure {
     pub kind: JobErrorKind,
     pub retry: Retry,
     pub message: String,
-    /// The HTTP status the server answered with, when it answered.
     pub status: Option<u16>,
     pub detail: Option<FailureDetail>,
-    /// What went wrong on disk, for a failure of kind `storage`.
     pub storage: Option<StorageFault>,
-    /// How the server asked for a sign-in, for a failure of kind
-    /// `auth_required`; boxed, as few failures have one.
+    /// Boxed, as few failures have one.
     pub challenge: Option<Box<AuthChallenge>>,
-    /// What the server answered, redacted, for a failure that has an answer
-    /// to show; boxed, as most failures have none.
+    /// Boxed, as most failures have none.
     pub response: Option<Box<ProbeResponse>>,
-    /// `message` without the operating system's own error text, for a
-    /// reply that is not a job's own log (#294); `None` when `message`
-    /// holds none.
+    /// Without the operating system's text, for replies other than the job's log.
     pub reply_message: Option<Box<ReplyMessage>>,
 }
 
@@ -112,7 +97,6 @@ impl AdapterFailure {
         }
     }
 
-    /// The failure with `reply` as the message a reply to a caller shows.
     #[must_use]
     pub fn with_reply_message(self, reply: String) -> Self {
         Self {
@@ -121,8 +105,6 @@ impl AdapterFailure {
         }
     }
 
-    /// The failure as a reply to a caller shows it: its message without
-    /// the operating system's text.
     #[must_use]
     pub fn for_reply(self) -> Self {
         match self.reply_message {
@@ -180,14 +162,11 @@ impl AdapterFailure {
     }
 }
 
-/// The message alone: `kind` and `retry` are fields of their own.
 impl fmt::Display for AdapterFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
     }
 }
 
-/// A declarative form an adapter needs answered before it can continue
-/// (`needs-input`, PLUGINS §5.5). The job pauses with `input_required`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputForm(pub String);

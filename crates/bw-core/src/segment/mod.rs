@@ -1,5 +1,3 @@
-//! Which blocks of a resource are on disk (ARCHITECTURE §5, §7.2).
-
 mod plan;
 mod shown;
 
@@ -11,12 +9,8 @@ use roaring::RoaringBitmap;
 pub use plan::{Halves, initial, split};
 pub use shown::{MAX_SHOWN_RANGES, Shown, ShownBound, shown};
 
-/// Progress is tracked in blocks of this many bytes; the last block of a
-/// resource may be shorter.
 pub const BLOCK_SIZE: u64 = 64 * 1024;
 
-/// The completed blocks of one resource of known size, and those dropped
-/// after failing a per-chunk checksum and not yet written again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SegmentMap {
     size: u64,
@@ -24,7 +18,6 @@ pub struct SegmentMap {
     failed: RoaringBitmap,
 }
 
-/// Block totals for the detail pane's segment map label.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub complete: u64,
@@ -34,11 +27,8 @@ pub struct Counts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SegmentMapError {
-    /// The stored bytes are not a bitmap.
     Corrupt(String),
-    /// The bitmap names a block past the end of the resource.
     BlockOutOfRange { block: u32, block_count: u64 },
-    /// More blocks than a bitmap can index (resources over 256 TiB).
     TooLarge { size: u64 },
 }
 
@@ -59,7 +49,6 @@ impl fmt::Display for SegmentMapError {
 impl std::error::Error for SegmentMapError {}
 
 impl SegmentMap {
-    /// An empty map: nothing on disk yet.
     pub fn new(size: u64) -> Result<Self, SegmentMapError> {
         if size.div_ceil(BLOCK_SIZE) > u64::from(u32::MAX) {
             return Err(SegmentMapError::TooLarge { size });
@@ -71,8 +60,6 @@ impl SegmentMap {
         })
     }
 
-    /// Reads a map that [`SegmentMap::encode`] wrote for a resource of
-    /// `size`: the complete blocks, then the failed ones if any follow.
     pub fn decode(size: u64, bytes: &[u8]) -> Result<Self, SegmentMapError> {
         let mut map = Self::new(size)?;
         let mut reader = bytes;
@@ -95,8 +82,7 @@ impl SegmentMap {
         }
     }
 
-    /// The complete blocks, followed by the failed ones when there are any,
-    /// so a map without failures reads as it always did.
+    /// So a map without failures keeps its old encoding.
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.complete.serialized_size());
         write_blocks(&self.complete, &mut bytes);
@@ -114,8 +100,7 @@ impl SegmentMap {
         self.size.div_ceil(BLOCK_SIZE)
     }
 
-    /// Records `range` as on disk. Only blocks it covers entirely count, so a
-    /// half-written block is fetched again after a crash.
+    /// So a half-written block is fetched again after a crash.
     pub fn mark_complete(&mut self, range: Range<u64>) {
         let end = range.end.min(self.size);
         let first = range.start.div_ceil(BLOCK_SIZE);
@@ -131,10 +116,6 @@ impl SegmentMap {
         }
     }
 
-    /// Flags the blocks `range` touches that are not complete, after its
-    /// bytes failed a per-chunk checksum. A complete block holds bytes that
-    /// passed their own checks and stays; a flagged one is cleared once
-    /// it completes.
     pub fn mark_failed(&mut self, range: Range<u64>) {
         let end = range.end.min(self.size);
         let first = range.start / BLOCK_SIZE;
@@ -146,7 +127,6 @@ impl SegmentMap {
         }
     }
 
-    /// The bytes of the failed blocks, in order, not touching.
     pub fn failed(&self) -> Vec<Range<u64>> {
         runs(&self.failed)
             .into_iter()
@@ -171,8 +151,6 @@ impl SegmentMap {
         }
     }
 
-    /// The byte ranges still to fetch, in order; each starts on a block
-    /// boundary and ends on one or at the end of the resource.
     pub fn missing(&self) -> Vec<Range<u64>> {
         let mut missing = Vec::new();
         let mut start = 0;
@@ -189,8 +167,6 @@ impl SegmentMap {
         missing
     }
 
-    /// Totals, counting a block as in progress when an `in_flight` range
-    /// touches it and it is not complete.
     pub fn counts(&self, in_flight: &[Range<u64>]) -> Counts {
         let mut touched = RoaringBitmap::new();
         for range in in_flight
@@ -215,7 +191,6 @@ fn write_blocks(blocks: &RoaringBitmap, bytes: &mut Vec<u8>) {
         .expect("writing to a Vec cannot fail");
 }
 
-/// Maximal runs of consecutive blocks, as inclusive `(first, last)` pairs.
 fn runs(blocks: &RoaringBitmap) -> Vec<(u32, u32)> {
     let mut runs: Vec<(u32, u32)> = Vec::new();
     for block in blocks {
@@ -227,7 +202,6 @@ fn runs(blocks: &RoaringBitmap) -> Vec<(u32, u32)> {
     runs
 }
 
-/// Block indices fit in `u32`: `SegmentMap::new` refuses larger resources.
 fn block_index(block: u64) -> u32 {
     u32::try_from(block).expect("block count checked in SegmentMap::new")
 }

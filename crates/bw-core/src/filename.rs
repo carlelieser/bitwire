@@ -1,50 +1,32 @@
-//! Names a download may be written under (NFR-S5).
-
 use unicode_normalization::UnicodeNormalization;
 
 use crate::text::invisible;
 
 const FALLBACK: &str = "download";
-/// The most passes of the rule [`sanitize`] runs (ARCHITECTURE §12.3).
 const MAX_PASSES: usize = 8;
-/// The longest file name, in bytes, that fits every supported file system.
 pub const MAX_NAME_BYTES: usize = 255;
-/// Names Windows opens as devices, with or without an extension: the list
-/// in "Naming Files, Paths, and Namespaces"
-/// (<https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>);
-/// `COM0` and `LPT0`, as the same page shows `COM0` as a device link; and
-/// the console's `CONIN$` and `CONOUT$` (`CreateFile`, "Consoles").
+/// Windows device names (<https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>),
+/// plus the console's `CONIN$` and `CONOUT$`.
 const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
 const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
-/// The most characters Windows keeps before the `~` of a short name.
 const MAX_ALIAS_HEAD: usize = 6;
-/// The digits Windows reserves after `COM` and `LPT`: superscript one, two,
-/// and three count as digits.
+/// Windows counts superscript one, two and three as digits after `COM` and `LPT`.
 const DEVICE_DIGITS: [char; 13] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '\u{b9}', '\u{b2}', '\u{b3}',
 ];
 
-/// A safe file name for `suggested`: without the characters the rule for
-/// invisible characters removes ([`invisible::keep`], on the name as given),
-/// its last path component, NFC-normalized, no Windows device name or 8.3
-/// short-name form, without trailing dots and spaces, at most 255 bytes;
-/// never empty, `.`, or `..`. The rule runs again on its result until
-/// nothing changes, at most 8 times, past which the name is `download`, so a
-/// cut never leaves a joiner parted from what it joins, and applying it to
-/// its own output changes nothing (ARCHITECTURE §12.3).
+/// Reruns until nothing changes, at most 8 times, so a cut never parts a joiner
+/// from what it joins and the rule is idempotent.
 pub fn sanitize(suggested: &str) -> String {
     settle(suggested).0
 }
 
-/// [`sanitize`]'s name for `suggested`, or `None` where the rule leaves
-/// nothing of it and [`sanitize`] falls back to `download`: a name of only
-/// dots, spaces, or invisible characters names nothing.
+/// `None` where [`sanitize`] would fall back to `download`.
 pub fn sanitize_named(suggested: &str) -> Option<String> {
     let is_nothing = cleaned(suggested).is_empty();
     (!is_nothing).then(|| sanitize(suggested))
 }
 
-/// The rule run until nothing changes, and how many passes that took.
 fn settle(suggested: &str) -> (String, usize) {
     let mut name = suggested.to_owned();
     let mut passes = 0;
@@ -67,13 +49,11 @@ fn settle(suggested: &str) -> (String, usize) {
     }
 }
 
-/// The rule once, in the order ARCHITECTURE §12.3 gives.
 fn pass(suggested: &str) -> String {
     let cut = cleaned(suggested);
     if cut.is_empty() { FALLBACK.to_owned() } else { cut }
 }
 
-/// One pass of the rule without its fallback: empty when nothing is left.
 fn cleaned(suggested: &str) -> String {
     let visible = invisible::keep(suggested);
     let last = visible.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -82,9 +62,7 @@ fn cleaned(suggested: &str) -> String {
     truncate(trim_name(&named)).to_owned()
 }
 
-/// `name`, made a plain file name where Windows would read it as a device
-/// (`_` before it) or as the 8.3 short name of another file (`_` for its
-/// `~`), so it can never open a port or another file.
+/// So it can never open a port or another file.
 fn ordinary(name: &str) -> String {
     if is_device_name(name) {
         return format!("_{name}");
@@ -95,10 +73,6 @@ fn ordinary(name: &str) -> String {
     }
 }
 
-/// Where the `~` is in `name` when it has the form of a short name Windows
-/// makes for a long one (`REPORT~1.PDF`, `RÉSUM~1.TXT`): one to six
-/// characters of any script, `~`, and digits, then an extension of at most
-/// three characters after the last dot.
 fn short_name_tilde(name: &str) -> Option<usize> {
     let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
     let tilde = stem.rfind('~').filter(|_| extension.chars().count() <= 3)?;
@@ -136,7 +110,6 @@ fn truncate(name: &str) -> &str {
     cut_to(name, MAX_NAME_BYTES)
 }
 
-/// The longest prefix of `text` within `limit` bytes that ends on a character.
 pub(crate) fn cut_to(text: &str, limit: usize) -> &str {
     let mut end = text.len().min(limit);
     while !text.is_char_boundary(end) {
@@ -154,9 +127,6 @@ mod tests {
 
     use super::*;
 
-    /// Pieces that make a pass change what the one before left: joiners and
-    /// what they join, marks NFC reorders, device names, dots, spaces, and
-    /// runs long enough to reach the 255-byte cut.
     const PIECES: [&str; 20] = [
         "a",
         "\u{e9}",

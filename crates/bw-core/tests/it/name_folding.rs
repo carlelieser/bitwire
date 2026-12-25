@@ -1,10 +1,5 @@
-//! A volume's name key joins every pair of names NTFS or APFS holds as one.
-//! The oracles are written here from what each file system does, not from
-//! the key: NTFS upper-cases each UTF-16 unit alone through its `$UpCase`
-//! table, which is Unicode's Simple_Uppercase_Mapping on the BMP and leaves
-//! each surrogate, so every supplementary character, as it is; APFS folds
-//! the decomposed name with full Unicode case folding, taken here from
-//! `icu_casemap`.
+//! The oracles follow each file system, not the key: NTFS upper-cases each UTF-16 unit alone
+//! through `$UpCase`; APFS fully case-folds the decomposed name.
 
 use bw_core::path::NameFolding;
 use icu_casemap::CaseMapper;

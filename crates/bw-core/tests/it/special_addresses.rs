@@ -1,6 +1,3 @@
-//! The table of addresses that are not globally reachable (A-79), against
-//! IANA's special-purpose registries as of the table's stated dates.
-
 use std::net::IpAddr;
 
 use bw_core::special_addresses::{
@@ -101,7 +98,6 @@ fn assert_allowed(address: IpAddr, ranges: &[AddressRange]) {
     assert!(!is_exported(address, ranges), "{address} is in no exported range");
 }
 
-/// The address just after or just before `address` in its own family.
 fn beside(address: IpAddr, is_after: bool) -> Option<IpAddr> {
     let value = bits(address);
     let next = if is_after {

@@ -1,20 +1,13 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// The longest plugin id, in bytes.
 pub const MAX_ID_BYTES: usize = 128;
-/// The longest label of a plugin id, as for a DNS label.
 const MAX_LABEL_BYTES: usize = 63;
-/// The namespace reserved for first-party plugins (PLUGINS §3.1).
 const RESERVED: &str = "bitwire";
 
-/// A plugin's reverse-DNS id, such as `dev.example.github-releases`: at
-/// least two dot-separated labels of lowercase letters, digits, and inner
-/// hyphens. Unique and immutable (PLUGINS §3.1).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PluginId(String);
 
-/// A string that is not a plugin id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginIdError {
     pub input: String,
@@ -37,8 +30,6 @@ impl PluginId {
         &self.0
     }
 
-    /// Whether the id is in the `bitwire.*` namespace, which only
-    /// first-party plugins may use.
     pub fn is_reserved(&self) -> bool {
         self.0.split('.').next() == Some(RESERVED)
     }
