@@ -69,6 +69,16 @@ pub enum AppError {
     Setting(SettingRefusal),
     /// A file of this name is already in the folder.
     NameTaken(String),
+    /// Every numbered name of this one, up to `(9999)`, is taken.
+    NamesExhausted(String),
+    /// The job's folder is inside the folder of torrent job `torrent`, where
+    /// every name may be that job's; `row` is its place in an add of
+    /// several, and `is_by_category` whether category sorting chose it.
+    FolderClaimed {
+        torrent: JobId,
+        row: Option<usize>,
+        is_by_category: bool,
+    },
     /// This job already has the input.
     Duplicate(JobId),
     /// A torrent that cannot be added, with why.
@@ -154,8 +164,8 @@ impl fmt::Display for AppError {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
-            Self::NameTaken(name) => {
-                write!(formatter, "a file named {name} already exists in this folder")
+            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => {
+                self.name_reason(formatter)
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
@@ -168,6 +178,30 @@ impl fmt::Display for AppError {
             Self::Stopping => formatter.write_str("the engine is stopping"),
             Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
+        }
+    }
+}
+
+impl AppError {
+    /// Why a name, or a folder, is not free.
+    fn name_reason(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NameTaken(name) => {
+                write!(formatter, "a file named {name} already exists in this folder")
+            }
+            Self::NamesExhausted(name) => {
+                write!(
+                    formatter,
+                    "every numbered name of {name} up to (9999) is taken in this folder"
+                )
+            }
+            Self::FolderClaimed { torrent, .. } => {
+                write!(
+                    formatter,
+                    "this folder is inside the folder of torrent job {torrent}"
+                )
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -230,6 +264,8 @@ impl AppError {
             | Self::Retention(_)
             | Self::Setting(_)
             | Self::NameTaken(_)
+            | Self::NamesExhausted(_)
+            | Self::FolderClaimed { .. }
             | Self::Torrent(_)
             | Self::Adapter(_) => ErrorKind::InvalidInput,
             Self::Unsupported { .. } => ErrorKind::UnsupportedLocator,
@@ -267,7 +303,8 @@ impl AppError {
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
-    /// input no protocol takes or a file path too long.
+    /// input no protocol takes, a file path too long, or a folder inside a
+    /// torrent's.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
             Self::Unsupported { input, .. } => Self::Unsupported {
@@ -277,6 +314,15 @@ impl AppError {
             Self::PathTooLong { refusal, .. } => Self::PathTooLong {
                 refusal,
                 row: Some(row),
+            },
+            Self::FolderClaimed {
+                torrent,
+                is_by_category,
+                ..
+            } => Self::FolderClaimed {
+                torrent,
+                row: Some(row),
+                is_by_category,
             },
             other => other,
         }

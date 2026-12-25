@@ -50,7 +50,7 @@ describe("problem", () => {
   });
 
   it("words each name clash from its detail, not from the message, and offers Retry, which checks the name again", () => {
-    const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way") =>
+    const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way") =>
       problem({ state: "failed", error: { kind: "file_exists", message: "an engine message", ...(detail === undefined ? {} : { detail }) } }, 1000);
     const retry = { label: "Retry", does: "retry" };
 
@@ -59,6 +59,25 @@ describe("problem", () => {
     expect(failed()?.text).toBe(failed("conflict_fail")?.text);
     expect(failed("folder_in_the_way")).toEqual({
       text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.",
+      action: retry,
+    });
+    expect(failed("file_in_the_way")).toEqual({
+      text: "A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry.",
+      action: retry,
+    });
+  });
+
+  it("says every numbered name is taken, leaving out renaming for a torrent, whose rename is not built", () => {
+    const failed = (name: string, input: string) =>
+      problem({ state: "failed", name, input, error: { kind: "file_exists", message: "an engine message", detail: "names_exhausted" } }, 1000);
+    const retry = { label: "Retry", does: "retry" };
+
+    expect(failed("a.iso", "https://example.com/a.iso")).toEqual({
+      text: "Every numbered name up to \u2068a.iso\u2069 (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
+      action: retry,
+    });
+    expect(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).toEqual({
+      text: "Every numbered name up to \u2068album\u2069 (9999) is taken in this folder. Move or remove some of those files, then retry.",
       action: retry,
     });
   });

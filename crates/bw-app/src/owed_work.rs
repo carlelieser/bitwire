@@ -10,6 +10,8 @@
 //! waits behind rows tried fewer times; rows past `MAX_STARTUP_WORK` wait
 //! too, so a start's cost is bounded and every row is reached in turn.
 
+mod torrent;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -96,7 +98,7 @@ pub(crate) struct StartWork {
 }
 
 #[derive(Clone, Copy)]
-enum Outcome {
+pub(crate) enum Outcome {
     Done,
     Left,
     Skipped,
@@ -122,10 +124,14 @@ pub(crate) async fn finish_owed_work(
             warnings: Vec::new(),
         });
     }
-    let mut listed = listed(jobs, settings).await?;
+    let mut pass = Pass {
+        jobs,
+        storage,
+        listed: listed(jobs, settings).await?,
+    };
     let mut writes = Vec::new();
     for row in rows.iter().take(MAX_STARTUP_WORK) {
-        let outcome = outcome(&mut listed, storage, row).await;
+        let outcome = pass.outcome(row).await;
         owed.count(outcome);
         writes.push(match outcome {
             Outcome::Left => StateWrite::RefuseRemovalWork(row.job),
@@ -135,30 +141,43 @@ pub(crate) async fn finish_owed_work(
     if !writes.is_empty() {
         jobs.commit(writes).await?;
     }
-    let warnings = listed.folding_failure.into_iter().chain(owed.warning());
+    let warnings = pass.listed.folding_failure.into_iter().chain(owed.warning());
     Ok(StartWork {
         owed,
         warnings: warnings.collect(),
     })
 }
 
-async fn outcome(listed: &mut Listed, storage: &dyn StoragePort, row: &RemovalWork) -> Outcome {
-    let Ok(target) = TargetPath::new(row.work.path().to_path_buf()) else {
-        return Outcome::Invalid;
-    };
-    if listed.has(storage, row).await {
-        return Outcome::Skipped;
-    }
-    match work_through(storage, &row.work, &target).await {
-        Ok(()) => Outcome::Done,
-        Err(()) => Outcome::Left,
+/// One start's pass through the owed work.
+pub(crate) struct Pass<'a> {
+    pub(crate) jobs: &'a Jobs,
+    pub(crate) storage: &'a dyn StoragePort,
+    pub(crate) listed: Listed,
+}
+
+impl Pass<'_> {
+    async fn outcome(&mut self, row: &RemovalWork) -> Outcome {
+        let Ok(target) = TargetPath::new(row.work.path().to_path_buf()) else {
+            return Outcome::Invalid;
+        };
+        if let FileWork::Torrent { folder, files } = &row.work {
+            return self.torrent(row.job, folder, files).await;
+        }
+        let is_held = self.listed.has_path(self.storage, row.work.path()).await;
+        if self.listed.ids.contains(&row.job) || is_held {
+            return Outcome::Skipped;
+        }
+        match work_through(self.storage, &row.work, &target).await {
+            Ok(()) => Outcome::Done,
+            Err(()) => Outcome::Left,
+        }
     }
 }
 
 /// The paths of the listed jobs' files and parts, how each folder
 /// compares names, and the first folder that would not say.
-struct Listed {
-    ids: HashSet<JobId>,
+pub(crate) struct Listed {
+    pub(crate) ids: HashSet<JobId>,
     targets: Vec<TargetPath>,
     foldings: HashMap<PathBuf, NameFolding>,
     folding_failure: Option<String>,
@@ -181,9 +200,8 @@ async fn listed(jobs: &Jobs, settings: &Settings) -> Result<Listed, AppError> {
 }
 
 impl Listed {
-    /// Whether a listed job has `row`'s job or its path.
-    async fn has(&mut self, storage: &dyn StoragePort, row: &RemovalWork) -> bool {
-        let path = row.work.path();
+    /// Whether a listed job has `path`, or its part, as its file or part.
+    pub(crate) async fn has_path(&mut self, storage: &dyn StoragePort, path: &Path) -> bool {
         let folding = self.folding(storage, path).await;
         let part = TargetPath::new(path.to_path_buf()).map(|target| target.part_path());
         let is_held = |target: &TargetPath| {
@@ -192,7 +210,7 @@ impl Listed {
                 .is_ok_and(|part| folding.is_same(target.as_path(), part));
             folding.is_same(target.as_path(), path) || folding.is_same(&target.part_path(), path) || is_part
         };
-        self.ids.contains(&row.job) || self.targets.iter().any(is_held)
+        self.targets.iter().any(is_held)
     }
 
     /// How the folder of `path` compares names; when the volume will not
@@ -224,5 +242,7 @@ async fn work_through(storage: &dyn StoragePort, work: &FileWork, target: &Targe
     match work {
         FileWork::Trash(_) => trash_file(storage, target).await.map(drop).map_err(drop),
         FileWork::Discard(_) => discard_part(storage, target).await.map_err(drop),
+        // A torrent's files are worked through one by one (`Pass::torrent`).
+        FileWork::Torrent { .. } => Err(()),
     }
 }

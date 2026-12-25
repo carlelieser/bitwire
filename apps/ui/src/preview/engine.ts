@@ -17,6 +17,7 @@ import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
 import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
+import { checkTorrents } from "./fakeTorrents";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
@@ -205,6 +206,7 @@ export class FakeEngine implements EngineMethods {
     if (this.hasPlugins) {
       checkPluginValues(params, this.jobs.defaultQueue);
     }
+    checkTorrents(params.inputs);
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {

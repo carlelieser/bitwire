@@ -81,6 +81,10 @@ describe("state text", () => {
     expect(failed("unresolved_host")).toBe("Failed · can't write the file");
   });
 
+  it("says no free name is left when every numbered name is taken", () => {
+    expect(stateText({ state: "failed", error: { kind: "file_exists", detail: "names_exhausted" } }).label).toBe("Failed · no free name");
+  });
+
   it("words each sign-in failure by its detail, never the engine's message", () => {
     const signIn = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
       stateText({ state: "failed", error: { kind: "auth_required", message: "127.0.0.1 asked for a sign-in", detail } }).label;

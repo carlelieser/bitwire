@@ -50,6 +50,10 @@ body {
   background: var(--surface-1);
 }
 
+.content:focus {
+  outline: none;
+}
+
 .job-list {
   flex: 1;
 }

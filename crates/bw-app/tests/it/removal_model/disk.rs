@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
+use bw_core::ports::{Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 
@@ -111,8 +111,18 @@ impl StoragePort for ModelDisk {
             .await
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        self.plain(self.shared.inner.create_part(target, head)).await
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        self.plain(self.shared.inner.prepare_beneath(file, size, preallocate))
+            .await
+    }
+
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.plain(self.shared.inner.create_part(file, head)).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -190,6 +200,10 @@ impl StoragePort for ModelDisk {
 
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
         self.plain(self.shared.inner.open_finished(folder, placed)).await
+    }
+
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.plain(self.shared.inner.remove_dir_if_empty(folder)).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
