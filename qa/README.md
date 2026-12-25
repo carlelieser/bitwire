@@ -69,6 +69,7 @@ arm64 builds are exercised.
 | QA-SET-10 | Download through a manual proxy | C2 |
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |
+| QA-SET-31 | Settings → Plugins with nothing installed: the list, Install from file…, and the engine ending (Linux) | C2 |
 | QA-LSU-01 | The sidebar's numbers follow the engine | C2 |
 | QA-LSU-02 | More than 1,000 selected: five actions are disabled with a reason | C3 |
 | QA-LSU-03 | No failed-load banner is left after the engine ends or is held (Linux) | C2 |
