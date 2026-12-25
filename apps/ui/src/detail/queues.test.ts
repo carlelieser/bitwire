@@ -13,8 +13,8 @@ function open() {
   const engine = heldEngine();
   const events: string[] = [];
   const report = { failed: () => events.push("failed"), recovered: () => events.push("recovered") };
-  const dispose = createRoot((stop) => (createQueues(new EngineApi(engine.transport), engine.transport, report), stop));
-  return { engine, events, dispose };
+  const { queues, dispose } = createRoot((stop) => ({ queues: createQueues(new EngineApi(engine.transport), engine.transport, report), dispose: stop }));
+  return { engine, events, dispose, queues };
 }
 
 describe("the queues after a failed read", () => {
@@ -139,6 +139,32 @@ describe("the queues after a failed read", () => {
     await engine.fail("queue.list", "older", 0);
 
     expect(events).toEqual(["recovered"]);
+  });
+
+  it("keep their value, the failure and the retry when an older read answers after a newer one failed", async () => {
+    const { engine, events, queues } = open();
+    await engine.send("events.resync", { seq: 1 });
+    await engine.fail("queue.list", "gone", 1);
+
+    await engine.answer("queue.list", 0);
+
+    expect(queues()).toBeNull();
+    expect(events).toEqual(["failed"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(engine.reads("queue.list")).toBe(3);
+  });
+
+  it("use an older read's answer while a newer read is in flight, and the newer answer replaces it", async () => {
+    const { engine, queues } = open();
+    await engine.send("events.resync", { seq: 1 });
+    const older = { id: "older" };
+    const newer = { id: "newer" };
+
+    await engine.answer("queue.list", 0, { queues: [older] });
+    expect(queues()).toEqual([older]);
+
+    await engine.answer("queue.list", 1, { queues: [newer] });
+    expect(queues()).toEqual([newer]);
   });
 
   it("wait at most 30 s between reads", async () => {

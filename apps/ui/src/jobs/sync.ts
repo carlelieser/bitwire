@@ -97,6 +97,9 @@ export class JobSync {
         }
         this.report(error);
       }
+      if (this.isStopped) {
+        return;
+      }
       await this.pause(nextDelay());
     }
   }
