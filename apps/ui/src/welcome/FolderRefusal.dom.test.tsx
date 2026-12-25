@@ -1,0 +1,132 @@
+// Which refusals of a write that holds the folder are the folder's (P-109,
+// P-111): only a plain `invalid_input`; every other raises P-102's alert.
+
+import { screen } from "@solidjs/testing-library";
+import { describe, expect, it } from "vitest";
+
+import { EngineError } from "../engine/errors";
+import type { ErrorData } from "../engine/rpc.gen";
+import type { FakeEngine } from "../preview/engine";
+import { person } from "../testing/user";
+import { chooseFolder, openFlow } from "../testing/welcomeFlow";
+import type { WelcomeStepSpec } from "./step";
+import { BUILT_STEPS } from "./steps";
+
+const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
+const refuse = (engine: FakeEngine, data: ErrorData, text: string) => (engine.settingsPatch = () => Promise.reject(new EngineError({ code: 1104, message: text, data })));
+const isolated = (text: string) => `\u2068${text}\u2069`;
+const folderField = () => screen.getByLabelText("Download folder");
+
+describe("a refusal of a write holding the folder that is not the folder's", () => {
+  it.each([
+    ["storage", "the state database is read-only"],
+    ["internal", "the categories could not be assigned"],
+    ["invalid_params", "unknown field `storage.nope`"],
+  ] as const)("kind %s raises the alert, with nothing under the field, and Done is not held", async (kind, reason) => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind }, reason);
+
+    await press("Done");
+
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts.map((alert) => alert.textContent)).toEqual([`Bitwire couldn't save your setup: ${isolated(reason)}.Setup will show again the next time Bitwire starts.`]);
+    expect(alerts[0]?.closest(".welcome-refused")).not.toBeNull();
+    expect(folderField().getAttribute("aria-describedby")).toBeNull();
+    expect(document.activeElement).not.toBe(folderField());
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Bitwire anyway" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false);
+  });
+
+  it("includes an invalid_input that names another setting", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input", path: "connections.per_job", allowed: { name: "wholeNumber", min: 1, max: 32 } }, "connections.per_job must be from 1 to 32");
+
+    await press("Done");
+
+    expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(`${isolated("Enter a whole number from 1 to 32")}.Setup`);
+    expect(folderField().getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("leaves a plain invalid_input as the folder's, under the field", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input" }, "storage.default_dir is not an existing folder");
+
+    await press("Done");
+
+    expect(screen.getByRole("alert").textContent).toBe("Choose a folder that exists and that Bitwire can save to.");
+    expect(screen.getByRole("alert").closest(".welcome-refused")).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("a refused write that does not hold the folder", () => {
+  it("raises the alert even when it is a plain invalid_input, and holds nothing on step 1", async () => {
+    const { engine, press } = await openFlow();
+    refuse(engine, { kind: "invalid_input" }, "the mark could not be stored");
+
+    await press("Skip setup");
+
+    expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Bitwire anyway" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Get started" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("the field's refusal", () => {
+  it("is gone after Back and Continue to the step again", async () => {
+    const { engine, press } = await openFlow(THREE_STEPS);
+    await press("Get started");
+    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    await person().clear(folderField());
+    await person().type(folderField(), "/Users/preview/missing[Enter]");
+    await press("Continue");
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    await press("Back");
+    await press("Get started");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", false);
+  });
+
+  it("goes when another write starts, which then shows its own refusal in the alert", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    await press("Done");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    refuse(engine, { kind: "internal" }, "the settings are read-only");
+
+    await press("Skip setup");
+
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.closest(".welcome-refused")).not.toBeNull();
+    expect(folderField().getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("goes as soon as another write starts, not when its answer comes", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    await press("Done");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    engine.settingsPatch = () => new Promise(() => undefined);
+
+    await press("Skip setup");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(folderField().getAttribute("aria-describedby")).toBeNull();
+  });
+});
