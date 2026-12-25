@@ -1,8 +1,10 @@
 //! Opening a session: the token files, and the scope a hello asks for.
 
+use std::path::Path;
+
 use bw_core::api::{ClientInfo, Scope, frame_header, frame_len};
 use bw_core::paths;
-use bw_rpc_client::{Client, read_capture_token, read_token};
+use bw_rpc_client::{Client, ClientError, read_capture_token, read_token};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
@@ -46,6 +48,19 @@ async fn a_scoped_hello_asks_for_its_scope() {
 }
 
 #[tokio::test]
+async fn a_scoped_hello_granted_another_scope_is_refused() {
+    let (stream, mut engine) = tokio::io::duplex(64 * 1024);
+    let mut client = Client::over(stream);
+    let script = tokio::spawn(async move { welcome(&mut engine, "admin").await });
+
+    let hello = client.hello_scoped("t0ken", client_info(), Scope::Read).await;
+
+    script.await.expect("script");
+    let refused = hello.expect_err("a wider scope was taken");
+    assert!(matches!(refused, ClientError::Protocol(_)), "{refused:?}");
+}
+
+#[tokio::test]
 async fn a_plain_hello_asks_for_no_scope() {
     let (stream, mut engine) = tokio::io::duplex(64 * 1024);
     let mut client = Client::over(stream);
@@ -58,14 +73,43 @@ async fn a_plain_hello_asks_for_no_scope() {
     assert!(!params.contains_key("scope"), "{params:?}");
 }
 
+/// Writes `text` to `path`, created with `mode` on Unix.
+fn write(path: &Path, text: &str, mode: u32) {
+    let mut options = std::fs::File::options();
+    options.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut file = options.open(path).expect("a file");
+    std::io::Write::write_all(&mut file, text.as_bytes()).expect("written");
+}
+
 #[test]
 fn each_token_is_read_from_its_own_file() {
     let data = tempfile::tempdir().expect("a folder");
-    std::fs::write(paths::token(data.path()), "s3ssion\n").expect("session token");
-    std::fs::write(paths::capture_token(data.path()), "c4pture\n").expect("capture token");
+    write(&paths::token(data.path()), "s3ssion\n", 0o600);
+    write(&paths::capture_token(data.path()), "c4pture\n", 0o600);
 
     let capture = read_capture_token(data.path()).expect("capture token");
     let session = read_token(data.path()).expect("session token");
 
     assert_eq!((capture.as_str(), session.as_str()), ("c4pture", "s3ssion"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_capture_token_file_others_may_read_is_refused() {
+    let data = tempfile::tempdir().expect("a folder");
+    let file = paths::capture_token(data.path());
+
+    for mode in [0o644, 0o640, 0o604, 0o700] {
+        write(&file, "c4pture", mode);
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(mode)).expect("mode");
+
+        let refused = read_capture_token(data.path()).expect_err("a loose file was read");
+
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied, "{mode:o}");
+        assert!(!refused.to_string().contains("c4pture"), "{refused}");
+    }
 }

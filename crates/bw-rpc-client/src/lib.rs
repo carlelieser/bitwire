@@ -18,6 +18,7 @@ mod inbox;
 pub mod location;
 mod methods;
 pub mod start;
+mod token_file;
 
 pub use events::Event;
 use serde::Serialize;
@@ -97,11 +98,10 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
 }
 
 /// Reads the capture token the engine wrote to its data folder, which
-/// allows the `capture` scope alone.
+/// allows the `capture` scope alone. On Unix a file that is not mode 0600
+/// and owned by this user is refused, `PermissionDenied`.
 pub fn read_capture_token(data_dir: &Path) -> io::Result<String> {
-    Ok(std::fs::read_to_string(paths::capture_token(data_dir))?
-        .trim()
-        .to_owned())
+    token_file::read_owner_only(&paths::capture_token(data_dir))
 }
 
 impl Client {
@@ -132,15 +132,24 @@ impl Client {
         self.open(token, client, None).await
     }
 
-    /// Opens the session asking for `scope`: the engine grants the lower
-    /// of it and the scope `token` allows.
+    /// Opens the session asking for `scope`, which the engine grants only
+    /// if `token` may be granted it. A reply granting any other scope, as an
+    /// engine that does not know `scope` grants its default, is
+    /// [`ClientError::Protocol`]: drop the connection then.
     pub async fn hello_scoped(
         &mut self,
         token: &str,
         client: ClientInfo,
         scope: Scope,
     ) -> Result<HelloResult, ClientError> {
-        self.open(token, client, Some(scope)).await
+        let opened = self.open(token, client, Some(scope)).await?;
+        if opened.scope != scope {
+            let granted = opened.scope;
+            return Err(ClientError::Protocol(format!(
+                "asked for the {scope:?} scope and was granted {granted:?}"
+            )));
+        }
+        Ok(opened)
     }
 
     async fn open(
