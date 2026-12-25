@@ -1,6 +1,6 @@
 // The settings that are buttons: restart, clear, reveal, and reset.
 
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import { message } from "../i18n";
@@ -87,6 +87,8 @@ export function RunSetup(props: { shell: Shell; connection: EngineConnection; la
   const [problem, setProblem] = createSignal<string>();
   const [isRefused, setIsRefused] = createSignal(false);
   onCleanup(props.shell.onSetupRefused?.(() => setIsRefused(true)) ?? (() => undefined));
+  // The main window refused it at Start failed, which ends for every window when the engine returns (#433).
+  createEffect(() => props.connection.isConnected() && setIsRefused(false));
   const isFailed = () => props.connection.connection().kind === "failed";
   const isWaiting = () => isFailed() || isRefused();
   const ask = () => (setIsRefused(false), void runSetupAgain(props.shell).then(setProblem));
