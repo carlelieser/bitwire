@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { ErrorData } from "../engine/rpc.gen";
-import { folderRefusal, folderUnusable } from "./folderRefusal";
+import { folderRefusal, folderUnusable, isFolderRefusal } from "./folderRefusal";
 
 const refusal = (data: ErrorData, message = "storage.default_dir is not an existing folder") => new EngineError({ code: 1104, message, data });
 
@@ -25,5 +25,18 @@ describe("the words for a refused download folder", () => {
     expect(folderRefusal(refusal({ kind: "invalid_input", allowed: { name: "oneOf", values: ["a"] } }))).toBeUndefined();
     expect(folderRefusal(refusal({ kind: "forbidden", locked: { layer: "policy" } as never }))).toBeUndefined();
     expect(folderRefusal(new Error("Bitwire isn't connected to the engine."))).toBeUndefined();
+  });
+});
+
+describe("which refusals are the folder's in the welcome flow", () => {
+  it("are a plain invalid_input, or one that names the folder, and nothing else", () => {
+    expect(isFolderRefusal(refusal({ kind: "invalid_input" }))).toBe(true);
+    expect(isFolderRefusal(refusal({ kind: "invalid_input", path: "storage.default_dir" }))).toBe(true);
+    expect(isFolderRefusal(refusal({ kind: "invalid_input", path: "connections.per_job" }))).toBe(false);
+    expect(isFolderRefusal(refusal({ kind: "invalid_input", field: "directory" }))).toBe(false);
+    expect(isFolderRefusal(refusal({ kind: "storage" }))).toBe(false);
+    expect(isFolderRefusal(refusal({ kind: "internal" }))).toBe(false);
+    expect(isFolderRefusal(refusal({ kind: "invalid_params" }))).toBe(false);
+    expect(isFolderRefusal(new Error("Bitwire isn't connected to the engine."))).toBe(false);
   });
 });

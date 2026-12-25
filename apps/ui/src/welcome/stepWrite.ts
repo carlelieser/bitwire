@@ -4,7 +4,7 @@
 import { createSignal } from "solid-js";
 
 import type { SettingsPatchParams } from "../engine/rpc.gen";
-import { describeRefusal, type EngineSettingsStore } from "../settings/engine";
+import { describeSetupRefusal, type EngineSettingsStore } from "../settings/engine";
 
 /** A refusal is an object of its own, so the same reason twice is two refusals, each announced. */
 export interface Refusal {
@@ -21,7 +21,7 @@ function createRefusals() {
     fieldRefusal,
     /** A refusal stays shown while the write is tried again, and is replaced by the next one. */
     show: (failure: unknown, changes: SettingsPatchParams) => {
-      const { text, isFolder } = describeRefusal(failure, changes);
+      const { text, isFolder } = describeSetupRefusal(failure, changes);
       setError(isFolder ? undefined : { text });
       setFieldRefusal(isFolder ? { text } : undefined);
     },

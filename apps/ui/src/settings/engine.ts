@@ -7,7 +7,7 @@ import { reasonOf } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
-import { folderRefusal } from "./folderRefusal";
+import { folderRefusal, folderUnusable, isFolderRefusal } from "./folderRefusal";
 import { retentionRefusal } from "./retention";
 import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
@@ -23,13 +23,20 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<string | undefined>;
 
-/** A refused change in words, and whether it is the download folder's, which the folder's own field shows. */
-export function describeRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
-  const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-  if (folder !== undefined) {
-    return { text: folder, isFolder: true };
+/** A refusal in words other than the folder's. */
+const otherRefusal = (error: unknown): string => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+
+/** A refused change in words, with the folder's wording when the change included the download folder. */
+export function describeRefusal(error: unknown, changes: SettingsPatchParams): string {
+  return ("storage.default_dir" in changes ? folderRefusal(error) : undefined) ?? otherRefusal(error);
+}
+
+/** A refused write of the welcome flow: only the folder's refusal, a plain `invalid_input` on a patch that holds the folder, is shown under the folder's field; every other refusal, with the engine's own reason, is for the alert. */
+export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
+  if ("storage.default_dir" in changes && isFolderRefusal(error)) {
+    return { text: folderUnusable(), isFolder: true };
   }
-  return { text: limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error), isFolder: false };
+  return { text: otherRefusal(error), isFolder: false };
 }
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
@@ -69,7 +76,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   };
   const change = async (call: Promise<SettingsView>, changes: SettingsPatchParams): Outcome => {
     const error = await attempt(call);
-    return error === undefined ? undefined : describeRefusal(error, changes).text;
+    return error === undefined ? undefined : describeRefusal(error, changes);
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {
