@@ -12,6 +12,8 @@ export interface Allowlist {
   counted: string;
   /** The allowed count by file; a file not named has 0. */
   counts: Readonly<Record<string, number>>;
+  /** What the author does about a file with more than its count, when it is not "lower the count". */
+  fix?: string;
 }
 
 /** What is wrong, one sentence each. */
@@ -31,7 +33,8 @@ function checkFile(file: string, lines: readonly number[], list: Allowlist): str
   }
   const limit = allowed ?? 0;
   if (lines.length > limit) {
-    return [`${file}: ${lines.length} ${list.counted} (lines ${lines.join(", ")}), ${limit} allowed in ${list.name}`];
+    const fix = list.fix === undefined ? "" : `. ${list.fix}`;
+    return [`${file}: ${lines.length} ${list.counted} (lines ${lines.join(", ")}), ${limit} allowed in ${list.name}${fix}`];
   }
   if (lines.length < limit) {
     const fix = lines.length === 0 ? "remove its entry" : `lower its count to ${lines.length}`;
