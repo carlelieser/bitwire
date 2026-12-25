@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_lock_made_again_under_its_name_is_not_the_file_held() {
-        let dir = tempfile::tempdir().expect("temp dir");
+        let dir = owner_only_dir();
         let crashes = CheckedFolder::open(dir.path()).expect("a checked folder");
         let held = crashes.open_or_create(NAME).expect("a lock");
         assert!(is_same_file(&held, &crashes, NAME));
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn a_pruner_leaves_a_lock_made_again_under_the_name_of_the_one_it_holds() {
-        let dir = tempfile::tempdir().expect("temp dir");
+        let dir = owner_only_dir();
         let crashes = CheckedFolder::open(dir.path()).expect("a checked folder");
         let held = crashes.open_or_create(NAME).expect("a lock");
         held.try_lock().expect("held by this pruner");
@@ -204,5 +204,14 @@ mod tests {
         remove_if_named(&held, &crashes, NAME);
 
         assert!(dir.path().join(NAME).exists(), "the lock made again is left");
+    }
+
+    /// A data folder as the engine's start leaves it, owner-only (#553).
+    fn owner_only_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        #[cfg(unix)]
+        std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("owner-only");
+        dir
     }
 }

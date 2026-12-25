@@ -40,7 +40,7 @@ fn keep_a_crash(reports: &Reports, second: i64) {
 
 #[test]
 fn another_processs_pruning_keeps_a_running_processs_reports() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let _running = running_as_process_1(&folder, 0);
     for second in 20..30 {
@@ -58,7 +58,7 @@ fn another_processs_pruning_keeps_a_running_processs_reports() {
 
 #[test]
 fn once_that_run_is_over_its_reports_go_and_so_does_its_lock() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let running = running_as_process_1(&folder, 0);
     for second in 20..30 {
@@ -77,7 +77,7 @@ fn once_that_run_is_over_its_reports_go_and_so_does_its_lock() {
 
 #[test]
 fn a_lock_no_process_holds_is_removed() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let reports = held(dir.path());
     std::fs::write(folder.join("run-7-0.lock"), "").expect("a stale lock");
@@ -91,7 +91,7 @@ fn a_lock_no_process_holds_is_removed() {
 
 #[test]
 fn a_report_of_an_earlier_process_with_a_running_ones_id_is_pruned() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let _running = running_as_process_1(&folder, 25);
     for second in 15..30 {
@@ -109,7 +109,7 @@ fn a_report_of_an_earlier_process_with_a_running_ones_id_is_pruned() {
 
 #[test]
 fn this_runs_own_lock_is_held_while_it_runs() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let _reports = held(dir.path());
     let own = dir
         .path()
@@ -122,7 +122,7 @@ fn this_runs_own_lock_is_held_while_it_runs() {
 
 #[test]
 fn a_process_that_cannot_hold_its_lock_writes_no_report() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     std::fs::create_dir(&folder).expect("folder");
     let taken = File::create(folder.join(format!("run-{}-7.lock", std::process::id()))).expect("lock");

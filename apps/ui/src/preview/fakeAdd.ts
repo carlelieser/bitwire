@@ -95,9 +95,13 @@ function entriesOf(host: AddHost, params: JobAddParams): AddEntry[] {
 }
 
 /** Refuses the add whose folder is no full path, in the shape the engine sends: the folder's field, its place, and its rule. */
-function checkDirectory(directory: string | undefined): void {
+function checkDirectory(host: AddHost, directory: string | undefined): void {
   if (directory !== undefined && !isFullFolder(directory)) {
     throw refused({ kind: "invalid_input", field: "directory", path: "options.directory", rule: { name: "notAbsolute" } }, "directory must be an absolute path");
+  }
+  const torrent = host.all()[0];
+  if (directory?.includes("inside-torrent") === true && torrent !== undefined) {
+    throw refused({ kind: "invalid_input", field: "directory", path: "options.directory", jobId: torrent.id }, `directory is inside the folder of job ${torrent.id}`);
   }
 }
 
@@ -126,7 +130,7 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
   const placed = (entry: AddEntry): Placement => ({ queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory, isPaused: params.options?.start === "paused" });
   const plans = planAdd(params.inputs, params.options);
   checkKeychainAdd(entries.map((entry) => entry.input));
-  checkDirectory(params.options?.directory);
+  checkDirectory(host, params.options?.directory);
   checkPaths(entries, params.options?.directory);
   const existing = byInput(host.all());
   for (const [index, entry] of entries.entries()) {

@@ -21,7 +21,27 @@ fn a_settings_file_others_may_read_that_cannot_be_made_private_is_read_with_a_wa
 
     let state = ensure_config_with(&fake, &file, ConfigFolder::Shared);
 
-    assert_eq!(state, Ok(ConfigState::NotPrivate));
+    assert_eq!(
+        state,
+        Ok(ConfigState::NotPrivate {
+            reason: Some("permission denied".to_owned())
+        })
+    );
+}
+
+/// P-139: with no reason from the system, as when what it read back was
+/// still open, the warning has none.
+#[test]
+fn a_settings_file_still_open_once_repaired_is_read_with_a_warning_and_no_reason() {
+    let (_dir, file) = config_file();
+    let fake = Fake {
+        keeps: false,
+        ..Fake::with(0o644)
+    };
+
+    let state = ensure_config_with(&fake, &file, ConfigFolder::Shared);
+
+    assert_eq!(state, Ok(ConfigState::NotPrivate { reason: None }));
 }
 
 #[test]

@@ -158,12 +158,28 @@ async fn the_adds_folder_that_is_no_full_path_names_its_rule() {
 
 #[tokio::test(start_paused = true)]
 async fn a_jobs_folder_that_is_no_full_path_names_its_rule() {
+    names_the_rule_on_update(not_full()).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jobs_unusable_folder_names_its_rule_on_update() {
+    // `missing()` is made by the move, as its folder above takes the job.
+    let nowhere = std::env::temp_dir().join("bitwire-rpc-nowhere").join("new");
+    let folders = vec![
+        (a_file().display().to_string(), "notADirectory"),
+        (locked().display().to_string(), "notWritable"),
+        (nowhere.display().to_string(), "notFound"),
+    ];
+    names_the_rule_on_update(folders).await;
+}
+
+async fn names_the_rule_on_update(folders: Vec<(String, &'static str)>) {
     let mut peer = peer().await;
     let added = peer.ok("job.add", json!({ "inputs": [HANGING] })).await;
     let id = added["jobs"][0]["id"].clone();
     peer.ok("job.pause", json!({ "ids": [id] })).await;
 
-    for (text, name) in not_full() {
+    for (text, name) in folders {
         let response = peer
             .call("job.update", json!({ "id": id, "directory": text }))
             .await;

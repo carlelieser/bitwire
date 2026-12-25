@@ -5,6 +5,7 @@ import { render } from "@solidjs/testing-library";
 import { vi } from "vitest";
 
 import { App } from "../App";
+import { engineGateway } from "../plugins/engineGateway";
 import { FakeEngine } from "../preview/engine";
 import { type Scenario, SCENARIOS } from "../preview/scenario";
 import { createFakeShell } from "../preview/shell";
@@ -56,6 +57,8 @@ interface Mounting {
   emptyNames?: readonly string[];
   /** Lists whose every link is on another host a start was given, waiting for the window. */
   elsewhereNames?: readonly string[];
+  /** The window's plugins, as the app gives them: through the engine's `plugin.*` calls, for the methods it listed. */
+  isOverEnginePlugins?: boolean;
 }
 
 /** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `settingsOpened` is each section and trigger it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
@@ -78,12 +81,17 @@ export function mountMainWindowWithElsewhereLists(elsewhereNames: readonly strin
   return mount({ scenario, prepare: () => undefined, isConnecting: false, channel: CHANNEL, elsewhereNames });
 }
 
+/** The window as the app opens it, with its plugins through the engine's `plugin.*` calls, over `scenario`'s engine, which serves them (`hasEnginePlugins`). */
+export function mountMainWindowWithEnginePlugins(scenario: Scenario = SCENARIOS["plugins-engine-main"]) {
+  return mount({ scenario, prepare: () => undefined, isConnecting: false, channel: CHANNEL, isOverEnginePlugins: true });
+}
+
 /** The window over an engine that never answers `api.hello`. */
 export function mountMainWindowConnecting(scenario: Scenario = SCENARIOS.all) {
   return mount({ scenario, prepare: () => undefined, isConnecting: true, channel: CHANNEL });
 }
 
-async function mount({ scenario, prepare, isConnecting, channel, refusedNames, emptyNames, elsewhereNames }: Mounting) {
+async function mount({ scenario, prepare, isConnecting, channel, refusedNames, emptyNames, elsewhereNames, isOverEnginePlugins }: Mounting) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
@@ -96,7 +104,12 @@ async function mount({ scenario, prepare, isConnecting, channel, refusedNames, e
   const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
   const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", refusedNames, emptyNames, elsewhereNames, updateResult: scenario.updateResult, openSettings }, shellCalls);
-  render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  const pluginsFor = isOverEnginePlugins === true ? (methods: readonly string[]) => engineGateway(transport, methods) : undefined;
+  /** Made once: as a prop it would be made again at every read, each with its own listener on the channel. */
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <App transport={transport} shell={shell} client={client} pluginsFor={pluginsFor} />;
+  });
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */

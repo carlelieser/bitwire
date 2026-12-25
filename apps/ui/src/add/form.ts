@@ -47,7 +47,8 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
       setFailure(null);
       return;
     }
-    const claim = folderClaimOf(error);
+    const refused = error instanceof AddFailure ? error.cause : error;
+    const claim = folderClaimOf(refused);
     if (claim !== undefined) {
       setFailure(null);
       void folderClaimWords(folder.api, claim).then(folder.refuse);
@@ -59,7 +60,7 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
       folder.refuse(unreadable);
       return;
     }
-    const refusedFolder = folderWords(error instanceof AddFailure ? error.cause : error);
+    const refusedFolder = folderWords(refused);
     if (refusedFolder !== undefined) {
       setFailure(null);
       folder.refuse(refusedFolder);

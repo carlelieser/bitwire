@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io;
 
-use bw_app::{ConfigFile, Layers};
+use bw_app::{ConfigFile, Layers, NotPrivate};
 use bw_core::exit::Part;
 use bw_core::own_path::OwnPath;
 use bw_core::ports::ManagedPolicy;
@@ -39,8 +39,14 @@ pub fn read(config: &EngineConfig) -> Result<Read, StartError> {
             part,
         }
     })?;
+    let not_private = match &state {
+        ConfigState::NotPrivate { reason } => Some(NotPrivate {
+            reason: reason.clone(),
+        }),
+        ConfigState::Absent | ConfigState::Private => None,
+    };
     let layers = Layers {
-        file: read_file(&file)?,
+        file: read_file(&file)?.map(|read| ConfigFile { not_private, ..read }),
         environment: settings_variables(config.environment.iter().cloned()),
         flags: config.settings_flags.clone(),
         policy: read_policy(config)?,
@@ -99,6 +105,7 @@ fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
         path: path.to_owned(),
         values: dotted::flatten(json),
         positions: positions(text),
+        not_private: None,
     }))
 }
 

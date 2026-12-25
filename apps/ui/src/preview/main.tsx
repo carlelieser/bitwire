@@ -53,21 +53,22 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
   Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, transport, sendToAdd, desktop, tray, measureScroll, plugins, nearlyTooLong: NEARLY_TOO_LONG } });
+  const pluginsFor = scenario.hasEnginePlugins === true ? (methods: readonly string[]) => engineGateway(transport, methods) : undefined;
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
-      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={scenario.hasEnginePlugins === true ? (methods) => engineGateway(transport, methods) : undefined} />;
+      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={pluginsFor} />;
     }
     if (window === "limit") {
       return <LimitWindow transport={transport} shell={shell} />;
     }
     if (window === "add") {
-      return <AddWindow transport={transport} shell={shell} plugins={plugins} />;
+      return <AddWindow transport={transport} shell={shell} plugins={plugins} pluginsFor={pluginsFor} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);
     }
-    return <App transport={transport} shell={shell} client={client} plugins={plugins} />;
+    return <App transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={pluginsFor} />;
   }, element);
 }
 

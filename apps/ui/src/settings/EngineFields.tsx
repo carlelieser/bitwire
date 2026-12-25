@@ -47,11 +47,19 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
 }
 
 /** An engine setting that is on or off. */
-export function EngineSwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
+export function EngineSwitchSetting(props: {
+  engine: EngineSettingsStore;
+  setting: KeysOf<boolean>;
+  label: string;
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the switch while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person flipped the switch. */
+  onEdit?: () => void;
+}) {
   const [problem, setProblem] = createSignal<Problem>();
-  const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
+  const change = async (isOn: boolean) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: isOn })));
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Switch label={props.label} isOn={props.engine.view()?.[props.setting] ?? false} disabled={!props.engine.isEditable(props.setting)} onChange={(isOn) => void change(isOn)} />
     </Row>
   );

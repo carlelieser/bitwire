@@ -5495,6 +5495,29 @@
               "keys"
             ],
             "type": "object"
+          },
+          {
+            "description": "`config.toml` was read though others may read it, as it could not\nbe made private (A-167, P-139): `path`, in full, and the system's\n`reason` when it gave one.",
+            "properties": {
+              "kind": {
+                "const": "config_not_private",
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ],
+            "type": "object"
           }
         ]
       },

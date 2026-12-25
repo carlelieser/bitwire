@@ -1950,8 +1950,18 @@ the file where it is.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
-connects with the `capture` scope.
+on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
+it unlinks the name, a link or a FIFO itself and never what a link points to, and
+then makes a new owner-only file. On stop, after it stops accepting and before it
+releases `engine.lock`, the engine removes both by name in the same way. A file it
+can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
+Only the engine removes either file. A shell whose read of one is refused treats
+it as a leftover only once no process holds `engine.lock`; then Restart engine (or
+an automatic restart) starts the engine, whose start replaces it. While the lock
+is held, the refusal stands (#565).
+
+Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
+the `capture` scope.
 
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
@@ -1985,7 +1995,12 @@ No process writes in the data folder before it has checked the folder itself
 hook) runs the walk below with nothing made or repaired
 (`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
 is one others may only read, which the engine's next start repairs; any other
-refusal leaves the folder untouched. The CLI's and the shell's hooks are
+refusal leaves the folder untouched. A client reads a folder others may only
+read, but makes, changes or removes nothing in it: it writes only in a folder
+the engine's start keeps as it is, by the same rule `bitwired` runs
+(`bw_private::accept`, #553), and never repairs one. A crash in a folder not
+yet accepted waits in memory as before the check passes; it is written nowhere
+else, as `bw_crash` writes to one root, the data folder. The CLI's and the shell's hooks are
 installed at once and check as they are, and again once the engine is reached;
 until a check passes, a report waits in memory, under the run's cap (§12.2),
 and a clean exit drops it. The shell's unseen-failures file and its kept update
@@ -2229,11 +2244,10 @@ Known limits:
   folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
   folder itself cannot be renamed or removed while it is held. Opens relative
   to the handle are #520.
-- A client accepts a data folder of the user's that others may only read, as
-  the engine repairs it. On a volume that keeps no modes, that folder reads
-  `0755` and the engine refuses it (82) once it fails to repair it, but a
-  client's hook may already have left an empty `crashes` folder and run lock
-  there.
+- On a volume that keeps no modes, the data folder reads `0755` and the
+  engine refuses it (82) once it fails to repair it. A client writes nothing
+  there (#553), but an empty `crashes` folder and run lock an older build's
+  hook left there are left as they are.
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -2514,9 +2528,11 @@ Conventions:
 - `settings.get` and `settings.changed` carry the engine's typed start
   warnings in `startWarnings[]`, each once, absent when there are none:
   what the start left out of the settings, for the client to word
-  ([§12.4](#124-configuration)). The one kind is
+  ([§12.4](#124-configuration)). The kinds are
   `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
-  checked together that disagreed as a whole, none of which is in effect.
+  checked together that disagreed as a whole, none of which is in effect;
+  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
+  though others may read it, as it could not be made private.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -4783,8 +4799,11 @@ a default list, are removed with the repair; one that lets others change the
 file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
-`bitwired` writes the typed warning `config_not_private`, which has no words
-yet. With no file nothing is checked, so **Start with default settings**,
+the engine gives the typed start warning `{ kind: "config_not_private", path,
+reason? }` in `settings.get`'s `startWarnings`: the file's path in full and
+the system's reason, when it gave one (none when what it read back was
+still open). The clients word it (P-139), and `bitwired` writes it with the
+file by its role off a terminal. With no file nothing is checked, so **Start with default settings**,
 which sets the file aside, answers both refusals. The app and the CLI give
 the Product owner's sentence (P-136), naming the file, or for `part: folder`
 its folder, as they asked for it: "Bitwire didn't start because other people
@@ -4903,7 +4922,7 @@ read as the engine starts, whatever its data folder:
 | Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
 | FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
 | macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
-| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too. Text, a list's items, and value and subkey names are read strictly: one that is not Unicode (a lone surrogate) refuses the policy, never read as a replacement character |
 
 No file or key is no policy. A key the policy names is locked: its value
 is the policy's, `settings.get` reports its source as `policy` with the

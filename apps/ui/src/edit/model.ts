@@ -6,10 +6,12 @@ import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
+import type { Words } from "../i18n";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
 import { type FieldRefusal, type OptionField, placeOf, refusalAt, type SignInPart } from "../request/refusal";
+import { folderWords } from "../settings/folderRefusal";
 
 export type Field = "name" | "folder" | "queue" | "category" | "checksum";
 
@@ -138,7 +140,7 @@ function fileFields(draft: Draft): Field[] {
 }
 
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
-export type Refusal = { field: Field | OptionField | "sheet"; text: string; header?: FieldRefusal["header"]; signIn?: SignInPart };
+export type Refusal = { field: Field | OptionField | "sheet"; text: Words; header?: FieldRefusal["header"]; signIn?: SignInPart };
 
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };
@@ -178,6 +180,10 @@ export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderR
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
+  const folder = folderWords(error);
+  if (folder !== undefined) {
+    return { field: draft.folder === undefined ? "sheet" : "folder", text: folder };
+  }
   const fields = fileFields(draft).filter((field) => field !== "queue");
   const only = fields.length === 1 ? fields[0] : undefined;
   const check = checkRefusal(error);

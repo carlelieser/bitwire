@@ -1,5 +1,5 @@
 // What the main window keeps open across a reconnect to the engine, what it
-// reads again, and the one case that tears it down (P-147, FEATURES F-5.1
+// reads again, and the one case that covers it (P-147, FEATURES F-5.1
 // "Engine connection").
 
 import { fireEvent, screen } from "@solidjs/testing-library";
@@ -122,7 +122,7 @@ describe("an add the dropped connection left unanswered", () => {
 });
 
 describe("a reconnect that ends in Start failed", () => {
-  it("is the one case that takes the window down, for the Start failed screen", async () => {
+  it("covers the window with the Start failed screen", async () => {
     const failing = { ...SCENARIOS.all, connection: { kind: "drops", afterMs: 1_000 } } as const;
     await mountMainWindow(failing);
     expect(grid()).not.toBeNull();

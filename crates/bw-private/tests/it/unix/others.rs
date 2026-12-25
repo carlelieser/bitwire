@@ -6,6 +6,8 @@
 use std::os::unix::fs::{MetadataExt, lchown, symlink};
 use std::path::PathBuf;
 
+use bw_private::test_support::report_owner;
+
 use super::*;
 
 /// The uid of `nobody`, another user on every Unix.
@@ -93,12 +95,11 @@ fn the_users_own_link_above_the_folder_is_followed() {
 }
 
 /// Only root can give a link to another user, so this runs with
-/// `--ignored` as root; without root, a link above is root's (`/tmp` on
-/// macOS), which is trusted, and the fake's
-/// `the_check_refuses_a_link_of_another_users_above_the_folder_naming_it`
-/// holds the rule.
+/// `--ignored` as root, on QA's guest; without root,
+/// `another_users_link_above_the_folder_is_refused_naming_it` holds the
+/// rule through the reported owner.
 #[test]
-#[ignore = "needs root, to give a link to another user"]
+#[ignore = "root: QA guest"]
 fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
     assert!(is_root(), "run as root: no other user's link can be had");
     let _umask = usual_umask();
@@ -160,16 +161,48 @@ fn a_sticky_folder_above_like_tmp_passes() {
 }
 
 /// Only root can give a folder above ours to another user, so this runs
-/// with `--ignored` as root and counts as ignored otherwise; the rule
-/// itself is `modes::a_folder_above_of_another_users_is_refused`.
+/// with `--ignored` as root, on QA's guest; without root,
+/// `a_folder_above_reported_as_another_users_is_refused` holds the rule.
 #[test]
-#[ignore = "needs root, to give the folder above to another user"]
+#[ignore = "root: QA guest"]
 fn a_folder_above_of_another_users_is_refused_as_root() {
     assert!(is_root(), "run as root: no other user's folder can hold ours");
     let _umask = usual_umask();
     let (_dir, path) = in_folder_of(0o755);
     let above = path.parent().expect("the folder above");
     std::os::unix::fs::chown(above, Some(NOBODY), Some(NOBODY)).expect("give it to nobody");
+
+    let ensured = state_of(&path);
+
+    assert!(matches!(ensured, Err(Refusal::OthersCanChange)), "{ensured:?}");
+}
+
+/// The link's owner as reported in place of the system's: the walk reads it
+/// as another user's, as root's `lchown` would make it (#553).
+#[test]
+fn another_users_link_above_the_folder_is_refused_naming_it() {
+    let _umask = usual_umask();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = dir.path().join("target");
+    fs::create_dir(&target).expect("a folder to name");
+    let link = dir.path().join("theirs");
+    symlink(&target, &link).expect("a link to it");
+    report_owner(&link, NOBODY);
+
+    let ensured = state_of(&link.join("data"));
+
+    assert!(
+        matches!(&ensured, Err(Refusal::ForeignLinkAbove { link: at, depth: 1 }) if *at == link),
+        "{ensured:?}"
+    );
+    assert!(!target.join("data").exists(), "made under another user's link");
+}
+
+#[test]
+fn a_folder_above_reported_as_another_users_is_refused() {
+    let _umask = usual_umask();
+    let (_dir, path) = in_folder_of(0o755);
+    report_owner(path.parent().expect("the folder above"), NOBODY);
 
     let ensured = state_of(&path);
 
