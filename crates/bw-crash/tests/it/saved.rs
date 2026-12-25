@@ -204,6 +204,38 @@ fn a_report_makes_no_data_folder_that_is_gone() {
     assert!(!gone.exists());
 }
 
+/// A report's name that is a link to a file outside the folder, there
+/// before the list or swapped in after it, is never listed nor read
+/// through (#553); an ordinary report beside it still is.
+#[cfg(unix)]
+#[test]
+fn a_report_that_links_outside_the_folder_is_neither_listed_nor_read() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let elsewhere = tempfile::tempdir().expect("elsewhere");
+    let folder = dir.path().join("crashes");
+    let reports = held(dir.path());
+    let theirs = elsewhere.path().join("theirs.json");
+    let text = serde_json::to_string(&not_fatal_from("theirs.rs")).expect("JSON");
+    std::fs::write(&theirs, text).expect("a file elsewhere");
+    reports
+        .keep(&report_of(Process::Engine), Timestamp(5))
+        .expect("kept");
+    reports
+        .keep(&not_fatal_from("crates/a.rs"), Timestamp(6))
+        .expect("kept");
+    let swapped = reports.list().expect("list").remove(0);
+    std::os::unix::fs::symlink(&theirs, folder.join("9-1-0.json")).expect("a link planted");
+    std::fs::remove_file(folder.join(swapped.name())).expect("taken away");
+    std::os::unix::fs::symlink(&theirs, folder.join(swapped.name())).expect("a link swapped in");
+
+    let listed = listed(&reports);
+    let read = reports.text(&swapped);
+
+    assert_eq!(listed, [report_of(Process::Engine)]);
+    let error = read.expect_err("read through the link");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied, "{error}");
+}
+
 #[cfg(unix)]
 #[test]
 fn the_folder_and_its_reports_are_the_owners_alone() {
