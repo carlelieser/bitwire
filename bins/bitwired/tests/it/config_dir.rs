@@ -25,7 +25,7 @@ async fn run(config: &EngineConfig) -> (u16, String) {
     let mut said = std::mem::take(&mut daemon.said);
     let mut stderr = daemon.child.stderr.take().expect("stderr");
     stderr.read_to_string(&mut said).expect("read stderr");
-    (settings.connections_per_job, said)
+    (settings.connections.per_job, said)
 }
 
 #[tokio::test]
@@ -72,5 +72,5 @@ async fn without_a_config_folder_flag_the_data_folder_holds_the_file() {
 
     let settings = client.settings_get().await.expect("settings.get");
 
-    assert_eq!(settings.connections_per_job, 3);
+    assert_eq!(settings.connections.per_job, 3);
 }

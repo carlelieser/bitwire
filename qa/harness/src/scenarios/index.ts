@@ -34,13 +34,17 @@ import { RETRY_SCENARIOS } from "./retry.ts";
 import { SETTINGS_SCENARIOS } from "./settings.ts";
 import { SETTINGS_RAISE_SCENARIOS } from "./settingsRaise.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
+import { WELCOME_AGAIN_SCENARIOS } from "./welcomeAgain.ts";
 import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
+import { WELCOME_STEP_SCENARIOS } from "./welcomeSteps.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
   ...WELCOME_SCENARIOS,
   ...WELCOME_RULE_SCENARIOS,
+  ...WELCOME_STEP_SCENARIOS,
+  ...WELCOME_AGAIN_SCENARIOS,
   ...ADD_SCENARIOS,
   ...ADD_REPEAT_SCENARIOS,
   ...CONTROL_SCENARIOS,

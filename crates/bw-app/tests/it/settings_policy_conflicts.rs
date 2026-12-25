@@ -80,8 +80,8 @@ async fn a_flag_that_disagrees_with_the_policy_is_dropped_and_listed_with_its_la
         .engine
         .settings();
 
-    assert_eq!(view.retry_cap, "1m");
-    assert_eq!(view.retry_base, DEFAULT_BASE, "the flag is left out");
+    assert_eq!(view.retry.cap, "1m");
+    assert_eq!(view.retry.base, DEFAULT_BASE, "the flag is left out");
     assert_eq!(view.sources["retry.base"].layer, SettingLayer::Default);
     let listed = view.policy.expect("a policy").ignored_keys;
     assert_eq!(listed, vec![ignored("retry.base", SettingLayer::Flag)]);
@@ -101,7 +101,7 @@ async fn the_topmost_layer_is_dropped_first_and_a_lower_one_that_agrees_stays() 
         .engine
         .settings();
 
-    assert_eq!(view.retry_base, "10s");
+    assert_eq!(view.retry.base, "10s");
     assert_eq!(view.sources["retry.base"].layer, SettingLayer::File);
     let listed = view.policy.expect("a policy").ignored_keys;
     assert_eq!(listed, vec![ignored("retry.base", SettingLayer::Flag)]);
@@ -124,7 +124,7 @@ async fn a_stored_value_that_disagrees_with_the_policy_is_left_out_and_listed() 
         .engine
         .settings();
 
-    assert_eq!(view.retry_base, DEFAULT_BASE);
+    assert_eq!(view.retry.base, DEFAULT_BASE);
     let listed = view.policy.expect("a policy").ignored_keys;
     assert_eq!(listed, vec![ignored("retry.base", SettingLayer::Stored)]);
 }
@@ -190,5 +190,5 @@ async fn a_patch_that_disagrees_with_the_policy_is_refused_naming_both_keys_and_
     for named in ["retry.base", "retry.cap", ORIGIN] {
         assert!(reason.contains(named), "{named}: {reason}");
     }
-    assert_eq!(fixture.engine.settings().retry_base, DEFAULT_BASE);
+    assert_eq!(fixture.engine.settings().retry.base, DEFAULT_BASE);
 }

@@ -43,8 +43,8 @@ async fn a_patch_turns_the_monitor_on_and_keeps_extensions_as_clean_lowercase_na
 
     let view = fixture.engine.patch_settings(&change).await.expect("patch");
 
-    assert!(view.clipboard_enabled);
-    assert_eq!(view.clipboard_extensions, ["iso", "zip", "7z"]);
+    assert!(view.clipboard.enabled);
+    assert_eq!(view.clipboard.extensions, ["iso", "zip", "7z"]);
     drop(fixture);
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
     assert_eq!(restarted.engine.settings(), view);
@@ -111,7 +111,7 @@ async fn an_empty_list_is_allowed_and_offers_nothing() {
         .await
         .expect("patch");
 
-    assert!(view.clipboard_extensions.is_empty());
+    assert!(view.clipboard.extensions.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -150,7 +150,7 @@ async fn a_variable_lists_extensions_between_commas_and_a_file_lists_them_as_an_
         .engine
         .settings();
 
-    assert_eq!(in_file.clipboard_extensions, ["pdf", "epub"]);
-    assert!(in_file.clipboard_enabled);
-    assert_eq!(in_variable.clipboard_extensions, ["mp4", "mkv"]);
+    assert_eq!(in_file.clipboard.extensions, ["pdf", "epub"]);
+    assert!(in_file.clipboard.enabled);
+    assert_eq!(in_variable.clipboard.extensions, ["mp4", "mkv"]);
 }

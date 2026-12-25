@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bw_core::api::settings::{SettingsResetParams, SettingsView};
+use bw_crash::Switch;
 use bw_rpc_client::{Client, ClientError};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -17,6 +18,7 @@ pub struct Session {
     client: Client,
     within: Duration,
     log: Option<Log>,
+    crash_reports: Option<Switch>,
 }
 
 impl Session {
@@ -25,6 +27,7 @@ impl Session {
             client,
             within,
             log: None,
+            crash_reports: None,
         }
     }
 
@@ -32,6 +35,22 @@ impl Session {
     /// long the engine took to answer.
     pub(super) fn logging(self, log: Option<Log>) -> Self {
         Self { log, ..self }
+    }
+
+    /// The same session, setting the panic hook's switch from each answer
+    /// that carries the settings.
+    pub(super) fn keeping(self, crash_reports: Option<Switch>) -> Self {
+        Self {
+            crash_reports,
+            ..self
+        }
+    }
+
+    /// The settings an answer carried: the panic hook follows them.
+    pub fn heard(&self, view: &SettingsView) {
+        if let Some(switch) = &self.crash_reports {
+            switch.set(view.telemetry.crash_reports);
+        }
     }
 
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
@@ -65,7 +84,7 @@ impl Session {
 
     pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {
         let value = self.call("settings.get", Value::Null).await?;
-        decoded(value)
+        self.settings_in(value)
     }
 
     pub async fn settings_reset(
@@ -74,7 +93,15 @@ impl Session {
     ) -> Result<SettingsView, ClientError> {
         let params =
             serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
-        decoded(self.call("settings.reset", params).await?)
+        let value = self.call("settings.reset", params).await?;
+        self.settings_in(value)
+    }
+
+    /// The settings in `value`, which the panic hook follows.
+    fn settings_in(&self, value: Value) -> Result<SettingsView, ClientError> {
+        let view: SettingsView = decoded(value)?;
+        self.heard(&view);
+        Ok(view)
     }
 }
 

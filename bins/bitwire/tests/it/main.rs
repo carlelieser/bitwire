@@ -9,6 +9,7 @@ mod console;
 mod control;
 #[cfg(unix)]
 mod control_report;
+mod crash_reports;
 mod detach;
 #[cfg(unix)]
 mod exit_codes;
