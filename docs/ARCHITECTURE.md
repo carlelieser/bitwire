@@ -2028,7 +2028,10 @@ never hides behind them. Then the folder itself:
   reason.
 - No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
 - The user's, and others could WRITE in it (Unix: others' write bit, or the
-  group's unless it is the user's own private group, above; Windows: no access
+  group's unless it is the user's own private group, above, where a list on
+  the data folder itself never counts: lists on the data folder are always
+  Bitwire's to remove, so the private-group rule decides whether its mode is
+  acceptable and never turns a list it carries into a refusal (#594); Windows: no access
   list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
   change it or what it will hold, for anyone but the user, SYSTEM,
   Administrators and the owner and creator-owner entries; rights it cannot read
@@ -2043,7 +2046,11 @@ never hides behind them. Then the folder itself:
   (`system.posix_acl_access`) and its default list
   (`system.posix_acl_default`), so nothing made in it inherits an entry
   (#586); on Windows the owner-only access list above is set on it
-  (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  (`SetNamedSecurityInfoW`, protected). On Unix any repair goes to the
+  canonical form: `0700`, with no access list and no default list, so the
+  folder does not stay `0770` because of the private-group rule; the lists
+  are removed first, then the mode is set, then the folder is checked again,
+  and the start is refused only if it still fails (#594). A folder the engine makes has an
   inherited list removed the same way. A level made above keeps any inherited
   entries, but its mask is `r-x`, so they grant no write. The engine's log
   gets one line, with no path. If the folder cannot be read, or the repair
@@ -2072,7 +2079,9 @@ data folder before it passes the engine's own walk, run by the client as a
 checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
 user's above it, the folders above it, the link at its end, its owner, and
 whether others could change it, refused as the engine refuses them, with the
-same status and sentence; it changes nothing and makes nothing, so a folder
+same status and sentence (a list on the data folder is not counted against it,
+there or when its handle is checked again, since the engine's start removes
+it; #594); it changes nothing and makes nothing, so a folder
 others may only read is read, and the engine started then repairs it, and a
 folder not there is read as no engine. Each file the engine left there,
 `rpc.token` and `rpc.endpoint`, is opened through the checked folder's
