@@ -23,6 +23,8 @@ export interface StepperProps {
   onInput: (text: string) => void;
   /** Enter, leaving the field, a button, or an arrow key (unless `isStepDeferred`). */
   onCommit: (text: string) => void;
+  /** Leaving the field, when that is not the same as Enter; it commits when absent. */
+  onLeave?: (text: string) => void;
   /** Esc in the field. */
   onCancel?: () => void;
 }
@@ -80,7 +82,7 @@ export function Stepper(props: StepperProps) {
         disabled={props.disabled}
         value={props.text}
         onInput={(event) => props.onInput(event.currentTarget.value)}
-        onBlur={(event) => props.onCommit(event.currentTarget.value)}
+        onBlur={(event) => (props.onLeave ?? props.onCommit)(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
       <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onMouseDown={keepFocus} onClick={() => press(1)}>

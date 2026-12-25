@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { toasts } from "../components/toasts";
 import { plain } from "../i18n";
 import { SCENARIOS } from "../preview/scenario";
-import { mountMainWindowRefusing, mountMainWindowWithEmptyLists } from "../testing/mainWindow";
+import { mountMainWindowRefusing, mountMainWindowWithElsewhereLists, mountMainWindowWithEmptyLists } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 
 const told = (name: string) => `${name} isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.`;
 const empty = (name: string) => `${name} has no links to add.`;
+const none = (name: string) => `None of the links in ${name} can be added: they name files that aren't on one of this computer's own drives.`;
 const messages = () => toasts.items.map((toast) => plain(toast.message));
 
 beforeEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
@@ -31,6 +32,16 @@ describe("the main window after a start given lists with no link", () => {
     await settleReads();
 
     expect(messages()).toEqual([empty("one.txt")]);
+  });
+});
+
+describe("the main window after a start given a list whose every link is on another host", () => {
+  it("tells it by the list's name, in words that don't say it has no links, and opens no add dialog", async () => {
+    await mountMainWindowWithElsewhereLists(["links.txt"]);
+
+    expect(messages()).toEqual([none("links.txt")]);
+    expect(screen.getByText("links.txt").tagName).toBe("BDI");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
 

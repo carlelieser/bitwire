@@ -4,6 +4,7 @@
 
 import { createEffect, createSignal, on } from "solid-js";
 
+import type { Problem } from "../engine/errors";
 import type { SettingSource } from "../engine/rpc.gen";
 import type { EngineSettingsStore } from "./engine";
 import type { Checked } from "./values";
@@ -47,7 +48,7 @@ export function fromFile(source: SettingSource | undefined): string | undefined 
 /** The list in effect, what is typed, and the host waiting for confirmation. */
 export function createHostEditor(engine: EngineSettingsStore) {
   const [text, setText] = createSignal("");
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const [asking, setAsking] = createSignal<string>();
   const hosts = () => engine.view()?.[INSECURE_HOSTS] ?? [];
   const clear = () => (setText(""), setProblem(undefined));

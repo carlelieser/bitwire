@@ -5,6 +5,7 @@ import { createSignal, Show } from "solid-js";
 
 import { accessMessage } from "../clipboard/accessMessage";
 import { Switch, TagList } from "../components";
+import type { Problem } from "../engine/errors";
 import type { Shell } from "../shell";
 import { createAsked, type OnForward, windowForward } from "./asked";
 import type { EngineSettingsStore } from "./engine";
@@ -19,7 +20,7 @@ export interface ClipboardSettingProps {
 
 /** While the monitor is on, what the system lets it do is asked again each time the window comes forward. */
 export function ClipboardSetting(props: ClipboardSettingProps) {
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const isOn = () => props.engine.view()?.["clipboard.enabled"] === true;
   const access = createAsked(() => props.shell.clipboardAccess(), isOn, props.onForward ?? windowForward);
   const message = () => accessMessage(access());

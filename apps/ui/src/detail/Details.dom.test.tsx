@@ -8,6 +8,7 @@ import { CategoriesProvider } from "../categories/context";
 import { DEFAULT_BUILTIN, FALLBACK_CATEGORIES, itemsOf } from "../categories/list";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import { describedBy } from "../testing/described";
 import { person } from "../testing/user";
 import { rowOf } from "../testing/signIn";
 import { Details } from "./Details";
@@ -62,16 +63,46 @@ describe("the Folder row's Reveal", () => {
     expect(onReveal).toHaveBeenCalledTimes(2);
   });
 
-  it("is off while the job has no folder yet", () => {
-    show({ ...FINISHED, directory: undefined });
+  it("is off, focusable, and described while the job has no folder yet", async () => {
+    const onReveal = vi.fn();
+    show({ ...FINISHED, directory: undefined }, onReveal);
+    const button = screen.getByRole("button", { name: "Reveal" });
+    const user = person();
 
-    expect(screen.getByRole("button", { name: "Reveal" }).hasAttribute("disabled")).toBe(true);
     expect(labels()[0]).toBe("Folder");
+    expect(value("Folder").textContent).toContain("—");
+    expect(button).toHaveProperty("disabled", false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(describedBy(button)).toBe("Available once the download has finished.");
+    await user.click(button);
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(button);
+    await user.keyboard("{Enter}");
+    expect(onReveal).not.toHaveBeenCalled();
   });
 
-  it("is off while the job has no file to show", () => {
-    show({ ...FINISHED, state: "active", completedAt: undefined });
+  it("is off, focusable, and described while the job has no file to show", async () => {
+    const onReveal = vi.fn();
+    show({ ...FINISHED, state: "active", completedAt: undefined }, onReveal);
+    const button = screen.getByRole("button", { name: "Reveal" });
+    const user = person();
 
-    expect(screen.getByRole("button", { name: "Reveal" }).hasAttribute("disabled")).toBe(true);
+    expect(button).toHaveProperty("disabled", false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(describedBy(button)).toBe("Available once the download has finished.");
+    button.focus();
+    await user.click(button);
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(button);
+    expect(onReveal).not.toHaveBeenCalled();
+  });
+
+  it("is on, and not described as off, for a finished file", () => {
+    show(FINISHED);
+    const button = screen.getByRole("button", { name: "Reveal" });
+
+    expect(button.hasAttribute("aria-disabled")).toBe(false);
+    expect(describedBy(button)).toBe("");
   });
 });
