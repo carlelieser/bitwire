@@ -1,16 +1,20 @@
 //! Queues by name, as `--queue` names them (queues are named ignoring case).
 
-use bw_core::api::queue::QueueListResult;
+use bw_core::api::queue::{QueueListResult, QueueView};
 use serde_json::Value;
 
 use crate::connect::Session;
 use crate::exit;
 use crate::failure::Failure;
 
-pub async fn names(session: &mut Session) -> Result<Vec<(String, String)>, Failure> {
+pub async fn list(session: &mut Session) -> Result<Vec<QueueView>, Failure> {
     let listed: QueueListResult = session.call_as("queue.list", Value::Null).await?;
-    Ok(listed
-        .queues
+    Ok(listed.queues)
+}
+
+pub async fn names(session: &mut Session) -> Result<Vec<(String, String)>, Failure> {
+    Ok(list(session)
+        .await?
         .into_iter()
         .map(|queue| (queue.id, queue.name))
         .collect())

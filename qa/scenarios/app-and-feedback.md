@@ -206,3 +206,28 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
   2. With nothing clicked, press Ctrl+, once — wait: one more WebKit web process, bound 10 s.
      - Check 1.2 [D2]: the key reaches Bitwire, which opens Settings: it has one more web process than before the press (one for each window; a launcher-started app is not under WebDriver, so the window is not read directly). The pictures show Bitwire in front of Files after step 1, and Settings after step 2.
 - Stated gaps: a start while the person types in another window (GNOME's focus-stealing guard); KDE; X11; a `.desktop` file installed by a package.
+
+## QA-APP-22: The Start failed screen for three causes, in English
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 for #391, which moved the screen's text to the string catalogue. Under WebDriver, on the real engine: each cause is made in the data or config folder, never by a stand-in engine.
+- Documentation:
+  - D1: `FEATURES.md` §F-5.1 *Engine connection*: "Start failed | Full-window error: cause in one sentence …, **Restart engine**, **View log**, **Save diagnostics…** … and the cause's action below"; "until it is, the Start failed screen has neither **Save diagnostics…** nor **Report a problem**".
+  - D2: the same section: "Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal**".
+  - D3: the same section: "Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered"; "the message is the heading … **Check for updates** shows its result under the message as **Check now** does".
+  - D4: #391 (Lead B): nothing a person sees differs in English, `<html lang>` is `en`, and a release build never shows a message id.
+- Setup: start the app once so the data folder exists, then end the window and the engine (`pkill -x bitwired` in the guest; the window leaves the engine running). Before each later step the same.
+- Steps:
+  1. Write `config.toml` in the config folder with `connections.per_job = 99`; start the app — wait: the Start failed screen, bound 60 s.
+     - Check 1.1 [D1, D2, D4]: the heading is "Bitwire couldn't start the engine.", the cause starts "Your settings are invalid:", the buttons are exactly **Restart engine** and **Start with default settings**, `<html lang>` is `en`, and no message id shows.
+     - Click **Start with default settings** — wait: a toast, bound 30 s; the main window connected, bound 30 s.
+     - Check 1.2 [D2]: the toast starts "Started with default settings. Your previous settings were saved as config.toml.broken-" and has **Reveal**; the config folder holds that file and no `config.toml`. The catalogue puts invisible direction marks (U+2068, U+2069) around the file name; they are counted in the report and left out of the comparison.
+  2. Add a row for one schema version more to the database's `refinery_schema_history`; start the app — wait: the screen, bound 60 s.
+     - Check 2.1 [D3, D4]: the heading is "This version is older than your data. Update Bitwire.", the only button is **Check for updates**, and no message id shows.
+     - Check 2.2 [D3]: **Check for updates** is off, or clicking it shows a result under the message within 8 s. On a build that gets no updates it is off, with "This build doesn't get updates.", as Settings → General's **Check now** is.
+     - Remove the row.
+  3. Set the database file's permissions to 000; start the app — wait: the screen, bound 60 s.
+     - Check 3.1 [D1, D4]: the heading is "Bitwire couldn't start the engine.", a cause is shown, the only button is **Restart engine**, and no message id shows.
+     - Set the permissions back to 600 and click **Restart engine** — wait: the main window connected, bound 30 s.
+     - Check 3.2 [D1]: it connects.
+- Stated gaps: **View log** (D1 names it; the screen has none and FEATURES does not say it is unbuilt: see the report); a found update and **Restart to update**; **Restore backup**, the managed policy, **Reveal data folder**, **Reinstall Bitwire**; three failed restarts in a row; the pseudo locales, which only a dev build has; macOS and Windows.
+

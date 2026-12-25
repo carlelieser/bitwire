@@ -1,3 +1,4 @@
+import { START_FAILED_SCENARIOS } from "./startFailed.ts";
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
 import { CATEGORY_SCENARIOS } from "./categories.ts";
@@ -64,4 +65,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,
+  ...START_FAILED_SCENARIOS,
 ];
