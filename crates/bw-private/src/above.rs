@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use crate::unix::effective_uid;
-use crate::{reported, Accounts, UnixFolder, acl_native, is_decided_by_access_list};
+use crate::{Accounts, UnixFolder, acl_native, is_decided_by_access_list, reported};
 
 /// The folder at `path`, as `metadata` reads it; its access list is read
 /// only when [`is_decided_by_access_list`], and one that cannot be read

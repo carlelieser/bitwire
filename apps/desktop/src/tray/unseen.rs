@@ -96,7 +96,9 @@ impl Store {
 /// The data folder, once it passes the check and the engine's start keeps
 /// it as it is: only then is anything written there.
 fn writable(data_dir: &Path) -> Option<CheckedFolder> {
-    CheckedFolder::open(data_dir).ok().filter(CheckedFolder::can_write)
+    CheckedFolder::open(data_dir)
+        .ok()
+        .filter(CheckedFolder::can_write)
 }
 
 fn found_in(folder: &CheckedFolder) -> Found {

@@ -13,9 +13,9 @@ use std::path::Path;
 use nix::unistd::{Gid, Uid, User};
 
 use crate::above::above_folder;
-use crate::{reported, 
+use crate::{
     Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
-    is_safe_above, is_trusted_owner, lets_others_write_own,
+    is_safe_above, is_trusted_owner, lets_others_write_own, reported,
 };
 
 /// The mode of a folder made above the data folder, whatever the umask:

@@ -28,7 +28,13 @@ fn owner_only() -> tempfile::TempDir {
 fn names_in(data: &tempfile::TempDir) -> Vec<String> {
     let entries = fs::read_dir(data.path()).expect("the data folder reads");
     entries
-        .map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect()
 }
 

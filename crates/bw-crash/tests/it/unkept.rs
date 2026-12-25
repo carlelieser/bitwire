@@ -24,7 +24,13 @@ fn on_a_volume_without_modes() -> tempfile::TempDir {
 fn names_in(data: &Path) -> Vec<String> {
     let entries = fs::read_dir(data).expect("the data folder reads");
     entries
-        .map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect()
 }
 

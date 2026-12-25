@@ -176,7 +176,11 @@ fn lets_others_write(path: &Path, metadata: &Metadata, scope: Scope) -> io::Resu
 fn own_file(opened: OwnedFd, path: &Path) -> io::Result<File> {
     let file = File::from(opened);
     let metadata = file.metadata()?;
-    if is_users(metadata.is_file(), reported::uid(path, metadata.uid()), effective_uid()) {
+    if is_users(
+        metadata.is_file(),
+        reported::uid(path, metadata.uid()),
+        effective_uid(),
+    ) {
         Ok(file)
     } else {
         Err(not_own(path))

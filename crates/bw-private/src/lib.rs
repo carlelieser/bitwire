@@ -9,9 +9,9 @@
 //! nothing is ever loosened; and what is made or repaired is read back and
 //! refused when the system did not keep it private.
 
-mod accept;
 #[cfg(unix)]
 mod above;
+mod accept;
 mod acl;
 #[cfg(target_os = "linux")]
 #[path = "acl_linux.rs"]
@@ -29,10 +29,10 @@ mod config;
 mod entries;
 mod long_path;
 #[cfg(unix)]
-mod reported;
-#[cfg(unix)]
 #[path = "file_unix.rs"]
 mod native_file;
+#[cfg(unix)]
+mod reported;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

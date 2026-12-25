@@ -98,7 +98,9 @@ mod planted {
             sent.send(is_refused).expect("the test waits for it");
         });
 
-        let is_refused = restored.recv_timeout(BOUND).expect("the restore waited on the pipe");
+        let is_refused = restored
+            .recv_timeout(BOUND)
+            .expect("the restore waited on the pipe");
         assert!(is_refused);
     }
 

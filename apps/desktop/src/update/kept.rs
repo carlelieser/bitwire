@@ -103,7 +103,10 @@ pub async fn install_kept<R: Runtime>(
 /// engine's start would still repair, nothing is read or removed (A-160
 /// S-1, #553).
 pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
-    let Some(data) = CheckedFolder::open(data_dir).ok().filter(CheckedFolder::can_write) else {
+    let Some(data) = CheckedFolder::open(data_dir)
+        .ok()
+        .filter(CheckedFolder::can_write)
+    else {
         return Ok(Taken::Nothing);
     };
     let is_kept = release::is_kept(&data);
