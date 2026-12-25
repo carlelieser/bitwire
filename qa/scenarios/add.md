@@ -70,7 +70,7 @@ folder; Teardown: revert the VM to `qa-base`.
      - Check 3.1 [D2]: the list still holds one job for the URL; no new file.
   4. Repeat step 2, choose **Add again**, press **Download** — wait: a second job Completed, bound 30 s.
      - Check 4.1 [D1]: two jobs exist; the second file is saved under a free name (see QA-FIN-01).
-  5. Open the add dialog, type the same link twice, choose **Add again** on every row that offers it, press **Download**, and wait 10 s for a second new download.
+  5. Open the add dialog, type the link twice, the second time with a login (`http://qa@…`), as two rows the engine takes for one link (the same text twice makes one row), choose **Add again** on every row that offers it, press **Download**, and wait 10 s for a second new download.
      - Check 5.1 [FEATURES §F-5.1 Add dialog, duplicates: "until it is built, every row is asked about, checked or not, and a link given twice in one add shows no line; the add makes one download of it, from the first of its rows"; P-98, #372]: one new download, not two. The report names how many rows offered **Add again** (#372's open question).
 - Goal: the person is asked, and each choice does what it says.
 - Keyboard-alone variant: arrow keys in the segmented control.
