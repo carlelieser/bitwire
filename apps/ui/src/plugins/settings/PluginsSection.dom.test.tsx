@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { toasts } from "../../components";
 import { EngineError } from "../../engine/errors";
 import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
-import { person, settle, settleReads } from "../../testing/user";
+import { afterTypedAhead, person, settle, settleReads } from "../../testing/user";
 import type { CapabilityView } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
@@ -114,6 +114,7 @@ describe("a plugin's page", () => {
     expect((allow as HTMLButtonElement).disabled).toBe(true);
     await user.click(allow);
     expect(plugins.waiting("grant")).toEqual([]);
+    await afterTypedAhead();
     within(question).getByRole("checkbox", { name: "I understand this plugin can run programs on this computer: ffprobe" }).focus();
     await user.keyboard(" ");
     expect((allow as HTMLButtonElement).disabled).toBe(false);
