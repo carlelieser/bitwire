@@ -45,13 +45,13 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
 
     let settings = client.settings_get().await.expect("settings.get");
 
-    assert_eq!(settings.connections_per_job, 6, "the flag over the variable");
-    assert_eq!(settings.connections_global, 30, "the flag over the file");
-    assert!(!settings.update_check, "the variable");
-    assert_eq!(settings.retry_cap, "10m", "the file");
-    assert_eq!(settings.update_channel, UpdateChannel::Beta, "the file");
+    assert_eq!(settings.connections.per_job, 6, "the flag over the variable");
+    assert_eq!(settings.connections.global, 30, "the flag over the file");
+    assert!(!settings.update.check, "the variable");
+    assert_eq!(settings.retry.cap, "10m", "the file");
+    assert_eq!(settings.update.channel, UpdateChannel::Beta, "the file");
     assert_eq!(
-        settings.connections_per_host, 16,
+        settings.connections.per_host, 16,
         "the default; an unprefixed variable is not read"
     );
     let variable = &settings.sources["update.check"];
@@ -70,7 +70,7 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
         ..SettingsPatch::default()
     };
     let patched = client.settings_patch(&over_file).await.expect("patch");
-    assert_eq!(patched.retry_cap, "20m");
+    assert_eq!(patched.retry.cap, "20m");
 }
 
 fn refused_start(bitwired: &mut std::process::Command) -> String {

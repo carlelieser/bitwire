@@ -38,6 +38,7 @@ import { WELCOME_AGAIN_SCENARIOS } from "./welcomeAgain.ts";
 import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
 import { WELCOME_STEP_SCENARIOS } from "./welcomeSteps.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
+import { LIMIT_SCENARIOS } from "./limits.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
@@ -80,4 +81,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...ADD_NOTHING_SCENARIOS,
   ...PLUGINS_EMPTY_SCENARIOS,
   ...LOAD_BANNER_SCENARIOS,
+  ...LIMIT_SCENARIOS,
 ];

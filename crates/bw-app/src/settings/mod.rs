@@ -3,6 +3,7 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod bounds;
 mod categories;
 mod conflicts;
 mod entries;
@@ -13,23 +14,25 @@ mod policy;
 mod proxy;
 mod table;
 mod values;
+mod view;
 
 use std::sync::{Arc, RwLock};
 
 use bw_core::api::settings::{SettingSources, SettingsPatch, SettingsView};
 use bw_core::ports::{DomainEvent, StateWrite, StoragePort};
 use serde_json::{Map, Value};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use crate::category;
 use crate::jobs::Jobs;
-use crate::{AppError, Settings};
+use crate::{AppError, Engine, Settings};
+pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
-pub(crate) use table::PER_JOB;
-use values::{invalid, refused_value, usable_folder, view};
+use values::{invalid, refused_value, usable_folder};
+use view::view;
 
 /// Why the engine would refuse `value` for the setting `key`, by the key's
 /// own rule, for a caller that could not read the value as the key's type;
@@ -63,6 +66,8 @@ pub(crate) struct LiveSettings {
     /// The stored values by key; held for a whole change, so the stored
     /// values and the ones in effect match.
     stored: Mutex<Map<String, Value>>,
+    /// `telemetry.crash_reports` in effect, told to each change.
+    crash_reports: watch::Sender<bool>,
 }
 
 impl LiveSettings {
@@ -91,10 +96,12 @@ impl LiveSettings {
         }
         let settings = Arc::new(layers.effective(&stored)?);
         let sources = layers.sources(&stored);
+        let crash_reports = watch::Sender::new(settings.crash_reports);
         Ok(Self {
             current: Arc::new(RwLock::new(Effective { settings, sources })),
             layers,
             stored: Mutex::new(stored),
+            crash_reports,
         })
     }
 
@@ -177,6 +184,7 @@ impl LiveSettings {
     ) -> Result<(), AppError> {
         let (settings, sources) = next;
         let held = jobs.hold().await;
+        let crash_reports = settings.crash_reports;
         let removed = category::removed(&self.get().categories, &settings.categories);
         let regained = category::regained(&*jobs.state, &removed, &settings).await?;
         writes.extend(regained.iter().map(|job| StateWrite::put_job(job.clone())));
@@ -185,6 +193,7 @@ impl LiveSettings {
             settings: Arc::new(settings),
             sources,
         };
+        self.crash_reports.send_replace(crash_reports);
         drop(held);
         jobs.events.publish(DomainEvent::SettingsChanged);
         for job in regained {
@@ -194,6 +203,15 @@ impl LiveSettings {
             });
         }
         Ok(())
+    }
+}
+
+impl Engine {
+    /// Whether `telemetry.crash_reports` is on, now and at each change:
+    /// for the process running the engine, whose panic hook writes crash
+    /// reports only while it is.
+    pub fn crash_reports(&self) -> watch::Receiver<bool> {
+        self.core.shared.settings.crash_reports.subscribe()
     }
 }
 
