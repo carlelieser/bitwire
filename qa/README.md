@@ -81,6 +81,7 @@ arm64 builds are exercised.
 | QA-APP-19 | Launcher-started app whose entry name has no space, second launcher start: the token arrives (Linux) | C3 |
 | QA-APP-20 | A token's shape: a control character is refused by the process that reads it, a space and é are not (Linux) | C3 |
 | QA-APP-21 | A first start from the launcher comes in front of an open window and takes the keyboard (Linux) | C3 |
+| QA-APP-22 | The Start failed screen for three causes, in English (Linux) | C2 |
 | QA-PAL-01 | Open, read, move, and close the palette | C2 |
 | QA-PAL-02 | Run commands from the palette | C2 |
 | QA-PAL-03 | Find a download, add a link, and search from the palette | C2 |
