@@ -40,7 +40,10 @@ async fn a_view_closed_with_requests_queued_serves_none_of_them() {
     viewed.ask(1, all).await;
     for (request, offset) in [(2, 5), (3, 10), (4, 15)] {
         let op = ViewOp::Window { offset, count: 5 };
-        viewed.handle.send(ViewRequest { id: request, op }).expect("taken");
+        viewed
+            .handle
+            .send(ViewRequest { id: request, op })
+            .expect("taken");
     }
     let reads = viewed.state.job_reads();
     drop(viewed.handle);

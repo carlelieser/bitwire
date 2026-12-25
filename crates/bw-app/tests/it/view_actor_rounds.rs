@@ -118,7 +118,9 @@ async fn a_view_of_600_ids_names_them_500_at_once() {
         ids: span(1..=600),
         ..JobMatch::default()
     };
-    viewed.ask(1, ViewOp::Update(ViewQuery { filter, ..by_name() })).await;
+    viewed
+        .ask(1, ViewOp::Update(ViewQuery { filter, ..by_name() }))
+        .await;
     let ViewOutbound::Reset(reset) = viewed.recv().await else {
         panic!("not a reset");
     };

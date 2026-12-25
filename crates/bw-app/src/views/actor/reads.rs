@@ -64,7 +64,12 @@ impl Actor {
 
     /// Takes the keys of the jobs `filter` matches into `keys`, in rounds,
     /// taking in the events that come between them.
-    async fn read_rounds(&mut self, sort: ViewSort, filter: JobMatch, keys: &mut Keys) -> Result<(), AppError> {
+    async fn read_rounds(
+        &mut self,
+        sort: ViewSort,
+        filter: JobMatch,
+        keys: &mut Keys,
+    ) -> Result<(), AppError> {
         let order = match sort {
             ViewSort::Stored(order) => order,
             ViewSort::Live(_) => JobOrder::default(),
