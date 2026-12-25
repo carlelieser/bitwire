@@ -6,6 +6,7 @@ import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkedRetention } from "./fakeHistory";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
+import { checkProxyPatch } from "./fakeProxy";
 import { settingLocked, settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
@@ -84,6 +85,7 @@ export class FakeSettings {
     keys.forEach((key) => this.refuseIfFixed(key));
     Object.entries(params).forEach(([key, value]) => refuseIfNotAllowed(key, value));
     refuseFolder(params["storage.default_dir"]);
+    checkProxyPatch(params, this.view);
     const sources = { ...this.view.sources };
     for (const key of keys) {
       sources[key] = { layer: "stored" };
