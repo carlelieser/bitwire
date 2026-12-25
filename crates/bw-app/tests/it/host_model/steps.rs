@@ -1,8 +1,3 @@
-//! What the model does in a step: add, pause, resume, or remove a job;
-//! answer a held request; look up a sidecar or call `job.probe` on a task
-//! of its own; restart the engine; resize its limits; or set or lift the
-//! global speed limit; or let up to 4 s of paused time pass.
-
 use std::time::Duration;
 
 use bw_app::{AppError, Data};
@@ -31,7 +26,6 @@ pub enum Kind {
     Wait,
 }
 
-/// How often the model picks each step.
 pub const WEIGHTS: [(Kind, usize); 13] = [
     (Kind::Serve, 10),
     (Kind::Add, 3),
@@ -48,11 +42,8 @@ pub const WEIGHTS: [(Kind, usize); 13] = [
     (Kind::Wait, 2),
 ];
 
-/// How long `job.probe` waits for a connection before it answers that
-/// every one is in use (FEATURES F-5.1).
 const PROBE_WAIT: Duration = Duration::from_secs(5);
 
-/// The most jobs the model keeps, removed ones aside.
 const MOST_JOBS: usize = 5;
 
 impl Model {
@@ -119,8 +110,6 @@ impl Model {
         }
     }
 
-    /// Answers a held request as `kind` says; a failure once none are
-    /// left to give is served instead.
     fn answer(&mut self, kind: Kind) {
         let held = self.hosted.server.held();
         if held.is_empty() {
@@ -200,16 +189,12 @@ impl Model {
         self.coverage.removed += 1;
     }
 
-    /// Restarts the engine once the calls the model left running on it
-    /// end, as a quit ends them.
     async fn restart(&mut self) {
         self.drop_calls().await;
         self.hosted.restart(settings(self.limits)).await;
         self.coverage.restarted += 1;
     }
 
-    /// Ends every `job.probe` and lookup still running, as a client
-    /// hanging up does; each probe that answered counts.
     pub async fn drop_calls(&mut self) {
         for lookup in std::mem::take(&mut self.lookups) {
             lookup.abort();

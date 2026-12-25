@@ -1,9 +1,3 @@
-//! How often a range that fails its `Content-Digest` is fetched again
-//! (ARCHITECTURE §7.6): once. Failing again with other bytes fails the job
-//! at once, whatever the connection count, without the retry policy's
-//! tries. The same bytes hashing alike twice show the digest is wrong: the
-//! job stops checking `Content-Digest` and keeps its whole-file checks.
-
 use std::sync::Arc;
 
 use crate::support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv};
@@ -18,8 +12,6 @@ fn mismatch() -> State {
     })
 }
 
-/// Serves `len` bytes whose streams give an FNV-1a 32 content digest, and
-/// whose probe gives `whole` as the body's FNV-1a 64 digest.
 fn digested(len: u64, whole: Digest) -> Served {
     Served {
         content_digest: Some(FNV1A_32.clone()),
@@ -27,8 +19,6 @@ fn digested(len: u64, whole: Digest) -> Served {
     }
 }
 
-/// The first two downloads from byte 0 each arrive with another bad byte,
-/// on one connection for each range of `order`, whose checks end in it.
 async fn failing_twice(order: &[u64]) {
     let connections = order.len();
     let len = 4 * UNIT * connections as u64;
@@ -76,9 +66,6 @@ async fn a_range_failing_again_with_other_bytes_fails_the_job_on_two_connections
     }
 }
 
-/// The server's digest of the first range is wrong twice, and the same
-/// right bytes fail it both times: the job stops checking it and records
-/// why, and the whole-file checksum still verifies the file.
 #[tokio::test(start_paused = true)]
 async fn a_digest_the_same_bytes_fail_twice_is_ignored_and_the_file_verified() {
     let protocol = Arc::new(digested(4 * UNIT, fnv(&body(4 * UNIT)).await));
@@ -105,9 +92,7 @@ async fn a_digest_the_same_bytes_fail_twice_is_ignored_and_the_file_verified() {
     assert_eq!(placed.as_deref(), Some(&body(4 * UNIT)[..]));
 }
 
-/// A job that stopped checking `Content-Digest` and then failed its
-/// whole-file checksum checks it again after the restart: the file was
-/// bad, so the ignored digest may have been right.
+/// The file was bad, so the ignored digest may have been right.
 #[tokio::test(start_paused = true)]
 async fn a_whole_file_mismatch_restart_checks_content_digests_again() {
     let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
@@ -129,8 +114,6 @@ async fn a_whole_file_mismatch_restart_checks_content_digests_again() {
     );
 }
 
-/// A job that stopped checking `Content-Digest` on its last download
-/// checks it again after Re-download.
 #[tokio::test(start_paused = true)]
 async fn a_redownload_checks_content_digests_again() {
     let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
@@ -151,9 +134,8 @@ async fn a_redownload_checks_content_digests_again() {
     assert_eq!(pieces.count(), 0, "the piece outlived the re-download");
 }
 
-/// The server sends the whole file's digest as the `Content-Digest` of
-/// each range. It describes other bytes, so it is not checked, and no
-/// range is fetched twice.
+/// The whole file's digest sent for each range describes other bytes, so it
+/// is not checked.
 #[tokio::test(start_paused = true)]
 async fn a_content_digest_of_part_that_equals_the_whole_file_digest_is_not_checked() {
     let protocol = Arc::new(Served {
@@ -177,8 +159,6 @@ async fn a_content_digest_of_part_that_equals_the_whole_file_digest_is_not_check
     assert!(!done.ignores_content_digest);
 }
 
-/// A plain retry fetches the failed range again, so the piece that recorded
-/// its failure goes; the server sends the right bytes now.
 #[tokio::test(start_paused = true)]
 async fn a_retry_drops_the_failed_piece_and_checks_its_bytes_again() {
     let len = 4 * UNIT;
@@ -202,9 +182,8 @@ async fn a_retry_drops_the_failed_piece_and_checks_its_bytes_again() {
     );
 }
 
-/// Without a whole-file checksum nothing would catch a bad copy served
-/// twice alike, by a cache say, so the same bytes failing twice fail the
-/// job instead of having it ignore the server's digest.
+/// Without a whole-file checksum nothing would catch a bad copy served twice
+/// alike, by a cache say.
 #[tokio::test(start_paused = true)]
 async fn a_digest_the_same_bytes_fail_twice_fails_a_job_without_a_whole_file_checksum() {
     let protocol = Arc::new(Served {
@@ -224,9 +203,8 @@ async fn a_digest_the_same_bytes_fail_twice_fails_a_job_without_a_whole_file_che
     assert_eq!(fixture.storage.file(&fixture.target()), None);
 }
 
-/// The ignore is stored on the job, with its piece, before the bytes it
-/// lets through count, so an engine that crashes then still knows the
-/// server's digest was overridden.
+/// Stored before the bytes it lets through count, so an engine that crashes
+/// then still knows the digest was overridden.
 #[tokio::test(start_paused = true)]
 async fn an_ignore_is_stored_before_the_bytes_it_lets_through_count() {
     let len = 8 * UNIT;

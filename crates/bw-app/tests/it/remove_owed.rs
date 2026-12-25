@@ -1,8 +1,3 @@
-//! The file work a removal owes (ARCHITECTURE §9.2): it is stored with
-//! the deletion of its job, cleared once done, and finished by the next
-//! start when a crash or a stop cut it short, at most `MAX_STARTUP_WORK`
-//! rows a start; the rest wait for the start after.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -102,7 +97,6 @@ async fn a_start_finishes_the_file_work_a_stop_cut_short() {
     assert_eq!(again.engine.owed_at_start().done, 2);
 }
 
-/// An engine on a volume that compares names ignoring case.
 async fn case_insensitive() -> Fixture {
     let folding = NameFolding {
         is_case_insensitive: true,
@@ -194,12 +188,10 @@ async fn a_start_works_through_a_bounded_number_of_rows_and_leaves_the_rest_for_
     assert_eq!(third.engine.owed_at_start().done, 1);
 }
 
-/// Owes moving `file` to the Trash for the job numbered `n`.
 fn owing(n: u64, file: PathBuf) -> StateWrite {
     owing_trash(JobId::from_parts(n, u128::from(n)), file)
 }
 
-/// Owes moving `file` to the Trash for `job`.
 fn owing_trash(job: JobId, file: PathBuf) -> StateWrite {
     StateWrite::PutRemovalWork(RemovalWork {
         job,

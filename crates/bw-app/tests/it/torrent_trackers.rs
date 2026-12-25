@@ -1,7 +1,3 @@
-//! How a torrent's trackers are chosen and bounded (FEATURES F-2.10):
-//! BEP 12 tiers, each tracker's backoff, the caps on announces in flight,
-//! the deadline on leaving, and what a client is shown of them.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +15,7 @@ const FIRST: &str = "udp://first.example:6969/announce";
 const SECOND: &str = "https://second.example/a?passkey=secret";
 const THIRD: &str = "http://third.example/announce";
 
-/// A private torrent, which no peer joins: its job stays in its swarm.
+/// Private, so no peer joins and its job stays in its swarm.
 fn lonely(fixture: &SwarmFixture, name: &str, tiers: &[&[&str]]) -> Arc<Vec<u8>> {
     let content: Vec<u8> = name.bytes().cycle().take(20_000).collect();
     let builder = TorrentBuilder::new(name, Version::V1)

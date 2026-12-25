@@ -15,35 +15,17 @@ pub const DRIFT: i64 = 130;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Coverage {
-    /// Jobs removed under a policy of days.
     pub removals: u64,
-    /// Of those, jobs that completed after a wrong wall clock was put right.
     pub after_correction: u64,
-    /// Jobs whose ageing start was first seen written after they completed:
-    /// at a hold.
     pub held: u64,
-    /// Passes the oracle knows ran after a change: at a start, at a change
-    /// of the policy, or `EVERY` of running time after a change.
     pub passes: u64,
-    /// Seeds where the exception applies: a wrong clock kept step for an hour.
     pub excepted: u64,
-    /// Seeds with a wrong clock where the exception does not apply.
     pub unexcepted: u64,
-    /// Starts behind a reading the engine took at a completion, an Undo,
-    /// or a count, with no pass, mark, or stop after it in its run.
     pub behind_unstored: u64,
-    /// Removals under days while the wall clock gains or loses 130
-    /// seconds an hour or more.
     pub drifting: u64,
-    /// Removals under days once a wrong clock is right again, where the
-    /// lateness bound of `settled.rs` applies.
     pub settled: u64,
-    /// Jobs removed under days once a wall clock held ahead reads right.
     pub set_right: u64,
-    /// Starts that go on with a window ahead short of an hour, M3's path.
     pub resumed_short: u64,
-    /// Jobs listed from an earlier run and not yet ageing as a window
-    /// behind keeps step for an hour, M6's path.
     pub held_behind: u64,
 }
 
@@ -69,7 +51,6 @@ impl Add for Coverage {
 }
 
 impl Coverage {
-    /// Whether every count reaches `floor`'s.
     pub fn reaches(self, floor: Self) -> bool {
         let counts = |coverage: Self| {
             [
@@ -94,44 +75,30 @@ impl Coverage {
     }
 }
 
-/// What a removal under days happened during.
 #[derive(Clone, Copy, Debug)]
 pub struct During {
-    /// The seconds an hour the wall clock gains.
     pub gain: i64,
-    /// The clock is right again in this run, as `settled.rs` has it.
     pub is_settled: bool,
-    /// A window ahead kept step for an hour, and the last reading is right.
     pub is_set_right: bool,
 }
 
-/// The counts one sequence reached so far, and what they are counted by.
 #[derive(Debug, Default)]
 pub struct Tally {
     pub coverage: Coverage,
-    /// The true time a wrong wall clock was last put right.
     corrected_at: Option<i64>,
     has_wrong: bool,
-    /// The running time of this run at the last change, and whether a
-    /// pass is known to have run since.
     changed: Duration,
     has_passed: bool,
-    /// The last reading, and whether a person's act took it.
     last: Option<(Reading, bool)>,
-    /// The true time of this run's first reading.
     run_began: i64,
 }
 
 impl Tally {
-    /// A download, an Undo, a change of the policy, or a start, at the
-    /// running time `at` of its run.
     pub fn changed(&mut self, at: Duration) {
         self.changed = at;
         self.has_passed = false;
     }
 
-    /// Whether a pass is known to have run since the last change, at the
-    /// running time `at`, with `is_pass` when one surely ran now.
     pub fn is_passed(&mut self, at: Duration, is_pass: bool) -> bool {
         let is_passed = is_pass || at >= self.changed + EVERY;
         if is_passed && !self.has_passed {
@@ -141,7 +108,6 @@ impl Tally {
         is_passed
     }
 
-    /// A reading, `is_act` when a completion, an Undo, or a count took it.
     pub fn read(&mut self, reading: Reading, is_act: bool) {
         self.has_wrong |= reading.error().abs() > SLACK;
         if self.last.is_none_or(|(last, _)| last.run != reading.run) {
@@ -154,8 +120,6 @@ impl Tally {
         self.last = Some((reading, is_act));
     }
 
-    /// The paths of M3 and M6 the last reading reached, by `bar`, with
-    /// the jobs listed as it was taken.
     pub fn reached(&mut self, bar: &Bar, jobs: &[Tracked]) {
         self.coverage.resumed_short += u64::from(bar.is_resumed_short());
         if !bar.is_held_behind() {
@@ -169,8 +133,6 @@ impl Tally {
         self.coverage.held_behind += u64::try_from(waiting).expect("a count");
     }
 
-    /// The wall clock set at the true time `now`, from `was` to `is`
-    /// seconds off.
     pub fn set(&mut self, now: i64, was: i64, is: i64) {
         if was.abs() > SLACK && is.abs() <= SLACK {
             self.corrected_at = Some(now);
@@ -181,7 +143,6 @@ impl Tally {
         self.coverage.held += u64::from(now > job.origin);
     }
 
-    /// Jobs removed under days, `during` what.
     pub fn removed_by_days(&mut self, removed: &[Tracked], during: During) {
         let corrected_at = self.corrected_at;
         let is_after = |job: &&Tracked| corrected_at.is_some_and(|at| job.origin >= at);
@@ -194,8 +155,6 @@ impl Tally {
         self.coverage.after_correction += u64::try_from(after).expect("a count");
     }
 
-    /// The counts of the whole sequence, `is_excepted` when its exception
-    /// applies.
     pub fn finish(&self, is_excepted: bool) -> Coverage {
         Coverage {
             excepted: u64::from(is_excepted),

@@ -1,8 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) goes by the order jobs completed
-//! in and by the trusted time, never by what the wall clock read as a job
-//! completed: a day of a fast clock or a clock that read 1970 removes no
-//! download that should stay.
-
 use crate::support;
 
 use std::time::Duration;
@@ -14,7 +9,6 @@ use support::history::{Begin, DAY, EVERY, History, START};
 
 const HOUR: Duration = Duration::from_secs(3_600);
 
-/// Sets the wall clock a day fast and passes until the engine believes it.
 async fn run_a_day_fast(history: &History) {
     history.set_skew(DAY);
     let held_from = history.clock.elapsed() + EVERY;
@@ -87,10 +81,6 @@ async fn days_keep_a_download_finished_while_the_clock_read_1970() {
 }
 
 #[tokio::test(start_paused = true)]
-/// The clock was put back a day once it had been believed fast: the
-/// downloads that complete after wait for a hold not behind the fast
-/// time, an hour after the real time passes it, so they live a day and up
-/// to an hour longer, never shorter.
 async fn days_age_the_downloads_of_a_fast_day_from_then() {
     let history = History::start(Retention::Days(1), 100).await;
     run_a_day_fast(&history).await;
@@ -169,9 +159,6 @@ async fn a_download_finished_while_the_clock_is_held_ages_from_the_hold_after() 
     assert!(!history.is_listed(held.id).await, "past it");
 }
 
-/// A clock held a day ahead is never believed, and the download finished
-/// meanwhile ages from the first time trusted after, or from its own
-/// completion time where that is later: kept longer, never shorter.
 #[tokio::test(start_paused = true)]
 async fn a_download_finished_on_a_clock_held_ahead_ages_from_its_completion_time() {
     let history = History::start(Retention::Days(1), 100).await;
@@ -197,10 +184,6 @@ async fn a_download_finished_on_a_clock_held_ahead_ages_from_its_completion_time
 /// 2020-01-01, as a laptop whose clock battery is flat starts offline.
 const DEAD_BATTERY: i64 = 1_577_836_800;
 
-/// Finishes a download, then starts ten hours later on a clock that reads
-/// 2020, runs two hours offline, long enough for that clock to be
-/// believed, finishes two downloads, and goes online: the clock is set
-/// right and believed an hour later.
 async fn a_dead_battery_day(policy: Retention) -> (History, JobId, [JobId; 2]) {
     let history = History::start(policy, 100).await;
     let before = history.download().await.id;

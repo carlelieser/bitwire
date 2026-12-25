@@ -1,7 +1,3 @@
-//! F-2.4: a job's own limit is a level under its queue's: the tighter of
-//! the two holds, a change applies to the running download at once, and
-//! the job keeps its limit when it moves.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{AddJob, AppError, JobChange, NewJob, NewQueue, Placement, QueueChange};
@@ -23,7 +19,6 @@ async fn limited_queue(fixture: &Limited, limit: u64) -> QueueId {
     fixture.engine.create_queue(new).await.expect("create").id
 }
 
-/// Adds `url` to `queue` with its own `limit`.
 async fn add(fixture: &Limited, url: &str, queue: Option<QueueId>, limit: Option<u64>) -> JobId {
     let job = AddJob {
         input: Locator::parse(url).expect("fixture URL"),
@@ -122,10 +117,9 @@ async fn a_job_limit_raised_while_a_piece_waits_holds_from_that_instant() {
     let fixture = Limited::start(Flowing::default().serving(A, RAISED), settings(1)).await;
     let id = add(&fixture, A, None, Some(1_000)).await;
 
-    // The job's bucket starts with no credit, so the first piece of the
-    // first chunk waits a quarter second at 1 KB/s from the instant the
-    // chunk arrives. Unless the raise wakes it, the bytes the new rate
-    // earns meanwhile are lost to the bucket's idle cap.
+    // The bucket starts with no credit, so the first piece waits a quarter
+    // second; unless the raise wakes it, what the new rate earns meanwhile
+    // is lost to the idle cap.
     fixture.delivered(1).await;
     let raised = set_limit(&fixture, id, Some(RAISED)).await;
 

@@ -1,6 +1,3 @@
-//! The steps a sequence draws, and what each does to the world. Engine
-//! calls run on tasks of their own; the rest change the world at once.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -28,19 +25,15 @@ pub enum Step {
     Restore {
         undo: RemovalId,
         hold: Option<Gate>,
-        /// The disk refuses the restore's first move out of the Trash.
         is_untrash_refused: bool,
     },
     Hold(Gate),
     Refuse(Refusal),
     AcceptCommits,
-    /// The disk refuses its next call of this kind.
     FailNext(&'static str),
     /// The next part a discard asks for is gone, as when the person deleted it.
     PartGone,
     DropCall(usize),
-    /// Lets the job's link finish, holding the gate first: its verify's
-    /// read of the job, or its finalize.
     Finish {
         job: JobId,
         hold: Option<Gate>,
@@ -48,15 +41,12 @@ pub enum Step {
     FailNextOpen(JobId),
     Pause(JobId),
     Resume(JobId),
-    /// An update to a category no one has, of a job a removal surely has
-    /// marked when `is_marked`.
     Update {
         job: JobId,
         is_marked: bool,
     },
     PauseAll,
     AddAgain(JobId),
-    /// Adds the user category for `.mp4` files, or drops it.
     Clips(bool),
     Release,
     Advance(Duration),
@@ -69,7 +59,6 @@ pub const DATA: [Data; 3] = [Data::KeepFinished, Data::Keep, Data::Delete];
 
 type Work = Pin<Box<dyn Future<Output = Reply> + Send>>;
 
-/// Carries out `step`; each call it makes is known to `oracle` before it runs.
 pub async fn apply(world: &World, (calls, oracle): (&mut Calls, &mut Oracle), step: &Step) {
     let Some(engine) = world.engine() else {
         return restart(world, step).await;
@@ -95,7 +84,6 @@ pub async fn apply(world: &World, (calls, oracle): (&mut Calls, &mut Oracle), st
     }
 }
 
-/// The call `step` makes, if it makes one.
 fn call_of(world: &World, engine: Engine, step: &Step) -> Option<(Kind, Work)> {
     let call: (Kind, Work) = match step.clone() {
         Step::Remove {
@@ -147,7 +135,6 @@ fn remove(engine: Engine, ids: Vec<JobId>, (removal, into): (Removal, Option<Rem
     (kind, Box::pin(work))
 }
 
-/// A stop, after which the process touches neither the store nor the disk.
 fn stop(world: &World, engine: Engine) -> (Kind, Work) {
     let fence = world.fence().expect("a process");
     let work = async move {
@@ -171,7 +158,6 @@ fn add_again(world: &World, engine: Engine, job: JobId) -> (Kind, Work) {
     )
 }
 
-/// The steps that change the world without a call.
 fn change(world: &World, (calls, oracle): (&mut Calls, &mut Oracle), step: &Step) {
     match step {
         Step::Hold(gate) => world.gates.arm(*gate),
@@ -203,7 +189,6 @@ fn change(world: &World, (calls, oracle): (&mut Calls, &mut Oracle), step: &Step
     }
 }
 
-/// With no process running, only a restart and the clock do anything.
 async fn restart(world: &World, step: &Step) {
     match step {
         Step::Restart => {
@@ -217,7 +202,6 @@ async fn restart(world: &World, step: &Step) {
     }
 }
 
-/// An update to a category no one has, which never changes the job.
 fn update(engine: Engine, job: JobId, is_marked: bool) -> (Kind, Work) {
     let change = bw_app::JobChange {
         category: Some(Some("no such category".to_owned())),

@@ -1,9 +1,3 @@
-//! A sealed request-context row opens only as it was sealed (ARCHITECTURE
-//! §5): for its own job and revision, unaltered, under the well-formed key
-//! it names, and in a format this engine knows; a row sealed before a field
-//! was added still opens. Rows sealed here by hand follow the layout §5
-//! gives.
-
 use crate::support::{Fixture, GatedProtocol, Setup, URL, within};
 use bw_app::{AddJob, NewJob};
 use bw_core::ids::JobId;
@@ -32,7 +26,6 @@ fn with_cookies() -> NewJob {
     }
 }
 
-/// Adds `count` jobs with contexts to a paused queue.
 async fn paused_adds(fixture: &Fixture, count: usize) -> Vec<JobId> {
     let queue = fixture.engine.default_queue();
     fixture.engine.pause_queue(queue).await.expect("pause");
@@ -53,8 +46,6 @@ async fn put_row(fixture: &Fixture, id: JobId, sealed: SealedContext) {
     fixture.state.commit(vec![write]).await.expect("commit");
 }
 
-/// Restarts the engine on the same state and keychain and resumes the
-/// queue.
 async fn restarted(fixture: Fixture) -> Fixture {
     fixture.engine.stop().await;
     let setup = Setup {
@@ -68,8 +59,6 @@ async fn restarted(fixture: Fixture) -> Fixture {
     fixture
 }
 
-/// Restarts the engine, resumes the queue, and waits for `id` to run or
-/// fail.
 async fn run_after_restart(fixture: Fixture, id: JobId) -> (Fixture, JobRecord) {
     let fixture = restarted(fixture).await;
     let ended = |job: &JobRecord| matches!(job.state, State::Active | State::Failed(_));
@@ -88,8 +77,6 @@ fn unreadable(job: &JobRecord) -> bool {
     is_storage && job.failure_detail() == Some(FailureDetail::CredentialsUnreadable)
 }
 
-/// The data folder's only key and its id, read from the keychain as a
-/// user could.
 fn key(fixture: &Fixture) -> (XChaCha20Poly1305, Vec<u8>) {
     let names = fixture.credentials.names();
     let stored = fixture.credentials.secret(&names[0]).expect("the key");
@@ -102,7 +89,6 @@ fn key(fixture: &Fixture) -> (XChaCha20Poly1305, Vec<u8>) {
 /// A context of cookies alone, as a Bitwire that knew no other field wrote it.
 const OLDER_PLAIN: &[u8] = br#"{"cookies":"session=abc"}"#;
 
-/// [`OLDER_PLAIN`] sealed for `id` at `revision`, as the engine seals.
 fn sealed_by_hand(fixture: &Fixture, id: JobId, revision: u32) -> SealedContext {
     let (cipher, key_id) = key(fixture);
     let mut header = vec![2];

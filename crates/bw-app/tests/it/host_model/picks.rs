@@ -1,5 +1,4 @@
-//! The model's choices: SplitMix64, so the same seed picks the same order
-//! on every machine.
+//! SplitMix64, so the same seed picks the same order on every machine.
 
 pub struct Picks(pub u64);
 
@@ -13,12 +12,10 @@ impl Picks {
         usize::try_from(mixed % bound as u64).expect("below a usize")
     }
 
-    /// One of `items`.
     pub fn one<T: Copy>(&mut self, items: &[T]) -> T {
         items[self.below(items.len())]
     }
 
-    /// The kind `weights` picks, each as often as its weight.
     pub fn weighted<T: Copy>(&mut self, weights: &[(T, usize)]) -> T {
         let total = weights.iter().map(|(_, weight)| weight).sum();
         let mut roll = self.below(total);

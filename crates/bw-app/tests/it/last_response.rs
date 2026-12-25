@@ -1,9 +1,3 @@
-//! A job's last response (ARCHITECTURE §5): each probe stores what the
-//! server answered, a later one replaces it, the job record and job lists
-//! never carry it, removing the job deletes it and Undo brings it back,
-//! a new link or a moved login clears it, and one that no longer decodes
-//! reads as absent.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,7 +23,6 @@ fn answer(status: u16) -> ProbeResponse {
     ProbeResponse::capture(status, [("content-type", &b"application/octet-stream"[..])])
 }
 
-/// A job whose first probe was answered with 206, held at the gate.
 async fn probed() -> (Fixture, JobId) {
     let protocol = GatedProtocol::gated_at(BLOCK);
     protocol.answer_with(answer(206));
@@ -170,7 +163,6 @@ async fn a_login_moved_out_of_the_link_clears_the_response() {
     assert_eq!(again.engine.last_response(id).await.expect("read"), None);
 }
 
-/// The probe of a resumed `probed()` job fails with `failure`.
 async fn failing_probe(failure: AdapterFailure) -> (Fixture, JobId) {
     let (fixture, id) = probed().await;
     fixture.engine.pause(id).await.expect("pause");

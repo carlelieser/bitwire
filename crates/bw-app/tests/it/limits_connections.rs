@@ -1,7 +1,3 @@
-//! ARCHITECTURE §7.4: under a limit a job runs no more connections than
-//! its share keeps receiving, its own limit included, and gets its count
-//! back once the limit ends.
-
 use std::time::Duration;
 
 use crate::support::flowing::Flowing;
@@ -10,7 +6,6 @@ use bw_app::{AddJob, ConnectionStatus, JobChange, NewJob, NewQueue, Settings};
 use bw_core::locator::Locator;
 
 const BLOCK: u64 = 64 * 1024;
-/// What [`Flowing`] sends at a time.
 const CHUNK: u64 = 4 * 1024;
 
 #[tokio::test(start_paused = true)]
@@ -99,7 +94,6 @@ async fn a_job_runs_the_connections_its_own_limit_keeps_receiving() {
     };
     let id = fixture.engine.add(own).await.expect("add").id;
 
-    // As under the engine's limit above: two connections at 1 KB/s.
     fixture.delivered(3 * CHUNK).await;
     assert_eq!(fixture.protocol.opens(A).len(), 2);
     fixture

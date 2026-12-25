@@ -1,8 +1,3 @@
-//! An unfinished private download is stored like any job (FEATURES F-7.3):
-//! it is still private after a restart, and **Retry** finishes it; a
-//! finished one a previous run left in the store is deleted as the engine
-//! starts, before it serves any read, and an ordinary one stays.
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, URL};
@@ -81,7 +76,6 @@ async fn paused_and_queued_private_jobs_are_private_after_a_restart() {
     drop(restarted);
 }
 
-/// A queue and `jobs` in it, as a previous run left them.
 async fn planted(state: &MemoryState, jobs: &[JobRecord]) {
     let queue = QueueRecord {
         id: QueueId::from_parts(1, 1),

@@ -1,7 +1,3 @@
-//! A removal against what runs beside it (ARCHITECTURE §9.2): from the
-//! moment a batch is marked, none of its jobs starts, resumes, or waits
-//! out a retry, and only the jobs it takes off the list lose their data.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,7 +25,6 @@ pub(crate) fn add_to(url: &str, queue: Option<QueueId>) -> AddJob {
     }
 }
 
-/// An engine storing through a gate, with a retry a minute after a failure.
 pub(crate) async fn gated(protocol: GatedProtocol) -> (Fixture, Arc<GatedState>) {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(GatedState::new(Arc::clone(&state)));
@@ -46,7 +41,6 @@ pub(crate) async fn gated(protocol: GatedProtocol) -> (Fixture, Arc<GatedState>)
     (fixture, port)
 }
 
-/// A queue of one slot, which `running` holds, with `queued` waiting behind it.
 pub(crate) async fn one_slot_taken(fixture: &Fixture) -> (JobId, JobId) {
     let single = NewQueue {
         name: "Single".to_owned(),
@@ -71,7 +65,6 @@ pub(crate) async fn one_slot_taken(fixture: &Fixture) -> (JobId, JobId) {
     (running, queued)
 }
 
-/// How many changes of state the engine published for `id`.
 fn changes_of(fixture: &Fixture, id: JobId) -> usize {
     let is_its = |event: &DomainEvent| matches!(event, DomainEvent::JobState { job, .. } if *job == id);
     fixture

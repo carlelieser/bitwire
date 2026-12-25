@@ -1,7 +1,3 @@
-//! `categories.builtin` and `categories.user` from the layers over the
-//! stored settings (ARCHITECTURE §12.4): a variable or flag writes the list
-//! as JSON, and the managed policy fixes and locks it like any key.
-
 use std::ffi::OsString;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup};

@@ -1,10 +1,3 @@
-//! The keys request contexts are sealed under (ARCHITECTURE §5): a key the
-//! keychain does not return is replaced by a new one under a fresh id,
-//! never by one under the old name, so every row keeps opening with the key
-//! it names, and a row whose key is gone fails alone. A key the keychain
-//! holds but cannot hand back is unreadable, and a database that fails
-//! while the key is looked up is the engine's failure, not the keychain's.
-
 use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;
@@ -32,7 +25,6 @@ fn with_cookies() -> NewJob {
     }
 }
 
-/// An engine on `state` and `credentials` with its default queue paused.
 async fn paused_on(state: Arc<MemoryState>, credentials: Arc<MemoryCredentials>) -> Fixture {
     let setup = Setup {
         state,
@@ -45,8 +37,6 @@ async fn paused_on(state: Arc<MemoryState>, credentials: Arc<MemoryCredentials>)
     fixture
 }
 
-/// An engine on `fixture`'s state and keychain, as after a restart: it has
-/// read no key yet.
 async fn restarted(fixture: Fixture) -> Fixture {
     fixture.engine.stop().await;
     paused_on(fixture.state.clone(), fixture.credentials.clone()).await
@@ -56,7 +46,6 @@ async fn add(fixture: &Fixture) -> JobId {
     fixture.engine.add(with_cookies()).await.expect("add").id
 }
 
-/// Resumes the queue and waits for each job to run.
 async fn all_run(fixture: &Fixture, ids: &[JobId]) {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
@@ -67,8 +56,7 @@ async fn all_run(fixture: &Fixture, ids: &[JobId]) {
     }
 }
 
-/// Hides every key from the keychain, as one that wrongly reports none
-/// does, and gives back a call that shows them again.
+/// As a keychain that wrongly reports none does.
 fn hide_keys(credentials: &MemoryCredentials) -> impl FnOnce() + '_ {
     let keys: Vec<(String, Secret)> = credentials
         .names()

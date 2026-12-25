@@ -1,7 +1,3 @@
-//! Adding torrent jobs from `.torrent` bytes and magnet links (FEATURES
-//! F-2.10): one input per torrent, its rows stored beside the job, and
-//! duplicates found by any hash the torrent has.
-
 use std::sync::Arc;
 
 use bw_app::{AddJob, AppError, Data, NewTorrent, TorrentRefusal, TorrentSource};

@@ -1,7 +1,5 @@
-//! A finished job's history, as the retention tests drive it: an engine
-//! on a manual clock, so each pass runs at a moment the test picks and ends
-//! where its next timer is set; the wall clock can be set apart from it,
-//! and the machine put to sleep.
+//! The retention tests' engine runs on a manual clock, so each pass runs
+//! at a moment the test picks; the wall clock can be set apart from it.
 
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
@@ -34,42 +32,30 @@ pub const SEEN: &str = "history.seen";
 pub struct History {
     pub fixture: Fixture,
     pub clock: Arc<ManualClock>,
-    /// The clock as the engine has it, which counts its readings.
     reading: Arc<ReadingClock>,
-    /// The real time the machine started at, the clock's start.
     started: i64,
     batch: usize,
     mark: Duration,
     next: AtomicU64,
-    /// The engine's log from its start.
     log: Mutex<broadcast::Receiver<String>>,
-    /// The jobs [`Begin::unaged`] stored, in their order.
     pub unaged: Vec<JobId>,
 }
 
-/// How a history's engine starts.
 pub struct Begin {
     pub setup: Setup,
     pub policy: Retention,
     pub batch: usize,
-    /// How often the running time watched is stored between passes.
     pub mark: Duration,
-    /// The real time the machine starts at.
     pub started: i64,
-    /// How many seconds the wall clock reads off from the start.
     pub skew: i64,
     /// What `history.seen` holds as the engine starts; `None` leaves the
     /// store as it is.
     pub seen: Option<String>,
-    /// What the engine stores through, over the setup's state; the state itself when `None`.
     pub port: Option<Arc<dyn StatePort>>,
-    /// The completion times of complete jobs stored before the engine
-    /// first starts, not yet ageing, as an upgrade leaves them.
     pub unaged: Vec<i64>,
 }
 
 impl Begin {
-    /// The engine started before, on time, with nothing else stored.
     pub fn new(policy: Retention) -> Self {
         Self {
             setup: Setup::default(),
@@ -104,13 +90,10 @@ impl History {
         .await
     }
 
-    /// A history whose engine stores through a [`GatedState`].
     pub async fn gated(policy: Retention) -> (Self, Arc<GatedState>) {
         Self::gated_from(Begin::new(policy)).await
     }
 
-    /// As `begin`, the engine storing through a [`GatedState`] over a new
-    /// store.
     pub async fn gated_from(begin: Begin) -> (Self, Arc<GatedState>) {
         let state = Arc::new(MemoryState::default());
         let gated = Arc::new(GatedState::new(state.clone()));
@@ -132,8 +115,6 @@ impl History {
         history
     }
 
-    /// As [`Self::begin`], returning once the engine has started, its
-    /// first pass due.
     pub async fn launch(begin: Begin) -> Self {
         let clock = Arc::new(ManualClock::new(Timestamp(begin.started)));
         let reading = Arc::new(ReadingClock::new(clock.clone()));
@@ -172,21 +153,18 @@ impl History {
         }
     }
 
-    /// The real time now, whatever the wall clock reads.
     pub fn now(&self) -> i64 {
         let since = i64::try_from(self.clock.since_boot().as_secs()).expect("seconds");
         self.started + since
     }
 
-    /// What the store holds under the engine mark `key`.
     pub async fn mark(&self, key: &str) -> Option<String> {
         self.fixture.state.setting(key).await.expect("read")
     }
 
-    /// Waits for the pass or mark that began `at` after the clock's start
-    /// to end: it sets its next timer, for the next pass, the end of a
-    /// hold, or the next mark, a minute or more away; no other timer of
-    /// the engine's is that long.
+    /// Waits for the pass or mark that began `at` after the clock's start to
+    /// set its next timer, a minute or more away; no other engine timer is
+    /// that long.
     pub async fn finished_pass(&self, at: Duration) {
         let is_next = |sleeper: &Sleeper| {
             let length = sleeper.due.saturating_sub(sleeper.started);
@@ -208,28 +186,24 @@ impl History {
         assert!(seen.is_some(), "nothing due by {now:?} ended");
     }
 
-    /// Waits until a sleep of `length` began `at` after the clock's start.
     pub async fn waits(&self, at: Duration, length: Duration) {
         let begun = |sleeper: &Sleeper| sleeper.started == at && sleeper.due == at + length;
         let seen = within(self.clock.sleeping(begun)).await;
         assert!(seen.is_some(), "no sleep of {length:?} began at {at:?}");
     }
 
-    /// Moves time to `by` after its last move, and waits for the pass it wakes.
     pub async fn pass_after(&self, by: Duration) {
         let at = self.clock.elapsed() + by;
         self.clock.advance_to(at);
         self.finished_pass(at).await;
     }
 
-    /// Moves time on a pass at a time while another fits before `until`.
     pub async fn passes_until(&self, until: Duration) {
         while self.clock.elapsed() + EVERY <= until {
             self.pass_after(EVERY).await;
         }
     }
 
-    /// The warnings the engine logged since the last call.
     pub fn warnings(&self) -> Vec<String> {
         let mut log = self.log.lock().expect("log");
         std::iter::from_fn(|| log.try_recv().ok()).collect()
@@ -239,7 +213,6 @@ impl History {
         self.clock.set_wall_skew(seconds);
     }
 
-    /// How many readings of the time since boot the engine took.
     pub fn readings(&self) -> u64 {
         self.reading.readings()
     }

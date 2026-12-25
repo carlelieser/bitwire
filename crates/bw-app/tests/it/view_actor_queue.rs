@@ -1,7 +1,3 @@
-//! A view's actor against a full or gone client: it keeps applying events,
-//! holds what it could not send, answers in order once it can, and ends
-//! when its client goes (A-108 A7, ARCHITECTURE §9.4).
-
 use bw_app::views::{PageLimit, SelectOp, Unsent, ViewOp, ViewOutbound, ViewQuery, ViewReply, ViewRequest};
 use bw_core::job::{JobState, PauseReason, State};
 use bw_core::ports::{JobMatch, StatePort};
@@ -11,8 +7,6 @@ use crate::support::view_jobs::{by_name, id, lettered, numbered};
 use crate::support::view_selecting::ids;
 use crate::support::{idle, within};
 
-/// A view of jobs `a` to `c` whose client reads nothing, so the opening
-/// reply fills its one place.
 async fn stalled() -> Viewed {
     let jobs = lettered(3).records().to_vec();
     let setup = Setup {
@@ -41,10 +35,6 @@ fn page() -> ViewOp {
     }
 }
 
-/// A-108 A7 (T2): while the client reads nothing the actor goes on taking
-/// events in, and 16 requests wait (a 17th is busy); once it reads, one
-/// reset stands for the change held and everything after it, then the
-/// replies, in order.
 #[tokio::test(start_paused = true)]
 async fn a_full_queue_holds_one_reset_then_the_replies_in_order() {
     let mut viewed = stalled().await;
@@ -78,8 +68,6 @@ async fn a_full_queue_holds_one_reset_then_the_replies_in_order() {
     assert_eq!(viewed.drain(), vec![]);
 }
 
-/// A-108 A7: a change the full queue refused, with nothing after it, goes
-/// as it is once the client reads.
 #[tokio::test(start_paused = true)]
 async fn a_change_held_by_a_full_queue_goes_once_there_is_room() {
     let mut viewed = stalled().await;
@@ -93,8 +81,6 @@ async fn a_change_held_by_a_full_queue_goes_once_there_is_room() {
     assert_eq!(change.jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [id(1)]);
 }
 
-/// The view ends when its client drops the handle: the actor lets go of
-/// the sink.
 #[tokio::test(start_paused = true)]
 async fn dropping_the_handle_ends_the_view() {
     let mut viewed = start(Setup::new(lettered(2).records().to_vec(), by_name(), (0, 2))).await;
@@ -105,8 +91,6 @@ async fn dropping_the_handle_ends_the_view() {
     assert_eq!(ended, Some(None));
 }
 
-/// A view closed while its client's queue is full ends then, and the
-/// change it held is never sent.
 #[tokio::test(start_paused = true)]
 async fn a_view_closed_while_its_queue_is_full_drops_what_it_held() {
     let viewed = stalled().await;
@@ -120,8 +104,6 @@ async fn a_view_closed_while_its_queue_is_full_drops_what_it_held() {
     assert_eq!(within(sent.recv()).await, Some(None));
 }
 
-/// The view ends when its client's connection closes, at the next thing
-/// it would send.
 #[tokio::test(start_paused = true)]
 async fn a_closed_connection_ends_the_view() {
     let mut viewed = start(Setup::new(lettered(2).records().to_vec(), by_name(), (0, 2))).await;
@@ -133,8 +115,6 @@ async fn a_closed_connection_ends_the_view() {
     assert_eq!(sent.unwrap_err(), Unsent::Ended);
 }
 
-/// ARCHITECTURE §9.4: events lost on the actor's own channel send a
-/// reset of the view as the store holds it.
 #[tokio::test(start_paused = true)]
 async fn lost_events_send_a_reset() {
     let setup = Setup {
@@ -154,9 +134,6 @@ async fn lost_events_send_a_reset() {
     assert_eq!(reset.ids, [id(1), id(2), id(3)]);
 }
 
-/// A selected job that stopped matching is read again once the view is
-/// read whole after lost events, so the totals hold what changed while
-/// they were lost.
 #[tokio::test(start_paused = true)]
 async fn outside_rows_are_read_again_after_lost_events() {
     let filter = JobMatch {

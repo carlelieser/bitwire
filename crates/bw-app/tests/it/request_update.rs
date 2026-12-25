@@ -1,7 +1,3 @@
-//! `job.update` on a job's request options: a change replaces or clears
-//! them and is sealed again under a fresh nonce, a refused one changes
-//! nothing, and a sealed row opens only under its own job's id.
-
 use crate::support;
 
 use crate::support::{Fixture, GatedProtocol, URL};
@@ -44,7 +40,6 @@ async fn update(fixture: &Fixture, id: JobId, request: RequestChange) -> Result<
     fixture.engine.update_job(id, change).await.map(|_| ())
 }
 
-/// The detail of a refusal by the credential store, if it is one.
 fn credential_detail<T: std::fmt::Debug>(outcome: &Result<T, AppError>) -> Option<FailureDetail> {
     match outcome {
         Err(AppError::Credentials(failure)) => failure.detail,

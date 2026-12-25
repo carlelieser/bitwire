@@ -1,7 +1,5 @@
-//! `telemetry.crash_reports` (ARCHITECTURE §12.4, FEATURES F-7.3): off by
-//! default, set from any layer and locked by a policy like every key, and
-//! told to the process running the engine. `telemetry.usage` is not a
-//! setting until Bitwire has somewhere to send statistics.
+//! `telemetry.usage` is not a setting until Bitwire has somewhere to send
+//! statistics.
 
 use std::sync::Arc;
 
@@ -73,7 +71,6 @@ async fn a_patch_turns_them_on_for_good_and_tells_the_engines_process() {
     assert!(*restarted.engine.crash_reports().borrow(), "told at the start");
 }
 
-/// The engine's layers with a policy that sets `telemetry.crash_reports`.
 fn locked(is_on: bool) -> Layers {
     let Value::Object(values) = json!({ KEY: is_on }) else {
         unreachable!("an object");

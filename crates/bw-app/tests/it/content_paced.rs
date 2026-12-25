@@ -1,7 +1,3 @@
-//! A download under a speed limit is checked as one without: the digests
-//! a response gives reach the check through the stream the limit paces
-//! (ARCHITECTURE §7.6).
-
 use std::sync::Arc;
 
 use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};

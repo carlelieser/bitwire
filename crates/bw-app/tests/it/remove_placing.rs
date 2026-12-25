@@ -1,7 +1,5 @@
-//! A removal against a job placing its file (ARCHITECTURE §9.2): a job
-//! begins placing only under the jobs lock and while no batch has it
-//! marked, and a batch waits for a job of its own that began first, so
-//! each job is judged before its file exists or once it is complete.
+//! A job begins placing only under the jobs lock and while no batch has it
+//! marked, so each job is judged before its file exists or once complete.
 
 use crate::remove_races::{add_to, gated};
 use crate::support::{GatedProtocol, URL, folder, idle};
@@ -107,8 +105,6 @@ async fn a_batch_lets_go_only_of_the_marks_it_still_holds() {
     assert_eq!(fixture.storage.files(), none, "no file is left with no job");
 }
 
-/// Both orders, so the batch halts first the job that judges its file and
-/// waits for the unmark in one, and the job that waits for it in the other.
 #[tokio::test(start_paused = true)]
 async fn a_batch_ends_while_its_first_job_waits_for_the_other_to_judge_its_file() {
     batch_of_two_judging(false).await;

@@ -1,10 +1,5 @@
-//! The scenarios of retention_sessions.rs, retention_short_runs.rs,
-//! retention_restarts.rs, retention_stood_still.rs, retention_removal.rs,
-//! and retention_count.rs: short runs a day apart.
-
 use super::*;
 
-/// Days of `session` seconds each, the steps of `each` run in every one.
 fn daily(days_of_it: usize, session: i64, each: &[Step]) -> Vec<Step> {
     let mut steps = Vec::new();
     for day in 0..days_of_it {
@@ -16,8 +11,6 @@ fn daily(days_of_it: usize, session: i64, each: &[Step]) -> Vec<Step> {
     steps
 }
 
-/// retention_short_runs.rs: 13 and 20 minutes a day reach the hold over
-/// several sessions and remove a download within three watch cycles.
 #[test]
 fn thirteen_and_twenty_minutes_a_day() {
     for session in [13, 20] {
@@ -31,8 +24,6 @@ fn thirteen_and_twenty_minutes_a_day() {
     }
 }
 
-/// retention_short_runs.rs: a crash loses at most the minute since the
-/// last mark.
 #[test]
 fn crashes_lose_at_most_the_last_minute() {
     let mut steps = vec![Step::Download];
@@ -45,11 +36,6 @@ fn crashes_lose_at_most_the_last_minute() {
     });
 }
 
-/// retention_sessions.rs: a download during a watch ages from the hold
-/// after; a clock wrong at one start and put right, or reset at every
-/// start, is never believed; a start behind the watched reading drops it;
-/// items go at the first pass after a restart; an upgrade with no trusted
-/// time watches across sessions.
 #[test]
 fn sessions_with_a_wrong_start() {
     let wrong_once = [
@@ -73,8 +59,6 @@ fn sessions_with_a_wrong_start() {
     }
 }
 
-/// retention_restarts.rs: a start a year ahead does not inherit the time
-/// watched before it; a clock stepped back early in each run.
 #[test]
 fn starts_ahead_of_the_watch() {
     let mut steps = daily(3, 15 * MINUTE, &[minutes(15)]);
@@ -102,8 +86,6 @@ fn starts_ahead_of_the_watch() {
     });
 }
 
-/// retention_stood_still.rs: a clock that stood still while off is
-/// watched at every start.
 #[test]
 fn a_clock_that_stands_still_while_off() {
     let session = [
@@ -120,9 +102,6 @@ fn a_clock_that_stands_still_while_off() {
     passes(&begin(days(1), steps));
 }
 
-/// retention_removal.rs and retention_count.rs: a job back by Undo while
-/// held in step or during a watch; counts as a policy changes, while a
-/// clock is watched too.
 #[test]
 fn undo_and_counts() {
     let steps = vec![

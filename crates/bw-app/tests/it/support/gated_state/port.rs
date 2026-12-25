@@ -1,6 +1,3 @@
-//! [`GatedState`]'s reads and writes: each passes to the store it wraps,
-//! held, refused, or failed as the test set it up.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;

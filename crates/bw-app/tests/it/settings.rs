@@ -85,7 +85,6 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(restarted.engine.settings(), view);
 }
 
-/// Counts out of range, and one bad value beside a good one.
 fn refused_counts() -> Vec<SettingsPatch> {
     vec![
         SettingsPatch {
@@ -116,7 +115,6 @@ fn refused_counts() -> Vec<SettingsPatch> {
     ]
 }
 
-/// Text values that are malformed or out of range.
 fn refused_texts() -> Vec<SettingsPatch> {
     vec![
         SettingsPatch {

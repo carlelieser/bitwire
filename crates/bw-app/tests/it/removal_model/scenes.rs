@@ -1,6 +1,3 @@
-//! Draws that steer a sequence into the scenes a fix is for: each draws
-//! only when the world holds what its scene needs.
-
 use std::time::Duration;
 
 use bw_app::{Group, Removal};
@@ -19,7 +16,6 @@ use super::taken::Taken;
 use super::world::RETRY;
 
 impl Scene<'_> {
-    /// The `which`th scene's step, when the world holds what it needs.
     pub fn scene(&self, which: usize, draw: &mut Draw) -> Option<Step> {
         match which {
             0 => self.remove_finishing(draw),
@@ -41,8 +37,6 @@ impl Scene<'_> {
         }
     }
 
-    /// A removal of a waiting job, held as it reads the job it marked, which
-    /// it gives back half the time as not finished.
     fn remove_waiting(&self, draw: &mut Draw) -> Option<Step> {
         let waiting = self.listed(|job| job.state == State::Waiting);
         let job = *draw.pick(&waiting)?;
@@ -56,8 +50,6 @@ impl Scene<'_> {
         })
     }
 
-    /// The clock past every retry while a removal holds a waiting job it
-    /// marked, so its retry falls due under the mark.
     fn retry_while_marked(&self) -> Option<Step> {
         let named = self
             .oracle
@@ -70,8 +62,6 @@ impl Scene<'_> {
         (is_waiting && is_held).then_some(Step::Advance(RETRY + Duration::from_secs(1)))
     }
 
-    /// A removal of a running job whose removal the store refuses, or the
-    /// refusal of one, so the job stays and runs on as it was.
     fn remove_refused(&self, draw: &mut Draw) -> Option<Step> {
         let refusal = *self.world.store.refusal.lock().expect("refusal");
         if let Some(Refusal::RemovalOf(job)) = refusal.filter(|_| draw.chance(2, 3)) {
@@ -90,10 +80,7 @@ impl Scene<'_> {
             .map(|job| Step::Refuse(Refusal::RemovalOf(*job)))
     }
 
-    /// A finished job removed to the Trash while the store refuses to
-    /// clear what it owed, its name taken again by a new job, which a
-    /// removal that keeps its file may take in turn, then a crash: the
-    /// start must leave both the listed file and the kept one.
+    /// The start must leave both the listed file and the kept one.
     fn clear_refused(&self, draw: &mut Draw) -> Option<Step> {
         let refusal = *self.world.store.refusal.lock().expect("refusal");
         let Some(Refusal::ClearOnly(job)) = refusal else {
@@ -118,8 +105,6 @@ impl Scene<'_> {
         self.name_taken_again(job, &one.record.name, draw)
     }
 
-    /// A new job on the name `job` had, finished, then removed with its
-    /// file kept, or a crash.
     fn name_taken_again(&self, job: JobId, name: &str, draw: &mut Draw) -> Option<Step> {
         let again = self.listed(|other| other.name == name);
         // A job added again under a new id has no link of its own to finish.
@@ -140,7 +125,6 @@ impl Scene<'_> {
         }
     }
 
-    /// The listed jobs `is_wanted` picks, in a fixed order.
     pub fn listed(&self, is_wanted: impl Fn(&JobRecord) -> bool) -> Vec<JobId> {
         let mut ids: Vec<JobId> = self
             .oracle
@@ -154,9 +138,6 @@ impl Scene<'_> {
         ids
     }
 
-    /// A removal of a job verifying or placing its file and of the jobs
-    /// queued first in its queue, so a slot that frees while the batch
-    /// waits for the file must pass over them to the next.
     fn remove_finishing(&self, draw: &mut Draw) -> Option<Step> {
         let finishing = self.finishing()?;
         // Often one only, so a job queued behind it is left to start.
@@ -174,9 +155,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A running job of a queue with a line behind it lets its link finish,
-    /// held as it places its file: the scene a removal of it and of the
-    /// first in line, then a pause beside them, play out from.
     fn finish_before_a_line(&self, draw: &mut Draw) -> Option<Step> {
         let rows = &self.oracle.rows;
         let is_lined = |job: &JobRecord| {
@@ -195,8 +173,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A resume of a paused job with bytes on disk, whose check of its part
-    /// the disk refuses half the time.
     fn resume_part(&self, draw: &mut Draw) -> Option<Step> {
         let paused = self.listed(|job| matches!(job.state, State::Paused { .. }) && job.completed_bytes > 0);
         let job = *draw.pick(&paused)?;
@@ -206,8 +182,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A pause of a job running beside one a removal waits for as it
-    /// places its file, so a slot frees while the removal's marks stand.
     fn pause_beside(&self, draw: &mut Draw) -> Option<Step> {
         let (oracle, rows) = (self.oracle, &self.oracle.rows);
         let named = oracle
@@ -227,8 +201,6 @@ impl Scene<'_> {
         draw.pick(&beside).copied().map(Step::Pause)
     }
 
-    /// An add of the link of a job a dropped call took into a removal of its
-    /// own, whose name its Undo holds, as nothing can name that removal.
     fn add_again_dropped(&self, draw: &mut Draw) -> Option<Step> {
         let oracle = self.oracle;
         let is_dropped = |one: &&Taken| {
@@ -245,7 +217,6 @@ impl Scene<'_> {
         draw.pick(&ids).copied().map(Step::AddAgain)
     }
 
-    /// A job verifying or placing its file, which a removal aims at often.
     pub fn finishing(&self) -> Option<JobId> {
         let is_verifying = |id: JobId| {
             self.oracle
@@ -258,7 +229,6 @@ impl Scene<'_> {
             .find(|id| self.oracle.is_placing(*id) || is_verifying(*id))
     }
 
-    /// The queued jobs of `job`'s queue, first in line first.
     fn queued_first(&self, job: JobId) -> Vec<JobId> {
         let rows = &self.oracle.rows;
         let Some(queue) = rows.get(job).map(|job| job.queue) else {
@@ -275,7 +245,6 @@ impl Scene<'_> {
     }
 }
 
-/// A removal of `job` alone, with `data`, held nowhere.
 fn removing(job: JobId, data: bw_app::Data) -> Step {
     let removal = Removal { data, expect: None };
     Step::Remove {

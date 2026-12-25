@@ -1,9 +1,3 @@
-//! A private download (FEATURES F-7.3) as it completes: its row goes in
-//! the commit that records the end, with its request context, log, last
-//! response, and add key; the event of that end still names it, and
-//! `job.removed` follows; it takes no place in the history, teaches its
-//! host nothing, and its link and key add again as new.
-
 use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;

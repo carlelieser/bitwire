@@ -1,6 +1,3 @@
-//! The blocked list against a sorted `Vec`, through enough inserts and
-//! removals that blocks split past `SPLIT` and merge under `MERGE`.
-
 use bw_app::views::order::{Order, SPLIT};
 use fastrand::Rng;
 

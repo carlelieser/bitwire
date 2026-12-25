@@ -1,6 +1,3 @@
-//! `config.toml`, stored settings, `BITWIRE_*` variables, and `--set`
-//! flags over the defaults, later wins (ARCHITECTURE §12.4).
-
 use crate::support;
 
 use std::path::PathBuf;
@@ -76,7 +73,6 @@ fn text(value: &Value) -> String {
     }
 }
 
-/// `ladder` with only its first `layers` layers present.
 fn layered(ladder: &Ladder, layers: usize) -> (Layers, Option<String>) {
     let [in_file, stored, in_variable, in_flag] = &ladder.values;
     let mut result = Layers::default();

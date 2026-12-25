@@ -13,7 +13,6 @@ fn add() -> AddJob {
     }
 }
 
-/// Up to `connections` connections that split down to single blocks.
 fn splitting(connections: usize) -> Setup {
     Setup {
         settings: Settings {

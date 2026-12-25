@@ -1,7 +1,5 @@
-//! The fingerprint stored with an add key is of the row's canonical form
-//! (ARCHITECTURE §9.2), which is part of the stored format: a fingerprint
-//! stored now must match its row in every later version. The row here
-//! gives every field the form holds, so a change to any changes the hash.
+//! The fingerprint is part of the stored format: one stored now must match
+//! its row in every later version, so the row here sets every field.
 
 use crate::support::{Fixture, GatedProtocol, URL, folder};
 use bw_app::{AddJob, Batch, Facts, NewJob};
@@ -40,7 +38,6 @@ fn request(input: &Locator) -> RequestContext {
     .bound_to(input)
 }
 
-/// The canonical form of the row `every_field` makes.
 fn form(queue: &str) -> String {
     let directory = folder_form(&folder());
     let request = r#"{"allowUnencrypted":true,"answers":[],"cookies":true,"credentials":"password","headers":["x-a","x-a","x-b"],"referrer":true,"userAgent":"Agent/1"}"#;
@@ -84,8 +81,6 @@ async fn a_rows_fingerprint_is_of_its_canonical_form() {
     assert_eq!(stored, [Fingerprint::of(form(&queue.to_string()).as_bytes())]);
 }
 
-/// The fingerprint of one keyed row of `URL` whose plugin values are
-/// `answer`, a quality for one resolver, or none.
 async fn plugin_row_fingerprint(fixture: &Fixture, key: &str, answer: Option<&str>) -> Fingerprint {
     let key = AddKey::parse(key).expect("a key");
     let job = AddJob {

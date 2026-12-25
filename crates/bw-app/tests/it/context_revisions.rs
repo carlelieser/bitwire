@@ -1,8 +1,3 @@
-//! A changed request context is sealed under the job's next revision, which
-//! is stored with the job, so a row from before the change never opens
-//! again; and `job.update` finds or makes its key as `job.add` does, never
-//! under the name of one that other rows need.
-
 use crate::support::{Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, JobChange, NewJob, RequestChange};
 use bw_core::ids::JobId;
@@ -57,7 +52,6 @@ fn unreadable(outcome: Result<RequestContext, AppError>) -> bool {
         if failure.detail == Some(FailureDetail::CredentialsUnreadable))
 }
 
-/// A started fixture whose default queue is paused, so jobs stay queued.
 async fn held_queue(setup: Setup) -> Fixture {
     let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
     let queue = fixture.engine.default_queue();
@@ -65,8 +59,6 @@ async fn held_queue(setup: Setup) -> Fixture {
     fixture
 }
 
-/// The same state and keychain under a new engine, which has not read the
-/// key yet; its default queue is paused.
 async fn restarted(fixture: Fixture) -> Fixture {
     fixture.engine.stop().await;
     let setup = Setup {

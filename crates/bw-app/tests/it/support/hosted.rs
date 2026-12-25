@@ -1,6 +1,3 @@
-//! An engine whose every request waits at a [`HeldHost`] until the test
-//! answers it.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,7 +19,6 @@ pub struct Hosted {
     fakes: Fakes,
 }
 
-/// What the engine runs on, kept across a restart.
 struct Fakes {
     state: Arc<MemoryState>,
     storage: Arc<MemoryStorage>,
@@ -71,7 +67,6 @@ impl Hosted {
         Self::seeded(settings, 0).await
     }
 
-    /// Like [`Hosted::start`], drawing the engine's jitter from `seed`.
     pub async fn seeded(settings: Settings, seed: u64) -> Self {
         let fakes = Fakes {
             state: Arc::new(MemoryState::default()),
@@ -91,10 +86,8 @@ impl Hosted {
         }
     }
 
-    /// Stops the engine and starts another with `settings` on the same
-    /// state, folder, and server, as a quit and a relaunch do. The server
-    /// forgets its quiet periods before the new engine starts, as the
-    /// engine does (FEATURES F-2.3).
+    /// The server forgets its quiet periods before the new engine starts,
+    /// as the engine does.
     pub async fn restart(&mut self, settings: Settings) {
         let (ports, server) = (self.fakes.ports(), self.server.clone());
         self.engine = self
@@ -107,8 +100,6 @@ impl Hosted {
             .expect("engine restarts");
     }
 
-    /// Runs `call` on the engine as a task of its own and waits for it
-    /// under [`bounded`]'s limits.
     pub async fn call<T, F>(&self, call: impl FnOnce(Engine) -> F) -> T
     where
         T: Send + 'static,
@@ -118,23 +109,19 @@ impl Hosted {
         self.join(task).await.expect("nothing cancels the call")
     }
 
-    /// Waits for `task` under [`bounded`]'s limits.
     pub async fn join<T>(&self, task: JoinHandle<T>) -> Result<T, JoinError> {
         bounded(&self.fakes.clock, task).await
     }
 
-    /// Lets `time` of paused time pass under [`bounded`]'s limits.
     pub async fn pass(&self, time: Duration) {
         let passing = self.join(tokio::spawn(tokio::time::sleep(time)));
         passing.await.expect("nothing cancels the wait");
     }
 
-    /// Lets the engine do all it would do now, failing if it never waits.
     pub async fn settled(&self) {
         settled(&self.fakes.clock).await;
     }
 
-    /// Adds `url` into a folder of its own.
     pub async fn add(&self, url: &str) -> JobId {
         let add = AddJob {
             input: Locator::parse(url).expect("test URL"),
@@ -147,8 +134,6 @@ impl Hosted {
             .id
     }
 
-    /// Starts a job on `url` and waits for its first range request,
-    /// served its probe.
     pub async fn downloading(&self, url: &str) -> (JobId, Held) {
         let id = self.add(url).await;
         let probe = self.held_of(url).await;
@@ -159,7 +144,6 @@ impl Hosted {
         (id, range)
     }
 
-    /// Adds a job on `url` and lets it get as far as it can.
     pub async fn waiting(&self, url: &str) -> JobId {
         let id = self.add(url).await;
         self.wait_for_state(id, |state| *state == State::Starting).await;
@@ -176,7 +160,6 @@ impl Hosted {
         ])
     }
 
-    /// Waits for the oldest held request `is_wanted` picks.
     pub async fn held(&self, what: &str, is_wanted: impl Fn(&Held) -> bool) -> Held {
         let look = async || {
             still(&self.fakes.clock).await;
@@ -187,7 +170,6 @@ impl Hosted {
         self.watch().until(what, look).await
     }
 
-    /// Waits for the oldest held request of `url`.
     pub async fn held_of(&self, url: &str) -> Held {
         self.held(url, |held| held.url == url).await
     }
@@ -204,14 +186,12 @@ impl Hosted {
         self.watch().until("the job's state", look).await;
     }
 
-    /// Serves every request, oldest first, until each of `ids` completes.
     pub async fn serve_until_complete(&self, ids: &[JobId]) {
         while let Some(id) = self.next_or_done(ids).await {
             self.server.serve(id);
         }
     }
 
-    /// The oldest held request, or `None` once each of `ids` completed.
     async fn next_or_done(&self, ids: &[JobId]) -> Option<u64> {
         let look = async || {
             still(&self.fakes.clock).await;

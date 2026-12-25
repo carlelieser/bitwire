@@ -1,7 +1,3 @@
-//! A job's own connection limit: it replaces `connections.per_job` for
-//! that job from its next attempt, the per-host cap still bounds it, and
-//! a count outside 1 to 32 is refused before anything changes.
-
 use crate::support;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, idle};
@@ -11,7 +7,6 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::request_rules::RequestField;
 
-/// Four single-block ranges for a job, at most `per_job` and `per_host` at once.
 fn setup(per_job: usize, per_host: usize) -> Setup {
     Setup {
         settings: Settings {
@@ -36,7 +31,6 @@ fn limited(max_connections: Option<u16>) -> NewJob {
     }
 }
 
-/// How many connections the held job opens before anything else happens.
 async fn opened(fixture: &Fixture, id: JobId) -> usize {
     fixture.wait_for_state(id, State::Active).await;
     fixture

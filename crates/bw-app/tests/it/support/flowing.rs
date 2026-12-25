@@ -1,7 +1,5 @@
-//! A server with no speed of its own: bodies of any length, one per URL,
-//! sent at once, so a limited download takes only the time its limit
-//! sets. It counts the bytes its streams hand out, and can hold them back
-//! past a count until released.
+//! A server with no speed of its own, so a limited download takes only the
+//! time its limit sets.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -30,34 +28,25 @@ struct Body {
 #[derive(Default)]
 pub struct Flowing {
     bodies: HashMap<String, Body>,
-    /// Bytes handed out by every stream so far.
     delivered: Arc<watch::Sender<u64>>,
     /// The count streams stop at; `None` lets them run.
     gate: Arc<watch::Sender<Option<u64>>>,
-    /// How many times a stream asked for more and waited at the gate.
     stopped: Arc<watch::Sender<u64>>,
     opens: Mutex<Vec<(String, Range<u64>)>>,
-    /// Whether probes wait for [`Self::release_probes`].
     are_probes_held: watch::Sender<bool>,
-    /// Probes waiting to be released.
     probing: watch::Sender<u64>,
     /// The most each stream sends at a time, by the order streams open in,
     /// over again; [`CHUNK`] when empty.
     chunks: Vec<usize>,
-    /// Streams opened so far.
     opened: watch::Sender<usize>,
-    /// The failure the next read of any stream answers with, once the
-    /// server has handed out the bytes it holds.
     failure: Arc<Mutex<Option<(u64, AdapterFailure)>>>,
 }
 
 impl Flowing {
-    /// Serves `length` bytes at `url`, in ranges.
     pub fn serving(self, url: &str, length: u64) -> Self {
         self.with(url, length, true)
     }
 
-    /// Serves `length` bytes at `url` in one stream, without ranges.
     pub fn serving_whole(self, url: &str, length: u64) -> Self {
         self.with(url, length, false)
     }
@@ -71,22 +60,17 @@ impl Flowing {
         self
     }
 
-    /// The `n`th stream opened sends at most `chunks[n % len]` at a time.
     pub fn sending_chunks_of(mut self, chunks: &[usize]) -> Self {
         self.chunks = chunks.to_vec();
         self
     }
 
-    /// Once `streams` streams were opened in all, within paused time's
-    /// patience.
     pub async fn opened(&self, streams: usize) {
         let mut opened = self.opened.subscribe();
         let reached = within(opened.wait_for(|count| *count >= streams)).await;
         assert!(reached.is_some(), "{streams} streams were never opened");
     }
 
-    /// The first read once `bytes` were handed out in all fails with
-    /// `failure`.
     pub fn failing_after(self, bytes: u64, failure: AdapterFailure) -> Self {
         self.failure.lock().expect("failure").replace((bytes, failure));
         self
@@ -96,7 +80,6 @@ impl Flowing {
         self.bodies[url].bytes.clone()
     }
 
-    /// Streams hand out no more than `bytes` in all until [`Self::release`].
     pub fn hold_after(&self, bytes: u64) {
         self.gate.send_replace(Some(bytes));
     }
@@ -113,7 +96,6 @@ impl Flowing {
         self.are_probes_held.send_replace(false);
     }
 
-    /// Once a probe waits to be released.
     pub async fn probe_held(&self) {
         let mut probing = self.probing.subscribe();
         let reached = within(probing.wait_for(|waiting| *waiting > 0)).await;
@@ -128,7 +110,6 @@ impl Flowing {
         self.delivered.subscribe()
     }
 
-    /// The ranges opened at `url`, in order.
     pub fn opens(&self, url: &str) -> Vec<Range<u64>> {
         let opens = self.opens.lock().expect("opens");
         let at_url = opens.iter().filter(|(opened, _)| opened == url);
@@ -210,7 +191,6 @@ impl Stream {
         failure.take().map(|(_, failure)| failure)
     }
 
-    /// The most the gate lets out now, once it lets out anything.
     async fn allowed(&mut self) -> u64 {
         loop {
             let sent = *self.delivered.borrow();

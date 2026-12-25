@@ -7,7 +7,6 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
 
-/// An engine with a paused one-job queue holding four queued jobs.
 async fn four_held() -> (Fixture, QueueId, Vec<JobId>) {
     let setup = Setup {
         settings: Settings {

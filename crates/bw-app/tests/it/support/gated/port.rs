@@ -1,5 +1,3 @@
-//! What the engine sees of a [`GatedProtocol`]: its probes and streams.
-
 use std::sync::Arc;
 
 use async_trait::async_trait;

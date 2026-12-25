@@ -1,7 +1,3 @@
-//! `job.updated` says whether the change put the job in another queue or
-//! category (ARCHITECTURE §9.4), so a client reads the sidebar's counts
-//! again only then.
-
 use crate::support::{BLOCK, Fixture, GatedProtocol, URL, idle};
 use bw_app::{AddJob, Data, JobChange, NewQueue, Placement};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
@@ -35,7 +31,6 @@ async fn queue(fixture: &Fixture) -> QueueId {
     fixture.engine.create_queue(new).await.expect("create").id
 }
 
-/// Whether each `job.updated` of `id` so far said the job moved.
 fn moves(fixture: &Fixture, id: JobId) -> Vec<bool> {
     let events = fixture.events.events();
     let updates = events.iter().filter_map(|event| match event {

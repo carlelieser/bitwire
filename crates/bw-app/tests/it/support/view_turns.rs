@@ -1,7 +1,3 @@
-//! Views that wait for a turn to read whole: four that hold the turns at
-//! their reads, the events of jobs the holders do not show, and what a
-//! closed view sent before it ended.
-
 use bw_app::views::{ViewOutbound, ViewQuery};
 use bw_core::ports::{DomainEvent, JobMatch};
 use tokio::sync::mpsc;
@@ -10,7 +6,6 @@ use super::view_actor::{Setup, Viewed, start};
 use super::view_jobs::{by_name, id, lettered};
 use super::within;
 
-/// Every one of jobs `a` to `c` named by `numbers`, by name.
 pub fn only_of(numbers: &[u64]) -> ViewQuery {
     let filter = JobMatch {
         ids: numbers.iter().map(|number| id(*number)).collect(),
@@ -19,10 +14,6 @@ pub fn only_of(numbers: &[u64]) -> ViewQuery {
     ViewQuery { filter, ..by_name() }
 }
 
-/// An open view of job `a` alone over the jobs `a` to `c`, on a bus that
-/// holds `backlog` events, and four views of `a` beside it that hold the
-/// four turns at their reads. An event of `b` or `c` makes none of them
-/// ask the store which jobs match.
 pub async fn turns_held(backlog: usize) -> (Viewed, Vec<Viewed>) {
     let setup = Setup {
         backlog,
@@ -39,7 +30,6 @@ pub async fn turns_held(backlog: usize) -> (Viewed, Vec<Viewed>) {
     (first, holding)
 }
 
-/// Says job `number` changed, `count` times.
 pub fn tell_updated(viewed: &Viewed, number: u64, count: usize) {
     for _ in 0..count {
         viewed.tell(DomainEvent::JobUpdated {
@@ -49,7 +39,6 @@ pub fn tell_updated(viewed: &Viewed, number: u64, count: usize) {
     }
 }
 
-/// What a view sent until it ended, within paused time's patience.
 pub async fn sent_until_ended(sent: &mut mpsc::Receiver<ViewOutbound>) -> Vec<ViewOutbound> {
     let mut messages = Vec::new();
     loop {

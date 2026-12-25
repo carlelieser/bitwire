@@ -1,16 +1,9 @@
-//! A view's actor reading its members in rounds while jobs change: a job
-//! met on both sides of the cursor is held once, one the rounds miss comes
-//! by its event, events lost between rounds send a reset, past
-//! 10,000 jobs touched the view is read whole once, and four views at most read whole at once
-//! (ARCHITECTURE §9.4).
-
 use bw_app::views::{Op, SelectOp, Target, ViewOp, ViewOutbound, ViewReply};
 
 use crate::support::view_actor::{FLUSH, Setup, Viewed, arrivals, progressed, reply_to, start};
 use crate::support::view_jobs::{by_name, id, lettered, numbered};
 use crate::support::within;
 
-/// A view by name of jobs `000001` to `004100`, its second round held.
 async fn second_round_held(window: (usize, usize), backlog: usize) -> Viewed {
     let jobs = numbered(4_100).records().to_vec();
     let setup = Setup {
@@ -29,9 +22,6 @@ async fn renamed(viewed: &Viewed, number: u64, name: &str) {
     viewed.change(job).await;
 }
 
-/// B1: a job the first round read is renamed past the cursor before the
-/// second round, which reads it again; the view holds it once, at its
-/// later read.
 #[tokio::test(start_paused = true)]
 async fn a_job_moved_past_the_cursor_between_rounds_is_held_once() {
     let mut viewed = second_round_held((4_095, 5), 8_192).await;
@@ -49,8 +39,6 @@ async fn a_job_moved_past_the_cursor_between_rounds_is_held_once() {
     }
 }
 
-/// B1: a job the second round would read is renamed behind the cursor, so
-/// no round reads it; its event, taken in between the rounds, puts it in.
 #[tokio::test(start_paused = true)]
 async fn a_job_moved_behind_the_cursor_between_rounds_comes_by_its_event() {
     let mut viewed = second_round_held((0, 3), 8_192).await;
@@ -65,7 +53,6 @@ async fn a_job_moved_behind_the_cursor_between_rounds_comes_by_its_event() {
     assert_eq!((change.total, change.ops), (4_100, vec![joined]));
 }
 
-/// Events lost while the rounds read send a reset after the opening.
 #[tokio::test(start_paused = true)]
 async fn events_lost_during_the_read_rounds_send_a_reset() {
     let mut viewed = second_round_held((0, 3), 2).await;
@@ -81,8 +68,6 @@ async fn events_lost_during_the_read_rounds_send_a_reset() {
     assert_eq!(reset.total, 4_103);
 }
 
-/// Events lost while a rebuild reads its rounds are lost after its read
-/// began: another reset follows the rebuild's.
 #[tokio::test(start_paused = true)]
 async fn events_lost_during_a_rebuilds_rounds_send_a_second_reset() {
     let setup = Setup {
@@ -105,8 +90,6 @@ async fn events_lost_during_a_rebuilds_rounds_send_a_second_reset() {
     }
 }
 
-/// B2: 40,000 jobs touched at once read the view whole, once, and send a
-/// reset; the next change goes as before.
 #[tokio::test(start_paused = true)]
 async fn past_10_000_touched_jobs_the_view_is_read_whole_once() {
     let jobs = numbered(40_000).records().to_vec();
@@ -136,9 +119,6 @@ async fn past_10_000_touched_jobs_the_view_is_read_whole_once() {
     assert_eq!((change.base, change.jobs.len()), (reset.version, 1));
 }
 
-/// A-121 Q3: 10,100 jobs change while a select-all's second round is
-/// held, past the 10,000 it reads again by id; every round is read once
-/// more, and the reply's totals are exact.
 #[tokio::test(start_paused = true)]
 async fn a_select_past_10_000_touched_jobs_reads_every_round_again() {
     let jobs = numbered(10_100).records().to_vec();
@@ -170,8 +150,6 @@ async fn a_select_past_10_000_touched_jobs_reads_every_round_again() {
     assert_eq!(sums, (10_100, 101_000, 70_700));
 }
 
-/// A view of jobs `a` to `c`, then `count` more over the same store whose
-/// reads of their members are held.
 async fn opening_held(count: usize) -> (Viewed, Vec<Viewed>) {
     let mut first = start(Setup::new(lettered(3).records().to_vec(), by_name(), (0, 3))).await;
     first.opened().await;
@@ -179,7 +157,6 @@ async fn opening_held(count: usize) -> (Viewed, Vec<Viewed>) {
     (first, opening)
 }
 
-/// `count` views opened beside `first`, their reads of their members held.
 async fn held_beside(first: &Viewed, count: usize) -> Vec<Viewed> {
     first.state.hold_lists();
     let mut views = Vec::new();
@@ -189,8 +166,6 @@ async fn held_beside(first: &Viewed, count: usize) -> Vec<Viewed> {
     views
 }
 
-/// S5: views read their members whole four at once; a fifth waits its
-/// turn, and opens once one ends.
 #[tokio::test(start_paused = true)]
 async fn a_fifth_view_reading_whole_waits_for_one_of_four() {
     let (first, mut opening) = opening_held(5).await;
@@ -201,8 +176,6 @@ async fn a_fifth_view_reading_whole_waits_for_one_of_four() {
     }
 }
 
-/// S5: the views that read give their turns back, and a view closed while
-/// it waits takes none: four views opened later read at once.
 #[tokio::test(start_paused = true)]
 async fn a_view_closed_while_it_waits_its_turn_gives_the_turn_back() {
     let (first, mut opening) = opening_held(5).await;

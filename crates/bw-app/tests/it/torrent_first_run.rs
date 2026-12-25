@@ -1,7 +1,3 @@
-//! A torrent job's folder from its add to its first run (ARCHITECTURE
-//! §7.5): the root it settles on then, and what a removal before that run
-//! leaves alone.
-
 use std::sync::Arc;
 
 use bw_app::{Data, Settings};
@@ -14,8 +10,6 @@ use bw_testkit::fakes::MemoryStorage;
 use crate::support::swarm::{SwarmFixture, add_album, download, placed, under};
 use crate::support::{Setup, folder, idle, settings, within};
 
-/// Leaves another program's part at `target`, as if a download had begun.
-/// The length of the part [`put_part`] writes.
 const THEIRS_LEN: u64 = 6;
 
 async fn put_part(storage: &MemoryStorage, target: &TargetPath) {

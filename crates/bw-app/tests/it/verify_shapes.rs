@@ -1,8 +1,3 @@
-//! Verification of downloads of every shape (F-4.1, ARCHITECTURE §7.6):
-//! with the user's and the server's checksums together, of an empty file,
-//! of a file whose size the server does not say, and of one brought back
-//! by undoing its removal.
-
 use std::sync::Arc;
 
 use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};

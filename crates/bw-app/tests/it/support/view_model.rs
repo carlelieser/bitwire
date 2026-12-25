@@ -1,7 +1,3 @@
-//! A seeded model of one view (T1, ADR-0013): steps change the jobs or the
-//! query, or read a window. After each, a client replica built only from
-//! the emitted ops must show what the oracle shows.
-
 use std::collections::{HashMap, HashSet};
 
 use bw_app::views::{LiveBy, LiveSort, Reading, Seen, View, ViewQuery, ViewSort};
@@ -36,13 +32,9 @@ pub struct Model {
     next: u64,
     pub replica: Vec<JobId>,
     pub version: u64,
-    /// The window set on the view, as offset and count.
     pub window: (usize, usize),
-    /// The jobs refreshed since the last change was taken.
     pub touched: HashSet<JobId>,
-    /// Of those, the ones a refresh read as matching.
     pub matched: HashSet<JobId>,
-    /// How often each step kind and each event that matters happened.
     pub seen: HashMap<String, u64>,
 }
 
@@ -85,9 +77,6 @@ impl Model {
         *self.seen.entry(what.to_owned()).or_default() += 1;
     }
 
-    /// Moves the window: the change pending is told against the old one,
-    /// and the reply's window, landed within the list (A-135), and the rows
-    /// it brings in are those the replica shows.
     pub fn set_window(&mut self, offset: usize, count: usize) {
         let moved = self.view.set_window(offset, count);
         if moved.closed.is_some() {
@@ -111,7 +100,6 @@ impl Model {
         );
     }
 
-    /// A new job, of a random name, state, size, place, and transfer.
     pub fn add(&mut self) -> JobId {
         let name = self.name();
         let mut record = job(self.next, &name);
@@ -126,7 +114,7 @@ impl Model {
         id
     }
 
-    /// A size, 0 at times, which a live sort tells apart.
+    /// Sometimes 0, which a live sort tells apart.
     pub fn size(&mut self) -> u64 {
         if self.rng.u8(..8) == 0 {
             0
@@ -135,7 +123,7 @@ impl Model {
         }
     }
 
-    /// A transfer as measured, idle at times, with values that often tie.
+    /// Idle at times, with values that often tie, so ties get exercised.
     pub fn reading(&mut self) -> Reading {
         Reading {
             bytes_per_second: self.rng.u64(0..8),
@@ -148,8 +136,6 @@ impl Model {
         format!("{}{name}", ["", "x "][self.rng.usize(..2)])
     }
 
-    /// The view and the oracle both learn that job `id` changed; returns
-    /// whether it arrived under a live sort.
     pub fn relay(&mut self, id: JobId) -> bool {
         let seen = self.jobs.seen(id, &self.view.query().filter);
         if matches!(seen, Seen::Matched(_)) {
@@ -160,7 +146,6 @@ impl Model {
         self.oracle.observe(id, &self.jobs)
     }
 
-    /// As [`relay`](Self::relay), counting arrivals.
     pub fn refresh(&mut self, id: JobId) {
         if self.relay(id) {
             self.count("arrival");

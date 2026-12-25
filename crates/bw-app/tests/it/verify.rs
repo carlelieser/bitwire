@@ -1,7 +1,3 @@
-//! Checksum verification (F-4.1, ARCHITECTURE §7.6): a file is placed only
-//! when its digests match; a mismatch downloads it again once, then fails
-//! the job and keeps the part.
-
 use std::sync::Arc;
 
 use crate::support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
@@ -60,7 +56,6 @@ async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
     assert_eq!(verified.next_back(), Some(UNIT));
 }
 
-/// The first mismatch logged as a restart, the second as the failure.
 async fn assert_logs_one_restart_then_the_failure(fixture: &Fixture, id: JobId, message: &str) {
     let events = fixture.logged(id).await;
     let restart = LogEvent::ChecksumMismatch {

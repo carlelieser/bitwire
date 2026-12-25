@@ -1,8 +1,3 @@
-//! FEATURES F-2.1 and ARCHITECTURE §9.2: `job.probe` waits for a place
-//! under its host's and the global limits at most 5 seconds on the
-//! engine's clock, and sends nothing while its host is quiet: it answers
-//! which limit stayed full, or until when the host asked to wait.
-
 use std::time::Duration;
 
 use bw_app::AppError;
@@ -19,7 +14,6 @@ const FIRST: &str = "https://example.com/first/file.bin";
 const SECOND: &str = "https://example.com/second/file.bin";
 const ELSEWHERE: &str = "https://example.org/other/file.bin";
 const LATER: &str = "https://example.org/later/file.bin";
-/// The wall time the test engine's clock starts at.
 const START_WALL: i64 = 1_700_000_000;
 
 async fn probe(hosted: &Hosted, url: &str) -> Result<bw_core::ports::Probe, AppError> {
@@ -77,8 +71,8 @@ async fn a_probe_names_the_global_limit_when_its_host_has_room() {
     assert_eq!(hosted.server.arrived().len(), 1, "the probe was sent");
 }
 
-/// The place the quieting reply frees goes to a job ahead in line, so
-/// only the quiet period can end the probe's wait (decision A-38).
+/// The place the quieting reply frees goes to a job ahead in line, so only
+/// the quiet period can end the probe's wait.
 #[tokio::test(start_paused = true)]
 async fn a_host_quieted_while_a_probe_waits_ends_the_wait_with_busy() {
     let hosted = Hosted::start(capped(4, 2)).await;

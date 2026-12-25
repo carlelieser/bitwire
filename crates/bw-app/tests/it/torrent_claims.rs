@@ -1,8 +1,3 @@
-//! What a torrent job holds (ARCHITECTURE §6.3, §7.5): its folder with
-//! every path below it and its part store, as one claim no other job
-//! shares, whatever its state; and the finished files it replaces or
-//! that replace its own.
-
 use bw_app::{AppError, Data, Settings, TorrentSource};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::job::State;

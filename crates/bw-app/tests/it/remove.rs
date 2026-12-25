@@ -36,7 +36,6 @@ async fn halfway() -> (Fixture, JobId) {
     (fixture, id)
 }
 
-/// Whether the part file still has bytes.
 async fn has_part(fixture: &Fixture) -> bool {
     let target = TargetPath::new(path()).expect("absolute");
     let part = fixture

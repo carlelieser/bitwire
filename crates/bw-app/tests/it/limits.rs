@@ -1,6 +1,3 @@
-//! F-2.4: downloads under the engine's and queues' limits hold the rate,
-//! the tightest limit wins, and jobs and connections share a limit evenly.
-
 use std::time::Duration;
 
 use crate::support::flowing::Flowing;

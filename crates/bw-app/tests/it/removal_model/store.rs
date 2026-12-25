@@ -1,7 +1,3 @@
-//! One engine's store: the shared memory store behind the engine's fence,
-//! with the gates the model closes and the transactions it refuses, each
-//! transaction noted in the ledger as it lands.
-
 use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
@@ -11,15 +7,10 @@ use bw_testkit::fakes::MemoryState;
 use super::fence::{Fence, Gate, Gates};
 use super::ledger::{Entry, Ledger};
 
-/// The transactions the store refuses, as a failing disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A removal's or a restore's: one that takes `job` off the list, or
-    /// puts its log back.
     RemovalOf(JobId),
-    /// The job's own transfer's: one that stores its row with its log.
     TransferOf(JobId),
-    /// One that only clears file work removals owed, the job's among it.
     ClearOnly(JobId),
 }
 
@@ -42,8 +33,6 @@ fn is_clear_only(writes: &[StateWrite]) -> bool {
         .all(|write| matches!(write, StateWrite::DeleteRemovalWork(_)))
 }
 
-/// What every engine of a sequence shares: the store, the ledger, the
-/// gates, and the refusals.
 #[derive(Clone)]
 pub struct Shared {
     pub inner: Arc<MemoryState>,
@@ -92,7 +81,6 @@ impl ModelStore {
         Ok(committed)
     }
 
-    /// A read of the jobs of `ids`, held when a gate waits for one of them.
     pub(super) async fn read_of<T>(&self, ids: &[JobId], read: impl Future<Output = T>) -> T {
         self.fence.still().await;
         let read = read.await;
@@ -102,7 +90,6 @@ impl ModelStore {
         read
     }
 
-    /// Any other read, behind the fence alone.
     pub(super) async fn read<T>(&self, read: impl Future<Output = T>) -> T {
         self.fence.still().await;
         let read = read.await;

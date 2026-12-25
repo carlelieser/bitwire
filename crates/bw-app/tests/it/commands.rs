@@ -10,7 +10,6 @@ fn expired() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403")
 }
 
-/// A job that wrote two blocks, then failed when it tried to go on.
 async fn failed_halfway() -> (Fixture, JobId) {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let add = AddJob {
@@ -32,9 +31,8 @@ async fn failed_halfway() -> (Fixture, JobId) {
     (fixture, job.id)
 }
 
-/// Where the first range opened after the first `earlier` opens starts.
-/// Later opens may race the last bytes (ARCHITECTURE §7.2), so only the
-/// first says where the attempt began.
+/// Later opens may race the last bytes, so only the first says where the
+/// attempt began.
 fn first_open_after(fixture: &Fixture, earlier: usize) -> u64 {
     fixture.protocol.opens().get(earlier).expect("an open").start
 }

@@ -1,8 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) for a person who quits the app
-//! between sessions: every start after a shutdown finds the wall clock
-//! ahead of the time last trusted, and the engine goes on watching it
-//! where the last run left it, so the policy still acts.
-
 use crate::support;
 
 use std::time::Duration;
@@ -26,25 +21,18 @@ fn last_ran_a_day_ago(policy: Retention) -> Begin {
     }
 }
 
-/// The pass 15 minutes into the session, then the rest of its 20 minutes
-/// and any pass due by then.
 async fn use_for_a_session(history: &History) {
     history.pass_after(EVERY).await;
     history.clock.advance(SESSION - EVERY);
     history.settled().await;
 }
 
-/// The next day's session, on a clock that reads right.
 async fn next_day(history: History) -> History {
     history
         .restart(Duration::from_secs(DAY as u64) - SESSION, 0)
         .await
 }
 
-/// The wall clock is ahead of the time last trusted at every start, so a
-/// reading is watched for most of the time such a person uses the app: a
-/// download finished during a watch waits for the hold of the watch after,
-/// which first read the clock once the first was held.
 #[tokio::test(start_paused = true)]
 async fn a_download_during_a_watch_ages_from_the_hold_after_it() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
@@ -93,9 +81,6 @@ async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_not_wat
     );
 }
 
-/// The clock reads 2000 at every start and is set right a few minutes
-/// later: no reading is ever watched for an hour, and the history ages by
-/// the time last trusted and the running time since.
 #[tokio::test(start_paused = true)]
 async fn a_clock_reset_at_every_start_is_never_believed_and_ages_by_the_lower_bound() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
@@ -126,11 +111,6 @@ async fn a_clock_reset_at_every_start_is_never_believed_and_ages_by_the_lower_bo
     }
 }
 
-/// Three sessions of 15 minutes watched the clock for 45 minutes; the
-/// fourth starts on a clock that reads 2000 and stays there. That start
-/// reads behind the watch, so it is watched from nothing, earns no running
-/// time while the clock keeps step with it, and is not stored: the next
-/// start is checked against the last reading instead.
 #[tokio::test(start_paused = true)]
 async fn a_start_behind_the_watched_reading_drops_it() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;

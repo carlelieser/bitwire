@@ -1,7 +1,5 @@
-//! What a typed name becomes beside files and other jobs' names, for the
-//! cases in `api/name-cases.json`, which the preview fake engine's tests
-//! run too, so its numbering keeps to the engine's. Every file and job is
-//! in place before the preview.
+//! `api/name-cases.json` is shared with the preview fake engine's tests, so
+//! its numbering keeps to the engine's.
 
 use std::sync::Arc;
 
@@ -21,9 +19,7 @@ struct Case {
     about: String,
     name: String,
     policy: ConflictPolicy,
-    /// Files in the folder.
     files: Vec<String>,
-    /// Names jobs hold in the folder, unfinished.
     held: Vec<String>,
     expected: NamePreview,
 }

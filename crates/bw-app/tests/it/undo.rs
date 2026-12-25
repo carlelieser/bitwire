@@ -1,6 +1,5 @@
-//! Undo for removed jobs: what comes back, from where, and for how long.
-//! Time is paused, so the undo window closes at the moment the test moves
-//! the clock to.
+//! Time is paused, so the undo window closes at the moment the test moves the
+//! clock to.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,7 +22,7 @@ async fn a_removed_job_comes_back_as_it_was() {
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
-    // Last in the completion order, as if just completed (FEATURES F-3.4).
+    // Last in the completion order, as if just completed.
     let before = JobRecord {
         completion: before.completion.map(|place| place + 1),
         ..before

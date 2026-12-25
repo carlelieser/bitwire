@@ -1,7 +1,3 @@
-//! Keyed adds through the engine (ARCHITECTURE §9.2): two adds of one row
-//! at once add one job, `Engine::add` answers a same add with its job, and
-//! a folder that is not valid Unicode holds no key.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,8 +21,8 @@ fn keyed(directory: Option<std::path::PathBuf>) -> NewJob {
     }
 }
 
-/// Returns once every task waits: paused time moves only then, so a task
-/// spawned before has run up to whatever it waits on.
+/// Paused time moves only once every task waits, so a task spawned before
+/// has run up to whatever it waits on.
 async fn every_task_waits() {
     tokio::time::sleep(Duration::from_millis(1)).await;
 }
@@ -66,8 +62,8 @@ async fn an_add_of_a_row_already_added_answers_its_job() {
     assert_eq!(again.map(|job| job.id), Ok(added.id));
 }
 
-/// A folder that is not valid Unicode is refused before its row's key is
-/// held (#598), so the key stays free for the row given again.
+/// Refused before its key is held, so the key stays free for the row given
+/// again.
 #[cfg(unix)]
 #[tokio::test(start_paused = true)]
 async fn a_row_whose_folder_text_cannot_hold_is_refused_before_its_key_is_held() {

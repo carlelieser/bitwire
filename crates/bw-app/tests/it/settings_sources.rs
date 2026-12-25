@@ -1,5 +1,3 @@
-//! `settings.get` says which layer each value comes from (ARCHITECTURE §12.4).
-
 use crate::support;
 
 use crate::support::{Fixture, GatedProtocol, Setup};

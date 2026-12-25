@@ -1,6 +1,3 @@
-//! Trackers for torrent tests: torrents with tiers of them, scripted
-//! answers, and waits for the announces the engine sends.
-
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -26,7 +23,6 @@ pub fn tiered(builder: &TorrentBuilder, tiers: &[&[&str]]) -> Vec<u8> {
     root.encode()
 }
 
-/// An answer asking for the next announce in `interval`, with `peers`.
 pub fn answer(interval: Duration, peers: &[SocketAddr]) -> Result<AnnounceReply, TrackerError> {
     Ok(AnnounceReply {
         interval,
@@ -40,8 +36,6 @@ pub fn unreachable() -> Result<AnnounceReply, TrackerError> {
 }
 
 impl SwarmFixture {
-    /// Waits until the tracker has received `count` announces, and returns
-    /// every one so far.
     pub async fn announces(&self, count: usize) -> Vec<Announced> {
         let tracker = &self.tracker;
         self.watch()

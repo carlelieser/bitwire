@@ -1,7 +1,3 @@
-//! Stopping a job while it verifies (ARCHITECTURE §7.6): pause and remove
-//! are heard however far hashing is behind, and verifying reports how far
-//! it got from where it starts.
-
 use std::sync::Arc;
 
 use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, stopped_at, storage};
@@ -12,10 +8,8 @@ use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_64;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
 
-/// A 12-unit job that a first engine stopped at 8 units, resumed by a second
-/// engine whose reads of the part from 4 units on wait for the test. The
-/// hashing that catches up during the transfer is held at its second chunk
-/// before the transfer ends, so it is still behind once the job verifies.
+/// The hashing that catches up during the transfer is held at its second chunk,
+/// so it is still behind once the job verifies.
 async fn held_catching_up() -> (Fixture, JobId) {
     let body = body(12 * UNIT);
     let digests = vec![checksum(FNV1A_64.clone(), fnv(&body).await)];
@@ -91,8 +85,6 @@ async fn verifying_reports_progress_from_where_hashing_during_the_transfer_got()
     );
 }
 
-/// A one-unit download whose verification is held before its first read,
-/// from a server that answers one probe and then reports the link expired.
 async fn held_verifying(
     state: Arc<MemoryState>,
     storage: Arc<MemoryStorage>,

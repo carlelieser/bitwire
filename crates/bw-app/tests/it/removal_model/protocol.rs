@@ -1,6 +1,3 @@
-//! The model's source: each link serves half its body, then holds until
-//! the model lets that link finish; a link can fail its next open.
-
 use std::sync::{Arc, Mutex};
 
 use super::det::{HashSet, Signal};
@@ -25,20 +22,17 @@ const HELD_AT: u64 = bw_core::segment::BLOCK_SIZE;
 
 #[derive(Default)]
 pub struct ModelProtocol {
-    /// Links whose streams run to their end.
     released: Arc<Signal<HashSet<String>>>,
     failing: Mutex<HashSet<String>>,
 }
 
 impl ModelProtocol {
-    /// Lets every stream of `url` finish, now and later.
     pub fn finish(&self, url: &str) {
         self.released.modify(|released| {
             released.insert(url.to_owned());
         });
     }
 
-    /// The next open of `url` fails as a busy server does.
     pub fn fail_next_open(&self, url: &str) {
         self.failing.lock().expect("failing").insert(url.to_owned());
     }

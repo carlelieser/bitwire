@@ -1,14 +1,8 @@
-//! What the model checks as it goes: no job takes another connection on a
-//! host while a job there that wants one holds none, and a paused or
-//! removed job sends nothing.
-
 use bw_core::job::State;
 use tokio::time::Instant;
 
 use super::model::{Model, TROUBLE_FOR, path_of};
 
-/// Who held no connection while wanting one as a step began, and how many
-/// requests had arrived by then.
 pub struct Snapshot {
     arrived: usize,
     starving: Vec<(String, String)>,
@@ -22,9 +16,6 @@ impl Model {
         }
     }
 
-    /// The jobs, by path and host, that want a connection and hold none:
-    /// `Active`, with no request open, none of theirs failed, delayed, or
-    /// redirected lately, and their host not quiet.
     async fn starving(&mut self) -> Vec<(String, String)> {
         let open = self.open();
         let arrived = self.hosted.server.arrived();
@@ -46,17 +37,12 @@ impl Model {
         starving
     }
 
-    /// Whether the model failed, delayed, or redirected a request of the
-    /// job at `path` within [`TROUBLE_FOR`], so it may wait on a timer of
-    /// its own.
+    /// Such a job may wait on a timer of its own.
     fn is_troubled(&self, path: &str) -> bool {
         let troubled = self.troubled.get(path);
         troubled.is_some_and(|at| Instant::now() < *at + TROUBLE_FOR)
     }
 
-    /// FEATURES F-2.1: a job that started the step wanting a connection on
-    /// a host and holding none, and ended it so, saw no other job there
-    /// send a request while holding another.
     pub async fn check_turns(&mut self, before: &Snapshot) {
         let after = self.starving().await;
         let open = self.open();
@@ -80,8 +66,6 @@ impl Model {
         }
     }
 
-    /// A paused or removed job sent nothing since; a resumed one no longer
-    /// needs to.
     pub fn check_silence(&mut self, path: &str) {
         let arrived = self.hosted.server.arrived();
         for (silent, from) in self.silenced.iter().filter(|(silent, _)| silent == path) {

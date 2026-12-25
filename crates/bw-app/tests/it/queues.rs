@@ -31,7 +31,6 @@ fn new_queue(name: &str, max_active: u16) -> NewQueue {
     }
 }
 
-/// Adds the `index`th job to `queue`, in a folder of its own.
 async fn add(fixture: &Fixture, queue: QueueId, index: usize) -> JobRecord {
     let add = AddJob {
         input: Locator::parse(URL).expect("fixture URL"),

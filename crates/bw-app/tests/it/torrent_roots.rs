@@ -1,8 +1,3 @@
-//! What is already at a torrent job's folder name when it first runs
-//! (ARCHITECTURE §7.5): a link or a file stops it under every policy, a
-//! folder is kept, failed on, numbered around, or written into as the
-//! policy says; and no part opens through a link below the job's folder.
-
 use std::path::PathBuf;
 
 use bw_app::{Settings, TorrentSource};
@@ -24,12 +19,11 @@ const POLICIES: [ConflictPolicy; 4] = [
 
 const THEIRS: &[u8] = b"someone else's file";
 
-/// A folder outside the job's, where no test may see a byte written.
+/// No test may see a byte written here.
 fn elsewhere() -> PathBuf {
     std::env::temp_dir().join("bitwire-elsewhere")
 }
 
-/// An engine under `conflict` with its queue held.
 async fn under(conflict: ConflictPolicy) -> SwarmFixture {
     let setup = Setup {
         settings: Settings {
@@ -48,7 +42,6 @@ async fn add(fixture: &SwarmFixture, builder: &TorrentBuilder, contents: &[Vec<u
     fixture.add(TorrentSource::File(bytes)).await
 }
 
-/// Lets the queue run and waits for `job` to end.
 async fn run(fixture: &SwarmFixture, job: &JobRecord) -> JobRecord {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");

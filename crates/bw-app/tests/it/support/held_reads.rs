@@ -1,6 +1,3 @@
-//! A storage whose reads from one offset on wait for the test, so a test
-//! can hold verification where it is, and which counts the parts let go.
-
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
@@ -13,18 +10,14 @@ use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 use tokio::sync::watch;
 
-/// [`MemoryStorage`] whose reads starting at `from` or later wait until
-/// [`HeldReads::release`].
 pub struct HeldReads {
     pub inner: Arc<MemoryStorage>,
     from: watch::Sender<u64>,
-    /// How many reads wait at the hold now.
     pub waiting: watch::Sender<usize>,
     released: AtomicUsize,
 }
 
 impl HeldReads {
-    /// Holds no read until [`HeldReads::hold_from`].
     pub fn new(inner: Arc<MemoryStorage>) -> Self {
         Self {
             inner,
@@ -38,12 +31,10 @@ impl HeldReads {
         self.from.send_replace(offset);
     }
 
-    /// Lets every read through, those waiting and those to come.
     pub fn release(&self) {
         self.from.send_replace(u64::MAX);
     }
 
-    /// How many parts were closed or discarded.
     pub fn released_parts(&self) -> usize {
         self.released.load(Ordering::SeqCst)
     }
@@ -60,7 +51,6 @@ impl HeldReads {
     }
 }
 
-/// Counts a read at the hold for as long as it waits there.
 struct Waiting<'a>(&'a watch::Sender<usize>);
 
 impl<'a> Waiting<'a> {

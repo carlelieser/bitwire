@@ -1,7 +1,3 @@
-//! A restore batch runs whole (ARCHITECTURE §9.2): its files come back
-//! before its jobs are listed, and a stop waits for the batch in hand
-//! and begins no other.
-
 use std::sync::Arc;
 
 use crate::support::gated_state::GatedState;
@@ -45,7 +41,6 @@ async fn a_restored_job_is_listed_only_once_its_file_is_back() {
     assert!(fixture.storage.file(&folder().join("file.bin")).is_some());
 }
 
-/// Two batches of paused jobs, removed keeping their data; the Undo.
 async fn removed_in_two_batches(fixture: &Fixture) -> RemovalId {
     let paused = State::Paused {
         reason: PauseReason::User,

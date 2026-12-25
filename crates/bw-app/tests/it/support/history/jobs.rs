@@ -1,5 +1,3 @@
-//! The jobs of a [`History`]: seeded as stored before, or downloaded now.
-
 use std::sync::atomic::Ordering;
 
 use bw_app::AddJob;
@@ -29,7 +27,6 @@ impl History {
         id
     }
 
-    /// A complete job that finished `days` days before the clock started.
     pub async fn complete(&self, days: i64) -> JobId {
         self.seed(State::Complete, Some(START - days * DAY)).await
     }

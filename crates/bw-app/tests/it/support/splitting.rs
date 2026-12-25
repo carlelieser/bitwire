@@ -1,6 +1,3 @@
-//! A job split over four connections whose last block waits, so a test
-//! can break a connection and see what the job logs.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,9 +9,7 @@ use bw_testkit::fakes::MemoryState;
 
 use super::{BLOCK, Break, Setup, URL, settings};
 
-/// Halfway through the second block.
 pub const MIDWAY: u64 = BLOCK + BLOCK / 2;
-/// The gated protocol's chunk size.
 pub const CHUNK: u64 = 4 * 1024;
 
 pub fn add() -> AddJob {
@@ -25,9 +20,6 @@ pub fn add() -> AddJob {
     }
 }
 
-/// Four connections over single-block ranges; the last block's stream
-/// waits before its last chunk, and checkpoints come only as a transfer
-/// stops or ends.
 pub fn splitting_setup(state: Arc<MemoryState>) -> Setup {
     Setup {
         state,

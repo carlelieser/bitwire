@@ -1,8 +1,3 @@
-//! `preview_names` says what `add_all` then does to each row's name, under
-//! every policy and for each kind of clash, because both settle a name with
-//! one rule (ARCHITECTURE §9.2). Every file is set up in the fake storage
-//! before the add starts, so no order is left to chance.
-
 use crate::support::names::{
     CASE_BLIND, POLICIES, Scene, done_to, named, named_at, names, numbered, replace, row, save, start,
     will_fail,
@@ -11,7 +6,6 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
 
-/// One kind of clash, and what the last row's name becomes under each policy.
 struct Clash {
     label: &'static str,
     scene: Scene,
@@ -34,7 +28,6 @@ impl Clash {
     }
 }
 
-/// What a file at the name does to a row of it, under each policy.
 fn file_has_it(stem: &str) -> [NamePreview; 4] {
     [
         numbered(&format!("{stem} (1).pdf")),

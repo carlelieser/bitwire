@@ -1,7 +1,3 @@
-//! What the disk's record tells the model: what became of each removed
-//! job's data, which file a restore brought back, and that nothing moves,
-//! or writes, that no work explains.
-
 use std::path::Path;
 
 use bw_core::job::State;
@@ -33,12 +29,9 @@ pub fn op(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
     }
 }
 
-/// A listed job's part became its file. Two faults of main, outside
-/// removals, are noted to be excused: a pause that lands while the file is
-/// placed leaves the job paused and its file on disk, and a file numbered
-/// at the finalize can take a name another job has. Only an unfinished job
-/// places a file: a finished one back from Undo keeps its resource's name,
-/// which may be the part's.
+/// Two engine faults outside removals are excused: a pause while placing
+/// leaves the job paused with its file on disk, and a file numbered at the
+/// finalize can take another job's name.
 fn placed(oracle: &mut Oracle, op: &StorageOp) {
     let (Ok(()), Some(to)) = (op.outcome, &op.to) else {
         return;
@@ -56,7 +49,6 @@ fn placed(oracle: &mut Oracle, op: &StorageOp) {
     }
 }
 
-/// The removal work `op` is, if any: a move to the Trash must be one.
 fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
     if super::owed::at_start(oracle, op)? {
         oracle.coverage.storage(op);
@@ -118,7 +110,6 @@ fn not_back_yet(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
     }
 }
 
-/// A file a restore asked back from the Trash.
 fn untrash(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
     let is_asked = |one: &&mut Taken| {
         let is_trashed = one.outcome == Outcome::Restorable { is_trashed: true };
@@ -145,7 +136,6 @@ fn is_listed_part(oracle: &Oracle, path: &Path) -> bool {
     })
 }
 
-/// Bytes go only to the part of a job on the list.
 fn written(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
     let is_listed_part = is_listed_part(oracle, &op.path);
     let is_its = |one: &&Taken| one.part_path().as_deref() == Some(&op.path);
@@ -171,8 +161,6 @@ fn written(oracle: &Oracle, op: &StorageOp) -> Result<(), String> {
     Ok(())
 }
 
-/// A call waits at a gate: when it is a removal's work, that work is in
-/// flight.
 pub fn held(oracle: &mut Oracle, name: &'static str, file: Option<&Path>) {
     if name == "after removal" {
         oracle.coverage.count("held after commit");

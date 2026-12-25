@@ -1,6 +1,3 @@
-//! What a view's selection adds up to (A-10 (c), A-108 A2 and A5), and
-//! what of it a change tells (A-118 Q1).
-
 use bw_app::views::{Emitted, Facts, Seen, SelectOp, Target, Totals, TotalsNews, View, ViewQuery, ViewSort};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
@@ -15,7 +12,6 @@ use crate::support::view_selecting::{
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
 
-/// Queues by the letters the cases file names them with.
 const QUEUES: [(&str, QueueId); 2] = [("a", QueueId::from_parts(1, 1)), ("b", QueueId::from_parts(2, 2))];
 
 fn state_of(name: &str) -> State {
@@ -36,7 +32,6 @@ fn state_of(name: &str) -> State {
     }
 }
 
-/// The jobs of a case; one without `queue` is in queue `a`.
 fn jobs_of(case: &Value) -> Jobs {
     let mut jobs = Jobs::default();
     let listed = case["jobs"].as_array().expect("jobs");
@@ -53,7 +48,6 @@ fn jobs_of(case: &Value) -> Jobs {
     jobs
 }
 
-/// `totals` as the cases file writes them.
 fn written(totals: &Totals) -> Value {
     let letter = |queue: &QueueId| QUEUES.iter().find(|(_, id)| id == queue).expect("a queue").0;
     let states: Vec<Value> = totals
@@ -95,8 +89,6 @@ fn totals_add_up_as_the_cases_file_shows() {
     }
 }
 
-/// Three queued jobs in queue `a` sized 10, 20 and 30, in a view of every
-/// job by name, all selected.
 fn sized() -> (Jobs, View) {
     let mut jobs = lettered(3);
     for number in 1..=3 {
@@ -113,8 +105,6 @@ fn every_job() -> ViewQuery {
     in_states(Vec::new(), name_order())
 }
 
-/// Totals with no outside row, as hand-written: sizes and bytes done,
-/// files replaced, states and queues. The count is the states' sum.
 fn whole(
     bytes: (u64, u64),
     replaced_count: u64,
@@ -134,7 +124,6 @@ fn whole(
     }
 }
 
-/// The totals a change carries, with what of them is news.
 fn told(view: &mut View) -> (Totals, TotalsNews) {
     match view.take() {
         Some(Emitted::Changed { selection, news, .. }) => (selection, news),
@@ -146,8 +135,6 @@ fn refresh(view: &mut View, jobs: &Jobs, number: u64) {
     view.refresh(jobs.seen(id(number), &JobMatch::default()));
 }
 
-/// A-108 A5: a selected job's new facts replace its old ones in the
-/// totals, field by field, and a deselect and a new query keep them right.
 #[test]
 fn the_totals_follow_each_change_to_the_selected_jobs() {
     let (mut jobs, mut view) = sized();
@@ -182,9 +169,6 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
     }
 }
 
-/// A-118 Q1: a change of the bytes alone is news the caller may hold
-/// back; a change of any count, state, queue or replaced file is not; a
-/// change carries the totals as they are now.
 #[test]
 fn each_field_of_the_totals_is_news_of_its_kind() {
     let (mut jobs, mut view) = sized();
@@ -215,8 +199,6 @@ fn each_field_of_the_totals_is_news_of_its_kind() {
     assert_eq!(view.totals_news(), TotalsNews::None);
 }
 
-/// A-118 Q1: a selected job that stops matching for its name alone moves
-/// a count from the members to the outside rows, which is news.
 #[test]
 fn a_selected_job_leaving_by_its_name_is_news() {
     let mut jobs = lettered(3);
@@ -238,8 +220,8 @@ fn a_selected_job_leaving_by_its_name_is_news() {
     assert_eq!(counts(&told(&mut view).0), (count, members - 1, 1));
 }
 
-/// A-121: the byte sums are exact and are cut to `u64::MAX` only when
-/// read, so sizes the store can hold never overflow them.
+/// Byte sums are cut to `u64::MAX` only when read, so sizes the store can hold
+/// never overflow them.
 #[test]
 fn byte_sums_past_u64_are_read_as_u64_max() {
     let mut jobs = lettered(3);
@@ -256,8 +238,8 @@ fn byte_sums_past_u64_are_read_as_u64_max() {
     assert_eq!((totals.total_bytes, totals.completed_bytes), (most, most));
 }
 
-/// A-108 A5: the view holds facts for selected jobs only, so a select
-/// names the rows whose facts it needs, and leaves out one given none.
+/// The view holds facts for selected jobs only, so a select names the rows whose
+/// facts it needs.
 #[test]
 fn a_select_names_the_facts_it_needs() {
     let jobs = lettered(3);

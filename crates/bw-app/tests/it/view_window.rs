@@ -1,6 +1,3 @@
-//! The window moves and resets the view reports (A-86, A-135), and
-//! whether rows are pending.
-
 use bw_app::views::{Emitted, MAX_OPS, SelectOp, Target, Totals, TotalsNews};
 use bw_core::job::State;
 use bw_core::ports::JobMatch;
@@ -8,8 +5,6 @@ use bw_core::ports::JobMatch;
 use crate::support::view_jobs::{at_speed, by_name, by_speed, id, job, lettered, numbered, open, span};
 use crate::support::view_selecting::{Pick, ids, queued_by_name, select, start};
 
-/// A-86: a window moved by half its size has exactly the new half as
-/// entered.
 #[test]
 fn a_window_moved_by_half_enters_the_new_half() {
     let jobs = lettered(6);
@@ -22,8 +17,6 @@ fn a_window_moved_by_half_enters_the_new_half() {
     assert_eq!(moved.closed, None);
 }
 
-/// A-86: after a reset the next change is told against the window the
-/// reset took, so a row the reset brought in is not entered again.
 #[test]
 fn a_change_after_a_reset_is_told_against_the_reset_window() {
     let mut jobs = lettered(4);
@@ -55,8 +48,6 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
     assert_eq!(view.take(), Some(expected));
 }
 
-/// A-135 Q3: an offset is clamped so the window ends at the last row, and
-/// the reply's offset says where it landed.
 #[test]
 fn an_offset_past_the_last_row_is_clamped() {
     let mut view = open(&by_name(), &numbered(120));
@@ -66,8 +57,6 @@ fn an_offset_past_the_last_row_is_clamped() {
     assert_eq!(moved.entered, span(71..=120));
 }
 
-/// A-135 (#241 round 2) Q2(b): the clamp holds whenever the window would
-/// run past the end, an offset within the list included.
 #[test]
 fn a_window_running_past_the_end_is_clamped() {
     let mut view = open(&by_name(), &numbered(120));
@@ -75,7 +64,6 @@ fn a_window_running_past_the_end_is_clamped() {
     assert_eq!((moved.offset, moved.ids), (70, span(71..=120)));
 }
 
-/// A-135 Q3: a window of no rows is empty, wherever it is.
 #[test]
 fn a_window_of_no_rows_is_empty() {
     let mut view = open(&by_name(), &numbered(4));
@@ -86,9 +74,6 @@ fn a_window_of_no_rows_is_empty() {
     assert_eq!((moved.offset, moved.ids, moved.entered), (4, vec![], vec![]));
 }
 
-/// A window larger than the list, from as far out as an offset goes,
-/// lands at the top and shows every row; one of two at the far end shows
-/// the last two.
 #[test]
 fn a_window_from_the_far_end_lands_within_the_list() {
     let mut view = open(&by_name(), &numbered(4));
@@ -98,8 +83,6 @@ fn a_window_from_the_far_end_lands_within_the_list() {
     assert_eq!((moved.offset, moved.ids, moved.entered), (2, span(3..=4), vec![]));
 }
 
-/// A-135 Q3: the clamp counts the outside rows with the members, so the
-/// window still ends at the last row.
 #[test]
 fn the_clamp_counts_the_outside_rows() {
     let mut jobs = lettered(4);
@@ -111,7 +94,6 @@ fn the_clamp_counts_the_outside_rows() {
     assert_eq!((moved.offset, moved.ids), (2, vec![id(3), id(4)]));
 }
 
-/// A-135 (#241 round 2) Q1: a change to the rows is pending until taken.
 #[test]
 fn rows_are_pending_after_a_row_change_until_taken() {
     let mut jobs = lettered(3);
@@ -124,8 +106,6 @@ fn rows_are_pending_after_a_row_change_until_taken() {
     assert!(!view.has_rows_pending());
 }
 
-/// A-135 (#241 round 2) Q1: a selected job's bytes, off the window, change
-/// the totals alone, so no rows are pending.
 #[test]
 fn a_bytes_only_change_leaves_no_rows_pending() {
     let mut jobs = lettered(3);
@@ -143,8 +123,6 @@ fn a_bytes_only_change_leaves_no_rows_pending() {
     assert!(view.has_rows_pending());
 }
 
-/// A-135 (#241 round 2): a reset pending, from a new query or from more
-/// ops than one change holds, is rows pending until it is taken.
 #[test]
 fn a_pending_reset_is_rows_pending_until_taken() {
     let jobs = lettered(3);

@@ -1,7 +1,3 @@
-//! Keys that must agree, when a layer's value disagrees with one the
-//! policy fixes: the policy wins and the engine starts, unless the policy
-//! disagrees with itself (ARCHITECTURE §12.4).
-
 use crate::support;
 
 use std::sync::Arc;

@@ -1,9 +1,3 @@
-//! What a start reports of the file work removals owed (ARCHITECTURE
-//! §9.2): work the disk refuses stays owed and is named in one warning,
-//! and a volume that will not say how it compares names is compared as
-//! the strictest one, so a name a listed job may have is left alone. A
-//! row the store would not clear goes with the next commit that can.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 

@@ -1,8 +1,5 @@
-//! A folder whose path is not valid Unicode is refused wherever it enters,
-//! with `folder_not_unicode` and the field it came in, since no text of it
-//! names the same folder (#598). A system download folder that is not
-//! valid Unicode leaves the engine with no download folder: it starts, and
-//! an add with no folder of its own is refused, never put elsewhere.
+//! No text of a path that is not valid Unicode names the same folder, so
+//! such a folder is refused wherever it enters.
 
 #![cfg(unix)]
 
@@ -31,7 +28,6 @@ fn is_refused(result: &Result<impl std::fmt::Debug, AppError>, field: ErrorField
     matches!(result, Err(AppError::FolderNotUnicode(refused)) if *refused == field)
 }
 
-/// An engine whose built-in download folder is not valid Unicode.
 async fn on_unreadable_default() -> Fixture {
     let setup = Setup {
         settings: Settings {

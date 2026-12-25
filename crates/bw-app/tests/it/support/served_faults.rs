@@ -1,6 +1,3 @@
-//! What [`Served`] does wrong on purpose: the content digests its streams
-//! give, right or wrong, the bytes it spoils, and the requests it holds.
-
 use std::ops::Range;
 use std::time::Duration;
 
@@ -11,17 +8,14 @@ use bw_testkit::fakes::FnvVerifier;
 
 use super::served::{FLIPPED, Served};
 
-/// How long a busy reply asks the client to wait, unless a test says otherwise.
 pub const BUSY_FOR: Duration = Duration::from_secs(30);
 
-/// A `503` reply with `Retry-After: {after}`.
 pub fn busy(after: Duration) -> AdapterFailure {
     let after = Retry::TransientAfter(after);
     AdapterFailure::new(JobErrorKind::HttpStatus, after, "HTTP 503")
 }
 
 impl Served {
-    /// Logs a request from `start`, and answers it [`busy`] if one is due.
     pub(super) fn answer_busy(&self, start: u64) -> Result<(), ProtocolError> {
         let now = tokio::time::Instant::now();
         self.requested.lock().expect("requests").push((now, start));
@@ -35,7 +29,6 @@ impl Served {
         }
     }
 
-    /// The content digests a stream of `range` gives.
     pub(super) async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
         let algorithm = self.content_digest.clone()?;
         if range.start < self.undigested_before {
@@ -74,8 +67,6 @@ impl Served {
         })
     }
 
-    /// Waits for the gate, or the open gate if there is one, before
-    /// answering a request from `held_open_at`.
     pub(super) async fn hold_open(&self, start: u64) {
         if start == self.held_open_at {
             self.reached.send_replace(true);
@@ -84,7 +75,6 @@ impl Served {
         }
     }
 
-    /// Spoils the first of `bytes`, a stream from `at`, if one is due.
     pub(super) fn spoil(&self, at: u64, bytes: &mut [u8]) {
         let mut bad = self.bad_bytes_at.lock().expect("bad bytes");
         let Some(index) = bad.iter().position(|start| *start == at) else {
@@ -97,8 +87,6 @@ impl Served {
         }
     }
 
-    /// Spoils the byte of `bytes`, a stream of `range`, at the first
-    /// offset due inside it.
     pub(super) fn spoil_within(&self, range: &Range<u64>, bytes: &mut [u8]) {
         let mut bad = self.bad_byte_at.lock().expect("bad byte");
         let Some(index) = bad.iter().position(|at| range.contains(at)) else {
@@ -109,7 +97,6 @@ impl Served {
         bytes[(at - range.start) as usize] = FLIPPED - left as u8;
     }
 
-    /// Where a stream from `start` fails, if it starts before `fail_at`.
     pub(super) fn fails_at(&self, start: u64) -> u64 {
         if start < self.fail_at {
             self.fail_at
@@ -118,7 +105,6 @@ impl Served {
         }
     }
 
-    /// Cuts `bytes`, a stream of `range`, at the first offset due inside it.
     pub(super) fn truncate(&self, range: &Range<u64>, bytes: &mut Vec<u8>) {
         let mut truncated = self.truncated_at.lock().expect("truncated");
         let inside = |at: &u64| range.start < *at && *at < range.end;

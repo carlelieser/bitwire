@@ -1,8 +1,3 @@
-//! A view's actor waiting for one of the four turns to read whole: it
-//! takes the events that come meanwhile and drops them, since its read
-//! covers them, a loss among them too; so a view behind the others reads
-//! whole once, however long it waits (ARCHITECTURE §9.4).
-
 use std::time::Duration;
 
 use bw_app::views::{SelectOp, ViewOp, ViewOutbound};
@@ -12,9 +7,6 @@ use crate::support::view_jobs::{by_name, id, lettered};
 use crate::support::view_selecting::ids;
 use crate::support::view_turns::{only_of, tell_updated, turns_held};
 
-/// B3: a view waiting its turn to open through 20 events of a job it shows
-/// opens with the job as the store holds it, and asks nothing of the store
-/// after: not which jobs match, nor its members again.
 #[tokio::test(start_paused = true)]
 async fn events_while_a_view_waits_its_turn_are_covered_by_its_read() {
     let (first, _holding) = turns_held(1_024).await;
@@ -33,9 +25,7 @@ async fn events_while_a_view_waits_its_turn_are_covered_by_its_read() {
     assert_eq!(after, (reads.0 + 1, reads.1));
 }
 
-/// B3: more events than the bus holds come while a view waits its turn:
-/// their loss is before its read, which covers it, so the view opens and
-/// is not read whole again.
+/// The loss is before the view's read, which covers it.
 #[tokio::test(start_paused = true)]
 async fn a_loss_while_a_view_waits_its_turn_sends_no_reset() {
     let (first, _holding) = turns_held(1_024).await;
@@ -48,9 +38,6 @@ async fn a_loss_while_a_view_waits_its_turn_sends_no_reset() {
     assert_eq!(waiting.drain(), Vec::new());
 }
 
-/// B3 (the Architect's case): twelve views lose events, then wait behind
-/// four reading whole while 5,000 more come, as transfers would send: each
-/// reads whole once and sends one reset, and none reads again.
 #[tokio::test(start_paused = true)]
 async fn twelve_views_waiting_through_5_000_events_each_read_whole_once() {
     let setup = Setup {
@@ -79,7 +66,6 @@ async fn twelve_views_waiting_through_5_000_events_each_read_whole_once() {
     }
 }
 
-/// Four views of `a` beside `first` that hold the four turns at their reads.
 async fn held(first: &Viewed) -> Vec<Viewed> {
     first.state.hold_lists();
     let mut holding = Vec::new();
@@ -90,9 +76,6 @@ async fn held(first: &Viewed) -> Vec<Viewed> {
     holding
 }
 
-/// B3: a selected job an update leaves out changes while the update waits
-/// its turn; the event is dropped, but the job is read again after the
-/// read, so the totals hold its bytes.
 #[tokio::test(start_paused = true)]
 async fn a_job_an_update_leaves_out_is_read_again_after_its_turn() {
     let mut viewed = start(Setup::new(lettered(3).records().to_vec(), by_name(), (0, 3))).await;

@@ -1,7 +1,3 @@
-//! A removal's reply, checked against what the model saw it do: the jobs
-//! it took, each skip and its reason, how many files went to the Trash,
-//! which data stayed, and whether Undo can bring anything back.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -35,8 +31,6 @@ pub fn answered(oracle: &mut Oracle, n: usize, reply: Reply, now: Duration) -> R
     }
 }
 
-/// The jobs the reply says it took are those the store's transactions
-/// took for it, and every one only it can have taken is among them.
 fn claim(oracle: &mut Oracle, n: usize, done: &[JobId]) -> Result<(), String> {
     for id in done {
         let one = oracle
@@ -68,7 +62,6 @@ fn claim(oracle: &mut Oracle, n: usize, done: &[JobId]) -> Result<(), String> {
     Ok(())
 }
 
-/// Each id is either taken or skipped, once, and the taken in the order asked.
 fn ordered(removing: &Removing, removed: &RemovedJobs) -> Result<(), String> {
     let skipped: Vec<JobId> = removed.jobs.skipped.iter().map(|skip| skip.job).collect();
     let mut answered: Vec<JobId> = removed.jobs.done.iter().chain(&skipped).copied().collect();
@@ -93,7 +86,6 @@ fn ordered(removing: &Removing, removed: &RemovedJobs) -> Result<(), String> {
     }
 }
 
-/// Each skip has its reason in what the model saw while the call ran.
 fn skips(oracle: &mut Oracle, removing: &Removing, skipped: &[Skipped]) -> Result<(), String> {
     for skip in skipped {
         let id = skip.job;
@@ -122,9 +114,8 @@ fn skips(oracle: &mut Oracle, removing: &Removing, skipped: &[Skipped]) -> Resul
     Ok(())
 }
 
-/// How many files went to the Trash, and which data stayed, as the disk
-/// says: work never begun before a stop's bound stays, and work in flight
-/// at it is not reported either way.
+/// Work never begun before a stop's bound stays, and work in flight at it
+/// is not reported either way.
 fn data(oracle: &mut Oracle, n: usize, removed: &RemovedJobs) -> Result<(), String> {
     let (kept, trashed) = outcomes(oracle, n)?;
     if !kept.is_empty() {
@@ -145,8 +136,7 @@ fn data(oracle: &mut Oracle, n: usize, removed: &RemovedJobs) -> Result<(), Stri
     }
 }
 
-/// The data call `n` kept, and how many files it moved to the Trash; work
-/// still pending as it answers is settled as a stop leaves it.
+/// Work still pending as the call answers is settled as a stop leaves it.
 fn outcomes(oracle: &mut Oracle, n: usize) -> Result<(BTreeMap<JobId, StorageErrorKind>, usize), String> {
     let is_stopping = oracle.stop_began.is_some();
     let mut kept = BTreeMap::new();
@@ -180,7 +170,6 @@ fn outcomes(oracle: &mut Oracle, n: usize) -> Result<(BTreeMap<JobId, StorageErr
     Ok((kept, trashed))
 }
 
-/// Undo is named exactly when it holds a job, and its window starts.
 fn undo(
     oracle: &mut Oracle,
     (n, removing): (usize, &Removing),
@@ -217,7 +206,6 @@ fn undo(
     Ok(())
 }
 
-/// A removal the call opened, holding `held` of its jobs.
 fn opened(
     oracle: &mut Oracle,
     named: Option<RemovalId>,
@@ -241,7 +229,6 @@ fn opened(
     Ok(())
 }
 
-/// A call that failed: only for a reason the model saw, and it took nothing.
 fn failed(
     oracle: &mut Oracle,
     (n, removing): (usize, &Removing),

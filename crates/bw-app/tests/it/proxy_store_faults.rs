@@ -1,11 +1,3 @@
-//! The proxy password's store calls when the store or the database fails
-//! (A-105): a store that hangs never holds a settings write, and each of
-//! its calls ends at the 10 s deadline as unavailable; a commit that
-//! fails on either side of a store call leaves the mark, the view and
-//! the events agreeing with what is stored, and whatever the store may
-//! still hold is never sent and is deleted later; a start whose delete
-//! fails logs it once, not at every start after.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,7 +25,6 @@ fn host(name: &str) -> SettingsPatch {
     }
 }
 
-/// An engine whose commits go through a store that can refuse the mark.
 async fn faulty() -> (Fixture, Arc<FaultyState>) {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(FaultyState::refusing_setting(Arc::clone(&state), ""));
@@ -130,7 +121,6 @@ async fn a_store_that_refuses_a_save_keeps_the_saved_one_and_never_refuses_an_un
     assert_eq!((view.proxy.user, view.proxy.password_saved), (None, false));
 }
 
-/// How many lines `fixture`'s engine logged that the start's delete failed.
 fn owed_lines(fixture: &Fixture) -> usize {
     let mut warnings = fixture.engine.warnings();
     let lines = std::iter::from_fn(|| warnings.try_recv().ok());

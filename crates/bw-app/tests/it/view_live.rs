@@ -1,6 +1,3 @@
-//! The keys of a live sort (A-10): arrivals, then known values, then
-//! unknown ones; integer values; ties newest added, then highest id.
-
 use bw_app::views::{LiveBy, LiveSort, Reading, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -21,7 +18,6 @@ fn query(by: LiveBy, direction: Direction) -> ViewQuery {
     }
 }
 
-/// Job `number`, added at `number % 7`, of `size` with `done` bytes.
 fn sized(number: u64, size: Option<u64>, done: u64) -> JobRecord {
     let mut record = job(number, "job");
     record.total_bytes = size;
@@ -38,13 +34,11 @@ fn ids(numbers: &[u64]) -> Vec<JobId> {
     numbers.iter().map(|number| id(*number)).collect()
 }
 
-/// `record`, done.
 fn finished(mut record: JobRecord) -> JobRecord {
     record.state = State::Complete;
     record
 }
 
-/// A size of 0 is known: none until the job completes, whole after.
 #[test]
 fn arrivals_lead_latest_first_and_unknown_trails_in_either_direction() {
     for (direction, known) in BOTH.into_iter().zip([[6, 3, 1, 7], [7, 1, 3, 6]]) {
@@ -65,7 +59,6 @@ fn arrivals_lead_latest_first_and_unknown_trails_in_either_direction() {
     }
 }
 
-/// Bytes past the size count as done: jobs 4 and 5 tie at the whole.
 #[test]
 fn progress_counts_parts_per_million_up_to_the_whole() {
     let mut jobs = Jobs::default();

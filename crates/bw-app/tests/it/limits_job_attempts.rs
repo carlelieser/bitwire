@@ -1,7 +1,3 @@
-//! F-2.4: a job's own limit is kept with the job, so each new attempt
-//! runs under it: after a pause, after a retry, and after the engine
-//! starts again.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{AddJob, NewJob};
@@ -29,7 +25,6 @@ async fn add(fixture: &Limited) -> JobId {
     fixture.engine.add(new).await.expect("add").id
 }
 
-/// A job under its own limit that has passed all the server let out.
 async fn held(protocol: Flowing) -> (Limited, JobId) {
     let fixture = Limited::start(protocol, settings(1)).await;
     fixture.protocol.hold_after(HELD);
@@ -38,7 +33,6 @@ async fn held(protocol: Flowing) -> (Limited, JobId) {
     (fixture, id)
 }
 
-/// When a new attempt was started, and how many ranges were opened before.
 struct Started {
     at: Instant,
     opened: usize,
@@ -52,8 +46,6 @@ fn started(fixture: &Limited) -> Started {
     }
 }
 
-/// Lets the server go on and checks that what the new attempt asked for
-/// passes at the job's limit from its start.
 async fn rest_holds_the_limit(fixture: &Limited, id: JobId, attempt: Started) {
     fixture.protocol.release();
     let done = fixture.completed(id, A).await;

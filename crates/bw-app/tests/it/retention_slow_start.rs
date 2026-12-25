@@ -1,7 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) after a start on a clock that
-//! reads behind the real time but ahead of the time last trusted: a
-//! download finished then never starts to age before it finished.
-
 use crate::support;
 
 use std::time::Duration;
@@ -20,9 +16,6 @@ async fn ages_from(history: &History, id: JobId) -> Option<Timestamp> {
     job.expect("listed").ages_from
 }
 
-/// The engine last believed the time 30 days ago, and starts on a clock
-/// 29 days slow; a download finishes 10 minutes in, the slow reading is
-/// held at the hour, and the network sets the clock right 10 minutes later.
 #[tokio::test(start_paused = true)]
 async fn a_download_on_a_slow_clock_set_right_lives_to_its_due_time() {
     let history = History::begin(Begin {
@@ -56,10 +49,6 @@ async fn a_download_on_a_slow_clock_set_right_lives_to_its_due_time() {
     assert!(!history.is_listed(downloaded).await, "gone once past it");
 }
 
-/// A 30-minute session on day 0, then a start on day 30 on a clock that
-/// reads day 1, not behind the watch stored, which goes on. A download
-/// finished then waits past that watch's hold, which believes day 0 plus
-/// the hour, and the next, set right meanwhile, ages it from day 30.
 #[tokio::test(start_paused = true)]
 async fn a_download_late_in_a_resumed_watch_waits_for_a_later_hold() {
     let history = History::begin(Begin {

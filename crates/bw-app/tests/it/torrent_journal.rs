@@ -1,8 +1,3 @@
-//! A torrent's removal journals each file (ARCHITECTURE §9.2, A-113): its
-//! files are owed from the commit on and each is recorded as it goes, so
-//! a start after a kill finishes the rest, and Undo after a refusal brings
-//! back only what went.
-
 use bw_app::OwedAtStart;
 use bw_core::ids::JobId;
 use bw_core::job::State;

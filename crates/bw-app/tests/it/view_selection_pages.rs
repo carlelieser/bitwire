@@ -1,6 +1,3 @@
-//! The selection read a page at a time (A-108 A1, A-118 Q4), and the
-//! outside rows under a frozen live sort (T1-c, A-1.1).
-
 use bw_app::views::{MAX_PAGE, Op, PageLimit, SelectOp, SelectedPage, StaleCursor, Target};
 
 use crate::support::view_jobs::{at_speed, by_speed, id, lettered, numbered, open, span};
@@ -13,8 +10,6 @@ fn page(numbers: &[u64], next: Option<u64>) -> SelectedPage {
     }
 }
 
-/// A-108 A1: the selected ids in the view's order, outside rows first,
-/// a page at a time from the last id given.
 #[test]
 fn the_selection_pages_in_the_views_order() {
     let mut jobs = lettered(6);
@@ -26,8 +21,7 @@ fn the_selection_pages_in_the_views_order() {
     assert_eq!(view.selected_page(Some(id(6)), limit(2)), Ok(page(&[], None)));
 }
 
-/// A-118 Q4: a page after a job no longer selected is refused, so the
-/// reader starts again rather than take an empty page for the end.
+/// Refused so the reader starts again rather than take an empty page for the end.
 #[test]
 fn a_page_after_a_job_no_longer_selected_is_refused() {
     let jobs = lettered(4);
@@ -47,7 +41,6 @@ fn a_page_after_a_job_no_longer_selected_is_refused() {
     );
 }
 
-/// A-118 Q4: a page holds 1 to 1,000 ids.
 #[test]
 fn a_page_holds_one_to_a_thousand_ids() {
     assert!(PageLimit::new(0).is_err());
@@ -56,8 +49,6 @@ fn a_page_holds_one_to_a_thousand_ids() {
     assert_eq!(PageLimit::new(MAX_PAGE).map(PageLimit::get), Ok(MAX_PAGE));
 }
 
-/// A-108 A1: 2,500 of 3,000 rows selected, one outside, read in pages of
-/// 1,000; the first page fills exactly as a 512-row scan ends.
 #[test]
 fn a_large_selection_pages_past_many_scans() {
     let mut jobs = numbered(3_000);
@@ -82,10 +73,6 @@ fn a_large_selection_pages_past_many_scans() {
     assert_eq!((third.ids, third.next), (span(2_500..=2_999), None));
 }
 
-/// T1-c (A-1.1) with the selection: under a frozen live sort, selected
-/// jobs that leave in one batch keep their frozen order among the outside
-/// rows whatever their readings now; one that matches again arrives
-/// before every frozen member.
 #[test]
 fn outside_rows_under_a_live_sort_keep_their_frozen_order() {
     let mut jobs = lettered(4);

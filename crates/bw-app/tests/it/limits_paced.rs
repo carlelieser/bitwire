@@ -1,6 +1,3 @@
-//! F-2.4: a paced download behaves as an unpaced one does in all but its
-//! speed, and what it learns under a limit says nothing about the host.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, assert_rate, settings};
 use bw_core::job::{JobErrorKind, State};

@@ -14,7 +14,6 @@ fn shortfall() -> DiskFull {
     DiskFull::on(Label::cut("Backup"), Some(4 * BLOCK - AVAILABLE))
 }
 
-/// The volume, without the room it lacks.
 fn volume_only() -> DiskFull {
     DiskFull::on(Label::cut("Backup"), None)
 }

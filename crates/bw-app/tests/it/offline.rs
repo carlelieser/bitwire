@@ -1,6 +1,4 @@
-//! A network failure while the machine is offline uses none of a job's
-//! retries (FEATURES F-2.3). Time is paused, so a minute-long outage
-//! takes no time.
+//! Time is paused, so a minute-long outage takes no time.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +16,7 @@ fn unreachable() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "network is unreachable")
 }
 
-/// One retry per source, so a second counted failure fails the job.
+/// One retry, so a second counted failure fails the job.
 fn one_retry() -> Settings {
     Settings {
         max_attempts: 1,

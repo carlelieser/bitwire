@@ -1,8 +1,3 @@
-//! A client that only listens to events: the list it shows, each job as
-//! the feed would send it when its event went out, which is the store as
-//! the ledger has it at that point. It lists afresh as it connects to a
-//! new process.
-
 use super::det::HashMap;
 
 use bw_core::ids::{JobId, QueueId};
@@ -11,7 +6,6 @@ use bw_core::ports::{DomainEvent, JobRecord};
 
 use super::truth::Rows;
 
-/// What a client shows of a job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
     pub state: State,
@@ -37,12 +31,10 @@ pub struct Mirror {
 }
 
 impl Mirror {
-    /// Lists afresh, as a client that connects.
     pub fn connect(&mut self, rows: &Rows) {
         self.listed = rows.jobs.values().map(|job| (job.id, View::of(job))).collect();
     }
 
-    /// Takes `event` as the feed sends it, with the store as `rows` has it.
     pub fn take(&mut self, event: &DomainEvent, rows: &Rows) -> Result<(), String> {
         match event {
             DomainEvent::JobAdded { job, .. } => {
@@ -82,7 +74,6 @@ impl Mirror {
         }
     }
 
-    /// The first way the list the events give differs from the store's.
     pub fn differs(&self, rows: &Rows) -> Option<String> {
         if let Some(job) = rows.jobs.keys().find(|job| !self.listed.contains_key(job)) {
             return Some(format!("events: {job} is listed, and no event added it"));

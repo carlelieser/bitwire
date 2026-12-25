@@ -1,6 +1,3 @@
-//! Idle exit waits out every kind of work the engine does without a
-//! client: the grace counts from the moment the last of it ends.
-
 use std::sync::Arc;
 
 use crate::support::gated_state::GatedState;
@@ -28,7 +25,6 @@ async fn add(fixture: &Fixture, url: &str) -> JobId {
     fixture.engine.add(add_of(url)).await.expect("add").id
 }
 
-/// The wait ends exactly one grace after `id` completes.
 async fn ends_a_grace_after(fixture: &Fixture, id: JobId, wait: IdleWait) {
     fixture.wait_for_state(id, State::Complete).await;
     let completed = Instant::now();
@@ -130,8 +126,7 @@ async fn a_paused_job_and_a_job_in_a_paused_queue_are_not_work() {
     assert_eq!(ended - start, GRACE);
 }
 
-/// The first job completes and the second, next in its one-slot queue,
-/// never gets the slot: nothing runs, yet the second is still work.
+/// Nothing runs, yet the queued job is still work.
 #[tokio::test(start_paused = true)]
 async fn the_gap_between_a_job_ending_and_the_next_starting_holds_it() {
     let state = Arc::new(MemoryState::default());

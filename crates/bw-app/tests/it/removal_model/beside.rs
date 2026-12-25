@@ -1,7 +1,3 @@
-//! Scenes of a call made beside a removal or a restore held at a gate: a
-//! stop, a restore of the removal moving its files, and an update of a job
-//! the removal surely has marked.
-
 use std::time::Duration;
 
 use bw_app::{Data, Removal};
@@ -17,9 +13,6 @@ use super::steps::{DATA, Step};
 use super::taken::Outcome;
 
 impl Scene<'_> {
-    /// A stop while a removal or a restore runs and only calls to the disk
-    /// wait at gates, which the stop waits for only till its bound: with
-    /// the store free, each call must answer by then.
     pub fn stop_beside_restore(&self) -> Option<Step> {
         let oracle = self.oracle;
         let is_running = !oracle.restoring.is_empty() || !oracle.removing.is_empty();
@@ -27,8 +20,6 @@ impl Scene<'_> {
         (is_running && is_disk_held && self.world.gates.is_store_quiet()).then(|| self.stop_or_past())
     }
 
-    /// A stop while a restore waits to bring a file back from the Trash, or
-    /// such a restore of a removal open with files in the Trash.
     pub fn stop_untrashing(&self) -> Option<Step> {
         let oracle = self.oracle;
         let is_untrashing = self.world.gates.held().contains(&Gate::Untrash);
@@ -51,8 +42,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A stop while a removal halts a transfer that waits to hash its part,
-    /// or such a removal, or a link let finish with its hashing held.
     pub fn stop_halting(&self, draw: &mut Draw) -> Option<Step> {
         let oracle = self.oracle;
         let hashing = |job: &bw_core::ports::JobRecord| {
@@ -89,7 +78,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A stop, or the clock to just past the bound of one running.
     fn stop_or_past(&self) -> Step {
         let is_stopping = self.oracle.kinds.values().any(|kind| matches!(kind, Kind::Stop));
         let began = self.oracle.stop_began.filter(|_| is_stopping);
@@ -100,8 +88,6 @@ impl Scene<'_> {
         }
     }
 
-    /// The clock to just past a stop's bound while the stop runs, or a
-    /// second stop, which returns with the first.
     pub fn past_stop_bound(&self, draw: &mut Draw) -> Option<Step> {
         let is_stopping = self.oracle.kinds.values().any(|kind| matches!(kind, Kind::Stop));
         let began = self.oracle.stop_began.filter(|_| is_stopping)?;
@@ -113,8 +99,6 @@ impl Scene<'_> {
         (now < until).then(|| Step::Advance(until - now + Duration::from_secs(1)))
     }
 
-    /// A restore of a removal whose batch still moves its files, or such
-    /// a removal: a finished job into a removal open, its trash held.
     pub fn restore_while_moving(&self, draw: &mut Draw) -> Option<Step> {
         let is_trash_held = self.world.gates.held().contains(&Gate::Trash);
         let moving = self.oracle.removing.values().filter_map(|removing| removing.into);
@@ -146,8 +130,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A removal of a running job with a job queued behind it, its part's
-    /// deletion held, so the slot is free while the batch deals with data.
     pub fn remove_running(&self, draw: &mut Draw) -> Option<Step> {
         let rows = &self.oracle.rows;
         let is_lined = |job: &bw_core::ports::JobRecord| {
@@ -166,9 +148,6 @@ impl Scene<'_> {
         })
     }
 
-    /// An update of a job a removal holds at its read, after its mark, or
-    /// such a removal. No transfer reads a job that does not run, and no
-    /// other call runs, so the read held is the removal's.
     pub fn update_marked(&self, draw: &mut Draw) -> Option<Step> {
         let is_still =
             |state: State| matches!(state, State::Complete | State::Failed(_) | State::Paused { .. });

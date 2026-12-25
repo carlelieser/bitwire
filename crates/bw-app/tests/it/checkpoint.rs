@@ -68,7 +68,6 @@ fn default_queue() -> QueueRecord {
     }
 }
 
-/// A job a crash left active, halfway through.
 fn active_job(queue: QueueId) -> JobRecord {
     JobRecord {
         name: "file.bin".to_owned(),
@@ -85,7 +84,6 @@ fn active_job(queue: QueueId) -> JobRecord {
     }
 }
 
-/// The records of a job a crash left active, with blocks 0 and 2 stored.
 fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
     let queue = default_queue();
     let job = active_job(queue.id);
@@ -112,7 +110,6 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
     (job.id, writes)
 }
 
-/// A job a crash left with blocks 0 and 2 on disk and in its stored map.
 async fn seed_interrupted(state: &MemoryState, storage: &MemoryStorage) -> JobId {
     let mut map = SegmentMap::new(4 * BLOCK).expect("map");
     let part = storage

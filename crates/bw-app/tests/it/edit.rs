@@ -22,7 +22,6 @@ async fn add(fixture: &Fixture, directory: PathBuf, queue: Option<QueueId>) -> J
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// A job held at the gate with two blocks written.
 async fn halfway(fixture: &Fixture, directory: PathBuf) -> JobId {
     let id = add(fixture, directory, None).await;
     fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;

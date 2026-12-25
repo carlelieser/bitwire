@@ -1,6 +1,3 @@
-//! After every moment the engine acts at: the reading it took in, if
-//! any, and what the history lost, against the oracle.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -17,12 +14,9 @@ use super::machine::{Machine, Tracked};
 use crate::support::history::{DAY, EVERY};
 use crate::support::idle;
 
-/// What the engine did at the moment a settle follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moment {
-    /// Its timers fired, or it stopped: what it read feeds its belief.
     Timer,
-    /// A pass surely ran: a start, or a change of the policy.
     Pass,
     /// A person acted: a download, an Undo, or a count. What it read
     /// there feeds no belief, so only the bar takes it in.
@@ -30,8 +24,6 @@ pub enum Moment {
 }
 
 impl Machine {
-    /// Lets the engine do all it does now, takes in every reading it
-    /// took, and checks what it removed. Says how many jobs it removed.
     pub async fn settle(&mut self, moment: Moment) -> Result<usize, String> {
         self.quiet().await?;
         let highest = self.highest.floor();
@@ -58,7 +50,6 @@ impl Machine {
         Ok(removed.len())
     }
 
-    /// Waits until every timer due by now has fired and its task waits again.
     async fn quiet(&self) -> Result<(), String> {
         let clock = &self.history().clock;
         for _ in 0..8 {
@@ -71,8 +62,6 @@ impl Machine {
         Err("the engine's timers did not settle".to_owned())
     }
 
-    /// Whether a wall clock ahead kept step for an hour, and the last
-    /// reading is right.
     fn is_set_right(&self) -> bool {
         let is_held_ahead = self.bar.held().iter().any(|held| held.error > SLACK);
         let is_right = self.bar.last().is_some_and(|last| last.error().abs() <= SLACK);
@@ -93,10 +82,6 @@ impl Machine {
         self.last = Some(reading);
     }
 
-    /// The tracked jobs the history no longer lists, taken off the
-    /// tracking; notes the true time each kept job's ageing start is
-    /// first seen written at, and notes it against `highest`, a time the
-    /// engine surely believed before this moment.
     async fn removed(&mut self, highest: Option<i64>) -> Result<Vec<Tracked>, String> {
         let jobs = self.history().fixture.state.jobs(None).await.expect("jobs");
         let listed: HashMap<JobId, Option<i64>> = jobs
@@ -139,8 +124,6 @@ impl Machine {
         }
     }
 
-    /// The bar: no job goes earlier than its days by the true time, less
-    /// what the oracle allows it for the clocks that kept step for an hour.
     fn check_age(&self, job: &Tracked, days: u32) -> Result<(), String> {
         let now = self.truth();
         let early = i64::from(days) * DAY - (now - job.origin);
@@ -157,9 +140,6 @@ impl Machine {
         ))
     }
 
-    /// Items: the pass keeps the newest by the completion order, so a
-    /// removal, and every pass that must have run since the last change,
-    /// leaves exactly that many, all newer than any it removed.
     fn check_items(&self, removed: &[Tracked], items: u32, is_pass: bool) -> Result<(), String> {
         let items = usize::try_from(items).expect("a count");
         let kept = self.jobs.len();
@@ -177,8 +157,6 @@ impl Machine {
         }
     }
 
-    /// Liveness: a job due by the ordinary schedule goes at the pass
-    /// after, the next start's included.
     fn check_live(&mut self) -> Result<(), String> {
         let (Some(live), Retention::Days(days), Some(last)) = (self.live.as_ref(), self.policy, self.last)
         else {
@@ -214,8 +192,6 @@ impl Machine {
 }
 
 impl Machine {
-    /// Lateness once the clock is right again: no job is listed past the
-    /// deadline `Settled` gives it in this run.
     fn check_settled(&self) -> Result<(), String> {
         let Retention::Days(days) = self.policy else {
             return Ok(());

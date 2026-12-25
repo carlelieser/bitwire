@@ -1,6 +1,3 @@
-//! An add whose jobs begin paused stores them paused in its own write, so
-//! none starts however soon its queue has a slot (ARCHITECTURE §9.2).
-
 use crate::support::{Fixture, GatedProtocol, URL};
 use bw_app::{AddJob, Batch, NewJob};
 use bw_core::api::add::{AddStart, OnDuplicate};

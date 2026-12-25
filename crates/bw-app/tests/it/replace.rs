@@ -1,6 +1,3 @@
-//! Slow-connection replacement (ARCHITECTURE §7.2): a connection far below
-//! the median speed hands the rest of its range to a new connection.
-//!
 //! Two connections split the four blocks. At a tick the second has read one
 //! chunk and the first far more, so the second is retired and its range,
 //! cut mid-block, goes to a third connection.
@@ -52,7 +49,6 @@ impl Replacing {
     }
 }
 
-/// Where the protocol's gate and the held write are.
 struct Holds {
     gate_at: u64,
     write_at: u64,
@@ -176,7 +172,6 @@ async fn assert_finished_without_retry(replacing: &Replacing, id: JobId) {
     assert!(file.as_deref() == Some(&body()[..]), "the file differs");
 }
 
-/// Waits until `range` is written.
 async fn until_written(replacing: &Replacing, id: JobId, range: Range<u64>) {
     let look = async || {
         let segments = replacing.engine.segments(id).await.expect("segments");
@@ -193,7 +188,6 @@ async fn until_written(replacing: &Replacing, id: JobId, range: Range<u64>) {
     replacing.watch().until("the range written", look).await;
 }
 
-/// Waits until the job ends.
 async fn until_terminal(replacing: &Replacing, id: JobId) -> State {
     let look = async || {
         let job = replacing.engine.job(id).await.expect("job");

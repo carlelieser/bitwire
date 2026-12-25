@@ -1,7 +1,3 @@
-//! The history from before the upgrade starts to age at the first hold
-//! (FEATURES F-3.4) a batch per write, under any policy, and a stop ends
-//! the pass between batches.
-
 use crate::support;
 
 use std::sync::Arc;

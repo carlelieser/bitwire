@@ -1,7 +1,3 @@
-//! What the held-host server knows: the requests it holds, how many are
-//! open on each host, every arrival, and every arrival that broke a limit
-//! or came while the server had asked its host for quiet.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,13 +6,11 @@ use bw_testkit::fakes::Changes;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-/// One request the server holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     pub id: u64,
     pub url: String,
     pub is_probe: bool,
-    /// When it arrived, on paused time.
     pub at: Instant,
 }
 
@@ -32,13 +26,10 @@ pub fn host_of(url: &str) -> &str {
     rest.split('/').next().unwrap_or_default()
 }
 
-/// How the server answers a held request.
 pub(super) enum Answer {
     Serve,
-    /// Serves it as the other host's answer, after a redirect.
     Redirect,
     Fail,
-    /// `429 Too Many Requests` with `Retry-After`.
     Busy(Duration),
 }
 
@@ -47,18 +38,13 @@ pub(super) struct Ledger {
     pub next_id: u64,
     pub held: Vec<(Held, oneshot::Sender<Answer>)>,
     pub open: HashMap<String, usize>,
-    /// Requests open for each link.
     pub open_urls: HashMap<String, usize>,
     pub peak_per_host: usize,
     pub peak: usize,
-    /// Every request in the order it arrived.
     pub arrived: Vec<Held>,
     pub changes: Changes,
-    /// The most requests that may be open on a host, and in all.
     pub limits: Option<(usize, usize)>,
-    /// When each host the server asked for quiet may be sent to again.
     pub quiet: HashMap<String, Instant>,
-    /// Each arrival that broke a limit or a quiet period.
     pub breaches: Vec<String>,
 }
 
@@ -93,7 +79,6 @@ impl Ledger {
     }
 }
 
-/// Counts a request as open until it is dropped.
 pub(super) struct Open {
     pub ledger: Arc<Mutex<Ledger>>,
     pub host: String,

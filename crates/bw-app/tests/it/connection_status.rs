@@ -45,7 +45,6 @@ async fn statuses(fixture: &Fixture, id: JobId) -> Vec<ConnectionStatus> {
         .collect()
 }
 
-/// Waits until some connection of the job has `status`.
 async fn until_status(fixture: &Fixture, id: JobId, status: ConnectionStatus) {
     let look = async || {
         let seen = statuses(fixture, id).await;

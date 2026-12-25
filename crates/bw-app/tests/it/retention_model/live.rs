@@ -1,17 +1,11 @@
-//! Liveness on an ordinary machine, whose wall clock reads the true time
-//! throughout: the holds F-3.4's schedule gives (each run's first reading
-//! watched, a watch going on across restarts until it has an hour of
-//! running time, then a hold each hour of a run), the ageing start each
-//! hold or completion gives a job, and the time the history ages by. A
-//! job is due by that schedule once the time it ages by is its policy past
-//! its ageing start; the engine must have removed it by the pass after.
+//! Liveness on a machine whose wall clock reads the true time throughout: a job
+//! is due once the time it ages by is its policy past its ageing start, and the
+//! engine must have removed it by the pass after.
 
 use std::collections::BTreeMap;
 
 use super::bar::{HOLD, Reading, SLACK};
 
-/// A reading followed: its wall time, the time since boot it was read at,
-/// and the last place handed out before it.
 #[derive(Clone, Copy, Debug)]
 struct Line {
     wall: i64,
@@ -28,7 +22,6 @@ impl Line {
 #[derive(Clone, Copy, Debug)]
 struct Watch {
     first: i64,
-    /// Where this run follows it from; `None` until the run's first reading.
     anchor: Option<u64>,
     watched: u64,
     place: u64,
@@ -40,7 +33,6 @@ impl Watch {
     }
 }
 
-/// A job by its place in the completion order.
 #[derive(Clone, Copy, Debug)]
 struct Job {
     completed_at: i64,
@@ -60,7 +52,6 @@ pub struct Live {
 }
 
 impl Live {
-    /// The belief a run starts from: `seen`, as the last run left it.
     pub fn starting(seen: Option<i64>) -> Self {
         Self {
             trusted: seen.map(|wall| Line {
@@ -73,7 +64,6 @@ impl Live {
         }
     }
 
-    /// A job stored, at `place`, not yet ageing.
     pub fn stored(&mut self, place: u64, completed_at: i64) {
         let job = Job {
             completed_at,
@@ -82,8 +72,6 @@ impl Live {
         self.jobs.insert(place, job);
     }
 
-    /// A job completes at `place` as the wall clock reads `now`, as
-    /// `completed_at` stamps it.
     pub fn completed(&mut self, place: u64, now: Reading, completed_at: i64) {
         let starts = self.ageing_start(now).map(|at| at.max(completed_at));
         self.jobs.insert(place, Job { completed_at, starts });
@@ -93,17 +81,14 @@ impl Live {
         self.jobs.remove(&place);
     }
 
-    /// When the job at `place` starts to age, if it does yet.
     pub fn starts(&self, place: u64) -> Option<i64> {
         self.jobs.get(&place).and_then(|job| job.starts)
     }
 
-    /// The time the history ages by after the last reading, at `at`.
     pub fn ages_by(&self, at: u64) -> Option<i64> {
         self.trusted.map(|trusted| trusted.expected(at))
     }
 
-    /// What a run leaves: a watch goes on, a following does not.
     pub fn restarted(&self, last: Reading) -> Self {
         let watch = self.watch.map(|watch| Watch {
             anchor: None,
@@ -128,7 +113,6 @@ impl Live {
         (is_in_step && !is_behind).then(|| self.highest.map_or(at, |highest| highest.max(at)))
     }
 
-    /// Takes in a reading, read after `place` was the last place handed out.
     pub fn take(&mut self, now: Reading, place: u64) {
         self.first_place.get_or_insert(place);
         if let Some(watch) = self.watch.as_mut() {

@@ -1,6 +1,3 @@
-//! FEATURES, Job editor: one `job.update` that changes several parts of a
-//! job applies them all, or none when one fails.
-
 use std::sync::Arc;
 
 use crate::support::flowing::Flowing;

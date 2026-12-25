@@ -1,6 +1,5 @@
-//! The engine's clock in the retention tests: a [`ManualClock`] that counts
-//! how often the engine reads the time since boot, which it reads only
-//! with the wall clock, so a test sees each reading the engine takes.
+//! The engine reads the time since boot only with the wall clock, so
+//! counting those reads shows each reading it takes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,7 +23,6 @@ impl ReadingClock {
         }
     }
 
-    /// How many times the engine read the time since boot.
     pub fn readings(&self) -> u64 {
         self.readings.load(Ordering::SeqCst)
     }

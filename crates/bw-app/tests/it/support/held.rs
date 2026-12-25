@@ -17,7 +17,6 @@ use bw_testkit::fakes::{Changes, MemoryStorage, PausedClock};
 use bytes::Bytes;
 use tokio::sync::watch;
 
-/// [`MemoryStorage`] whose first write at `held_at` waits for the release.
 pub struct HeldStorage {
     pub inner: Arc<MemoryStorage>,
     held_at: u64,
@@ -37,12 +36,10 @@ impl HeldStorage {
         }
     }
 
-    /// Whether the held write has arrived.
     pub fn has_held(&self) -> bool {
         self.has_held.load(Ordering::SeqCst)
     }
 
-    /// Sees the held write arrive, when it arrives after this call.
     pub fn held(&self) -> watch::Receiver<u64> {
         self.held.subscribe()
     }
@@ -175,12 +172,10 @@ impl TickClock {
         }
     }
 
-    /// Wakes the long sleepers.
     pub fn tick(&self) {
         self.ticks.send_modify(|ticks| *ticks += 1);
     }
 
-    /// Sees every sleep that ends after this call.
     pub fn woke(&self) -> watch::Receiver<u64> {
         self.paused.woke()
     }

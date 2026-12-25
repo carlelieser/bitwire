@@ -1,7 +1,3 @@
-//! What a torrent attempt checks before it joins (ARCHITECTURE §6.3,
-//! A-89, A-92): the record against its torrent, the part store against
-//! the pieces the record calls verified, and the parts a file keeps.
-
 use bw_app::{NewTorrent, TorrentSource};
 use bw_core::job::{JobErrorKind, State};
 use bw_core::path::TargetPath;
@@ -16,8 +12,7 @@ use crate::support::swarm::{SwarmFixture, part_of, placed, two_files};
 /// Piece 2 holds the end of `a.bin` and the start of `b.bin`.
 const SHARED_PIECE: u32 = 2;
 
-/// A held job of the two-file torrent with `b.bin` skipped, so piece 2's
-/// bytes of `b.bin` go to the part store.
+/// `b.bin` is skipped, so piece 2's bytes of it go to the part store.
 async fn held_with_b_skipped(fixture: &SwarmFixture) -> (JobRecord, Vec<Vec<u8>>) {
     fixture.hold_queue().await;
     let (builder, contents) = two_files(Version::V1);

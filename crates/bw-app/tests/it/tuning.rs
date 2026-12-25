@@ -21,8 +21,6 @@ fn add() -> AddJob {
     }
 }
 
-/// Two connections over two-block halves that never split further, with
-/// fast sampling. Racing is off unless a test turns it on.
 fn halves(state: Arc<MemoryState>, tuning: Tuning) -> Setup {
     Setup {
         state,
@@ -158,7 +156,6 @@ async fn a_learned_count_is_where_the_next_download_starts() {
     );
 }
 
-/// The job's connections once one has received bytes.
 async fn downloading(fixture: &Fixture) -> bw_app::OpenConnections {
     let job = fixture.engine.add(add()).await.expect("add");
     let look = async || {

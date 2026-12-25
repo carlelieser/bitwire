@@ -1,6 +1,3 @@
-//! Commands on jobs named by id (ARCHITECTURE §9.2): each skips what it
-//! cannot change, reports why, and changes the rest.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,7 +14,6 @@ fn skipped(job: JobId, reason: Skip) -> Skipped {
     Skipped { job, reason }
 }
 
-/// Jobs numbered from 1 in `queue`, each in `state`, put in the store at once.
 async fn seeded(fixture: &Fixture, queue: QueueId, states: &[State]) -> Vec<JobId> {
     let records = states.iter().zip(1_u64..).map(|(state, n)| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),

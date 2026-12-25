@@ -1,8 +1,3 @@
-//! How a run ends: the calls left running answer, every `job.probe` came
-//! in its turn, every job left completes, no request broke a limit or a
-//! quiet period, and with every permit back, fresh jobs fill each cap
-//! exactly.
-
 use std::time::Duration;
 
 use bw_core::job::State;
@@ -34,7 +29,6 @@ impl Model {
         assert!(breaches.is_empty(), "seed {}: {breaches:?}", self.seed);
     }
 
-    /// Serves every request until each call the model left running ends.
     async fn settle_calls(&mut self) {
         for _ in 0..SETTLING {
             let is_settled = self.probes.iter().all(JoinHandle::is_finished);
@@ -55,9 +49,6 @@ impl Model {
         }
     }
 
-    /// The `job.probe` requests on each host arrived in the order they
-    /// were sent: each waited behind those sent before it, while the
-    /// host's limit was not lowered.
     fn check_probe_turns(&mut self) {
         let arrived = self.hosted.server.arrived();
         for host in HOSTS {
@@ -77,8 +68,6 @@ impl Model {
         }
     }
 
-    /// Resumes every paused job, then serves every request until each job
-    /// not removed completes; a removed job sent nothing meanwhile.
     async fn complete(&mut self) {
         let mut ids = Vec::new();
         for place in self.live() {
@@ -100,9 +89,6 @@ impl Model {
         }
     }
 
-    /// With every job removed, fresh jobs that want more connections than
-    /// the caps allow hold exactly as many as each cap allows, as each
-    /// cap is resized: every permit came back, and none is spare.
     async fn check_filled(&mut self) {
         for place in self.live() {
             let id = self.jobs[place].id;

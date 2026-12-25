@@ -9,7 +9,6 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::DomainEvent;
 
-/// Two connections over two-block halves, sampled often, never replaced.
 async fn start(protocol: GatedProtocol) -> Fixture {
     let tuning = Tuning {
         sample_every: Duration::from_millis(20),
@@ -38,12 +37,10 @@ async fn add(fixture: &Fixture) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// The second half done, and the first held at its second block.
 async fn held(fixture: &Fixture, id: JobId) -> Segments {
     settled(fixture, id, &[0..BLOCK, 2 * BLOCK..4 * BLOCK]).await
 }
 
-/// Waits until `expected` is written and one connection is left.
 async fn settled(fixture: &Fixture, id: JobId, expected: &[std::ops::Range<u64>]) -> Segments {
     let look = async || {
         let segments = fixture.engine.segments(id).await.expect("segments");
@@ -120,7 +117,6 @@ async fn a_job_missing_its_first_bytes_shows_only_what_follows() {
     assert_eq!(segments.size, Some(4 * BLOCK));
 }
 
-/// A slow connection takes longer than a checkpoint to fill a block.
 #[tokio::test(start_paused = true)]
 async fn bytes_inside_an_unfinished_block_count_towards_the_speed() {
     let setup = Setup {
@@ -141,7 +137,6 @@ fn is_moving_without_a_block(event: &DomainEvent) -> bool {
     matches!(event, DomainEvent::JobProgress { completed_bytes: 0, bytes_per_second, .. } if *bytes_per_second > 0)
 }
 
-/// Progress tells how many connections are open, so the job list can show the count.
 #[tokio::test(start_paused = true)]
 async fn progress_counts_the_open_connections() {
     let setup = Setup {

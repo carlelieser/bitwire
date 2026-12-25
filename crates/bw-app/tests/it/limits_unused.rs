@@ -1,6 +1,3 @@
-//! F-2.4: what a download reserved under a limit and never used goes back
-//! to the limit, when its attempt ends or a read waiting for it is dropped.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::NewQueue;
@@ -67,7 +64,6 @@ async fn a_download_paused_while_it_waits_for_the_limit_owes_nothing_after() {
     fixture.until(id, |job| job.completed_bytes >= 3 * BLOCK).await;
     let mut kept = 0;
     for _ in 0..4 {
-        // The stream fetches a chunk and waits for the limit with it.
         let delivered = *fixture.protocol.delivered().borrow();
         fixture.delivered(delivered + CHUNK).await;
         fixture.engine.pause(id).await.expect("pause");

@@ -13,7 +13,6 @@ const FIRST: &str = "https://example.com/first/file.bin";
 const SECOND: &str = "https://example.com/second/file.bin";
 const ELSEWHERE: &str = "https://example.org/other/file.bin";
 
-/// Two connections per job over single-block ranges, under the given caps.
 fn capped(per_host: usize, global: usize) -> Setup {
     Setup {
         settings: Settings {
@@ -27,7 +26,6 @@ fn capped(per_host: usize, global: usize) -> Setup {
     }
 }
 
-/// Adds `url` into a folder of its own.
 async fn add(fixture: &Fixture, url: &str) -> JobId {
     let add = AddJob {
         input: Locator::parse(url).expect("fixture URL"),
@@ -37,7 +35,6 @@ async fn add(fixture: &Fixture, url: &str) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// Two jobs that want four connections between them, under a cap of three.
 async fn under_a_cap_of_three(setup: Setup, urls: [&str; 2]) -> Fixture {
     let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
     let ids = [add(&fixture, urls[0]).await, add(&fixture, urls[1]).await];
@@ -82,7 +79,6 @@ async fn a_job_alone_opens_every_connection_it_may() {
     fixture.wait_for_state(id, State::Complete).await;
 }
 
-/// How a job lets go of its connections.
 #[derive(Clone, Copy, Debug)]
 enum Ending {
     Pause,
@@ -117,7 +113,7 @@ async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
     }
 }
 
-/// Ends `id`'s connections; a failure is the gate opening on streams that fail.
+/// A failure is the gate opening on streams that fail.
 async fn end(fixture: &Fixture, id: JobId, ending: Ending) {
     match ending {
         Ending::Pause => {

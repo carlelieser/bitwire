@@ -1,6 +1,3 @@
-//! How torrent jobs stop (ARCHITECTURE §6.3): a full disk, removal and
-//! Undo, a restart, Re-download, and a swarm that runs out of retries.
-
 use bw_app::{Data, NewTorrent, TorrentSource};
 use bw_core::job::{PauseReason, State};
 use bw_core::path::TargetPath;
@@ -57,7 +54,7 @@ async fn the_room_counts_the_part_store_the_selection_may_grow() {
     let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
 
     // The selected 40,000 bytes fit; with the store's bound they do not,
-    // and the gap shown counts the bound (A-126).
+    // and the gap shown counts the bound.
     let gap = (40_000 + bound).checked_sub(50_000);
     assert!(gap.is_some(), "the bound is {bound}");
     assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), gap);

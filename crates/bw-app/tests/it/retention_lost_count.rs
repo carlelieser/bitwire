@@ -1,7 +1,6 @@
-//! `history.retention` (FEATURES F-3.4) when the store cannot read the last
-//! place handed out in the completion order: it goes on after the highest
-//! place a job holds or the clock belief's marks name, so a job that
-//! completes then never falls among the jobs a watch begun before it ages.
+//! When the last place in the completion order cannot be read, the store goes
+//! on after the highest place known, so a job completed then never falls among
+//! those a watch begun before it ages.
 
 use crate::support;
 

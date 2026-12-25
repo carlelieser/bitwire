@@ -1,6 +1,5 @@
-//! An engine on [`Flowing`], for tests that time downloads under a limit
-//! in paused time: each wait ends on an event, and the time it ended at
-//! is what the test measures.
+//! Each wait ends on an event, and the paused time it ended at is what the
+//! test measures.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,7 +28,6 @@ pub struct Limited {
     port: Arc<GatedState>,
 }
 
-/// What an engine starts on and a restarted one keeps.
 struct Parts {
     protocol: Arc<Flowing>,
     storage: Arc<MemoryStorage>,
@@ -68,7 +66,6 @@ impl Parts {
     }
 }
 
-/// `connections` per job, ranges split down to one 64 KiB block, no racing.
 pub fn settings(connections: usize) -> Settings {
     Settings {
         connections_per_job: connections,
@@ -88,7 +85,6 @@ impl Limited {
         Self::start_over(protocol, settings, state).await
     }
 
-    /// Like [`Limited::start`], storing through `port`.
     pub async fn start_over(protocol: Flowing, settings: Settings, port: Arc<GatedState>) -> Self {
         let parts = Parts {
             protocol: Arc::new(protocol),
@@ -98,8 +94,6 @@ impl Limited {
         parts.start(settings).await
     }
 
-    /// A new engine on `settings` over this one's state, files, and
-    /// server, once this one has stopped.
     pub async fn restarted(self, settings: Settings) -> Self {
         self.engine.stop().await;
         let parts = Parts {
@@ -110,7 +104,6 @@ impl Limited {
         parts.start(settings).await
     }
 
-    /// Adds `url` to `queue`, the default queue when `None`.
     pub async fn add(&self, url: &str, queue: Option<QueueId>) -> JobId {
         let add = AddJob {
             input: Locator::parse(url).expect("fixture URL"),
@@ -120,7 +113,6 @@ impl Limited {
         self.engine.add(add).await.expect("add").id
     }
 
-    /// The job once `condition` holds, looked at again after every event.
     pub async fn until(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
         let mut count = self.events.count.subscribe();
         let search = async {
@@ -135,7 +127,6 @@ impl Limited {
         within(search).await.expect("the job got there")
     }
 
-    /// When the job completed, its file whole.
     pub async fn completed(&self, id: JobId, url: &str) -> Instant {
         let job = self.until(id, |job| job.state == State::Complete).await;
         let file = self.storage.file(&folder().join(&job.name));
@@ -147,7 +138,6 @@ impl Limited {
         Instant::now()
     }
 
-    /// When the server had handed out `bytes` in all.
     pub async fn delivered(&self, bytes: u64) -> Instant {
         let mut delivered = self.protocol.delivered();
         let reached = within(delivered.wait_for(|sent| *sent >= bytes)).await;
@@ -157,14 +147,10 @@ impl Limited {
 }
 
 impl Limited {
-    /// Once a stream has passed everything the server let out and asks
-    /// for more.
     pub async fn stopped(&self) {
         self.streams_stopped(1).await;
     }
 
-    /// Once `streams` streams have each passed everything the server let
-    /// out and wait at the gate.
     pub async fn streams_stopped(&self, streams: u64) {
         let mut stopped = self.protocol.stopped();
         let reached = within(stopped.wait_for(|times| *times >= streams)).await;
@@ -172,7 +158,8 @@ impl Limited {
     }
 }
 
-/// F-2.4's accuracy: `bytes` over `elapsed` is within 3% of `limit`.
+/// `bytes` over `elapsed` is within 3% of `limit`, the accuracy a limit
+/// promises.
 pub fn assert_rate(bytes: u64, elapsed: Duration, limit: u64) {
     let expected = Duration::from_secs_f64(bytes as f64 / limit as f64);
     let off = elapsed.abs_diff(expected);

@@ -1,9 +1,5 @@
-//! What the engine hands its host to log (`Engine::warnings()`, which
-//! `bitwired` writes to stderr as it is) names a job by its id and an
-//! error by its kind, never a stored value, an error's text, or a job's
-//! path (FEATURES F-7.3). Each failure the engine logs is forced here with
-//! the sentinel in the error's text and the job's path, and every line is
-//! scanned for it; so is the manual proxy's user and password.
+//! `bitwired` writes `Engine::warnings()` to stderr as it is, so no line may
+//! carry a stored value, an error's text, or a job's path.
 
 use std::sync::Arc;
 
@@ -26,7 +22,6 @@ use crate::support::idle::{GRACE, IdleWait, idle_settings};
 use crate::support::owed::{owe_trash, start_again};
 use crate::support::{Fixture, GatedProtocol, SENTINEL, Setup, URL, folder, idle, within};
 
-/// Every line `warnings` holds now.
 fn drained(warnings: &mut broadcast::Receiver<String>) -> Vec<String> {
     std::iter::from_fn(|| warnings.try_recv().ok()).collect()
 }
@@ -128,8 +123,6 @@ async fn owed_work_in_a_folder_the_disk_cannot_read_names_no_folder() {
     assert_private(&drained(&mut warnings));
 }
 
-/// A mark the store holds damaged is named in the log by its key, never
-/// by the text it holds (A-123), whatever the mark.
 #[tokio::test(start_paused = true)]
 async fn a_damaged_mark_is_logged_by_its_key_never_its_text() {
     let keys = [
@@ -163,9 +156,6 @@ async fn a_damaged_mark_is_logged_by_its_key_never_its_text() {
     }
 }
 
-/// The manual proxy's user and password (A-105 A2) reach no line, and the
-/// password no view, row or refusal, whether the store takes it, refuses
-/// it, or cannot be read as the engine starts again.
 #[tokio::test(start_paused = true)]
 async fn the_proxy_user_and_password_reach_no_line_and_the_password_no_view_or_row() {
     let password = Secret::new(format!("{SENTINEL}-password"));

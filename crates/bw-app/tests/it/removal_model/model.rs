@@ -1,7 +1,3 @@
-//! One sequence: build a world, take its steps, and after each read the
-//! ledger, learn from it, and check every invariant; then drain and check
-//! what must hold at rest.
-
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,9 +13,7 @@ use super::steps::{self, Step};
 use super::world::World;
 use crate::support::idle;
 
-/// Steps per sequence.
 pub const STEPS: usize = 40;
-/// How long, in paused time, a step's checks may wait before it is a hang.
 const STUCK_AFTER: Duration = Duration::from_secs(3600);
 
 pub struct Model {
@@ -28,8 +22,6 @@ pub struct Model {
     log: Arc<Mutex<Vec<String>>>,
 }
 
-/// Runs the sequence `seed` draws; each step is written to `log` as it is
-/// taken. What it covered, or why it failed.
 pub async fn run(seed: u64, log: Arc<Mutex<Vec<String>>>) -> Result<Coverage, String> {
     fastrand::seed(seed);
     let mut draw = Draw::new(seed);
@@ -41,7 +33,6 @@ pub async fn run(seed: u64, log: Arc<Mutex<Vec<String>>>) -> Result<Coverage, St
     };
     model.note(format!("jobs {}", describe::jobs(&world)));
     model.learn(&world)?;
-    // The client connects once the world is built.
     model.oracle.mirror.connect(&model.oracle.rows);
     model.observe(&world).await?;
     let outcome = model.steps(&world, &mut draw).await;
@@ -84,8 +75,6 @@ impl Model {
         checked.unwrap_or_else(|_| Err("the checks never finished: a lock is held for good".to_owned()))
     }
 
-    /// Reads the ledger since the last look and checks every invariant; a
-    /// process whose stop returned ends.
     async fn observe(&mut self, world: &World) -> Result<(), String> {
         self.learn(world)?;
         if world.fence().is_some_and(|fence| !fence.is_alive()) {

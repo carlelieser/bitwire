@@ -1,6 +1,3 @@
-//! An engine on [`Served`], whose events a test can wait on and whose
-//! reads it can hold, so assertions follow events.
-
 use std::sync::Arc;
 
 use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings, Tuning};
@@ -17,7 +14,6 @@ use super::held_reads::HeldReads;
 use super::served::{HASH_CHUNK, Served, UNIT};
 use super::{URL, folder, within};
 
-/// Keeps every event and wakes waiters on each.
 #[derive(Default)]
 pub struct Events {
     pub seen: std::sync::Mutex<Vec<DomainEvent>>,
@@ -32,7 +28,6 @@ impl EventSink for Events {
 }
 
 impl Events {
-    /// The `verifiedBytes` of every progress event that had one, in order.
     pub fn verified_bytes(&self) -> Vec<u64> {
         let seen = self.seen.lock().expect("events");
         let verified = seen.iter().filter_map(|event| match event {
@@ -48,18 +43,13 @@ pub struct Setup {
     pub storage: Arc<MemoryStorage>,
     pub protocol: Arc<Served>,
     pub connections: usize,
-    /// Reads of the part from here on wait for [`HeldReads::release`].
     pub hold_reads_from: u64,
-    /// The most a request asks for once responses give content digests.
     pub piece: u64,
-    /// `retry.max_attempts`.
     pub max_attempts: u32,
-    /// The download limit in bytes per second, when there is one.
     pub download_limit: Option<u64>,
 }
 
 impl Setup {
-    /// A fresh engine's ports, with one connection per job.
     pub fn new(protocol: Arc<Served>) -> Self {
         Self {
             state: Arc::default(),
@@ -96,7 +86,6 @@ pub struct Fixture {
     pub reads: Arc<HeldReads>,
 }
 
-/// An engine on `ports`, at `download_limit` when it has one.
 async fn started(ports: Ports, settings: Settings, download_limit: Option<u64>) -> Engine {
     let engine = Engine::start(ports, settings, Layers::default())
         .await
@@ -155,7 +144,6 @@ impl Fixture {
         self.add_checked(None).await
     }
 
-    /// Adds the download with the user's `checksum`.
     pub async fn add_checked(&self, checksum: Option<Checksum>) -> JobId {
         let job = AddJob {
             input: Locator::parse(URL).expect("fixture URL"),
@@ -169,9 +157,6 @@ impl Fixture {
         self.engine.add(new).await.expect("add").id
     }
 
-    /// The job once `condition` holds, checked again after every event;
-    /// panics when nothing but time is left to happen first.
-    /// What the job's log holds, oldest first.
     pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
         let (_, log) = self.engine.job_and_log(id, None).await.expect("log");
         log.entries.into_iter().map(|logged| logged.entry.event).collect()
@@ -196,7 +181,6 @@ impl Fixture {
         self.until(id, |job| job.state.is_terminal()).await
     }
 
-    /// Returns once a read waits at the hold.
     pub async fn held(&self) {
         let mut waiting = self.reads.waiting.subscribe();
         let reached = within(waiting.wait_for(|count| *count > 0)).await;
@@ -208,9 +192,6 @@ impl Fixture {
     }
 }
 
-/// What a first engine left when it stopped with `served.gate_at` bytes of
-/// the job on disk: the job, and the state and storage a next engine
-/// resumes from.
 pub async fn stopped_at(served: Served) -> (JobId, Arc<MemoryState>, Arc<MemoryStorage>) {
     let (state, storage) = (Arc::new(MemoryState::default()), self::storage());
     let held = Arc::new(served);

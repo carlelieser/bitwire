@@ -1,10 +1,3 @@
-//! A view's actor when the store fails it or it fails itself: it tries
-//! again after a wait that doubles to 30 s, with jitter, and logs a run of
-//! failures once as it begins and once as it ends, and a request meanwhile
-//! does not try sooner; a window whose jobs
-//! cannot be read is sent again as a reset; and a panic ends the view with
-//! one line (ARCHITECTURE §9.4).
-
 use std::time::Duration;
 
 use bw_app::views::{Unsent, ViewOp, ViewOutbound, ViewReply, ViewRequest};
@@ -15,8 +8,6 @@ use crate::support::{SENTINEL, idle, within};
 
 const MILLI: Duration = Duration::from_millis(1);
 
-/// A view of job `a` whose next `failures` reads fail, and a change to
-/// `a` that the first flush tries to read.
 async fn failing(fraction: f64, failures: usize) -> Viewed {
     let setup = Setup {
         fraction,
@@ -35,8 +26,6 @@ fn reads(viewed: &Viewed) -> usize {
     viewed.state.member_reads() + viewed.state.match_reads()
 }
 
-/// Ticks through each of `waits` in milliseconds: no read comes a
-/// millisecond before it ends, one comes as it ends.
 async fn tried_after(viewed: &Viewed, waits: &[u64]) {
     for wait in waits {
         let before = reads(viewed);
@@ -47,10 +36,6 @@ async fn tried_after(viewed: &Viewed, waits: &[u64]) {
     }
 }
 
-/// S1: a read that keeps failing is tried again 100 ms on, then 200, 400,
-/// … up to 30 s; once it succeeds a reset goes. One line says the
-/// failures began and one that they ended, neither naming the store's
-/// text.
 #[tokio::test(start_paused = true)]
 async fn failed_reads_are_tried_again_after_waits_doubling_to_30_seconds() {
     let mut viewed = failing(0.0, 12).await;
@@ -66,8 +51,7 @@ async fn failed_reads_are_tried_again_after_waits_doubling_to_30_seconds() {
     assert!(lines.iter().all(|line| !line.contains(SENTINEL)), "{lines:?}");
 }
 
-/// S1: the wait is cut by up to half of it, by the engine's randomness, so
-/// views that fail together do not try again together.
+/// Jitter keeps views that fail together from trying again together.
 #[tokio::test(start_paused = true)]
 async fn the_wait_after_a_failed_read_takes_its_jitter_from_the_randomness() {
     let mut viewed = failing(0.5, 2).await;
@@ -76,8 +60,6 @@ async fn the_wait_after_a_failed_read_takes_its_jitter_from_the_randomness() {
     assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
 }
 
-/// A request during a run of failed reads is answered on the view as it
-/// is: the view is read whole again only once the wait ends.
 #[tokio::test(start_paused = true)]
 async fn a_request_while_reads_fail_waits_for_the_next_try() {
     let mut viewed = failing(0.0, 2).await;
@@ -91,8 +73,6 @@ async fn a_request_while_reads_fail_waits_for_the_next_try() {
     assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
 }
 
-/// S3: a window whose entering jobs cannot be read fails, and a reset
-/// over the new window follows.
 #[tokio::test(start_paused = true)]
 async fn a_window_whose_jobs_cannot_be_read_is_sent_again_as_a_reset() {
     let mut viewed = start(Setup::new(numbered(20).records().to_vec(), by_name(), (0, 5))).await;
@@ -111,8 +91,6 @@ async fn a_window_whose_jobs_cannot_be_read_is_sent_again_as_a_reset() {
     );
 }
 
-/// N4: an actor that panics ends its view: a request is told the view
-/// ended, and one line that names nothing of the view says so.
 #[tokio::test(start_paused = true)]
 async fn a_panicked_actor_ends_its_view_with_one_line() {
     let setup = Setup {

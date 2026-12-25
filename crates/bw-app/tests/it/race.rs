@@ -1,6 +1,3 @@
-//! The endgame race (ARCHITECTURE §7.2) when the raced connection claims
-//! the last bytes before its racer starts.
-
 use crate::support;
 
 use std::sync::Arc;
@@ -46,8 +43,6 @@ impl Race {
     }
 }
 
-/// One connection held before the last chunk, a write of that chunk held,
-/// and a sample that waits for a tick.
 async fn start() -> Race {
     let memory = Arc::new(MemoryStorage::default().with_folder(folder()));
     let storage = Arc::new(HeldStorage::holding_write_at(memory, LAST_CHUNK));
@@ -116,7 +111,6 @@ async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write()
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
 
-/// Waits until the job ends.
 async fn until_terminal(race: &Race, id: JobId) -> State {
     let look = async || {
         let job = race.engine.job(id).await.expect("job");

@@ -1,6 +1,3 @@
-//! Undo brings back what a torrent job keeps beside its row: removing the
-//! job deletes its torrent and progress with it, and Undo puts both back.
-
 use std::sync::Arc;
 use std::time::Duration;
 

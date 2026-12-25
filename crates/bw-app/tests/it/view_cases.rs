@@ -1,6 +1,3 @@
-//! Named view cases (frozen live keys, T1-c, M13) and its cost at scale,
-//! counted in work, never timed.
-
 use bw_app::views::{Emitted, MAX_OPS, Op, Reading, Totals, TotalsNews, View};
 use bw_core::ports::JobMatch;
 
@@ -38,10 +35,6 @@ fn a_frozen_member_keeps_its_index_and_newcomers_go_first() {
     assert_eq!(view.rows(0, 9), [id(6), id(5), id(4), id(2), id(1)]);
 }
 
-/// T1-c (A-1.1), without the selection: under a frozen live sort a member
-/// that changes and still matches keeps its index and is told as changed
-/// in the window; one that stops matching is removed, and the row below
-/// shifts in.
 #[test]
 fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
     let mut jobs = lettered(4);
@@ -130,8 +123,6 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
     );
 }
 
-/// A-62: a row that moves within the window is changed, once however
-/// often it is read; a newcomer is entered, and only entered.
 #[test]
 fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
     let mut jobs = lettered(4);
@@ -164,7 +155,6 @@ fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
     assert_eq!(view.rows(0, 3), [id(1), id(5), id(2)]);
 }
 
-/// Job 1 takes `name` and is read `times` times.
 fn rename(jobs: &mut Jobs, view: &mut View, name: &str, times: usize) {
     jobs.get_mut(id(1)).name = name.to_owned();
     for _ in 0..times {
@@ -172,9 +162,6 @@ fn rename(jobs: &mut Jobs, view: &mut View, name: &str, times: usize) {
     }
 }
 
-/// A-62: moving the window first sends the change made in the old one;
-/// a row the move brings in is in no `entered`, and the next change is
-/// told against the new window.
 #[test]
 fn moving_the_window_sends_the_pending_change_against_the_old_one() {
     let mut jobs = lettered(5);

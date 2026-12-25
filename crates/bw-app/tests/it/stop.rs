@@ -1,8 +1,3 @@
-//! A clean stop logs each job it leaves running as stopped, so the next
-//! start queues them again without calling them interrupted; it bounds
-//! every wait of a batch on the engine's clock (ARCHITECTURE §2), and a
-//! second stop returns only with the first.
-
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -1,6 +1,3 @@
-//! A protocol over [`GatedProtocol`] whose streams fail at one offset, and
-//! which counts its probes and logs every request and failure it answers.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +12,6 @@ use tokio::time::Instant;
 use super::GatedProtocol;
 use url::Url;
 
-/// Streams that reach `offset` fail there with `failure`, `times` times.
 pub struct Break {
     pub offset: u64,
     pub times: usize,
@@ -30,7 +26,6 @@ pub struct Request {
     pub is_probe: bool,
 }
 
-/// A break, for streams of one URL or of every URL.
 struct Rule {
     url: Option<String>,
     rule: Break,
@@ -66,24 +61,20 @@ impl Breaking {
         self.probes.load(Ordering::SeqCst)
     }
 
-    /// Streams of `url` also fail at `rule`'s break.
     pub fn break_streams_of(&self, url: &str, rule: Break) {
         let url = Some(url.to_owned());
         self.log.rules.lock().expect("lock").push(Rule { url, rule });
     }
 
-    /// The next probe of `url` fails with `failure`.
     pub fn fail_next_probe_of(&self, url: &str, failure: AdapterFailure) {
         let mut failures = self.log.probe_failures.lock().expect("lock");
         failures.push((url.to_owned(), failure));
     }
 
-    /// Every probe and open so far, in order.
     pub fn requests(&self) -> Vec<Request> {
         self.log.requests.lock().expect("lock").clone()
     }
 
-    /// When each failure was answered, in order.
     pub fn failed_at(&self) -> Vec<Instant> {
         self.log.failed_at.lock().expect("lock").clone()
     }
@@ -117,7 +108,6 @@ struct BreakingStream {
 }
 
 impl BreakingStream {
-    /// The failure to answer with, when this stream is at a break.
     fn breaking(&self) -> Option<AdapterFailure> {
         let mut rules = self.log.rules.lock().expect("lock");
         let applies = |rule: &Rule| rule.url.as_ref().is_none_or(|url| *url == self.url);

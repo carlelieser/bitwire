@@ -1,7 +1,3 @@
-//! The replies of the calls beside removal and Undo: an add takes a name
-//! no job on the list or held by Undo has, and the name a link gives when
-//! nothing has it; a stop ends its process.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -48,8 +44,6 @@ pub fn answered(
     }
 }
 
-/// A stop returns once every transfer ended, so none of their calls to
-/// the disk still waits at a gate; a second stop returns with the first.
 fn stopped(oracle: &mut Oracle, n: usize) -> Result<(), String> {
     let is_transfers = |(name, _): &(&str, PathBuf)| matches!(*name, "finalize" | "read_at");
     let is_waiting = oracle.held_parts.iter().any(is_transfers) || super::invariants::is_part_held(oracle);
@@ -62,7 +56,6 @@ fn stopped(oracle: &mut Oracle, n: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// The name a link gives a file, before anything has it.
 pub fn plain(link: &str) -> PathBuf {
     folder().join(link.rsplit('/').next().unwrap_or_default())
 }

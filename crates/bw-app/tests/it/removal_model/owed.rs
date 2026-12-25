@@ -1,9 +1,3 @@
-//! The file work removals owe, as the store's transactions write it: each
-//! job taken with real work owes it from the transaction that took it,
-//! and a start works through what a process left owed before any job
-//! runs, but for a name a listed job has, and keeps only what the disk
-//! refused.
-
 use std::path::Path;
 
 use bw_core::ids::JobId;
@@ -17,22 +11,15 @@ use super::taken::{Outcome, Taken};
 
 #[derive(Default)]
 pub struct Owed {
-    /// The rows, as the transactions the store took left them.
     rows: HashMap<JobId, FileWork>,
-    /// The rows as the last process ended.
     at_end: HashMap<JobId, FileWork>,
-    /// Rows the start running worked on.
     worked: HashSet<JobId>,
-    /// Rows whose work the disk refused at the start running.
     refused: HashSet<JobId>,
-    /// A process began and its start has not returned.
     pub is_starting: bool,
 }
 
 impl Owed {
-    /// Takes the rows `writes` change; whether they clear one a job owed
-    /// that they do not remove, as a removal's commit clears what the
-    /// store would not clear before.
+    /// A removal's commit clears what the store would not clear before.
     pub fn apply(&mut self, writes: &[StateWrite]) -> bool {
         let deleted: HashSet<JobId> = writes
             .iter()
@@ -65,8 +52,6 @@ impl Owed {
     }
 }
 
-/// A job on the list owes no file work: a restore clears what its job
-/// owed in the transaction that brings it back.
 pub fn check_listed(oracle: &Oracle) -> Result<(), String> {
     let listed = oracle.owed.rows.iter().find(|(job, _)| oracle.rows.has(**job));
     match listed {
@@ -75,8 +60,6 @@ pub fn check_listed(oracle: &Oracle) -> Result<(), String> {
     }
 }
 
-/// A job a transaction took with work its calls agree on owes it, in that
-/// transaction, on that path.
 pub fn check_took(oracle: &Oracle, one: &Taken) -> Result<(), String> {
     let row = oracle.owed.rows.get(&one.id());
     let is_owed = match (one.work(), row) {
@@ -95,8 +78,6 @@ pub fn check_took(oracle: &Oracle, one: &Taken) -> Result<(), String> {
     }
 }
 
-/// A call on the disk while a process starts is the start's: work a row
-/// owes, on a name no listed job has; whether it was.
 pub fn at_start(oracle: &mut Oracle, op: &StorageOp) -> Result<bool, String> {
     if !oracle.owed.is_starting {
         return Ok(false);
@@ -129,9 +110,6 @@ pub fn at_start(oracle: &mut Oracle, op: &StorageOp) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Once a start ran, it owes only the work the disk refused, and it
-/// worked every row the last process left but those on a name a listed
-/// job has.
 pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
     oracle.owed.is_starting = false;
     let owed = &oracle.owed;
@@ -189,8 +167,6 @@ fn is_op_on(work: &FileWork, op: &StorageOp) -> bool {
     }
 }
 
-/// Whether a listed job's file or part has the name of `path`, or of its
-/// part, as the volume compares names.
 fn is_listed_name(oracle: &Oracle, path: &Path) -> bool {
     let key = oracle.fold(path);
     let part = oracle.fold(&part_of(path));
@@ -209,8 +185,6 @@ fn part_of(path: &Path) -> std::path::PathBuf {
     target.map_or_else(|_| path.to_path_buf(), |target| target.part_path())
 }
 
-/// A job removed after `job` on the name of `path`, whose commit cleared
-/// what `job` owed there.
 fn removed_since(oracle: &Oracle, job: JobId, path: &Path) -> Option<JobId> {
     let at = oracle.taken.iter().rposition(|one| one.id() == job)?;
     let key = oracle.fold(path);

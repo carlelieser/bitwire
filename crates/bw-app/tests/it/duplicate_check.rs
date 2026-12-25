@@ -1,8 +1,5 @@
-//! `duplicates_of` says, before an add, what `add_all` then does with each
-//! row under `skip`, `replace`, and `error`, for the cases in
-//! `api/duplicate-cases.json`, which the preview fake engine's tests run
-//! too, so its rule keeps to the engine's: both settle duplicates with one
-//! rule (ARCHITECTURE §9.2).
+//! `api/duplicate-cases.json` is shared with the preview fake engine's
+//! tests, so its rule keeps to the engine's.
 
 use crate::support::{BLOCK, Fixture, GatedProtocol};
 use bw_app::{AddJob, AppError, Data, Duplicate};
@@ -18,17 +15,14 @@ const CASES: &str = include_str!("../../../../api/duplicate-cases.json");
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Case {
     about: String,
-    /// The inputs of the jobs there are, in the order they were added.
     jobs: Vec<String>,
-    /// The inputs of jobs stored with a login in their link, as those added
-    /// before the login moved out of it are; the engine compares them as
+    /// Older rows keep a login in the link; the engine compares them as
     /// stored.
     #[serde(default)]
     stored_with_login: Vec<String>,
     rows: Vec<String>,
-    /// Which rows are checked, as the add dialog has them; all of them when
-    /// absent. Only the checked rows are asked about and added, so
-    /// `expected` has an entry for each of them.
+    /// Only the checked rows are asked about and added, so `expected` has an
+    /// entry for each; all are checked when absent.
     checked: Option<Vec<bool>>,
     expected: Vec<Expected>,
 }
@@ -37,7 +31,6 @@ struct Case {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Expected {
     Fresh,
-    /// The job at this place in `jobs`.
     Existing {
         job: usize,
     },
@@ -82,7 +75,6 @@ async fn started(case: &Case) -> (Fixture, Vec<JobId>) {
     (fixture, ids)
 }
 
-/// The rows the dialog sends: the checked ones.
 fn sent(case: &Case) -> Vec<&String> {
     let is_checked = |place: usize| case.checked.as_ref().is_none_or(|checked| checked[place]);
     let rows = case.rows.iter().enumerate();
@@ -112,7 +104,6 @@ fn count(case: &Case, is_counted: impl Fn(&Expected) -> bool) -> usize {
         .count()
 }
 
-/// The seeded jobs the cases' rows found, in the order of the rows.
 fn named(case: &Case, ids: &[JobId]) -> Vec<JobId> {
     let existing = case.expected.iter().filter_map(|expected| match expected {
         Expected::Existing { job } => Some(ids[*job]),
@@ -121,7 +112,6 @@ fn named(case: &Case, ids: &[JobId]) -> Vec<JobId> {
     existing.collect()
 }
 
-/// How many seeded jobs the add replaces: every one that has a link found.
 fn replaced(case: &Case) -> usize {
     let found: Vec<&String> = case
         .expected
