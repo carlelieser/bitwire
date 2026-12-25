@@ -43,7 +43,6 @@ export function Stepper(props: StepperProps) {
       (props.isStepDeferred === true ? props.onInput : props.onCommit)(String(next));
     }
   };
-  /** Typed text not yet committed. */
   let isTyped = false;
   /** Whether text was typed when a press began: the field can blur before the click arrives. */
   let pressedWhileTyped: boolean | undefined;
