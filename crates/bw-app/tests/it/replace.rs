@@ -58,6 +58,20 @@ struct Holds {
     write_at: u64,
 }
 
+/// Two connections per job, sampled too seldom to call either slow.
+fn two_connections() -> Settings {
+    Settings {
+        connections_per_job: 2,
+        min_segment: 2 * BLOCK,
+        tuning: Tuning {
+            sample_every: TickClock::LONG,
+            slow_for: Duration::ZERO,
+            ..Tuning::default()
+        },
+        ..support::settings()
+    }
+}
+
 async fn start(holds: Holds) -> Replacing {
     let memory = Arc::new(MemoryStorage::default().with_folder(folder()));
     let storage = Arc::new(HeldStorage::holding_write_at(memory, holds.write_at));
@@ -76,18 +90,9 @@ async fn start(holds: Holds) -> Replacing {
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
     };
-    let settings = Settings {
-        connections_per_job: 2,
-        min_segment: 2 * BLOCK,
-        tuning: Tuning {
-            sample_every: TickClock::LONG,
-            slow_for: Duration::ZERO,
-            ..Tuning::default()
-        },
-        ..support::settings()
-    };
-    let engine = Engine::start(ports, settings, Layers::default())
+    let engine = Engine::start(ports, two_connections(), Layers::default())
         .await
         .expect("engine starts");
     Replacing {

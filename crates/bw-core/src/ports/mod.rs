@@ -8,6 +8,7 @@
 mod clock;
 mod conflict;
 mod credentials;
+mod drives;
 mod events;
 mod failure;
 mod job_counts;
@@ -32,6 +33,7 @@ mod verify;
 pub use clock::ClockPort;
 pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
+pub use drives::{DriveKind, DriveLetter, DrivesPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use job_counts::JobCounts;
