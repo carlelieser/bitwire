@@ -1,25 +1,12 @@
 import { screen, within } from "@solidjs/testing-library";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { flush, listed, openCategories } from "../../testing/categoriesSection";
+import { flush, holdCalls, listed, openCategories } from "../../testing/categoriesSection";
 
 const dialog = () => screen.queryByRole("alertdialog");
 const inDialog = () => within(screen.getByRole("alertdialog"));
-
-/** Holds a call of the engine until the test lets it go (`resolve`, which runs the real call) or refuses it. */
-function holdCall<Params, Result>(real: (params: Params) => Promise<Result>) {
-  let go: () => void = () => undefined;
-  let refuse: (reason: Error) => void = () => undefined;
-  const gate = new Promise<void>((resolve, reject) => {
-    go = resolve;
-    refuse = reject;
-  });
-  return {
-    call: (params: Params) => gate.then(() => real(params)),
-    resolve: () => go(),
-    reject: (reason: Error) => refuse(reason),
-  };
-}
+const button = (name: string) => inDialog().getByRole("button", { name }) as HTMLButtonElement;
+const LEFT = new Error("The engine left.");
 
 /** The person's Audio renamed, so the built-in ones can be restored. */
 async function openRenamed() {
@@ -29,70 +16,106 @@ async function openRenamed() {
   return section;
 }
 
-describe("Settings Categories: a Remove or Restore question while the engine is asked", () => {
-  it("stays open on Esc and Keep during a pending Remove, then closes when the engine has taken it", async () => {
-    const { user, engine } = await openCategories();
-    const call = holdCall(engine.settingsPatch.bind(engine));
-    vi.spyOn(engine, "settingsPatch").mockImplementationOnce(call.call);
-    await user.click(screen.getByRole("button", { name: "Remove Fonts" }));
-    await flush();
-    await user.click(inDialog().getByRole("button", { name: "Remove" }));
+/** Remove Fonts confirmed, the engine's answer held. */
+async function removing() {
+  const section = await openCategories();
+  const held = holdCalls(section.engine, "settingsPatch");
+  await section.user.click(screen.getByRole("button", { name: "Remove Fonts" }));
+  await flush();
+  await section.user.click(button("Remove"));
+  return { ...section, held };
+}
+
+/** Restore confirmed, the engine's answer held. */
+async function restoring() {
+  const section = await openRenamed();
+  const held = holdCalls(section.engine, "settingsReset");
+  await section.user.click(screen.getByRole("button", { name: "Restore built-in categories" }));
+  await section.user.click(button("Restore"));
+  return { ...section, held };
+}
+
+describe("Settings Categories: a Remove question while the engine is asked", () => {
+  it("stays open on Esc and Keep, with Keep off, then closes when the engine has taken it", async () => {
+    const { user, held } = await removing();
 
     await user.keyboard("{Escape}");
-    await user.click(inDialog().getByRole("button", { name: "Keep" }));
+    await user.click(button("Keep"));
 
     expect(dialog()).not.toBeNull();
-    expect((inDialog().getByRole("button", { name: "Keep" }) as HTMLButtonElement).disabled).toBe(true);
-    call.resolve();
+    expect(button("Keep").disabled).toBe(true);
+    held.answer(0);
     await flush();
     expect(dialog()).toBeNull();
   });
 
-  it("shows a refusal that comes back late, and Keep works again after it", async () => {
-    const { user, engine } = await openCategories();
-    const call = holdCall(engine.settingsPatch.bind(engine));
-    vi.spyOn(engine, "settingsPatch").mockImplementationOnce(call.call);
-    await user.click(screen.getByRole("button", { name: "Remove Fonts" }));
-    await flush();
-    await user.click(inDialog().getByRole("button", { name: "Remove" }));
+  it("shows a refusal that comes back late, with Keep and Remove on and the focus inside", async () => {
+    const { user, held } = await removing();
     await user.keyboard("{Escape}");
 
-    call.reject(new Error("The engine left."));
+    held.refuse(0, LEFT);
     await flush();
 
-    expect(inDialog().getByRole("alert").textContent).toContain("Fonts was not removed.");
-    await user.click(inDialog().getByRole("button", { name: "Keep" }));
+    expect(inDialog().getByRole("alert").textContent).toBe("Fonts was not removed. The engine left.");
+    expect(button("Keep").disabled).toBe(false);
+    expect(button("Remove").disabled).toBe(false);
+    expect((screen.getByRole("alertdialog") as HTMLElement).contains(document.activeElement)).toBe(true);
+    await user.click(button("Keep"));
     expect(dialog()).toBeNull();
     expect(listed("Your categories")).toContain("Fonts");
   });
 
-  it("stays open on Esc and Keep during a pending Restore, then closes when the engine has taken it", async () => {
-    const { user, engine } = await openRenamed();
-    const call = holdCall(engine.settingsReset.bind(engine));
-    vi.spyOn(engine, "settingsReset").mockImplementationOnce(call.call);
-    await user.click(screen.getByRole("button", { name: "Restore built-in categories" }));
-    await user.click(inDialog().getByRole("button", { name: "Restore" }));
+  it("takes the old refusal away when Remove is pressed again, and shows a repeated one as a new alert", async () => {
+    const { user, held } = await removing();
+    held.refuse(0, LEFT);
+    await flush();
+    const first = inDialog().getByRole("alert");
+
+    await user.click(button("Remove"));
+
+    expect(inDialog().queryByRole("alert")).toBeNull();
+    held.refuse(1, LEFT);
+    await flush();
+    const second = inDialog().getByRole("alert");
+    expect(second.textContent).toBe("Fonts was not removed. The engine left.");
+    expect(second).not.toBe(first);
+  });
+});
+
+describe("Settings Categories: a Restore question while the engine is asked", () => {
+  it("stays open on Esc and Keep, with Keep off, then closes when the engine has taken it", async () => {
+    const { user, held } = await restoring();
 
     await user.keyboard("{Escape}");
-    await user.click(inDialog().getByRole("button", { name: "Keep" }));
+    await user.click(button("Keep"));
 
     expect(dialog()).not.toBeNull();
-    call.resolve();
+    expect(button("Keep").disabled).toBe(true);
+    held.answer(0);
     await flush();
     expect(dialog()).toBeNull();
   });
 
-  it("shows a Restore refusal that comes back late", async () => {
-    const { user, engine } = await openRenamed();
-    const call = holdCall(engine.settingsReset.bind(engine));
-    vi.spyOn(engine, "settingsReset").mockImplementationOnce(call.call);
-    await user.click(screen.getByRole("button", { name: "Restore built-in categories" }));
-    await user.click(inDialog().getByRole("button", { name: "Restore" }));
+  it("shows a refusal that comes back late, with Keep and Restore on and the focus inside", async () => {
+    const { user, held } = await restoring();
     await user.keyboard("{Escape}");
 
-    call.reject(new Error("The engine left."));
+    held.refuse(0, LEFT);
     await flush();
 
-    expect(inDialog().getByRole("alert")).toBeTruthy();
+    expect(inDialog().getByRole("alert").textContent).toBe("The engine left.");
+    expect(button("Keep").disabled).toBe(false);
+    expect(button("Restore").disabled).toBe(false);
+    expect((screen.getByRole("alertdialog") as HTMLElement).contains(document.activeElement)).toBe(true);
+  });
+
+  it("takes the old refusal away when Restore is pressed again", async () => {
+    const { user, held } = await restoring();
+    held.refuse(0, LEFT);
+    await flush();
+
+    await user.click(button("Restore"));
+
+    expect(inDialog().queryByRole("alert")).toBeNull();
   });
 });
