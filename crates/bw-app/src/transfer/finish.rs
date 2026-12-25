@@ -13,7 +13,7 @@ use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::halt::{app_failure, file_exists, folder_in_the_way, storage_halt};
+use crate::halt::{app_failure, file_exists, folder_in_the_way, gone, storage_halt};
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::Coverage;
@@ -74,7 +74,7 @@ impl Attempt<'_> {
         let jobs = &self.shared.jobs;
         jobs.apply(self.id, Event::BytesComplete, "transfer")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         let (verdict, _placing) = match self.verify(progress, prefix).await {
             Ok(judged) => judged,
             Err(halt) => return Err(self.release(prepared, halt).await),
@@ -150,10 +150,10 @@ impl Attempt<'_> {
         };
         jobs.apply_change(self.id, verified)
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         jobs.apply(self.id, Event::StepsSucceeded, "post-process")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         Ok(())
     }
 }

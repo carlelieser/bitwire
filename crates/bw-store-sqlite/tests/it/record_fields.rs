@@ -41,8 +41,9 @@ fn failed(job: &mut JobRecord) {
         retry_kind: None,
     });
     job.disk_full = Some(DiskFull {
-        volume: Label::cut("Backup"),
+        volume: Some(Label::cut("Backup")),
         needed_bytes: Some(1 << 40),
+        is_data_folder: false,
     });
     job.retry_at = Some(Timestamp(1_700_000_030));
 }

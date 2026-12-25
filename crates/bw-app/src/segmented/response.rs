@@ -17,7 +17,7 @@ use super::range_checks::{Verdict, piece};
 use super::received::Received;
 use super::segment::Segment;
 use crate::actor::Halt;
-use crate::halt::{protocol_failure, storage_halt};
+use crate::halt::{gone, protocol_failure, storage_halt};
 use crate::verify::computing;
 
 /// One connection's task: its job's shared parts, its segment, and what it read.
@@ -162,7 +162,7 @@ async fn ignore(fetch: &Fetch, mismatch: &Mismatch) -> Result<bool, Halt> {
         .jobs
         .update(fetch.job, keep, Vec::new())
         .await
-        .map_err(|_| Halt::Gone)?;
+        .map_err(gone)?;
     if is_ignored {
         fetch.range_checks.ignored(mismatch);
     } else {

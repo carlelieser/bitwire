@@ -59,7 +59,7 @@ impl AppError {
             | Self::Torrent(_)
             | Self::Adapter(_) => ErrorKind::InvalidInput,
             Self::Unsupported { .. } => ErrorKind::UnsupportedLocator,
-            Self::Storage(_) | Self::Credentials(_) => ErrorKind::Storage,
+            Self::Storage(_) | Self::Credentials(_) | Self::DataFolderFull { .. } => ErrorKind::Storage,
             Self::State(_) => ErrorKind::Internal,
             Self::Plugin(refusal) => Self::plugin_kind(refusal.kind),
             Self::Stopping => ErrorKind::Busy,

@@ -82,6 +82,13 @@ fn ended(error: &ClientError) -> Ended {
     }
 }
 
+fn is_no_space(error: &ClientError) -> bool {
+    let ClientError::Rpc(rpc) = error else {
+        return false;
+    };
+    rpc.data.get("storage").and_then(serde_json::Value::as_str) == Some("no_space")
+}
+
 /// The wording is the engine's reason; a connection says what failed.
 impl From<ClientError> for Failure {
     fn from(error: ClientError) -> Self {
@@ -92,6 +99,10 @@ impl From<ClientError> for Failure {
             ClientError::Io(io) | ClientError::NotSent(io) => io.to_string(),
             other => other.to_string(),
         };
-        Self::new(exit::status(ended(&error)), message)
+        let failure = Self::new(exit::status(ended(&error)), message);
+        if is_no_space(&error) {
+            return failure.hint("free some space on it, then try again.");
+        }
+        failure
     }
 }

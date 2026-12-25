@@ -32,6 +32,13 @@ impl Staged {
         self.waiting.restore();
     }
 
+    pub fn into_parts(self) -> (JobRecord, State, Vec<StateWrite>, Waiting) {
+        let mut writes = self.extra;
+        writes.extend(stored(&self.job, &self.before));
+        writes.extend(self.after);
+        (self.job, self.previous, writes, self.waiting)
+    }
+
     fn is_newly_complete(&self) -> bool {
         self.previous != State::Complete && self.job.state == State::Complete
     }
@@ -117,7 +124,7 @@ impl Jobs {
         writes.extend(ended.iter().copied().map(StateWrite::DeleteJob));
         if let Err(error) = self.write(writes).await {
             waiting.into_iter().for_each(Waiting::restore);
-            return Err(error.into());
+            return Err(error);
         }
         let jobs = self.publish_changes(changed, now);
         for job in ended {
@@ -147,7 +154,7 @@ impl Jobs {
         Ok(placed)
     }
 
-    fn publish_changes(&self, changed: Vec<(JobRecord, State)>, now: Reading) -> Vec<JobRecord> {
+    pub(super) fn publish_changes(&self, changed: Vec<(JobRecord, State)>, now: Reading) -> Vec<JobRecord> {
         let mut jobs = Vec::with_capacity(changed.len());
         for (job, previous) in changed {
             self.bandwidth.follow(&job);

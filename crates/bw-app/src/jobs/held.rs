@@ -24,6 +24,6 @@ impl Jobs {
 
 impl Held<'_> {
     pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
-        self.jobs.write(writes).await.map_err(AppError::from)
+        self.jobs.write(writes).await
     }
 }

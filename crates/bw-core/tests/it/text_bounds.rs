@@ -80,10 +80,7 @@ fn a_full_volumes_long_name_is_cut_and_named() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull {
-            volume: Label::cut("v".repeat(MAX_LABEL_BYTES + 1)),
-            needed_bytes: None,
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("v".repeat(MAX_LABEL_BYTES + 1)), None)),
         ..record(paused)
     };
 

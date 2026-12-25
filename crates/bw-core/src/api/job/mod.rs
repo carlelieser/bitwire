@@ -162,10 +162,17 @@ pub struct JobErrorView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DiskFullView {
-    /// The volume's label, else its mount point or drive.
-    pub volume: String,
+    /// The volume's label, else its mount point or drive; absent only when
+    /// `dataFolder` is set and its volume could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<String>,
     /// Bytes the download needs beyond what the volume had free; absent
-    /// when the size is unknown or the volume had room again.
+    /// when the size is unknown or the volume had room again, and always
+    /// when `dataFolder` is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needed_bytes: Option<u64>,
+    /// The disk that ran out is the one under Bitwire's own data, not the
+    /// download's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub data_folder: bool,
 }

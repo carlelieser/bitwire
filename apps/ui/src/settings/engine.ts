@@ -3,9 +3,10 @@
 
 import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
+import { fullReason } from "../engine/dataFolder";
 import { endSentence, engineData, isStale, LinkError, reasonOf, type Refusal, refusalOf, withoutStop } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
-import { plain, sentence, type Words } from "../i18n";
+import { message, plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
 import { folderRefusal, folderWords, isFolderRefusal, reasonWithoutKey } from "./folderRefusal";
@@ -45,10 +46,21 @@ function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
   return isLink ? endSentence(reason) : sentence("settings-save-refused-unlabelled", { reason });
 }
 
+function fullRefused(error: unknown, changes: SettingsPatchParams): string | undefined {
+  const reason = fullReason(error);
+  if (reason === undefined) {
+    return undefined;
+  }
+  const key = refusedKey(error, changes, reasonOf(error));
+  const setting = key === undefined ? undefined : settingLabel(key);
+  const opening = reason.charAt(0).toLocaleUpperCase() + reason.slice(1);
+  return setting === undefined ? message("engine-full-refused", { reason: opening }) : message("settings-save-full", { setting, reason });
+}
+
 /** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
   const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-  return folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
+  return fullRefused(error, changes) ?? folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
 }
 
 /** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */

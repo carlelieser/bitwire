@@ -23,6 +23,8 @@ pub const DATABASE: &str = "bitwire.db";
 pub const LOCK: &str = "engine.lock";
 /// The session token's name in the data folder.
 pub const TOKEN: &str = "rpc.token";
+/// The capture token's name in the data folder.
+pub const CAPTURE_TOKEN: &str = "rpc.capture.token";
 /// The endpoint record's name in the data folder.
 pub const ENDPOINT_RECORD: &str = "rpc.endpoint";
 
@@ -51,6 +53,12 @@ pub fn lock(data_dir: &Path) -> PathBuf {
 /// The session token, owner-only, rotated on every engine start.
 pub fn token(data_dir: &Path) -> PathBuf {
     data_dir.join(TOKEN)
+}
+
+/// The capture token, owner-only, rotated with the session token: it
+/// allows the `capture` scope and nothing more (ARCHITECTURE §9.1).
+pub fn capture_token(data_dir: &Path) -> PathBuf {
+    data_dir.join(CAPTURE_TOKEN)
 }
 
 /// Where the running engine wrote the endpoint it listens on, so a client

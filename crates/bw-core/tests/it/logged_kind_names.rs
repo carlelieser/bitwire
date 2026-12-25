@@ -35,7 +35,7 @@ fn every_storage_kind() -> Vec<StorageErrorKind> {
 /// Every state kind; a new one fails to compile here until it is listed.
 fn every_state_kind() -> Vec<StateErrorKind> {
     use StateErrorKind::{
-        Corrupt, InvalidQuery, Io, MissingParent, NewerSchema, PathNotUnicode, SchemaGap, Taken,
+        Corrupt, InvalidQuery, Io, MissingParent, NewerSchema, NoSpace, PathNotUnicode, SchemaGap, Taken,
     };
     let every = [
         MissingParent,
@@ -45,12 +45,13 @@ fn every_state_kind() -> Vec<StateErrorKind> {
         Corrupt,
         InvalidQuery,
         PathNotUnicode,
+        NoSpace,
         Io,
     ];
     for kind in every {
         match kind {
             MissingParent | Taken | NewerSchema | SchemaGap | Corrupt | InvalidQuery | PathNotUnicode
-            | Io => {}
+            | NoSpace | Io => {}
         }
     }
     every.to_vec()

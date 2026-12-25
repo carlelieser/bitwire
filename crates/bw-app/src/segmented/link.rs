@@ -17,7 +17,7 @@ use super::segment::{Hold, Segment};
 use crate::actor::Halt;
 use crate::caps::Permit;
 use crate::gateway::{Ask, Response};
-use crate::halt::protocol_failure;
+use crate::halt::{gone, protocol_failure};
 use crate::live::ConnectionStatus;
 
 /// What a running connection holds: its segment, what it read, and its
@@ -186,7 +186,7 @@ async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt
     jobs.update(fetch.job, keep, Vec::new())
         .await
         .map(drop)
-        .map_err(|_| Halt::Gone)
+        .map_err(gone)
 }
 
 /// What to ask for of `rest`: the piece it starts in, or all of it.

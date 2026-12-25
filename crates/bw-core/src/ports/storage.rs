@@ -229,8 +229,8 @@ pub enum StorageErrorKind {
     NotEmpty,
     /// A file, not a folder, is where a folder was asked for.
     NotADirectory,
-    /// Reading or writing the disk failed, as a store's I/O error or full
-    /// disk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).
+    /// Reading or writing the disk failed, as a store's I/O error does
+    /// (SQLite's `SQLITE_IOERR*`); a full disk is `NoSpace`.
     Io,
     Other,
 }

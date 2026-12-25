@@ -154,3 +154,41 @@ fn a_report_that_cannot_be_written_leaves_the_panic_as_it_was() {
     assert!(reports.list().is_err(), "the folder is a file");
     assert_eq!(previous_calls(), 1, "the hook before ours");
 }
+
+/// The files under `folder` whose bytes hold `needle`, by name.
+fn holding(folder: &Path, needle: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(holding(&path, needle));
+        }
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("a file");
+        if bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+        {
+            found.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    found
+}
+
+/// The capture token (ARCHITECTURE §9.1) reaches no report, even from a
+/// panic whose message holds it.
+#[test]
+fn a_token_in_a_panic_message_reaches_no_report() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let token = "c4ptur3-t0k3n-5e1f0d2a9b8c7e6f";
+    std::fs::write(bw_core::paths::capture_token(dir.path()), token).expect("the token");
+    let (reports, switch, _) = installed(dir.path());
+    switch.set(true);
+
+    panic_with(&format!("hello refused for {token}"));
+
+    assert_eq!(reports.list().expect("list the reports").len(), 1);
+    assert_eq!(holding(dir.path(), token), [bw_core::paths::CAPTURE_TOKEN]);
+}

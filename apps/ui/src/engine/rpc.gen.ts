@@ -583,14 +583,21 @@ export interface DiagnosticsResult {
  */
 export interface DiskFullView {
   /**
+   * The disk that ran out is the one under Bitwire's own data, not the
+   * download's.
+   */
+  dataFolder?: boolean;
+  /**
    * Bytes the download needs beyond what the volume had free; absent
-   * when the size is unknown or the volume had room again.
+   * when the size is unknown or the volume had room again, and always
+   * when `dataFolder` is set.
    */
   neededBytes?: number;
   /**
-   * The volume's label, else its mount point or drive.
+   * The volume's label, else its mount point or drive; absent only when
+   * `dataFolder` is set and its volume could not be read.
    */
-  volume: string;
+  volume?: string;
 }
 
 /**
@@ -782,6 +789,12 @@ export interface ErrorData {
    * `invalid_input`: a file of this name is already in the folder.
    */
   takenName?: string;
+  /**
+   * `storage` `no_space` from Bitwire's own database: the volume of its
+   * data folder, as `DiskFullView.volume` names one; absent when the
+   * engine could not tell.
+   */
+  volume?: string;
 }
 
 /**
@@ -2204,7 +2217,8 @@ export interface SameAdd {
 }
 
 /**
- * What a connection may call (ARCHITECTURE §9.1).
+ * What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:
+ * a token carries the set of them it may be granted.
  */
 export type Scope = "capture" | "read" | "control" | "admin";
 
@@ -2503,6 +2517,12 @@ export type Verification = "verified" | "signed" | "unsigned";
  */
 export interface ApiHelloParams {
   client: ClientInfo;
+  /**
+   * The scope asked for. The engine grants it if it is one the token
+   * may be granted, and refuses the hello if not; when absent or `null`,
+   * the token's default.
+   */
+  scope?: Scope;
   token: string;
   /**
    * API versions the client speaks.

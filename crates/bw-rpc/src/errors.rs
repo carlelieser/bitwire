@@ -3,8 +3,11 @@
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
-use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
+use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind, StorageErrorKind};
 use bw_core::text_bounds::TooLong;
+
+#[cfg(test)]
+mod data_folder_tests;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -51,6 +54,10 @@ fn fill(data: &mut ErrorData, error: &AppError) {
             data.job_id = Some(torrent.to_string());
         }
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::DataFolderFull { volume } => {
+            data.storage = Some(StorageErrorKind::NoSpace);
+            data.volume = volume.as_ref().map(|volume| volume.as_str().to_owned());
+        }
         AppError::Locked { key, layer, .. } => {
             data.locked = Some(SettingLocked {
                 key: key.clone(),

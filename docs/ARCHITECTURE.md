@@ -1723,13 +1723,14 @@ implementations where available.
   reports what happened to its checkpoint:
   `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
   commit's success value. The store's `rusqlite` error kind is mapped to a
-  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
-  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
-  worth telling apart, `permission_denied` for a refused or read-only
-  file, and `other` for anything else, corruption included. A commit
-  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  `StorageErrorKind`, with no path and no SQL: `no_space` for SQLite's
+  `SQLITE_FULL`, `io` for `SQLITE_IOERR*`, as a failing disk is a
+  distinct case worth telling apart, `permission_denied` for a refused or
+  read-only file, and `other` for anything else, corruption included. A
+  commit that erases nothing reports `NotNeeded`, sets no mark and runs no
   checkpoint. The engine logs `Failed` once, as
-  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind}`, so a full disk logs
+  `store_checkpoint_failed {kind: no_space}` and a SQLite I/O error logs
   `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
   the retry handles it. The store never clears the mark. Only the engine's
   scrub does: a truncate after a deletion empties the WAL, but the
@@ -1761,6 +1762,29 @@ implementations where available.
   index's merge (`optimize`) that a private download's delete makes costs
   about 50 ms and writes about the index's size at 100,000 rows; it stays,
   to be revisited past about 250,000 rows.
+- A store write that meets `SQLITE_FULL` is `StateErrorKind::NoSpace`
+  (#634); `SQLITE_IOERR*` stays `Io`, and a checkpoint that meets either
+  is only logged, as above. The engine names a full disk under the store
+  by the volume of the store's folder (`StatePort::folder`, asked of the
+  storage port), absent when it can't be read. A job's write the store
+  has no room for (its progress, a change of state, a retry's wait)
+  pauses it with `disk_full` and `DiskFull { volume, needed_bytes: None,
+  is_data_folder: true }`, stored as `jobs.disk_full_data_folder`; the
+  wire's `DiskFullView.dataFolder` is set for it alone, and it never
+  says the room needed. When the pause's own write has no room either,
+  the job is held paused in memory with no transfer: the engine keeps
+  the latest state per job (a newer one replaces an earlier), reads and
+  schedules each held job as it is held, and writes the held states
+  first, in the order they were made, ahead of the next write that
+  finds room. Resume is the person's, as for any `disk_full` pause. The
+  engine never stops, and a job never stays running. A restart applies
+  the last stored state, so a job held while running is queued again
+  ([§7.3](#73-resume-and-validation)). Shutdown tries the held states
+  once and logs `store_pending_lost {count}` when it can't. A person's
+  call that meets a full store is refused as `storage` `no_space`, with
+  `data.volume` naming the data folder's volume when it was read, and
+  nothing changes in memory; a read that meets it is refused the same,
+  without the volume.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.scrub-<schema>` with `VACUUM INTO` and opens that copy with
@@ -1976,22 +2000,37 @@ the file where it is.
 | Named pipe (owner-only DACL)           | Windows local clients       | Client SID check + session token       |
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
-The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
-it unlinks the name, a link or a FIFO itself and never what a link points to, and
-then makes a new owner-only file. On stop, after it stops accepting and before it
-releases `engine.lock`, the engine removes both by name in the same way. A file it
-can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
-Only the engine removes either file. A shell whose read of one is refused treats
-it as a leftover only once no process holds `engine.lock`; then Restart engine (or
-an automatic restart) starts the engine, whose start replaces it. While the lock
-is held, the refusal stands (#565).
+The engine writes two tokens on every start, before it listens, each 32
+random bytes in hex, owner-only, and replaced by the next start, so a token
+from an earlier start is refused: the session token, `<data_dir>/rpc.token`,
+which allows every scope, and the capture token, `<data_dir>/rpc.capture.token`,
+a different secret that allows `capture` alone. `api.hello` compares the token
+it is given with both, in full each time, and refuses any other token with the
+same `unauthorized` "invalid token". Scopes are not ordered: each token
+carries the set of scopes it may be granted and a default for a hello that
+asks for none. The session token may be granted `admin`, `read` or
+`capture`, by default `admin`; the capture token `capture` alone. A hello
+asking for a scope outside its token's set is refused `forbidden`. Local
+clients read `rpc.token` and have `admin` scope, except `bitwire-nmhost`,
+which reads only `rpc.capture.token`, with the check every client makes of
+the files the engine left (below), asks for `capture`, and reads the file
+again before each new connection, as a restarted engine has a new token. The
+host is not built yet: the engine hands out the capture scope, and no client
+asks for it.
 
-Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
-the `capture` scope.
+Each start replaces whatever is at `rpc.token`, `rpc.capture.token` and
+`rpc.endpoint`: it unlinks the name, a link or a FIFO itself and never what a
+link points to, and then makes a new owner-only file. On stop, after it stops
+accepting and before it releases `engine.lock`, the engine removes all three by
+name in the same way. A file it can't remove is logged as `client_file_left
+<name>` and doesn't fail the stop. Only the engine removes these files. A shell
+whose read of one is refused treats it as a leftover only once no process holds
+`engine.lock`; then Restart engine (or an automatic restart) starts the engine,
+whose start replaces it. While the lock is held, the refusal stands (#565).
 
-The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
-repaired at start, never loosened (`bw-private`). On Unix the folder is made
+The data folder, `rpc.token`, `rpc.capture.token` and `rpc.endpoint` are set
+owner-only at creation, repaired at start, never loosened (`bw-private`). On
+Unix the folder is made
 with mode `0700` and each file with `0600`, given to the call that makes it, so
 the umask can only take bits away; the folder is then set to `0700` exactly,
 whatever the umask took, and read back. On Windows each is made with a security
@@ -2003,7 +2042,7 @@ inherited from the folder above; files and folders later made in the data
 folder inherit those two entries. Paths given to those calls are made
 absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
 drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
-made the same way. Both files are made anew at every engine start, an earlier
+made the same way. Each file is made anew at every engine start, an earlier
 one removed first, never opened in place. On Unix a folder missing above the
 data folder is made `0755`, whatever the umask (so under a umask of `077` too,
 where clients before made it `0700`), and read back, so a umask of `002` does
@@ -2175,7 +2214,7 @@ there or when its handle is checked again, since the engine's start removes
 it; #594); it changes nothing and makes nothing, so a folder
 others may only read is read, and the engine started then repairs it, and a
 folder not there is read as no engine. Each file the engine left there,
-`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+`rpc.token`, `rpc.capture.token` and `rpc.endpoint`, is opened through the checked folder's
 handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
 hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
 what was opened is a regular file, the user's, and owner-only (`0600`, or the
@@ -2318,7 +2357,7 @@ Known limits:
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
-| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource`, `capture.*` |
+| `capture` | `api.hello`, `engine.status`, `job.add`, `capture.*`              |
 | `read`    | All read methods and `events.*`                                    |
 | `control` | `read` + job, queue, and limit mutations                           |
 | `admin`   | Everything                                                         |
@@ -2327,9 +2366,13 @@ Known limits:
 
 JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 (max 16 MiB); WebSocket carries one message per text frame. The first call on
-a connection **MUST** be `api.hello { token, client, versions }`; the engine
-answers with the selected API version (currently `1`), its own version, the
-connection's scope, and `methods`, or fails with `version_unsupported`.
+a connection **MUST** be `api.hello { token, client, versions, scope? }`; the
+engine answers with the selected API version (currently `1`), its own version,
+the connection's scope, and `methods`, or fails with `version_unsupported`.
+`scope` is the scope asked for: the engine grants it if it is in the token's
+set (§9.1) and refuses the hello `forbidden` if not; without it, or with
+`null`, it grants the token's default. A `scope` that is none of the four is
+`invalid_params`. A refused hello opens no session.
 The engine closes a connection on which no `api.hello` has succeeded
 within 10 s of its accept, on every platform; a refused hello does not
 stop that wait.
@@ -3470,7 +3513,7 @@ the frame limit (§9.2).
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, `revoked_certificate`, `revocation_unknown`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a setting that does not fit the other of its pair (`data.pair`: `{ keys, other: { key, value, source } }`, `other` being the key not written, or the second of `keys` when both are, with its value and `source`, a setting source as in `settings.get`; the message reads `{key} must not exceed {key} ({value} from your settings)`, the source being `your settings`, `the default`, `config.toml`, or the variable, flag, or policy); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `part_linked`, `not_empty`, `io`, `other`; the store names SQLite's `SQLITE_FULL` `no_space` and `SQLITE_IOERR*` `io`; a change the store has no room for is `no_space` with `data.volume`, the data folder's volume, when it was read); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -4703,7 +4746,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes, at most 8 times, past which the name is `download` |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
-| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
+| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope, through `rpc.capture.token`, which may be granted no other scope (a hello asking for another is refused), and accepts only the published extension IDs; the host is not built yet, while the engine's capture token and scope are. Until the capture filter on `job.add` (A-102 A4, slice C3) is built, `job.add` under `capture` takes every field, any folder and overwrite included; the host (C7) ships after it. Processes of the same user are not isolated from one another: one can read `rpc.token` as well, so the scope limits what a compromised extension reaches through the host, not what a hostile local process can do |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus the deprecated 6to4 `2002::/16` (RFC 7526), IPv4-compatible `::/96` (RFC 4291) and site-local `fec0::/10` (RFC 3879) blocks, and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own; the session's `ip_filter` is built from its exported ranges across the bridge, and tests read it back from libtorrent through accessors that only the adapter's `test-support` feature compiles, which `xtask check-bridge-symbols` confirms a release build lacks |

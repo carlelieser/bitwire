@@ -4,13 +4,14 @@ use bw_core::add_key::KeyRefusal;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::{PairRefusal, SettingLayer};
 use bw_core::api::{ConnectionLimit, ErrorField};
+use bw_core::bounded::Label;
 use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::locator::LocatorRule;
 use bw_core::path::PathError;
-use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StateErrorKind, StorageError};
 use bw_core::proxy::ProxyField;
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
@@ -20,10 +21,13 @@ use bw_core::time::Timestamp;
 
 use crate::torrent::TorrentRefusal;
 
+mod config;
 mod folder;
+mod full;
 mod kind;
 mod unsupported;
 
+pub use config::ConfigRefusal;
 pub use folder::FolderRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
@@ -125,6 +129,8 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// The store's disk is full, so nothing was changed.
+    DataFolderFull { volume: Option<Label> },
     /// A `plugin.*` call the plugin port refused.
     Plugin(PluginRefusal),
     /// The engine is stopping, so the work did not begin.
@@ -159,8 +165,12 @@ impl From<PluginRefusal> for AppError {
     }
 }
 
+/// No volume here: only the engine's jobs can read it.
 impl From<StateError> for AppError {
     fn from(error: StateError) -> Self {
+        if error.kind == StateErrorKind::NoSpace {
+            return Self::DataFolderFull { volume: None };
+        }
         Self::State(error)
     }
 }
@@ -198,6 +208,7 @@ impl fmt::Display for AppError {
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
+            Self::DataFolderFull { volume } => full::data_folder_full(formatter, volume.as_ref()),
             Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
             Self::Stopping => formatter.write_str("the engine is stopping"),
@@ -291,26 +302,5 @@ impl AppError {
             },
             other => other,
         }
-    }
-}
-
-/// Why `config.toml` is refused: where in the file, when that is known,
-/// and the key and the rule it breaks. It names no path, which the engine
-/// writes as its line's destination does, and quotes no value, which is
-/// the person's (A-123).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConfigRefusal {
-    /// The line and column, from 1, where the key is written.
-    pub at: Option<(usize, usize)>,
-    pub message: String,
-}
-
-impl fmt::Display for ConfigRefusal {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("config.toml: ")?;
-        if let Some((line, column)) = self.at {
-            write!(formatter, "line {line}, column {column}: ")?;
-        }
-        formatter.write_str(&self.message)
     }
 }

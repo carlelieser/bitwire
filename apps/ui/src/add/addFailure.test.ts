@@ -29,6 +29,13 @@ describe("addFailure", () => {
     expect(addFailure(new EngineError({ code: 1104, message: "directory must be an absolute path", data }))).toBe(words);
   });
 
+  it("says a full disk under Bitwire's data and asks to free some space", () => {
+    const data = { kind: "storage", storage: "no_space", volume: "Macintosh HD" } as const;
+    const full = new EngineError({ code: 1301, message: "Macintosh HD, where Bitwire keeps its data, is full", data });
+
+    expect(addFailure(full)).toBe("Bitwire couldn't add the downloads: Macintosh HD, where Bitwire keeps its data, is full. Free some space, then try again.");
+  });
+
   it("shows any other refusal as the engine sent it", () => {
     const folder = new EngineError({ code: 1104, message: "options.priority is odd", data: { kind: "invalid_input" } });
 

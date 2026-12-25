@@ -11,6 +11,7 @@ mod add_refusals;
 mod add_start;
 mod add_value_bounds;
 mod bulk;
+mod capture_scope;
 mod categories;
 mod checksums;
 mod command_bounds;

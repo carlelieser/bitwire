@@ -30,7 +30,8 @@ impl Engine {
     /// them, and those it skipped. A job a removal has marked is skipped,
     /// and paused as the removal lets it go, if it stays.
     pub async fn pause_all(&self) -> Result<Bulk<JobRecord>, AppError> {
-        let jobs = self.core.shared.jobs.state.jobs(None).await?;
+        let shared_jobs = &self.core.shared.jobs;
+        let jobs = shared_jobs.overlaid(shared_jobs.state.jobs(None).await?);
         let is_running =
             |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
         let ids: Vec<JobId> = jobs
@@ -149,6 +150,7 @@ impl Engine {
         if exit == Exit::Clean {
             link_logins::scrub::at_exit(&self.core.shared).await;
         }
+        self.core.shared.jobs.flush_held().await;
         // A job that is not logged as stopped reads as interrupted at the
         // next start, which is what a crash leaves.
         drop(log_stopped(&self.core.shared.jobs).await);

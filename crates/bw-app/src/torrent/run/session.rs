@@ -11,7 +11,7 @@ use bw_core::ports::{DomainEvent, StateWrite, SwarmEvent, SwarmJob, SwarmPort, S
 use super::tally::Tally;
 use super::{Parts, unfinished};
 use crate::actor::Halt;
-use crate::halt::{app_failure, protocol_failure, storage_halt};
+use crate::halt::{app_failure, gone, protocol_failure, storage_halt};
 use crate::torrent::announce::{AnnounceSources, Announcer, Figures, Step};
 use crate::transfer::{Attempt, stopped};
 
@@ -56,7 +56,7 @@ impl Attempt<'_> {
         let jobs = &self.shared.jobs;
         jobs.apply(self.id, Event::ProbeSucceeded, "swarm")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         if tally.is_done() {
             return Ok(());
         }

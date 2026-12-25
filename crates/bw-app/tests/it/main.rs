@@ -152,6 +152,7 @@ mod single_stream;
 mod stalled;
 mod start_warnings;
 mod stop;
+mod store_full;
 mod support;
 mod text_bounds;
 mod torrent_add;
