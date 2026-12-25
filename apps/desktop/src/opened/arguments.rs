@@ -7,7 +7,7 @@ use std::path::Path;
 use percent_encoding::percent_decode_str;
 use tauri::Url;
 
-use super::network::{is_network_location, is_refused_drive};
+use super::network::{is_network_location, is_refused_drive, network_file_name};
 
 /// An argument longer than this, in bytes, is neither a link nor a path.
 pub const ARGUMENT_LIMIT: usize = 32 * 1024;
@@ -73,6 +73,20 @@ pub fn arguments(argv: &[String]) -> Vec<Url> {
 pub fn arguments_on(argv: &[String], is_refused_drive: &dyn Fn(char) -> bool) -> Vec<Url> {
     given(argv)
         .filter_map(|argument| url_of(argument, is_refused_drive))
+        .collect()
+}
+
+/// The names of the files on another host a start's arguments gave, one per
+/// file, for the person to be told why each didn't open.
+pub fn refused_names(argv: &[String]) -> Vec<String> {
+    refused_names_on(argv, &is_refused_drive)
+}
+
+/// [`refused_names`], with `is_refused_drive` as for [`arguments_on`].
+pub fn refused_names_on(argv: &[String], is_refused_drive: &dyn Fn(char) -> bool) -> Vec<String> {
+    given(argv)
+        .filter(|argument| argument.len() <= ARGUMENT_LIMIT)
+        .filter_map(|argument| network_file_name(argument, is_refused_drive))
         .collect()
 }
 

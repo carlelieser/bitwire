@@ -22,6 +22,8 @@ export interface ShellDeps {
   desktop: DesktopPlan;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
+  /** Files on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
+  refusedNames?: readonly string[];
   /** A link the window asked the browser to open, as a sign-in's. */
   onOpenWebLink?: (url: string) => void;
 }
@@ -124,6 +126,11 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       return { text, isFromStart: false };
     },
     closeAddWindow: async () => record("closeAddWindow"),
+    onStartRefused: (listener) => {
+      const names = deps.refusedNames ?? [];
+      names.length > 0 && listener([...names]);
+      return () => undefined;
+    },
     closeLimitWindow: async () => record("closeLimitWindow"),
     onShowJob: (listener) => (jobListeners.add(listener), () => void jobListeners.delete(listener)),
     onShowView: (listener) => (viewListeners.add(listener), () => void viewListeners.delete(listener)),

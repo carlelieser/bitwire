@@ -12,9 +12,11 @@ mod arguments;
 mod list;
 mod network;
 
-pub use arguments::{ARGUMENT_LIMIT, arguments, arguments_on, is_device_name};
+pub use arguments::{
+    ARGUMENT_LIMIT, arguments, arguments_on, is_device_name, refused_names, refused_names_on,
+};
 pub use list::read_list;
-pub use network::is_network_location;
+pub use network::{is_network_location, network_file_name};
 
 /// The most text one start's arguments give, in bytes.
 pub const START_LIMIT: usize = 1024 * 1024;

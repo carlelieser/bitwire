@@ -1,14 +1,16 @@
-//! A start's lists: a pipe with no writer is not waited on, and a list's
-//! lines on another host are left out and counted.
+//! A start's lists and files on another host: a pipe with no writer is not
+//! waited on, a list's lines on another host are left out and counted, and
+//! a file on another host opens nothing and is named for the main window.
 
 use std::sync::Arc;
 
-use bitwire_desktop::add::{Destination, Pending};
-use bitwire_desktop::on_second_start;
+use bitwire_desktop::add::{Destination, Pending, Waiting};
+use bitwire_desktop::refusals::Refusals;
+use bitwire_desktop::{on_first_start, on_second_start};
 use tauri::Manager;
 
-use super::fakes::{FakeActivator, LINK, START, app};
-use super::heard::{Captured, path};
+use super::fakes::{FakeActivator, LINK, START, app, arguments};
+use super::heard::{Captured, heard, path, times};
 
 /// The open that waits for a writer never returns here, so the bound only
 /// ends a failing run; a passing one answers at once.
@@ -55,4 +57,47 @@ fn a_lists_lines_on_another_host_are_left_out_and_counted() {
         captured.written(),
         "bitwire: left out of the start's arguments, past 1 MiB or on another host: 4\n"
     );
+}
+
+/// Only each file's own name goes to the window, and nothing to a log line.
+#[test]
+fn a_file_on_another_host_opens_nothing_and_is_named_for_the_main_window() {
+    let captured = Captured::start();
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+    let (refused, requests) = (heard(&app, "start-refused"), heard(&app, "add-download"));
+
+    on_second_start(
+        app.handle(),
+        arguments(&[
+            START,
+            r"\\server\share\links.txt",
+            "file://host/share/notes.iso",
+            r"\\server\share",
+        ]),
+    );
+
+    assert_eq!(app.state::<Refusals>().take(), ["links.txt", "notes.iso"]);
+    assert_eq!((times(&refused), times(&requests)), (1, 0));
+    assert_eq!(
+        app.state::<Pending>().take(Destination::Sheet),
+        Waiting::default()
+    );
+    assert_eq!(captured.written(), "");
+}
+
+/// A first start's names wait for the main window's page, which takes them
+/// as it starts; a link given with them still waits for the dialog.
+#[test]
+fn a_first_starts_files_on_another_host_wait_for_the_main_window() {
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+
+    on_first_start(
+        app.handle(),
+        &arguments(&[START, LINK, r"\\server\share\links.txt"]),
+    );
+
+    assert_eq!(app.state::<Refusals>().take(), ["links.txt"]);
+    assert_eq!(app.state::<Pending>().take(Destination::Sheet).text, LINK);
 }

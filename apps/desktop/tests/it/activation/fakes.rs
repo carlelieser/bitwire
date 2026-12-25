@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bitwire_desktop::Dock;
 use bitwire_desktop::activation::{ARGUMENT, Activator, Observed, UrgencyHint, WindowActivator, ask_anew};
 use bitwire_desktop::add::Pending;
+use bitwire_desktop::refusals::Refusals;
 use bitwire_desktop::tray::Tray;
 use bw_core::ports::ClockPort;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -128,6 +129,7 @@ pub(super) fn app_without_windows(
     app.manage(Dock::default());
     app.manage(Tray::default());
     app.manage(Pending::default());
+    app.manage(Refusals::default());
     let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
     let clock: Arc<dyn ClockPort> = Arc::clone(clock) as _;
     app.manage(Activator::new(activator, clock));

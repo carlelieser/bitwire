@@ -13,6 +13,20 @@ pub fn is_network_location(text: &str, is_refused_drive: &dyn Fn(char) -> bool) 
         || Url::parse(text).is_ok_and(|url| is_network_url(&url, is_refused_drive))
 }
 
+/// The last component of a file on another host, as the person gave it:
+/// never the host, the share, or a folder. `None` when `text` is no network
+/// location, is a device, or names no file (`\\server\share`).
+pub fn network_file_name(text: &str, is_refused_drive: &dyn Fn(char) -> bool) -> Option<String> {
+    if !is_network_location(text, is_refused_drive) {
+        return None;
+    }
+    let below_root = match Url::parse(text) {
+        Ok(url) if url.scheme() == "file" => below_url_root(&url)?,
+        _ => below_path_root(text)?,
+    };
+    below_root.into_iter().last()
+}
+
 /// `\\server\share`, `\\?\UNC\server\share`, a device or volume path, and a
 /// path on a refused drive; either slash counts.
 fn is_network_path(text: &str, is_refused_drive: &dyn Fn(char) -> bool) -> bool {
@@ -41,6 +55,55 @@ fn is_network_url(url: &Url, is_refused_drive: &dyn Fn(char) -> bool) -> bool {
 fn is_other_host(url: &Url) -> bool {
     url.host_str()
         .is_some_and(|host| !host.is_empty() && !host.eq_ignore_ascii_case("localhost"))
+}
+
+/// The components of a `file:` URL below its host and share, or below its
+/// path's own root.
+fn below_url_root(url: &Url) -> Option<Vec<String>> {
+    if is_other_host(url) {
+        let segments = url
+            .path_segments()?
+            .map(|segment| percent_decode_str(segment).decode_utf8_lossy());
+        return Some(
+            segments
+                .skip(1)
+                .map(String::from)
+                .filter(|name| !name.is_empty())
+                .collect(),
+        );
+    }
+    let path = percent_decode_str(url.path()).decode_utf8_lossy();
+    let on_drive = path.strip_prefix('/').filter(|rest| drive_of(rest).is_some());
+    below_path_root(on_drive.unwrap_or(&path))
+}
+
+/// The components of a path below `\\server\share`, `\\?\UNC\server\share`
+/// or a drive; `None` for a device or volume path, or any other.
+fn below_path_root(text: &str) -> Option<Vec<String>> {
+    let text = text.replace('/', "\\");
+    let (rest, root) = if let Some(rest) = strip_prefix_ignoring_case(&text, "\\\\?\\UNC\\") {
+        (rest, 2)
+    } else if let Some(rest) = text
+        .strip_prefix("\\\\?\\")
+        .or_else(|| text.strip_prefix("\\\\.\\"))
+    {
+        drive_of(rest)?;
+        (rest, 1)
+    } else if let Some(rest) = text.strip_prefix("\\\\") {
+        (rest, 2)
+    } else {
+        drive_of(&text)?;
+        (text.as_str(), 1)
+    };
+    let components = rest.split('\\').filter(|component| !component.is_empty());
+    Some(components.skip(root).map(str::to_owned).collect())
+}
+
+fn strip_prefix_ignoring_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = text.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| text.get(prefix.len()..))
+        .flatten()
 }
 
 /// The drive letter a path starts with, as `C:`.

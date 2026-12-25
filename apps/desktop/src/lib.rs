@@ -22,6 +22,7 @@ pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
 pub mod qa_webdriver;
+pub mod refusals;
 pub mod session;
 pub mod settings_file;
 pub mod settings_window;
@@ -78,6 +79,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(refusals::Refusals::default())
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
             std::sync::Arc::new(link::TokioClock),
@@ -98,6 +100,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         settings_window::open_settings,
         limit_window::close_limit,
         add::window::take_add_text,
+        refusals::take_start_refusals,
         add::window::close_add,
         choose_folder,
         choose_plugin_package,
