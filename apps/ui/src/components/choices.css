@@ -180,6 +180,10 @@
   border-radius: var(--radius-sm);
 }
 
+.bw-segmented[data-disabled] {
+  opacity: 0.5;
+}
+
 .bw-segment {
   position: relative;
 }

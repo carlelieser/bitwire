@@ -22,6 +22,8 @@ export interface ShellDeps {
   desktop: DesktopPlan;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
+  /** Files on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
+  refusedNames?: readonly string[];
   /** A link the window asked the browser to open, as a sign-in's. */
   onOpenWebLink?: (url: string) => void;
 }
@@ -70,6 +72,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const jobListeners = new Set<(id: string) => void>();
   const setupListeners = new Set<() => void>();
   let waiting = deps.addText;
+  const refused = [...(deps.refusedNames ?? [])];
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
@@ -121,9 +124,15 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     takeAddText: async () => {
       const text = waiting;
       waiting = "";
-      return text;
+      return { text, isFromStart: false };
     },
     closeAddWindow: async () => record("closeAddWindow"),
+    /** Each name is handed out once, to the first window that asks, as the shell's are. */
+    onStartRefused: (listener) => {
+      const names = refused.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
     closeLimitWindow: async () => record("closeLimitWindow"),
     onShowJob: (listener) => (jobListeners.add(listener), () => void jobListeners.delete(listener)),
     onShowView: (listener) => (viewListeners.add(listener), () => void viewListeners.delete(listener)),

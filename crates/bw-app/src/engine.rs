@@ -120,6 +120,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
+    /// The turns every view takes to read whole.
+    pub(crate) rebuilds: crate::views::Rebuilds,
 }
 
 /// The running engine. Cloning shares it.
@@ -145,6 +147,7 @@ impl Core {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
+            rebuilds: crate::views::Rebuilds::new(),
         }
     }
 }

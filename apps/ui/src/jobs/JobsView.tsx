@@ -84,7 +84,7 @@ export function JobsView(props: JobsViewProps) {
   const resumeAll = () => (props.isDimmed() ? undefined : resumeAllRunner(api)());
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
-    move: (params) => void sendMove(api, params),
+    move: (params) => void sendMove(api, params, { nameOf: dialogs.handlers.nameOf }),
   };
   const chosen = createSelected(table, data.refresh, props.selection);
   const focus = createSearchFocus(table, chosen, search);

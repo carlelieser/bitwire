@@ -139,7 +139,7 @@ describe("sendMove", () => {
   it("sends job.move as given", async () => {
     const { api: engine, calls } = api(() => Promise.resolve({ jobs: [], changedCount: 2, skippedCount: 0 }));
     const queue = new ToastQueue();
-    await sendMove(engine, { ids: ["a", "b"], before: "c" }, queue);
+    await sendMove(engine, { ids: ["a", "b"], before: "c" }, { queue });
 
     expect(calls).toEqual([["job.move", { ids: ["a", "b"], before: "c" }]]);
     expect(queue.items).toEqual([]);
@@ -148,8 +148,8 @@ describe("sendMove", () => {
   it("says what could not be moved and why", async () => {
     const { api: engine } = api(() => Promise.reject(new Error("no job a")));
     const queue = new ToastQueue();
-    await sendMove(engine, { ids: ["a"], to: "bottom" }, queue);
-    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, queue);
+    await sendMove(engine, { ids: ["a"], to: "bottom" }, { queue });
+    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, { queue });
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move the download: no job a", "Bitwire couldn't move 2 downloads: no job a"]);
   });

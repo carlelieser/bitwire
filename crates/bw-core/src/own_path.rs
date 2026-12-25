@@ -1,7 +1,10 @@
-//! A path of Bitwire's own, and the two ways a line names one (A-123):
-//! in full on stderr, for the person at their own terminal, and with the
-//! home folder written as `~` (`%USERPROFILE%` on Windows) in the log, so
-//! no account name gets in (FEATURES F-7.3).
+//! A path of Bitwire's own, and the three ways a line names one (A-123,
+//! A-140): in full on stderr, for the person at their own terminal; with
+//! the home folder written as `~` (`%USERPROFILE%` on Windows) in the log,
+//! so no account name gets in (FEATURES F-7.3); and by its folder's role,
+//! with no path at all, on a stderr that is no terminal, which whatever
+//! reads it may keep as a log. A client that started the engine names the
+//! folders it asked for in their place ([`in_full`]).
 //!
 //! An [`OwnPath`] is one of the engine's roots, which [`Roots`] holds,
 //! or a root joined with a name fixed in the code. The roots come only
@@ -9,8 +12,10 @@
 //! process's folder settings: whatever is passed as the data or config
 //! folder is an own folder, by definition (A-150).
 //!
-//! No path is resolved: a folder given through a link to the home folder
-//! is not seen to be in it.
+//! No path is resolved here: a folder given through a link to the home
+//! folder is not seen to be in it. The engine, which names its data
+//! folder by the path it resolves to (ARCHITECTURE §9.1), also gives the
+//! home folder's resolved path ([`Home::resolved_by`]).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -18,37 +23,15 @@ use std::path::{Path, PathBuf};
 use crate::location::Location;
 use crate::paths::{self, Endpoint};
 
+mod home;
+mod named;
 mod style;
 #[cfg(test)]
 mod tests;
 
+pub use self::home::Home;
+pub use self::named::{CONFIG_FOLDER, DATA_FOLDER, in_full};
 pub use self::style::{Style, in_home};
-
-/// The person's home folder, which the log never spells out.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct Home(Option<PathBuf>);
-
-impl Home {
-    /// `path`, as the platform gives it (`dirs::home_dir`). One that is not
-    /// absolute, or is a root such as `/`, is none: no folder of Bitwire's
-    /// is told apart by being under it.
-    pub fn new(path: Option<PathBuf>) -> Self {
-        let is_folder = |path: &PathBuf| {
-            path.is_absolute()
-                && path
-                    .components()
-                    .any(|part| matches!(part, std::path::Component::Normal(_)))
-        };
-        Self(path.filter(is_folder))
-    }
-}
-
-/// Never the folder: it names the account.
-impl fmt::Debug for Home {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Home(..)")
-    }
-}
 
 /// The engine's own roots, made once from where the engine lives.
 #[derive(Clone, PartialEq, Eq)]
@@ -82,12 +65,18 @@ impl Roots {
 
     /// The data folder.
     pub fn data(&self) -> OwnPath {
-        self.own(&self.data)
+        self.own(&self.data, Root::Data)
     }
 
-    /// The folder `config.toml` is read from.
+    /// The folder `config.toml` is read from: the data folder's role when
+    /// it is the data folder.
     pub fn config(&self) -> OwnPath {
-        self.own(&self.config)
+        let root = if self.config == self.data {
+            Root::Data
+        } else {
+            Root::Config
+        };
+        self.own(&self.config, root)
     }
 
     /// Where the engine listens: its socket, or its pipe's name, in full.
@@ -98,17 +87,27 @@ impl Roots {
     pub fn endpoint(&self) -> OwnPath {
         OwnPath {
             logged_as: Some(self.record.clone()),
-            ..self.own(&self.endpoint)
+            ..self.own(&self.endpoint, Root::Endpoint)
         }
     }
 
-    fn own(&self, path: &Path) -> OwnPath {
+    fn own(&self, path: &Path, root: Root) -> OwnPath {
         OwnPath {
             path: path.to_path_buf(),
             logged_as: None,
             home: self.home.clone(),
+            root,
+            names: Vec::new(),
         }
     }
+}
+
+/// Which root an own path is in, which names it on a line with no path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Root {
+    Data,
+    Config,
+    Endpoint,
 }
 
 /// Roots hold the person's folders: written as the log writes them.
@@ -130,6 +129,9 @@ pub struct OwnPath {
     /// For the endpoint, the record the log names in its place.
     logged_as: Option<PathBuf>,
     home: Home,
+    root: Root,
+    /// The names joined on the root, in order.
+    names: Vec<&'static str>,
 }
 
 impl OwnPath {
@@ -146,10 +148,14 @@ impl OwnPath {
             self.logged_as.is_none(),
             "nothing is joined on the endpoint: it is not a folder"
         );
+        let mut names = self.names.clone();
+        names.push(name);
         Self {
             path: self.path.join(name),
             logged_as: None,
             home: self.home.clone(),
+            root: self.root,
+            names,
         }
     }
 
@@ -170,11 +176,28 @@ impl OwnPath {
         }
     }
 
+    /// By its root's role and the names joined on it: no path at all.
+    fn unnamed(&self) -> String {
+        let root = match self.root {
+            Root::Data => DATA_FOLDER,
+            Root::Config => CONFIG_FOLDER,
+            Root::Endpoint => {
+                return format!("the endpoint {} in {DATA_FOLDER} records", paths::ENDPOINT_RECORD);
+            }
+        };
+        if self.names.is_empty() {
+            root.to_owned()
+        } else {
+            format!("{} in {root}", self.names.join("/"))
+        }
+    }
+
     /// `path` with the home folder as its mark.
     fn home_marked(&self, path: &Path) -> String {
         let path = path.to_string_lossy();
-        let home = self.home.0.as_deref().map(Path::to_string_lossy);
-        home.and_then(|home| in_home(&path, &home, Style::HOST))
+        self.home
+            .paths()
+            .find_map(|home| in_home(&path, &home.to_string_lossy(), Style::HOST))
             .unwrap_or_else(|| path.into_owned())
     }
 }
@@ -200,6 +223,9 @@ pub enum Form {
     Logged,
     /// stderr, for the person at their own terminal: in full.
     Full,
+    /// stderr that is no terminal, which whatever reads it may keep as a
+    /// log: by role, `engine.db in the data folder`, with no path at all.
+    Unnamed,
 }
 
 /// An own path as one form writes it.
@@ -213,26 +239,33 @@ impl fmt::Display for Shown<'_> {
         match self.form {
             Form::Logged => write!(formatter, "{}", self.path),
             Form::Full => write!(formatter, "{}", self.path.full().display()),
+            Form::Unnamed => formatter.write_str(&self.path.unnamed()),
         }
     }
 }
 
 /// A line that names own paths. Its `Display` is the log's copy;
-/// [`OwnLine::terminal`] is stderr's.
+/// [`OwnLine::on_stderr`] is stderr's.
 pub trait OwnLine {
     fn write_line(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result;
 
-    /// The line for stderr: each own path in full.
-    fn terminal(&self) -> Terminal<'_, Self> {
-        Terminal(self)
+    /// The line for the person at their own terminal: each own path in full.
+    fn terminal(&self) -> OnStderr<'_, Self> {
+        OnStderr(self, Form::Full)
+    }
+
+    /// The line for stderr: each own path in full when it is a terminal,
+    /// else by its role, with no path ([`Form::Unnamed`]).
+    fn on_stderr(&self, is_terminal: bool) -> OnStderr<'_, Self> {
+        OnStderr(self, if is_terminal { Form::Full } else { Form::Unnamed })
     }
 }
 
 /// A line written for stderr.
-pub struct Terminal<'a, T: ?Sized>(&'a T);
+pub struct OnStderr<'a, T: ?Sized>(&'a T, Form);
 
-impl<T: OwnLine + ?Sized> fmt::Display for Terminal<'_, T> {
+impl<T: OwnLine + ?Sized> fmt::Display for OnStderr<'_, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.write_line(formatter, Form::Full)
+        self.0.write_line(formatter, self.1)
     }
 }

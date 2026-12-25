@@ -51,9 +51,12 @@ async fn a_file_only_in_the_data_folder_is_not_read_and_is_left_where_it_is() {
     assert_eq!(per_job, 8, "the default");
     let old = config.data_dir().join("config.toml");
     assert!(old.is_file(), "the file stays");
-    assert!(said.contains(&format!("{} is not read", old.display())), "{said}");
-    let current = config.config_dir().join("config.toml");
-    assert!(said.contains(&current.display().to_string()), "{said}");
+    let notice = "notice: config.toml in the data folder is not read; \
+                  settings come from config.toml in the config folder";
+    assert!(
+        said.contains(notice),
+        "named by their folders off a terminal: {said}"
+    );
 }
 
 #[tokio::test]

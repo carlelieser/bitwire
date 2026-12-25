@@ -8,9 +8,13 @@
 
 mod added;
 mod limits;
+mod limits_paused;
 mod logged_lines;
 mod plugins;
+mod restarting;
+mod resynced;
 mod support;
+mod updating;
 
 use std::sync::Arc;
 

@@ -1,5 +1,6 @@
 // The add dialog in a window of its own, for when the main window is hidden
-// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows.
+// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows;
+// a start's files that aren't on this computer are told here too.
 
 import { createMemo, Show } from "solid-js";
 
@@ -18,6 +19,7 @@ import { AddDialog } from "./AddDialog";
 import { createDropTarget } from "./drop";
 import { DropHint } from "./DropHint";
 import { receiveAddRequests } from "./incoming";
+import { showStartRefusals } from "./refused";
 import { createAddSession } from "./session";
 import { reportAdded } from "./standalone";
 
@@ -30,6 +32,7 @@ export interface AddWindowProps {
 
 export function AddWindow(props: AddWindowProps) {
   const engine = createConnection(props.transport);
+  showStartRefusals(props.shell);
   /** The last session, so the dialog and what was typed stay while the engine is away. */
   const session = createMemo<EngineInfo | undefined>((previous) => {
     const current = engine.connection();

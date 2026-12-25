@@ -28,6 +28,7 @@ bw-adapter-fs.workspace = true
 bw-adapter-os.workspace = true
 bw-adapter-digest.workspace = true
 bw-plugin-host.workspace = true
+bw-private.workspace = true
 semver = "1"
 dirs = "7"
 getrandom = "0.4"
@@ -49,6 +50,10 @@ sha2 = "0.11"
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util", "time"] }
 url = "2"
+
+[target.'cfg(unix)'.dev-dependencies]
+# Sets a test process's umask, as an account's own may be.
+rustix = { version = "1", features = ["process"] }
 
 [[bench]]
 name = "boot"

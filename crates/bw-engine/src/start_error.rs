@@ -4,7 +4,10 @@
 //! as `~` (FEATURES F-7.3). [`OwnLine::terminal`] is the line for the
 //! person at their own terminal, with each path in full. Either way an
 //! error beneath it is named by its kind, and `config.toml`'s content is
-//! never quoted.
+//! never quoted. On a stderr that is no terminal, which whatever reads it
+//! may keep as a log, no path is named at all: each own path is named by
+//! its folder's role ([`StartError::for_stderr`], A-140), and so is every
+//! path in the marked line's reason, which a client fills in.
 
 use std::fmt;
 use std::io;
@@ -13,9 +16,23 @@ use bw_core::exit::{self, Refusal};
 use bw_core::own_path::{Form, OwnLine, OwnPath};
 use bw_core::ports::{StateError, StateErrorKind};
 
+use crate::data_folder::FolderRefusal;
+
 pub enum StartError {
     /// Another engine holds the data folder's lock.
     AlreadyRunning(OwnPath),
+    /// The data folder is another user's, or cannot be kept owner-only;
+    /// `path` is the one asked for, shown only to a person.
+    DataFolder {
+        path: OwnPath,
+        refusal: FolderRefusal,
+    },
+    /// The data folder could not be made, or its protection had; `path`
+    /// is the one asked for, shown only to a person.
+    DataFolderNotMade {
+        path: OwnPath,
+        source: io::Error,
+    },
     Io {
         action: &'static str,
         path: OwnPath,
@@ -26,7 +43,8 @@ pub enum StartError {
     /// names which.
     Settings(String),
     /// `config.toml` is not TOML, or holds a value this engine refuses.
-    ConfigFile(ConfigFileRefusal),
+    /// Boxed, so the error stays small to return.
+    ConfigFile(Box<ConfigFileRefusal>),
     /// The managed policy cannot be read or holds a value the engine
     /// refuses; the reason names where.
     Policy(String),
@@ -69,6 +87,15 @@ impl OwnLine for StartError {
                     dir.shown(form)
                 )
             }
+            Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.role_text()),
+            Self::DataFolderNotMade { path, source } => {
+                write!(
+                    formatter,
+                    "could not create {}: {}",
+                    path.shown(form),
+                    source.kind()
+                )
+            }
             Self::Io { action, path, source } => {
                 write!(
                     formatter,
@@ -89,7 +116,8 @@ impl OwnLine for StartError {
 }
 
 impl StartError {
-    /// The reason alone, without the kind's words, for a refusal that has one.
+    /// The reason alone, without the kind's words, for a refusal that has
+    /// one.
     fn write_reason(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
         match self {
             Self::Settings(reason) | Self::Policy(reason) => formatter.write_str(reason),
@@ -100,6 +128,7 @@ impl StartError {
                 }
                 formatter.write_str(&refusal.message)
             }
+            Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.reason()),
             other => other.write_line(formatter, form),
         }
     }
@@ -110,14 +139,18 @@ impl StartError {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
             Self::Settings(_) | Self::ConfigFile(_) => exit::INVALID_SETTINGS,
             Self::Policy(_) => exit::INVALID_POLICY,
+            Self::DataFolder { refusal, .. } => refusal.exit_code(),
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }
     }
 
     /// The refusal as `bitwired` writes it on stderr for a client to read:
-    /// its kind, and the reason without the kind's words, each path in
-    /// full. A client reads the kind, never a path out of the reason.
+    /// its kind, and the reason without the kind's words, each own path by
+    /// its folder's role, as the line is written whether or not stderr is
+    /// a terminal. A client reads the kind, never a path out of the reason,
+    /// and names the folders it asked for in the roles' place
+    /// (`own_path::in_full`).
     pub fn refused(&self) -> exit::Refused {
         let kind = match self {
             Self::ConfigFile(_) => Some(Refusal::InvalidConfigFile),
@@ -128,14 +161,28 @@ impl StartError {
             reason: Reason(self).to_string(),
         }
     }
+
+    /// The refusal as `bitwired` says it on stderr, after the marked line.
+    /// A path is named only when stderr is a terminal, a person who
+    /// started `bitwired` themselves (and who may keep that terminal as a
+    /// log, their own choice): the data folder's refusal in Product's
+    /// sentence, every other line with its paths in full (A-123).
+    /// Collected by a service manager or a client it is a log, so each own
+    /// path is named by its folder's role (A-140).
+    pub fn for_stderr(&self, is_terminal: bool) -> String {
+        match self {
+            Self::DataFolder { path, refusal } if is_terminal => refusal.sentence(path.full()),
+            other => other.on_stderr(is_terminal).to_string(),
+        }
+    }
 }
 
-/// A refusal's reason, with each path in full.
+/// A refusal's reason, each own path by its folder's role.
 struct Reason<'a>(&'a StartError);
 
 impl fmt::Display for Reason<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.write_reason(formatter, Form::Full)
+        self.0.write_reason(formatter, Form::Unnamed)
     }
 }
 
@@ -143,4 +190,75 @@ impl std::error::Error for StartError {}
 
 pub(crate) fn io_error(action: &'static str, path: OwnPath) -> impl FnOnce(io::Error) -> StartError {
     move |source| StartError::Io { action, path, source }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::EngineConfig;
+
+    const PATH: &str = "/home/me/.local/share/bitwire";
+
+    #[test]
+    fn a_folder_not_made_or_held_names_its_path_only_on_a_terminal() {
+        let own = || EngineConfig::for_data_dir(PathBuf::from(PATH)).roots().data();
+        let held = || StartError::AlreadyRunning(own());
+        let not_made = || StartError::DataFolderNotMade {
+            path: own(),
+            source: io::Error::from(io::ErrorKind::PermissionDenied),
+        };
+        let denied = io::ErrorKind::PermissionDenied;
+
+        for error in [held(), not_made()] {
+            assert!(!error.for_stderr(false).contains(PATH), "{error:?}");
+            assert!(!error.refused().line().contains(PATH), "{error:?}");
+        }
+        assert_eq!(
+            held().for_stderr(true),
+            format!("another engine is already running with {PATH}")
+        );
+        assert_eq!(
+            not_made().for_stderr(true),
+            format!("could not create {PATH}: {denied}")
+        );
+        assert_eq!(
+            not_made().for_stderr(false),
+            format!("could not create the data folder: {denied}")
+        );
+    }
+
+    #[test]
+    fn a_file_refused_or_not_opened_is_named_by_its_folder_off_a_terminal() {
+        let roots = || EngineConfig::for_data_dir(PathBuf::from(PATH)).roots();
+        let denied = io::ErrorKind::PermissionDenied;
+        let not_opened = StartError::Io {
+            action: "open",
+            path: roots().data().join(bw_core::paths::DATABASE),
+            source: io::Error::from(denied),
+        };
+        let refused_file = StartError::ConfigFile(Box::new(ConfigFileRefusal {
+            file: roots().config().join(bw_core::paths::CONFIG_FILE),
+            at: Some((2, 5)),
+            message: "expected a value".to_owned(),
+        }));
+        let database = std::path::Path::new(PATH).join(bw_core::paths::DATABASE);
+
+        assert_eq!(
+            not_opened.for_stderr(false),
+            format!("could not open bitwire.db in the data folder: {denied}")
+        );
+        assert_eq!(
+            not_opened.for_stderr(true),
+            format!("could not open {}: {denied}", database.display())
+        );
+        assert_eq!(
+            refused_file.for_stderr(false),
+            "invalid settings: config.toml in the data folder: line 2, column 5: expected a value"
+        );
+        for error in [not_opened, refused_file] {
+            assert!(!error.refused().line().contains(PATH), "{error:?}");
+        }
+    }
 }

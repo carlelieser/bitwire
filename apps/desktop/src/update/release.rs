@@ -63,10 +63,12 @@ impl Package {
         &self.update.version
     }
 
-    /// Keeps the package in `folder`, in place of any other.
+    /// Keeps the package in `folder`, in place of any other. The folder
+    /// above it, the data folder, is the engine's to make (ARCHITECTURE
+    /// §9.1): when it is not there yet, nothing is kept.
     pub fn save(&self, folder: &Path) -> std::io::Result<()> {
         discard(folder)?;
-        std::fs::create_dir_all(folder)?;
+        std::fs::create_dir(folder)?;
         std::fs::write(folder.join(PACKAGE_FILE), &self.bytes)?;
         std::fs::write(folder.join(RELEASE_FILE), self.update.raw_json.to_string())
     }
