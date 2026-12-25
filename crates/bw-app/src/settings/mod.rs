@@ -5,6 +5,7 @@
 
 mod bounds;
 mod categories;
+mod changed;
 mod conflicts;
 mod entries;
 mod keys;
@@ -14,6 +15,7 @@ mod parse;
 mod password;
 mod policy;
 mod proxy;
+mod stored;
 mod table;
 mod values;
 mod view;
@@ -33,8 +35,10 @@ pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers, NotPrivate};
+use pairs::{Effect, warnings};
 pub(crate) use parse::allowed_reason;
 pub(crate) use password::{PasswordFacts, ProxyPassword, settle_at_start};
+use stored::{Edit, Stored};
 pub(crate) use values::{folder_problem, folder_reason};
 use values::{invalid, refused_value, usable_folder};
 use view::view;
@@ -48,10 +52,28 @@ pub fn refusal_of(key: &str, value: &Value) -> Option<AppError> {
     Some(refused_value(key, refusal))
 }
 
-/// The settings in effect and where each value comes from.
+/// The settings in effect, where each value comes from, and what the
+/// stored values left out of them.
 struct Effective {
     settings: Arc<Settings>,
     sources: SettingSources,
+    start_warnings: Vec<StartWarning>,
+}
+
+struct Next {
+    settings: Settings,
+    sources: SettingSources,
+    start_warnings: Vec<StartWarning>,
+}
+
+impl Next {
+    fn new(effect: Effect, stored: &Stored, layers: &Resolved) -> Self {
+        Self {
+            start_warnings: warnings(&stored.held, &effect.aside),
+            sources: layers.sources(&stored.values),
+            settings: effect.settings,
+        }
+    }
 }
 
 /// The settings in effect each time they are read, for work that outlives
@@ -70,11 +92,10 @@ pub(crate) struct LiveSettings {
     layers: Resolved,
     /// The stored values by key; held for a whole change, so the stored
     /// values and the ones in effect match.
-    stored: Mutex<Map<String, Value>>,
+    stored: Mutex<Stored>,
     /// `telemetry.crash_reports` in effect, told to each change.
     crash_reports: watch::Sender<bool>,
-    /// What the load left out, for `settings.get`.
-    start_warnings: Vec<StartWarning>,
+    config_warning: Option<StartWarning>,
 }
 
 impl LiveSettings {
@@ -87,20 +108,21 @@ impl LiveSettings {
         let config_warning = layers.file.as_ref().and_then(ConfigFile::start_warning);
         let mut layers = Resolved::new(defaults, layers)?;
         layers.build(&Map::new())?;
-        let mut stored = read_stored(jobs, &layers).await?;
-        let start_warnings = config_warning
-            .into_iter()
-            .chain(layers.settle(&mut stored)?)
-            .collect();
-        let settings = Arc::new(layers.effective(&stored)?);
-        let sources = layers.sources(&stored);
-        let crash_reports = watch::Sender::new(settings.crash_reports);
+        let mut values = read_stored(jobs, &layers).await?;
+        let held = layers.settle(&mut values)?;
+        let stored = Stored { values, held };
+        let next = Next::new(layers.effective(&stored.values)?, &stored, &layers);
+        let crash_reports = watch::Sender::new(next.settings.crash_reports);
         Ok(Self {
-            current: Arc::new(RwLock::new(Effective { settings, sources })),
+            config_warning,
+            current: Arc::new(RwLock::new(Effective {
+                settings: Arc::new(next.settings),
+                sources: next.sources,
+                start_warnings: next.start_warnings,
+            })),
             layers,
             stored: Mutex::new(stored),
             crash_reports,
-            start_warnings,
         })
     }
 
@@ -117,7 +139,12 @@ impl LiveSettings {
         let current = self.current.read().expect("settings lock");
         SettingsView {
             policy: self.layers.policy(),
-            start_warnings: self.start_warnings.clone(),
+            start_warnings: self
+                .config_warning
+                .iter()
+                .chain(&current.start_warnings)
+                .cloned()
+                .collect(),
             ..view(&current.settings, current.sources.clone(), password)
         }
     }
@@ -130,16 +157,22 @@ impl LiveSettings {
         for name in changes.keys() {
             self.layers.check_changeable(name)?;
         }
-        let mut next_stored = stored.clone();
-        next_stored.extend(changes.clone());
-        let next = self.layers.change(&self.get(), &next_stored)?;
+        let edit = Edit {
+            set: changes,
+            removed: Vec::new(),
+        };
+        let next_stored = stored.after(&edit);
+        let effect = self
+            .layers
+            .change(&self.get(), &next_stored.values, &edit.keys())?;
         let storage = shared.storage.as_ref();
         if patch.default_dir.is_some() {
-            usable_folder(storage, &next.default_dir).await?;
+            usable_folder(storage, &effect.settings.default_dir).await?;
         }
-        categories::usable_folders(storage, patch, &next.categories).await?;
-        let next = (next, self.layers.sources(&next_stored));
-        self.apply(shared, next, writes(changes)).await?;
+        let whole = self.layers.build(&next_stored.values)?;
+        categories::usable_folders(storage, patch, &whole.categories).await?;
+        let next = Next::new(effect, &next_stored, &self.layers);
+        self.apply(shared, next, writes(edit.set)).await?;
         *stored = next_stored;
         drop(stored);
         Ok(self.view(&shared.proxy_password))
@@ -154,18 +187,23 @@ impl LiveSettings {
         let mut stored = self.stored.lock().await;
         let explicit = keys.is_some();
         let keys = keys.unwrap_or_else(every_preference);
-        let mut next_stored = stored.clone();
         for name in &keys {
             key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
             if explicit {
                 self.layers.check_resettable(name)?;
             }
-            next_stored.remove(name);
         }
-        let next = self.layers.change(&self.get(), &next_stored)?;
-        let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
-        self.apply(shared, (next, self.layers.sources(&next_stored)), writes)
-            .await?;
+        let edit = Edit {
+            removed: keys,
+            ..Edit::default()
+        };
+        let next_stored = stored.after(&edit);
+        let effect = self
+            .layers
+            .change(&self.get(), &next_stored.values, &edit.keys())?;
+        let next = Next::new(effect, &next_stored, &self.layers);
+        let writes = edit.removed.into_iter().map(StateWrite::DeleteSetting).collect();
+        self.apply(shared, next, writes).await?;
         *stored = next_stored;
         drop(stored);
         Ok(self.view(&shared.proxy_password))
@@ -175,13 +213,12 @@ impl LiveSettings {
     /// and hands the jobs of a category `next` drops back to the rules,
     /// then puts `next` in effect, all under the jobs lock: a job stored
     /// after it is checked against `next`.
-    async fn apply(
-        &self,
-        shared: &Shared,
-        next: (Settings, SettingSources),
-        mut writes: Vec<StateWrite>,
-    ) -> Result<(), AppError> {
-        let (settings, sources) = next;
+    async fn apply(&self, shared: &Shared, next: Next, mut writes: Vec<StateWrite>) -> Result<(), AppError> {
+        let Next {
+            settings,
+            sources,
+            start_warnings,
+        } = next;
         let jobs = &shared.jobs;
         let held = jobs.hold().await;
         let crash_reports = settings.crash_reports;
@@ -194,6 +231,7 @@ impl LiveSettings {
         *self.current.write().expect("settings lock") = Effective {
             settings: Arc::new(settings),
             sources,
+            start_warnings,
         };
         mark.into_iter().for_each(|mark| shared.proxy_password.keep(mark));
         self.crash_reports.send_replace(crash_reports);

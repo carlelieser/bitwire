@@ -8,7 +8,9 @@ use std::time::Duration;
 use bw_core::ids::JobId;
 use bw_core::ports::{DomainEvent, StateWrite, StorageError, StorageErrorKind};
 
+use crate::AppError;
 use crate::engine::{Core, Shared};
+use crate::halt::STORE_FULL;
 use crate::jobs::Jobs;
 use crate::progress::{Coverage, Progress, Snapshot};
 
@@ -88,16 +90,20 @@ async fn store(shared: &Shared, synced: &[Synced]) -> Result<(), StorageError> {
         };
         (Arc::clone(&entry.progress), completed, map.into_iter().collect())
     });
-    shared
-        .jobs
-        .checkpoint(entries.collect())
-        .await
-        .map_err(|error| StorageError {
-            kind: StorageErrorKind::Other,
-            operation: "checkpoint",
-            path: None,
-            message: error.to_string(),
-        })
+    shared.jobs.checkpoint(entries.collect()).await.map_err(stored_error)
+}
+
+fn stored_error(error: AppError) -> StorageError {
+    let (kind, operation) = match error {
+        AppError::DataFolderFull { .. } => (StorageErrorKind::NoSpace, STORE_FULL),
+        _ => (StorageErrorKind::Other, "checkpoint"),
+    };
+    StorageError {
+        kind,
+        operation,
+        path: None,
+        message: error.to_string(),
+    }
 }
 
 fn publish(shared: &Shared, synced: &[Synced]) {

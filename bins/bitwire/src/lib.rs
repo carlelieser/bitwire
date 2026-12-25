@@ -23,6 +23,7 @@ mod show;
 mod state;
 mod table;
 mod units;
+mod warnings;
 
 use std::ffi::OsString;
 
@@ -59,6 +60,9 @@ pub async fn run<C: Connect>(
     let outcome = execute(&cli, Ctx::new(output, &connector), console).await;
     for line in connector.detail() {
         console.note(&line);
+    }
+    if !cli.global.quiet {
+        warnings::say(console, &connector.start_warnings());
     }
     let shown = match outcome {
         Ok(printed) => show_printed(console, &printed, cli.global.quiet),

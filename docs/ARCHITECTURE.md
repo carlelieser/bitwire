@@ -440,6 +440,15 @@ cannot open or seal; it then changes nothing.
   job is idle on a timer. A connection's failure ends the attempt only
   when no other connection runs and no range a connection gave back to
   wait out a quiet period ([§7.6](#76-verification)) is still in line.
+- A job that waits to retry after a failed attempt keeps that failure
+  (kind, message, detail, challenge), and its view shows it as `lastError`
+  while it is `Waiting` with a `retryAt` (#680). The failure stays through
+  the retried attempt (`Starting` to `PostProcessing`, a host's quiet
+  period included) and through the restart that requeues an interrupted
+  job; the attempt's outcome replaces it (`Failed`, or a new wait) or
+  clears it (`Complete`). `Paused`, any other move to `Queued`, a wait for
+  the network, and `job.restore` clear it. `job.retry` and `job.resume`
+  stay refused on `Waiting` and leave it.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
   (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
   `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;
@@ -1714,13 +1723,14 @@ implementations where available.
   reports what happened to its checkpoint:
   `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
   commit's success value. The store's `rusqlite` error kind is mapped to a
-  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
-  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
-  worth telling apart, `permission_denied` for a refused or read-only
-  file, and `other` for anything else, corruption included. A commit
-  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  `StorageErrorKind`, with no path and no SQL: `no_space` for SQLite's
+  `SQLITE_FULL`, `io` for `SQLITE_IOERR*`, as a failing disk is a
+  distinct case worth telling apart, `permission_denied` for a refused or
+  read-only file, and `other` for anything else, corruption included. A
+  commit that erases nothing reports `NotNeeded`, sets no mark and runs no
   checkpoint. The engine logs `Failed` once, as
-  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind}`, so a full disk logs
+  `store_checkpoint_failed {kind: no_space}` and a SQLite I/O error logs
   `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
   the retry handles it. The store never clears the mark. Only the engine's
   scrub does: a truncate after a deletion empties the WAL, but the
@@ -1749,6 +1759,29 @@ implementations where available.
   without, release build, macOS, 200 removals) and about 0.2 ms to a
   `job.update` commit that replaces one (0.29–0.34 ms against
   0.11–0.12 ms without, same conditions, 200 updates).
+- A store write that meets `SQLITE_FULL` is `StateErrorKind::NoSpace`
+  (#634); `SQLITE_IOERR*` stays `Io`, and a checkpoint that meets either
+  is only logged, as above. The engine names a full disk under the store
+  by the volume of the store's folder (`StatePort::folder`, asked of the
+  storage port), absent when it can't be read. A job's write the store
+  has no room for (its progress, a change of state, a retry's wait)
+  pauses it with `disk_full` and `DiskFull { volume, needed_bytes: None,
+  is_data_folder: true }`, stored as `jobs.disk_full_data_folder`; the
+  wire's `DiskFullView.dataFolder` is set for it alone, and it never
+  says the room needed. When the pause's own write has no room either,
+  the job is held paused in memory with no transfer: the engine keeps
+  the latest state per job (a newer one replaces an earlier), reads and
+  schedules each held job as it is held, and writes the held states
+  first, in the order they were made, ahead of the next write that
+  finds room. Resume is the person's, as for any `disk_full` pause. The
+  engine never stops, and a job never stays running. A restart applies
+  the last stored state, so a job held while running is queued again
+  ([§7.3](#73-resume-and-validation)). Shutdown tries the held states
+  once and logs `store_pending_lost {count}` when it can't. A person's
+  call that meets a full store is refused as `storage` `no_space`, with
+  `data.volume` naming the data folder's volume when it was read, and
+  nothing changes in memory; a read that meets it is refused the same,
+  without the volume.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -2551,9 +2584,15 @@ Conventions:
   what the start left out of the settings, for the client to word
   ([§12.4](#124-configuration)). The kinds are
   `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
-  checked together that disagreed as a whole, none of which is in effect;
-  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
-  though others may read it, as it could not be made private.
+  checked together that disagreed as a whole, `keys` naming exactly the
+  stored keys left out and none of which is in effect, and, when only one
+  key was left out, `other: { key, value, source }`: the rule's other key
+  as it is in effect, with its value and where it comes from;
+  `{ kind: "builtin_category_set_aside", names[] }`: the names of the
+  person's categories that are also the names of built-in categories, whose
+  built-ins are set aside; and `{ kind: "config_not_private", path, reason? }`:
+  `config.toml`, read though others may read it, as it could not be made
+  private. The first two are withdrawn once a change ends them.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -3456,9 +3495,9 @@ the frame limit (§9.2).
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, `revoked_certificate`, `revocation_unknown`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a setting that does not fit the other of its pair (`data.pair`: `{ keys, other: { key, value, source } }`, `other` being the key not written, or the second of `keys` when both are, with its value and `source`, a setting source as in `settings.get`; the message reads `{key} must not exceed {key} ({value} from your settings)`, the source being `your settings`, `the default`, `config.toml`, or the variable, flag, or policy); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `part_linked`, `not_empty`, `io`, `other`; the store names SQLite's `SQLITE_FULL` `no_space` and `SQLITE_IOERR*` `io`; a change the store has no room for is `no_space` with `data.volume`, the data folder's volume, when it was read); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -3485,7 +3524,11 @@ or answered with something other than its protocol or past its 16 KiB
 header bound; on plain `http` its own `403` or `5xx` reads as the
 target's, §12.3), `proxy` (for `tls`: TLS failed with the `https` proxy,
 not with the target),
-`untrusted_certificate`, `network_path` (for `no_source`: the saved link
+`untrusted_certificate`, `revoked_certificate` (for `tls`: the authority
+that issued the certificate withdrew it; no host in `tls.insecure_hosts`
+overrides it, §12.3), `revocation_unknown` (for `tls`: the system's own
+verifier failed the certificate because it couldn't tell whether it was
+withdrawn; Bitwire adds no such check of its own), `network_path` (for `no_source`: the saved link
 names a file on another machine, which the job never opens, #511), for
 `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
@@ -3521,18 +3564,22 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
-- `job.state` `{ seq, id, name, previous, current, error?, job? }`: one
+- `job.state` `{ seq, id, name, previous, current, error?, lastError?, job? }`: one
   change of a job's state. `previous` and `current` are the states the
   change left and entered, `name` is the job's display name at the change,
   and `error` (kind, detail, message) is what the change recorded about the
-  failure, present exactly when `current` is `failed`; all are taken from
+  failure, present exactly when `current` is `failed`; `lastError`, of the
+  same shape, is the failure the job waits to retry, present exactly when
+  `current` is `waiting` with a retry time after a failed attempt
+  ([§5.1](#51-job-state-machine)); all are taken from
   the change itself, never from the job at send time. Each change is told
   once, in the order it happened, and each `previous` is the `current` of
   the change before it, so a subscriber that is slow to be told is told
   every change, none twice. `job` is the latest view of the job, as it is
   when the event is sent and not as it was at the change (it may show a
   later state, a retry for example); it is absent when the job is gone by
-  then. A client acts on `name`, `previous`, `current` and `error`, never
+  then. A client acts on `name`, `previous`, `current`, `error` and
+  `lastError`, never
   on the state of `job`, and never reads a failure from it, so the shell
   alerts a completion or failure even when the job is gone. A subscriber
   that falls too far behind gets `events.resync`, so it never infers a gap
@@ -4453,7 +4500,25 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   folder is told both as the platform gives it and by the path it
   resolves to, as the engine names its data folder by its resolved path
   (§9.1). The RPC error-text rule (§9.3) is for RPC errors, not the log.
-- `engine.diagnostics` RPC returns a redacted bundle for bug reports.
+- `engine.diagnostics` (`admin`) returns a redacted JSON summary, the
+  engine's part of the diagnostics file (FEATURES F-7.3); `bw-diagnostics`
+  writes the file, and is not built yet. The summary is built from typed
+  fields, never by scrubbing text, and the same state gives the same
+  bytes. It holds the engine's version, its database's schema and its
+  uptime on the engine's clock; the jobs counted by state, every job
+  counted and none named, and the number of queues and categories; each
+  setting that differs from its default, by key, in `settings.get`'s
+  order, shown as the closed table `SETTING_DIAGNOSTICS` (`bw-core`) says:
+  a number, a switch or a choice from a fixed list with its value (a
+  size, a duration or a speed is a number), a list with its count, a path
+  or free text only as changed, a secret not at all, and a key the table
+  lacks only as changed; each plugin's id, version and whether it is on,
+  by id; and the engine's latest 100 warnings, oldest first, with
+  `warningsDropped` counting the older ones. The warnings are kept in
+  memory only, as typed lines, and written at the call in the
+  diagnostics form: a host as `[host]`, the home folder as `~`, each cut
+  at a character to 512 bytes. Nothing in it is sent anywhere. Plugin
+  faults are not in it yet.
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
   panic hook of `bw-crash` (a crate of the client layer, which all three
@@ -4717,7 +4782,21 @@ cover subdomains, and wildcards, address ranges, ports, and paths are
 refused. Names are kept in canonical form (lowercase, IDNA applied, IPv6 in
 brackets). For a listed host only the certificate chain, expiry, and name
 checks are skipped: the certificate must still parse and sign the handshake,
-and protocol versions and cipher suites are unchanged. Each request carries
+and protocol versions and cipher suites are unchanged. A listed host never
+overrides a revocation: the platform's verifier still checks the
+certificate, and a certificate it finds withdrawn is refused with
+`revoked_certificate`; any other verdict of its, an unknown revocation
+status included, is skipped as above.
+
+**Revocation.** Whether a certificate was withdrawn is the system
+verifier's to check (`rustls-platform-verifier`): macOS and Windows check
+it, and refuse a withdrawn certificate (`revoked_certificate`). On Linux
+the verifier is webpki with no revocation lists, so a withdrawn
+certificate is not checked there and connects as any other; this is a
+known limitation, tracked in docs/TODO.md. A revocation status the
+verifier itself can't tell fails only where that verifier fails it
+(`revocation_unknown`); Windows's ignores an unknown status, and Bitwire
+adds no check of its own. Each request carries
 the list as its attempt began, so a change applies from the next attempt,
 and each redirect hop is checked on its own host: a listed host redirecting
 to an unlisted one is checked there, and an unlisted host redirecting to a
@@ -5009,12 +5088,25 @@ layer. At start every stored key is read first, each checked alone, and
 only then each rule. A rule the stored values break is not in effect: the
 stored values of all its keys are left out, so each key takes another
 layer's value or its default, the engine starts, and `settings.get`
-lists `settings_pair_refused` with the rule's keys once in
-`startWarnings`. Stored values are never deleted for this. A change
-(`settings.patch`, `settings.reset`) is checked on the merged result and
-refused only when it takes a rule from holding to broken, with the
-rule's existing refusal naming its keys; a rule a layer no change writes
-already breaks refuses no change. When a value of a layer below the policy
+lists `settings_pair_refused` with the keys left out once in
+`startWarnings`. Layers drop from the lowest upward until the rule holds,
+and the file's value stays: only stored keys are left out. Stored values
+are never deleted for this: the engine keeps them, and a change that
+touches a key of the rule is checked with them. A change
+(`settings.patch`, `settings.reset`) is checked against the rule as it will
+be stored: a key it does not write is its stored value, left out or not,
+else its default, and a change of both keys is checked as that pair. A
+change that breaks a rule is refused, with `data.pair`
+`{ keys, other: { key, value, source } }` naming the other key's value and
+where it comes from (`your settings`, `the default`, `config.toml`, or the
+variable, flag or policy). A change that makes a left-out rule hold brings
+the stored values into force at once, as one change, and withdraws the
+warning. A rule a layer no change writes already breaks refuses no change.
+A built-in category named as one of the person's is set aside, not the
+person's: both stored lists stay, `categories.builtin` leaves the set-aside
+one out, `builtin_category_set_aside` names the person's names, and the
+built-in returns when the person renames theirs; a change that keeps a
+clash is refused as a category. When a value of a layer below the policy
 disagrees with a key the policy fixes, the policy wins and the engine starts:
 that value is left out, the topmost layer's first, and listed in
 `policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`

@@ -161,7 +161,7 @@ impl Run {
             State::Failed(failure) => Some(failure.kind),
             _ => None,
         };
-        (kind, job.error_detail)
+        (kind, job.failure_detail())
     }
 
     /// A download under `layers` with `state` stored fails closed at its

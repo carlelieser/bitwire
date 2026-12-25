@@ -4,7 +4,7 @@ use bw_core::api::job::{JobState, JobView, ListParams};
 use bw_core::bounded::{Label, Message};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
-use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
+use bw_core::ports::{DiskFull, FailureDetail, JobRecord, RecordedFailure};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
@@ -35,10 +35,7 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes: Some(6),
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("Backup"), Some(6))),
         ..record(paused)
     };
 
@@ -54,10 +51,7 @@ fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes: None,
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("Backup"), None)),
         ..record(paused)
     };
 
@@ -98,9 +92,7 @@ fn a_failed_job_carries_the_engine_message() {
         failed_step: None,
     });
     let job = JobRecord {
-        error_message: Some(Message::cut("example.com answered 500")),
-        error_detail: None,
-        error_challenge: None,
+        failure: Some(RecordedFailure::said(Message::cut("example.com answered 500"))),
         context_revision: 0,
         ..record(failed)
     };
@@ -120,8 +112,10 @@ fn a_failed_job_carries_the_detail_of_its_failure() {
         failed_step: None,
     });
     let job = JobRecord {
-        error_message: Some(Message::cut("the credential store could not be reached: locked")),
-        error_detail: Some(FailureDetail::CredentialsUnavailable),
+        failure: Some(RecordedFailure {
+            detail: Some(FailureDetail::CredentialsUnavailable),
+            ..RecordedFailure::said(Message::cut("the credential store could not be reached: locked"))
+        }),
         context_revision: 0,
         ..record(failed)
     };

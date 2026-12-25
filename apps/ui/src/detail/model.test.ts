@@ -53,6 +53,22 @@ describe("problem", () => {
     expect(failed("credentials_unreadable")).toEqual({ text: "This download's saved cookies and headers can't be read." });
   });
 
+  it("words a withdrawn certificate with its link's host and no fix, since Retry is the pane's own", () => {
+    const failed = problem({ state: "failed", input: "https://files.example.org/a.iso", error: { kind: "tls", message: "an engine message", detail: "revoked_certificate" } }, 1000);
+
+    expect(plainProblem(failed)).toEqual({
+      text: "The certificate of files.example.org was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner.",
+    });
+  });
+
+  it("words a certificate whose status is unknown with its link's host and no fix, since Retry is the pane's own", () => {
+    const failed = problem({ state: "failed", input: "https://files.example.org/a.iso", error: { kind: "tls", message: "an engine message", detail: "revocation_unknown" } }, 1000);
+
+    expect(plainProblem(failed)).toEqual({
+      text: "Bitwire couldn't check whether the certificate of files.example.org is still valid, so it didn't connect. Check your connection, then try again.",
+    });
+  });
+
   it("words each name clash from its detail, not from the message, and offers Retry, which checks the name again", () => {
     const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way") =>
       problem({ state: "failed", error: { kind: "file_exists", message: "an engine message", ...(detail === undefined ? {} : { detail }) } }, 1000);
@@ -120,6 +136,19 @@ describe("problem", () => {
 
   it("says only that the disk ran out of space when the engine could not read the volume", () => {
     expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk ran out of space.");
+  });
+
+  it("names the disk under Bitwire's data, with Resume and no room needed", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { volume: "Macintosh HD", dataFolder: true } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("Macintosh HD, where Bitwire keeps its data, is full. Free some space on it.");
+    expect(problem(full, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("says the disk under Bitwire's data is full when its volume is unknown", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { dataFolder: true } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("The disk where Bitwire keeps its data is full. Free some space on it.");
   });
 });
 

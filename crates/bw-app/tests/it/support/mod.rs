@@ -22,6 +22,7 @@ pub mod owed;
 pub mod quiet_host;
 mod records;
 mod refused_writes;
+pub mod retry_cause;
 pub mod served;
 mod served_ends;
 mod served_faults;

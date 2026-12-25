@@ -49,6 +49,11 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   untrusted_certificate: "Certificate not trusted",
 };
 
+const CATALOGUED_DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
+  revoked_certificate: "add-probe-certificate-withdrawn",
+  revocation_unknown: "add-probe-certificate-status-unknown",
+};
+
 /** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
 export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
@@ -77,6 +82,10 @@ export function probeFailure(error: unknown): string {
   const cause = engineData(error)?.error;
   if (cause?.kind === "auth_required" && cause.detail === "sign_in_needed") {
     return message("add-probe-sign-in-answer");
+  }
+  const id = cause?.detail === undefined ? undefined : CATALOGUED_DETAILS[cause.detail];
+  if (id !== undefined) {
+    return message(id);
   }
   const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
   if (worded !== undefined) {

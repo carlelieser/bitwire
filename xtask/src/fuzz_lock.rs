@@ -1,6 +1,6 @@
 //! The fuzz crate's lock holds no (source, version) pair of a crate that
 //! the workspace lock does not hold for that same source, so a pin in the
-//! workspace (#375's `zip`) holds in fuzz builds too (#423). A lock entry
+//! workspace (#375's `zip`) holds in fuzz builds too. A lock entry
 //! with no `source` is a path crate, and its source is `"path"`.
 
 use std::collections::{BTreeMap, BTreeSet};

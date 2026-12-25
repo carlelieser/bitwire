@@ -49,7 +49,10 @@ async fn a_failure_the_server_answers_mid_range_reaches_the_job_under_a_limit() 
         panic!("the job failed: {:?}", failed.state);
     };
     assert_eq!(failure.kind, JobErrorKind::HttpStatus);
-    assert_eq!(failed.error_message.as_deref(), Some("the range was refused"));
+    assert_eq!(
+        failed.failure_message().map(|message| message.as_str()),
+        Some("the range was refused")
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -9,6 +9,8 @@ mod add_batches;
 mod add_folder;
 #[cfg(unix)]
 mod add_follow;
+#[cfg(unix)]
+mod add_full;
 mod add_real;
 #[cfg(unix)]
 mod add_timeout;
@@ -22,6 +24,7 @@ mod config_earlier_engine;
 mod config_folder_refusal;
 #[cfg(unix)]
 mod config_not_private;
+mod config_pairs;
 mod config_round_trip;
 mod config_show;
 mod console;

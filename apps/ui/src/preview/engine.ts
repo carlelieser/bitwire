@@ -5,7 +5,7 @@
 import type { EngineApi, EngineStatus, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
-import { categoryFields } from "./categories";
+import { categoryFields, regainCategories } from "./categories";
 import { EventBus } from "./events";
 import { slowSettings } from "./slowSettings";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
@@ -27,6 +27,7 @@ import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates, failCheck } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
+import { diagnosticsOf } from "./fakeDiagnostics";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
 import { pluginEngineMethods } from "./fakePluginEngine";
@@ -140,6 +141,10 @@ export class FakeEngine implements EngineMethods {
   enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
   engineResumeAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)));
   engineShutdown = async (): Promise<null> => null;
+  engineDiagnostics: EngineApi["engineDiagnostics"] = async () => {
+    const { plugins } = await this.pluginList();
+    return diagnosticsOf({ version: VERSION, jobs: this.jobs.all(), queues: this.queues.list().length, categories: this.jobs.categories().length, plugins });
+  };
   private readonly plugins = fakeEnginePlugins(() => this.settings.get()["plugins.allow_sideload"]);
   pluginList = this.plugins.pluginList;
   pluginInspect = this.plugins.pluginInspect;
@@ -269,8 +274,8 @@ export class FakeEngine implements EngineMethods {
   queueMove: EngineApi["queueMove"] = async (params) => ({ queues: this.queues.move(params) });
 
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
-  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
-  settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
+  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => regainCategories(this.jobs, this.settings.patch(params));
+  settingsReset: EngineApi["settingsReset"] = async (params = {}) => regainCategories(this.jobs, this.settings.reset(params.keys));
   proxySetPassword: EngineApi["proxySetPassword"] = async ({ password }) => this.settings.savePassword(password);
   proxyClearPassword: EngineApi["proxyClearPassword"] = async () => this.settings.clearPassword();
 
@@ -278,16 +283,6 @@ export class FakeEngine implements EngineMethods {
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;
-
-  /** Hands each job whose category is gone back to the rules, as the engine does when a category is removed; answers `view`. */
-  private regainCategories(view: SettingsView): SettingsView {
-    const categories = this.jobs.categories();
-    const isGone = (entry: JobView) => !categories.some((category) => category.id === entry.category);
-    for (const entry of this.jobs.all().filter(isGone)) {
-      this.jobs.change(entry.id, categoryFields(undefined, entry, categories));
-    }
-    return view;
-  }
 
   /** Where a previewed row goes, as an add would place it: by its category, from its own, else its name and the type its probe found. */
   private previewPlace(queue: string, row: PreviewInput): Placed {
@@ -305,5 +300,4 @@ export class FakeEngine implements EngineMethods {
     }
     return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
   }
-
 }

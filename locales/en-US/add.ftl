@@ -32,6 +32,11 @@ add-unknown-outcome = { $count ->
 # The server's answer to the probe.
 add-probe-sign-in-answer = 401 Unauthorized
 
+## The second line of a row whose probe met a certificate that was withdrawn, or whose status the system couldn't check (FEATURES §5 "Add dialog", "Messages").
+
+add-probe-certificate-withdrawn = Certificate withdrawn
+add-probe-certificate-status-unknown = Certificate status unknown
+
 ## Files a start of the app was given that aren't on one of this computer's own drives: on a network share, or a drive Windows can't tell (FEATURES F-1.3, P-116, P-132).
 
 # An info toast, one for each such file.
@@ -65,3 +70,8 @@ add-list-has-no-links = { $name } has no links to add.
 # An info toast, one for each such file.
 # $name (file name) The file's own name, never its folder.
 add-list-all-elsewhere = None of the links in { $name } can be added: they name files that aren't on one of this computer's own drives.
+
+## The add dialog's alert when the disk under Bitwire's own data is full: the dialog stays open, its input kept, with Retry.
+
+# $reason (the volume's, as the engine says it) Without its closing period.
+add-data-folder-full = Bitwire couldn't add the downloads: { $reason }. Free some space, then try again.

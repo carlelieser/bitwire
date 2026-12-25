@@ -1,14 +1,14 @@
 //! The shell's engine link against a real engine in a temporary data folder.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bitwire_desktop::link::{self, Connect, Failure, Folders, Launch};
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
-use bw_rpc_client::Client;
+use bw_rpc_client::{Client, location};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn connects_to_a_running_engine_without_starting_another() {
@@ -237,11 +237,46 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
     link::stop(&data_dir).await.expect("nothing left to stop");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn stop_asks_the_engine_where_it_listens_past_a_stale_record() {
+const STALE_DATA_DIR: &str = "BITWIRE_TEST_STALE_RECORD_DATA_DIR";
+
+/// Run as a process of its own, so `XDG_RUNTIME_DIR` names a temporary
+/// folder and never the user's.
+#[test]
+fn stop_asks_the_engine_where_it_listens_past_a_stale_record() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
-    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
+    let child = bw_testkit::executable::test_name(module_path!(), "stops_past_a_stale_record");
+    let output = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+        .args(["--exact", "--ignored", "--test-threads=1", "--nocapture"])
+        .arg(child)
+        .env(STALE_DATA_DIR, dir.path().join("data"))
+        .env("XDG_RUNTIME_DIR", dir.path().join("run"))
+        .output()
+        .expect("run the stop as a process of its own");
+
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+#[test]
+#[ignore = "run by the test above as a process of its own"]
+fn stops_past_a_stale_record() {
+    let Some(data_dir) = std::env::var_os(STALE_DATA_DIR) else {
+        return;
+    };
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    runtime.block_on(stop_past(PathBuf::from(data_dir)));
+}
+
+/// Stops the engine of `data_dir`, located as `bitwired` locates itself,
+/// past a record naming where nothing listens.
+async fn stop_past(data_dir: PathBuf) {
+    let located = location::this_user(Some(&data_dir)).expect("a data folder is a location");
+    let engine = Engine::start(EngineConfig::at(located).with_policy(Arc::new(NoPolicy)))
         .await
         .expect("engine");
     let running = tokio::spawn(async move {

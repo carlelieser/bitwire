@@ -15,6 +15,7 @@ mod claims;
 mod commands;
 mod contexts;
 mod deadline;
+mod diagnostics;
 mod disk_full;
 mod duplicates;
 mod edit;
@@ -72,6 +73,7 @@ mod untouched;
 mod verify;
 mod version;
 pub mod views;
+mod warnings;
 mod whole;
 mod written;
 

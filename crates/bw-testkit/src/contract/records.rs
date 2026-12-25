@@ -6,7 +6,7 @@ use bw_core::category::FolderKept;
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{DiskFull, FailureDetail, StatePort, StateWrite};
+use bw_core::ports::{DiskFull, FailureDetail, RecordedFailure, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{MAIN, OTHER, commit, job, queue};
@@ -107,8 +107,10 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    failed.error_message = Some(Message::cut("request to example.com failed: reset"));
-    failed.error_detail = Some(FailureDetail::CredentialsUnavailable);
+    failed.failure = Some(RecordedFailure {
+        detail: Some(FailureDetail::CredentialsUnavailable),
+        ..RecordedFailure::said(Message::cut("request to example.com failed: reset"))
+    });
     failed.mime = Some(Label::cut("application/zip"));
     failed.has_ranges = Some(false);
     failed.started_at = Some(Timestamp(1_700_000_500));
@@ -131,16 +133,19 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
 }
 
 async fn a_shortfall_reads_back(state: &dyn StatePort) {
-    for needed_bytes in [Some(1 << 40), None] {
+    let fulls = [
+        DiskFull::on(Label::cut("Backup"), Some(1 << 40)),
+        DiskFull::on(Label::cut("Backup"), None),
+        DiskFull::data_folder(Some(Label::cut("Macintosh HD"))),
+        DiskFull::data_folder(None),
+    ];
+    for full in fulls {
         let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
         paused.state = State::Paused {
             reason: PauseReason::DiskFull,
             resume_step: None,
         };
-        paused.disk_full = Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes,
-        });
+        paused.disk_full = Some(full);
         commit(state, vec![StateWrite::put_job(paused.clone())]).await;
 
         let stored = state.job(paused.id).await.expect("job");

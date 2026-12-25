@@ -184,7 +184,7 @@ async fn a_patch_that_disagrees_with_the_policy_is_refused_naming_both_keys_and_
 
     let refused = fixture.engine.patch_settings(&patch).await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::Pair { reason, .. }) = refused else {
         panic!("refused for another reason: {refused:?}");
     };
     for named in ["retry.base", "retry.cap", ORIGIN] {

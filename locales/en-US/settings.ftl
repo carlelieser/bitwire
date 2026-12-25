@@ -68,6 +68,44 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
+# A change the disk under Bitwire's data had no room for.
+# $setting (the row's label) What was being saved.
+# $reason (why: "{volume}, where Bitwire keeps its data, is full") Without its closing period.
+settings-save-full = Bitwire couldn't save { $setting }: { $reason }. Free some space, then try again.
+
+## Two settings that have to fit together: a write refused because of the other one, and what a start left out.
+
+# $other (label) The other setting.
+# $value (the engine's text) Its value.
+# $source (stored, default, file, policy or started) Where that value comes from.
+settings-pair-at-most = This can't be more than { $other }, which { $source ->
+        [stored] is { $value } in your settings.
+        [default] is { $value } by default.
+        [file] config.toml sets to { $value }.
+        [policy] your organization's settings set to { $value }.
+       *[started] Bitwire was started with set to { $value }.
+    }
+# $other (label) The other setting.
+# $value (the engine's text) Its value.
+# $source (stored, default, file, policy or started) Where that value comes from.
+settings-pair-at-least = This can't be less than { $other }, which { $source ->
+        [stored] is { $value } in your settings.
+        [default] is { $value } by default.
+        [file] config.toml sets to { $value }.
+        [policy] your organization's settings set to { $value }.
+       *[started] Bitwire was started with set to { $value }.
+    }
+# An inline alert at the top of the section that holds the pair.
+# $first (label) $second (label) The two saved settings.
+settings-pair-warning = Your saved { $first } and { $second } don't fit together, so Bitwire isn't using them. Change one of them so they fit.
+# $setting (label) The one saved setting, when the other value is not a saved one.
+settings-pair-warning-alone = Your saved { $setting } doesn't fit with another setting, so Bitwire isn't using it. Change it so they fit.
+# An inline alert at the top of Settings → Categories.
+# $name (a category's name) The person's category.
+settings-category-clash = One of your categories is named { $name }, like a built-in category, so Bitwire isn't using the built-in { $name }. Rename yours to use both.
+# $names (the names, separated by commas) The person's categories.
+settings-category-clashes = Some of your categories have the names of built-in categories ({ $names }), so Bitwire isn't using those built-ins. Rename yours to use both.
+
 # $reason (the engine's reason, without its key) For a setting that Settings has no row for.
 settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
 
@@ -82,6 +120,13 @@ settings-resetting = Resetting…
 settings-overwriting = Overwriting…
 settings-clearing = Clearing…
 settings-skipping = Skipping…
+
+## "Skip certificate checks for {host}?": the confirmation's body (FEATURES §5 "Settings", Advanced).
+
+# $host (the host being added) Where the system still refuses a certificate its issuer withdrew: macOS and Windows.
+settings-skip-checks-body = Bitwire won't check whether { $host }'s certificate is trusted, but still refuses one its issuer withdrew. Downloads from it aren't protected against tampering.
+# $host (the host being added) On Linux, which checks for no withdrawn certificate.
+settings-skip-checks-body-linux = Bitwire won't check { $host }'s certificate. Downloads from it aren't protected against tampering.
 
 # $section (the section's label) The section whose Restore defaults was pressed (P-142).
 settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so the defaults for { $section } may or may not have been restored. Check them once Bitwire reconnects.

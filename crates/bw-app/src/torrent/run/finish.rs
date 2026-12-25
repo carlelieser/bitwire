@@ -11,7 +11,7 @@ use super::parts::placed_target;
 use super::tally::Tally;
 use super::{Job, Parts};
 use crate::actor::Halt;
-use crate::halt::{app_failure, file_exists, folder_in_the_way, invalid_target, storage_halt};
+use crate::halt::{app_failure, file_exists, folder_in_the_way, gone, invalid_target, storage_halt};
 use crate::transfer::Attempt;
 
 impl Attempt<'_> {
@@ -29,7 +29,7 @@ impl Attempt<'_> {
         let jobs = &self.shared.jobs;
         jobs.apply(self.id, Event::BytesComplete, "swarm")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         let placed = self.place_files(job, tally, &mut parts).await;
         // The store stays with the job, whose pieces it completes for
         // seeding; removing the job removes it.
@@ -39,10 +39,10 @@ impl Attempt<'_> {
         placed?;
         jobs.apply(self.id, Event::Verified, "verify")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         jobs.apply(self.id, Event::StepsSucceeded, "post-process")
             .await
-            .map_err(|_| Halt::Gone)?;
+            .map_err(gone)?;
         Ok(())
     }
 

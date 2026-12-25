@@ -169,10 +169,24 @@
   white-space: nowrap;
 }
 
+/* A detail with no room for 4em wraps onto a second line, which the one-line height hides. */
 .cell.state .label {
+  display: flex;
+  flex-wrap: wrap;
   min-width: 0;
+  height: var(--type-body-line);
   overflow: hidden;
+  line-height: var(--type-body-line);
   white-space: nowrap;
+}
+
+.cell.state .state-word {
+  flex: none;
+}
+
+.cell.state .state-detail {
+  flex: 1 1 4em;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -228,13 +242,6 @@
 .job-row:hover .row-action,
 .job-row[aria-selected="true"] .row-action {
   display: inline-flex;
-}
-
-/* The columns shown follow the room (columns.ts); below this width the bar gives way to the percentage. */
-@container (width < 430px) {
-  .job-row .bw-progress {
-    display: none;
-  }
 }
 
 .drag-handle {

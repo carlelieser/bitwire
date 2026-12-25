@@ -72,6 +72,7 @@ impl Engine {
         let server_config = Arc::new(ServerConfig {
             token,
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+            schema_version: bw_store_sqlite::latest_schema(),
             engine: app.clone(),
             events,
             shutdown: shutdown.clone(),

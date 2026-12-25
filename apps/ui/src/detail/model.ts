@@ -73,6 +73,21 @@ function proxyNotSet(facts: ProblemFacts): Problem {
   return { text, action: { label: message("detail-open-proxy-settings"), does: "proxySettings" } };
 }
 
+function linkHost(input: string | undefined): string {
+  const link = input ?? "";
+  return URL.canParse(link) ? new URL(link).hostname : link;
+}
+
+function certificate(detail: FailureDetail | undefined, input: string | undefined): Problem | undefined {
+  if (detail === "revoked_certificate") {
+    return { text: sentence("detail-certificate-withdrawn", { host: linkHost(input) }) };
+  }
+  if (detail === "revocation_unknown") {
+    return { text: sentence("detail-certificate-status-unknown", { host: linkHost(input) }) };
+  }
+  return undefined;
+}
+
 /** Failures worded from their detail, whatever their kind. */
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
@@ -120,7 +135,11 @@ export function isReplacing(job: Pick<JobView, "conflict" | "state">): boolean {
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;
   const full = job.diskFull;
-  if (full === undefined) {
+  if (full?.dataFolder === true) {
+    const text = full.volume === undefined ? message("detail-data-folder-full-unknown") : message("detail-data-folder-full", { volume: full.volume });
+    return { text, action };
+  }
+  if (full?.volume === undefined) {
     return { text: "The disk ran out of space.", action };
   }
   if (full.neededBytes === undefined) {
@@ -135,10 +154,13 @@ function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView
   return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
 }
 
-/** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
+/** Failed jobs, paused jobs that wait on something other than the user's own pause, and a job waiting to retry after a manual proxy with no host or port. */
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name" | "lastError">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
+  }
+  if (job.state === "waiting") {
+    return job.lastError?.detail === "proxy_not_set" ? proxyNotSet(facts) : undefined;
   }
   if (job.state !== "failed") {
     return undefined;
@@ -157,7 +179,7 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   if (detail === "proxy_not_set") {
     return proxyNotSet(facts);
   }
-  const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
+  const worded = certificate(detail, job.input) ?? (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   if (worded !== undefined && isProxyRefusalLikely(job, facts)) {
     return { ...worded, text: `${worded.text} ${message("detail-proxy-may-refuse")}` };
   }

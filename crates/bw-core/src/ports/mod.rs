@@ -55,7 +55,7 @@ pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPor
 pub use random::RandomPort;
 pub use records::{
     Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext,
+    RecordedFailure, ResourceRecord, SealedContext,
 };
 pub use removal_work::{FileAction, FileState, FileWork, MAX_STARTUP_WORK, RemovalFile, RemovalWork};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};

@@ -3,12 +3,14 @@
 
 import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
+import { fullReason } from "../engine/dataFolder";
 import { endSentence, engineData, isStale, LinkError, reasonOf, type Refusal, refusalOf, withoutStop } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
-import { plain, sentence, type Words } from "../i18n";
+import { message, plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
 import { folderRefusal, folderWords, isFolderRefusal, reasonWithoutKey } from "./folderRefusal";
+import { pairRefusal } from "./pairs";
 import { retentionRefusal } from "./retention";
 import { refusedKey, settingLabel } from "./settingKeys";
 import { resetRefusal } from "./categories/restore";
@@ -28,8 +30,9 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<Refusal | undefined>;
 
-/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
-const fieldRefusal = (error: unknown): Words | undefined => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
+/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
+const fieldRefusal = (error: unknown, changes: SettingsPatchParams): Words | undefined =>
+  limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? pairRefusal(error, changes) ?? folderWords(error);
 
 /** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
 function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
@@ -46,10 +49,21 @@ function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
   return isLink ? endSentence(reason) : sentence("settings-save-refused-unlabelled", { reason });
 }
 
+function fullRefused(error: unknown, changes: SettingsPatchParams): string | undefined {
+  const reason = fullReason(error);
+  if (reason === undefined) {
+    return undefined;
+  }
+  const key = refusedKey(error, changes, reasonOf(error));
+  const setting = key === undefined ? undefined : settingLabel(key);
+  const opening = reason.charAt(0).toLocaleUpperCase() + reason.slice(1);
+  return setting === undefined ? message("engine-full-refused", { reason: opening }) : message("settings-save-full", { setting, reason });
+}
+
 /** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
   const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-  return folder ?? fieldRefusal(error) ?? saveRefused(error, changes);
+  return fullRefused(error, changes) ?? folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
 }
 
 /** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */
@@ -59,7 +73,7 @@ export function describeSetupRefusal(error: unknown, changes: SettingsPatchParam
     return { text: plain(folder), isFolder: true };
   }
   const isEngine = engineData(error) !== undefined;
-  const field = fieldRefusal(error);
+  const field = fieldRefusal(error, changes);
   return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false };
 }
 

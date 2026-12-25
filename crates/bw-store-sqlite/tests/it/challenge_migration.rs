@@ -56,7 +56,10 @@ async fn a_job_that_failed_before_challenges_were_kept_reads_without_one() {
     let store = SqliteStore::open(&path).expect("migrate");
 
     let read = store.job(job).await.expect("read").expect("kept");
-    assert_eq!(read.error_detail, Some(FailureDetail::SignInNeeded));
-    assert_eq!(read.error_challenge, None);
-    assert_eq!(read.error_message.as_deref(), Some("asked"));
+    assert_eq!(read.failure_detail(), Some(FailureDetail::SignInNeeded));
+    assert_eq!(read.failure_challenge(), None);
+    assert_eq!(
+        read.failure_message().map(|message| message.as_str()),
+        Some("asked")
+    );
 }

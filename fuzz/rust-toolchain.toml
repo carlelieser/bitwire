@@ -1,0 +1,5 @@
+# The fuzz toolchain: libFuzzer needs nightly, and `xtask fuzz`
+# passes no `+toolchain`, so this pin decides what the fuzz crate builds
+# with. Keep the date in step with the machine's installed nightly.
+[toolchain]
+channel = "nightly-2026-08-01"

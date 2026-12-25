@@ -31,6 +31,13 @@ impl Staged {
         self.waiting.restore();
     }
 
+    pub fn into_parts(self) -> (JobRecord, State, Vec<StateWrite>, Waiting) {
+        let mut writes = self.extra;
+        writes.extend(stored(&self.job, &self.before));
+        writes.extend(self.after);
+        (self.job, self.previous, writes, self.waiting)
+    }
+
     fn is_newly_complete(&self) -> bool {
         self.previous != State::Complete && self.job.state == State::Complete
     }
@@ -55,7 +62,7 @@ impl Jobs {
         }
         let current = allowed(&job, change.event, change.command)?;
         if previous != current {
-            forget_the_last_state(&mut job);
+            forget_the_last_state(&mut job, current);
         }
         let before = edited(&mut job, change.edit);
         job.state = current;
@@ -103,7 +110,7 @@ impl Jobs {
         writes.extend(placed);
         if let Err(error) = self.write(writes).await {
             waiting.into_iter().for_each(Waiting::restore);
-            return Err(error.into());
+            return Err(error);
         }
         Ok(self.publish_changes(changed, now))
     }
@@ -129,7 +136,7 @@ impl Jobs {
         Ok(placed)
     }
 
-    fn publish_changes(&self, changed: Vec<(JobRecord, State)>, now: Reading) -> Vec<JobRecord> {
+    pub(super) fn publish_changes(&self, changed: Vec<(JobRecord, State)>, now: Reading) -> Vec<JobRecord> {
         let mut jobs = Vec::with_capacity(changed.len());
         for (job, previous) in changed {
             self.bandwidth.follow(&job);
@@ -140,6 +147,7 @@ impl Jobs {
                     previous,
                     current: job.state,
                     error: JobErrorView::of(&job),
+                    last_error: JobErrorView::retried(&job).map(Box::new),
                     at: now.wall,
                 };
                 self.events.publish(state);

@@ -21,7 +21,7 @@ use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::log::{ENTRIES_PER_JOB, JobLog, LogEntry, LoggedEntry};
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord};
+use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord, RecordedFailure};
 use bw_core::response::{self, ProbeResponse, ResponseHeader};
 use bw_core::segment::MAX_SHOWN_RANGES;
 use bw_core::text_bounds::{
@@ -74,12 +74,11 @@ fn worst(state: State) -> JobRecord {
         name: control(MAX_NAME_BYTES),
         input: Locator::from_path(&root().join(control(PAST * MAX_INPUT_BYTES))).expect("a path"),
         directory: Some(root().join(control(PAST * MAX_DIRECTORY_BYTES))),
-        error_message: Some(Message::cut(control(MAX_MESSAGE_BYTES + 1))),
-        error_challenge: Some(worst_challenge()),
-        disk_full: Some(DiskFull {
-            volume: Label::cut(control(MAX_LABEL_BYTES + 1)),
-            needed_bytes: Some(u64::MAX),
+        failure: Some(RecordedFailure {
+            challenge: Some(worst_challenge()),
+            ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES + 1)))
         }),
+        disk_full: Some(DiskFull::on(Label::cut(control(MAX_LABEL_BYTES + 1)), Some(u64::MAX))),
         mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
         category: control(CATEGORY_ID_CHARS),
         ..record(state)

@@ -11,6 +11,8 @@ mod counts;
 #[cfg(test)]
 mod counts_tests;
 mod find;
+#[cfg(test)]
+mod full_tests;
 /// The retention pass's queries, public so their plans can be checked.
 pub mod history;
 mod jobs;
