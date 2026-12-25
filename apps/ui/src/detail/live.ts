@@ -53,6 +53,7 @@ export function createQueues(api: EngineApi, transport: EngineTransport, report:
     api.queueList().then(
       (result) => {
         if (!isStopped && order.answers(mine)) {
+          clearTimeout(timer);
           nextRetry = createBackoff();
           setQueues(result.queues);
           report.recovered();
@@ -61,6 +62,7 @@ export function createQueues(api: EngineApi, transport: EngineTransport, report:
       (error: unknown) => {
         if (!isStopped && order.fails(mine)) {
           report.failed(error);
+          clearTimeout(timer);
           timer = setTimeout(load, nextRetry());
         }
       },

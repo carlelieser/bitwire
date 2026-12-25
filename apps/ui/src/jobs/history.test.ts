@@ -149,4 +149,86 @@ describe("createHistory with the engine asking for a fresh read", () => {
     expect(events).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  const held = () => {
+    vi.useFakeTimers();
+    const settle: ((outcome: "fail" | "answer") => void)[] = [];
+    const engineStatus = () => new Promise<EngineStatus>((resolve, reject) => settle.push((outcome) => (outcome === "fail" ? reject(new Error("gone")) : resolve(status(true)))));
+    const listeners: ((notification: { method: string; params: unknown }) => void)[] = [];
+    const events: string[] = [];
+    const dispose = createRoot((stop) => {
+      createHistory({ api: { engineStatus }, transport: { listen: (listener) => (listeners.push(listener), () => undefined) } }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") });
+      return stop;
+    });
+    const resync = () => listeners.forEach((listener) => listener({ method: "events.resync", params: { seq: 1 } }));
+    return { settle, events, dispose, resync, reads: () => settle.length };
+  };
+
+  it("leaves no timer when two reads that overlap both fail and the window goes between", async () => {
+    const engine = held();
+    engine.resync();
+    settleAt(engine, 0, "fail");
+    settleAt(engine, 1, "fail");
+    await vi.advanceTimersByTimeAsync(0);
+
+    engine.dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads()).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reads once when the engine asks for a fresh read while a retry waits, and the retry is gone", async () => {
+    const engine = held();
+    settleAt(engine, 0, "fail");
+    await vi.advanceTimersByTimeAsync(0);
+
+    engine.resync();
+    settleAt(engine, 1, "answer");
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads()).toBe(2);
+  });
+
+  it("does not wait out the retry as well when the engine asks for a fresh read that is still in flight", async () => {
+    const engine = held();
+    settleAt(engine, 0, "fail");
+    await vi.advanceTimersByTimeAsync(0);
+
+    engine.resync();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads()).toBe(2);
+  });
+
+  it("reads once more, not twice, when a read answers while another's retry waits", async () => {
+    const engine = held();
+    engine.resync();
+    settleAt(engine, 0, "fail");
+    await vi.advanceTimersByTimeAsync(0);
+
+    settleAt(engine, 1, "answer");
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads()).toBe(2);
+  });
+
+  it("waits at most 30 s between reads", async () => {
+    const engine = held();
+    for (const wait of [1000, 2000, 4000, 8000, 16_000, 30_000]) {
+      settleAt(engine, engine.reads() - 1, "fail");
+      await vi.advanceTimersByTimeAsync(wait);
+    }
+    settleAt(engine, engine.reads() - 1, "fail");
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(engine.reads()).toBe(7);
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(engine.reads()).toBe(8);
+  });
 });
+
+function settleAt(engine: { settle: ((outcome: "fail" | "answer") => void)[] }, index: number, outcome: "fail" | "answer"): void {
+  engine.settle[index]?.(outcome);
+}

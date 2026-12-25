@@ -13,7 +13,7 @@ export interface HistoryEngine {
   transport: Pick<EngineTransport, "listen">;
 }
 
-/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff, and at once when the engine asks for a fresh read. */
+/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff, and at once when the engine asks for a fresh read while it has not answered. */
 export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, report: LoadReport) {
   const [reported, setReported] = createSignal<boolean | undefined>(undefined);
   const [hasSeenJobs, setSeenJobs] = createSignal(false);
@@ -30,6 +30,7 @@ export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, rep
     engine.api.engineStatus().then(
       (status) => {
         if (!isStopped) {
+          clearTimeout(timer);
           setReported(status.hasHadJobs);
           report.recovered();
         }
@@ -37,6 +38,7 @@ export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, rep
       (error: unknown) => {
         if (!isStopped) {
           report.failed(error);
+          clearTimeout(timer);
           timer = setTimeout(read, nextRetry());
         }
       },

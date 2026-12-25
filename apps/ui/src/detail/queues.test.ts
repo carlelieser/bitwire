@@ -83,4 +83,75 @@ describe("the queues after a failed read", () => {
     expect(events).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("leave no timer when two reads that overlap both fail and the window goes between", async () => {
+    const { engine, dispose } = open();
+    await engine.send("events.resync", { seq: 1 });
+    await engine.fail("queue.list", "gone", 0);
+    await engine.fail("queue.list", "gone", 1);
+
+    dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads("queue.list")).toBe(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("read once more, not twice, when a read answers while another's retry waits", async () => {
+    const { engine } = open();
+    await engine.send("events.resync", { seq: 1 });
+    await engine.fail("queue.list", "gone", 0);
+
+    await engine.answer("queue.list", 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads("queue.list")).toBe(2);
+  });
+
+  it("read once when the engine asks for a fresh read while a retry waits, and the retry is gone", async () => {
+    const { engine } = open();
+    await engine.fail("queue.list", "gone", 0);
+
+    await engine.send("events.resync", { seq: 1 });
+    await engine.answer("queue.list", 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads("queue.list")).toBe(2);
+  });
+
+  it("do not wait out the retry as well when the engine asks for a fresh read that is still in flight", async () => {
+    const { engine } = open();
+    await engine.fail("queue.list", "gone", 0);
+
+    await engine.send("events.resync", { seq: 1 });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.reads("queue.list")).toBe(2);
+  });
+
+  it("start a second read when the engine asks for one while a read is in flight, and use the newer reply", async () => {
+    const { engine, events } = open();
+
+    await engine.send("events.resync", { seq: 1 });
+    expect(engine.reads("queue.list")).toBe(2);
+    await engine.answer("queue.list", 1);
+    await engine.fail("queue.list", "older", 0);
+
+    expect(events).toEqual(["recovered"]);
+  });
+
+  it("wait at most 30 s between reads", async () => {
+    const { engine } = open();
+    for (const wait of [1000, 2000, 4000, 8000, 16_000, 30_000]) {
+      await engine.fail("queue.list", "gone", engine.reads("queue.list") - 1);
+      await vi.advanceTimersByTimeAsync(wait);
+    }
+    await engine.fail("queue.list", "gone", engine.reads("queue.list") - 1);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(engine.reads("queue.list")).toBe(7);
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(engine.reads("queue.list")).toBe(8);
+  });
 });
