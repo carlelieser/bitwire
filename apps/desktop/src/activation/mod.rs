@@ -2,9 +2,12 @@
 //! *Settings*). Where the system guards focus, as Wayland compositors do, a
 //! request from outside the app activates the window with the token of the
 //! input that asked, and asks for attention when there is none, or when the
-//! window has not taken focus shortly after. Each attempt writes one
-//! `window.raise` line (ARCHITECTURE §10.1).
+//! window is not active shortly after. Each attempt writes one
+//! `window.raise` line, and a late ask a `window.attention` line
+//! (ARCHITECTURE §10.1).
 
+#[cfg(target_os = "linux")]
+mod environment;
 mod hand_over;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -20,13 +23,14 @@ use bw_core::ports::ClockPort;
 use tauri::async_runtime::JoinHandle;
 use tauri::{Manager, Runtime, WebviewWindow, Wry};
 
+#[cfg(target_os = "linux")]
+pub use environment::take_activation_token;
 pub use hand_over::{Handed, PATIENCE, SessionBus, hand_over_within};
 #[cfg(target_os = "linux")]
 pub use linux::hand_over;
-pub use report::{Observed, Parent};
+pub use report::{Observed, Parent, start_line};
 pub use start::{
-    ARGUMENT, BusAddress, Environment, ProcessEnvironment, SecondStart, VARIABLES, bus_address,
-    from_environment, second_start, take_token, with_token,
+    ARGUMENT, BusAddress, Given, SecondStart, Taken, VARIABLES, bus_address, second_start, taken, with_token,
 };
 pub use system::System;
 
@@ -75,36 +79,43 @@ impl Trigger {
 }
 
 /// A request to bring a window forward: what asked, and the system's
-/// activation token of the input that asked, when there is one.
+/// activation token of the input that asked, as given.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Activation {
     trigger: Trigger,
-    token: Option<String>,
+    given: Given,
 }
 
 impl Activation {
     pub fn new(trigger: Trigger, token: Option<String>) -> Self {
-        Self { trigger, token }
+        Self::given(trigger, token.map_or(Given::None, Given::Token))
+    }
+
+    pub fn given(trigger: Trigger, given: Given) -> Self {
+        Self { trigger, given }
     }
 
     pub fn by(trigger: Trigger) -> Self {
         Self::new(trigger, None)
     }
 
+    fn token(&self) -> Option<&str> {
+        self.given.token()
+    }
+
     /// Outside the app and with no token, so it asks for attention too.
     fn is_unvouched(&self) -> bool {
-        self.token.is_none() && !self.trigger.is_in_app()
+        self.token().is_none() && !self.trigger.is_in_app()
     }
 }
 
 /// The token stays out of anything printed.
 impl fmt::Debug for Activation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let token = self.token.as_ref().map(|_| "..");
         formatter
             .debug_struct("Activation")
             .field("trigger", &self.trigger)
-            .field("token", &token)
+            .field("token", &self.given)
             .finish()
     }
 }
@@ -116,10 +127,12 @@ pub trait WindowActivator<R: Runtime>: Send + Sync {
     /// Raises the window and gives it focus, by the system's activation
     /// request for `token` when there is one.
     fn present(&self, window: &WebviewWindow<R>, token: Option<&str>) -> tauri::Result<()>;
-    /// Whether the window has focus now.
-    fn is_active(&self, window: &WebviewWindow<R>) -> bool;
-    /// Sets or clears the window's urgency hint.
-    fn set_attention(&self, window: &WebviewWindow<R>, is_wanted: bool) -> tauri::Result<()>;
+    /// Asks for attention anew with [`ask_anew`], as one step where the
+    /// window lives, so focus cannot come between the check and the ask;
+    /// `true` when it asked.
+    fn ask_for_attention(&self, window: &WebviewWindow<R>) -> tauri::Result<bool>;
+    /// Stops asking for attention.
+    fn stop_asking_for_attention(&self, window: &WebviewWindow<R>) -> tauri::Result<()>;
     /// What the system says of the window's transient parent.
     fn observe(&self, window: &WebviewWindow<R>) -> Observed;
     /// Writes a line of the shell's log.
@@ -151,14 +164,15 @@ impl<R: Runtime> Activator<R> {
         }
     }
 
-    /// Asks for attention if the window has not taken focus in time.
-    fn check_focus_later(&self, window: &WebviewWindow<R>) {
+    /// Asks for attention if the window is not active 500 ms later. The
+    /// ask waits on the main thread, so it runs off the async workers.
+    fn check_focus_later(&self, window: &WebviewWindow<R>, trigger: Trigger) {
         let (system, clock, window) = (Arc::clone(&self.system), Arc::clone(&self.clock), window.clone());
         let check = tauri::async_runtime::spawn(async move {
             clock.sleep(FOCUS_PATIENCE).await;
-            if ask_for_attention(system.as_ref(), &window).is_err() {
-                eprintln!("bitwire: the {} window can't ask for attention", window.label());
-            }
+            let ask =
+                tauri::async_runtime::spawn_blocking(move || ask_late(system.as_ref(), &window, trigger));
+            drop(ask.await);
         });
         let mut checks = self.checks.lock().unwrap_or_else(PoisonError::into_inner);
         checks.retain(|done| !done.inner().is_finished());
@@ -173,7 +187,7 @@ pub fn bring_forward<R: Runtime>(window: &WebviewWindow<R>, activation: &Activat
     let before = report::Before::of(window, system.observe(window));
     let raised = raise(system, window, activation);
     let asked = if raised.is_ok() && activation.is_unvouched() {
-        ask_for_attention(system, window)
+        system.ask_for_attention(window)
     } else {
         Ok(false)
     };
@@ -184,8 +198,8 @@ pub fn bring_forward<R: Runtime>(window: &WebviewWindow<R>, activation: &Activat
     system.report(&before.line(window.label(), activation, &after));
     raised?;
     asked?;
-    if activation.token.is_some() {
-        activator.check_focus_later(window);
+    if activation.token().is_some() {
+        activator.check_focus_later(window, activation.trigger);
     }
     Ok(())
 }
@@ -195,28 +209,45 @@ fn raise<R: Runtime>(
     window: &WebviewWindow<R>,
     activation: &Activation,
 ) -> tauri::Result<()> {
-    match activation.token.as_deref() {
+    match activation.token() {
         Some(token) => system.present(window, Some(token)),
         None if activation.trigger.is_in_app() => system.focus(window),
         None => system.present(window, None),
     }
 }
 
-/// Asks anew each time, clearing the hint first so the desktop announces it
-/// again; a window that has focus asks for nothing. `true` when it asked.
-fn ask_for_attention<R: Runtime>(
-    system: &dyn WindowActivator<R>,
-    window: &WebviewWindow<R>,
-) -> tauri::Result<bool> {
-    if system.is_active(window) {
-        return Ok(false);
+/// The late ask after a token raise, which writes its own line when it
+/// asks and nothing when the window is active by then.
+fn ask_late<R: Runtime>(system: &dyn WindowActivator<R>, window: &WebviewWindow<R>, trigger: Trigger) {
+    match system.ask_for_attention(window) {
+        Ok(true) => system.report(&report::attention_line(window.label(), trigger)),
+        Ok(false) => {}
+        Err(_) => eprintln!("bitwire: the {} window can't ask for attention", window.label()),
     }
-    system.set_attention(window, false)?;
-    system.set_attention(window, true)?;
-    Ok(true)
+}
+
+/// A window's urgency hint and focus, where the window lives.
+pub trait UrgencyHint {
+    fn is_active(&self) -> bool;
+    fn set_urgency_hint(&self, is_wanted: bool);
+}
+
+/// Asks anew each time, clearing the hint first so the window manager is
+/// asked again; a window that has focus asks for nothing. `true` when it
+/// asked.
+pub fn ask_anew(window: &impl UrgencyHint) -> bool {
+    if window.is_active() {
+        return false;
+    }
+    window.set_urgency_hint(false);
+    window.set_urgency_hint(true);
+    true
 }
 
 /// A window that gains focus no longer asks for attention.
 pub fn on_focused<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    window.state::<Activator<R>>().system.set_attention(window, false)
+    window
+        .state::<Activator<R>>()
+        .system
+        .stop_asking_for_attention(window)
 }

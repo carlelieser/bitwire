@@ -1,11 +1,11 @@
 //! The writes one add commits: each job with its log entries, the resource
-//! of a chosen name, its sealed context, and its add key.
+//! of a chosen name, its sealed context, its add key, and a torrent's
+//! record and progress.
 
-use bw_core::ids::ResourceId;
+use bw_core::ids::{JobId, ResourceId};
 use bw_core::job::State;
 use bw_core::log::LogEvent;
-use bw_core::ports::JobRecord;
-use bw_core::ports::{ClockPort, ResourceRecord, StateWrite};
+use bw_core::ports::{ClockPort, JobRecord, ResourceRecord, StateWrite};
 
 use super::Extras;
 use crate::{fresh, history, jobs, log};
@@ -54,6 +54,30 @@ pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn Clo
         key: keyed.key.clone(),
         fingerprint: keyed.fingerprint,
     }));
+    writes.extend(
+        records
+            .iter()
+            .flat_map(|record| torrent_writes(record.id, extras)),
+    );
     writes.push(history::started());
     writes
+}
+
+/// The writes that store what a new torrent job keeps beside its row.
+fn torrent_writes(job: JobId, extras: &Extras) -> Vec<StateWrite> {
+    let Some(row) = extras.torrents.get(&job) else {
+        return Vec::new();
+    };
+    let torrent = StateWrite::PutTorrent {
+        job,
+        torrent: Box::new(row.record.clone()),
+    };
+    let progress = row
+        .progress
+        .clone()
+        .map(|progress| StateWrite::PutTorrentProgress {
+            job,
+            progress: Box::new(progress),
+        });
+    std::iter::once(torrent).chain(progress).collect()
 }

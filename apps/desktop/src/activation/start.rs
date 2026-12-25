@@ -1,7 +1,9 @@
 //! The activation token a start of the app is given, and how a second start
 //! passes it to the running one, which has only its arguments (ARCHITECTURE
-//! §10.1). Pure but for [`ProcessEnvironment`], so it is tested on every
-//! platform.
+//! §10.1). Pure, so it is tested on every platform; the environment itself
+//! is changed only on Linux, at the start of `run`.
+
+use std::fmt;
 
 use super::{Activation, Trigger};
 use crate::launch::HIDDEN;
@@ -16,60 +18,88 @@ pub const VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 /// The longest token taken, in bytes.
 const TOKEN_LIMIT: usize = 1024;
 
-/// A token is 1 to 1,024 printable ASCII characters; anything else is none.
+/// The token a start was given, as the raise line reports it.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Given {
+    /// None, or an empty one.
+    None,
+    /// One that is not a token.
+    Rejected,
+    Token(String),
+}
+
+impl Given {
+    pub fn token(&self) -> Option<&str> {
+        match self {
+            Self::Token(token) => Some(token),
+            Self::None | Self::Rejected => None,
+        }
+    }
+
+    /// From what was given: an empty value is none.
+    fn of(text: &str) -> Self {
+        if text.is_empty() {
+            Self::None
+        } else if is_token(text) {
+            Self::Token(text.to_owned())
+        } else {
+            Self::Rejected
+        }
+    }
+}
+
+/// The token stays out of anything printed.
+impl fmt::Debug for Given {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::None => "None",
+            Self::Rejected => "Rejected",
+            Self::Token(_) => "Token(..)",
+        })
+    }
+}
+
+/// A token is opaque: 1 to 1,024 bytes of UTF-8 with no control character
+/// (A-114). The launcher entry's name GNOME puts in it may hold spaces and
+/// letters outside ASCII.
 fn is_token(text: &str) -> bool {
-    (1..=TOKEN_LIMIT).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_graphic())
+    (1..=TOKEN_LIMIT).contains(&text.len()) && !text.chars().any(char::is_control)
 }
 
-/// The token the system gave this start, read with `read`.
-pub fn from_environment(read: impl Fn(&str) -> Option<String>) -> Option<String> {
-    VARIABLES
-        .iter()
-        .filter_map(|&name| read(name))
-        .find(|token| is_token(token))
+/// What a start takes from its environment.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Taken {
+    pub given: Given,
+    /// Each variable that is set, empty or not, so nothing started later
+    /// (the engine, a browser) inherits a spent token.
+    pub to_remove: Vec<&'static str>,
 }
 
-/// The environment as a start sees it.
-pub trait Environment {
-    fn var(&self, name: &str) -> Option<String>;
-    fn remove(&mut self, name: &str);
-}
-
-/// Reads this start's token and removes both variables, so nothing started
-/// later (the engine, a browser) inherits a spent token.
-pub fn take_token(environment: &mut impl Environment) -> Option<String> {
-    let token = from_environment(|name| environment.var(name));
+/// What to read and remove, with `read` looking a variable up as bytes.
+pub fn taken(read: impl Fn(&str) -> Option<Vec<u8>>) -> Taken {
+    let mut to_remove = Vec::new();
+    let mut found = Vec::new();
     for name in VARIABLES {
-        environment.remove(name);
+        if let Some(bytes) = read(name) {
+            to_remove.push(name);
+            found.push(String::from_utf8(bytes).map_or(Given::Rejected, |text| Given::of(&text)));
+        }
     }
-    token
-}
-
-/// The process's own environment. Only `run` makes one, first thing, while
-/// the process has a single thread.
-pub struct ProcessEnvironment(());
-
-impl ProcessEnvironment {
-    pub(crate) fn new() -> Self {
-        Self(())
+    Taken {
+        given: first_of(found),
+        to_remove,
     }
 }
 
-impl Environment for ProcessEnvironment {
-    fn var(&self, name: &str) -> Option<String> {
-        std::env::var(name).ok()
-    }
-
-    #[expect(
-        unsafe_code,
-        reason = "edition 2024 marks removing a variable unsafe, since another thread may read the environment"
-    )]
-    fn remove(&mut self, name: &str) {
-        // SAFETY: a `ProcessEnvironment` exists only at the start of `run`,
-        // before Tauri, GTK or Tokio start a thread, so no other thread reads
-        // or writes the environment.
-        unsafe { std::env::remove_var(name) };
-    }
+/// The first token, else rejected if one was, else none.
+fn first_of(found: impl IntoIterator<Item = Given>) -> Given {
+    found
+        .into_iter()
+        .fold(Given::None, |kept, next| match (kept, next) {
+            (token @ Given::Token(_), _) | (_, token @ Given::Token(_)) => token,
+            (Given::Rejected, _) | (_, Given::Rejected) => Given::Rejected,
+            (Given::None, Given::None) => Given::None,
+        })
 }
 
 /// The arguments a second start passes on, with its token.
@@ -88,18 +118,23 @@ pub struct SecondStart {
     pub argv: Vec<String>,
 }
 
-/// Takes the token and [`HIDDEN`] out of a second start's arguments.
+/// Takes the token and [`HIDDEN`] out of a second start's arguments: every
+/// argument that starts with [`ARGUMENT`] goes, and the last token among
+/// them is taken, since the hand-over appends its own after any typed one.
 pub fn second_start(argv: Vec<String>) -> SecondStart {
     let (tokens, argv): (Vec<String>, Vec<String>) = argv
         .into_iter()
         .partition(|argument| argument.starts_with(ARGUMENT));
     let (hidden, argv): (Vec<String>, Vec<String>) =
         argv.into_iter().partition(|argument| argument == HIDDEN);
-    let token = tokens
-        .iter()
-        .filter_map(|argument| argument.strip_prefix(ARGUMENT))
-        .rfind(|token| is_token(token));
-    let activation = Activation::new(Trigger::SecondInstance, token.map(str::to_owned));
+    let given = first_of(
+        tokens
+            .iter()
+            .rev()
+            .filter_map(|argument| argument.strip_prefix(ARGUMENT))
+            .map(Given::of),
+    );
+    let activation = Activation::given(Trigger::SecondInstance, given);
     SecondStart {
         activation,
         is_hidden: !hidden.is_empty(),

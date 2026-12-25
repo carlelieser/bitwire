@@ -7,12 +7,14 @@
 
 use async_trait::async_trait;
 use gtk::glib::object::Cast as _;
-use gtk::prelude::GtkWindowExt as _;
+use gtk::prelude::GtkWindowExt;
 use tauri::{Manager as _, WebviewWindow};
 use zbus::Connection;
 
+use super::ask_anew;
 use super::hand_over::{Handed, SessionBus, hand_over_within};
 use super::report::{Observed, Parent};
+use super::start::Given;
 use super::start::{bus_address, with_token};
 use crate::link::TokioClock;
 
@@ -35,16 +37,26 @@ pub fn present(window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()>
     })
 }
 
-/// A window it cannot ask about counts as not active, so it asks for attention.
-pub fn is_active(window: &WebviewWindow) -> bool {
-    on_main(window, |window| Ok(window.gtk_window()?.is_active())).unwrap_or(false)
+/// The focus check and the hint in one step on the main thread.
+pub fn ask_for_attention(window: &WebviewWindow) -> tauri::Result<bool> {
+    on_main(window, |window| Ok(ask_anew(&window.gtk_window()?)))
 }
 
-pub fn set_urgency_hint(window: &WebviewWindow, is_wanted: bool) -> tauri::Result<()> {
-    on_main(window, move |window| {
-        window.gtk_window()?.set_urgency_hint(is_wanted);
+pub fn stop_asking_for_attention(window: &WebviewWindow) -> tauri::Result<()> {
+    on_main(window, |window| {
+        window.gtk_window()?.set_urgency_hint(false);
         Ok(())
     })
+}
+
+impl super::UrgencyHint for gtk::ApplicationWindow {
+    fn is_active(&self) -> bool {
+        GtkWindowExt::is_active(self)
+    }
+
+    fn set_urgency_hint(&self, is_wanted: bool) {
+        GtkWindowExt::set_urgency_hint(self, is_wanted);
+    }
 }
 
 pub fn observe(window: &WebviewWindow) -> Observed {
@@ -84,9 +96,10 @@ fn on_main<T: Send + 'static>(
 
 /// Hands this start's arguments and activation token to the running
 /// instance of the app with this identifier. `false` when there is no token
-/// or none took them in time: the plugin's own call follows, without it.
-pub fn hand_over(identifier: &str, token: Option<&str>) -> bool {
-    let Some(token) = token else {
+/// (none given, or one refused) or none took them in time: the plugin's own
+/// call follows, without it.
+pub fn hand_over(identifier: &str, given: &Given) -> bool {
+    let Some(token) = given.token() else {
         return false;
     };
     let argv: Vec<String> = std::env::args_os()

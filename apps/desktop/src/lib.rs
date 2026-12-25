@@ -124,10 +124,27 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    #[allow(
+        unsafe_code,
+        reason = "the start's one change to the environment, before any thread exists"
+    )]
+    // No other thread is alive here, so nothing can read or write the
+    // environment while it changes. This is the first statement of run,
+    // which main calls first. What ran before it, library constructors
+    // included, has finished and left no thread running, which the debug
+    // assertion on /proc/self/task checks.
+    let given = unsafe { activation::take_activation_token() };
     let context = tauri::generate_context!();
-    let Some((is_hidden, token)) = this_start(&context.config().identifier) else {
+    #[cfg(target_os = "linux")]
+    if is_handed_over(&context.config().identifier, &given) {
         return;
-    };
+    }
+    #[cfg(target_os = "linux")]
+    let token = given.token().map(str::to_owned);
+    #[cfg(not(target_os = "linux"))]
+    let token = None;
+    let is_hidden = is_hidden_start();
     let builder = with_commands(with_state(tauri::Builder::default()))
         .manage(window::FirstAppearance::new(is_hidden, token))
         // First, so a second start ends before it does anything else.
@@ -146,12 +163,7 @@ pub fn run() {
         })
         .on_window_event(window::on_window_event)
         .on_page_load(on_page_load)
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            if !settings_window::on_app_menu(app, id) {
-                tray::on_menu(app, id);
-            }
-        });
+        .on_menu_event(on_menu_event);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -177,31 +189,34 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
     }
 }
 
-/// Whether this start asked for no window, and its activation token, taken
-/// from the environment first thing while the process has one thread
-/// (ARCHITECTURE §10.1); `None` when a running instance took the start over.
-fn this_start(identifier: &str) -> Option<(bool, Option<String>)> {
-    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
-    if is_handed_over(identifier, token.as_deref()) {
-        return None;
-    }
+/// Whether this start asked for no window.
+fn is_hidden_start() -> bool {
     let argv: Vec<String> = std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    Some((launch::is_hidden_start(&argv), token))
+    launch::is_hidden_start(&argv)
 }
 
-/// Hands this start's arguments and activation token to a running
-/// instance; `true` when one took them, so this start ends.
+/// Writes this start's line when it refused its token, then hands the start
+/// over to a running instance if there is one.
+/// It acts, though named as a question: `true` once a running instance took the start.
 #[cfg(target_os = "linux")]
-fn is_handed_over(identifier: &str, token: Option<&str>) -> bool {
-    activation::hand_over(identifier, token)
+fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
+    if let Some(line) = activation::start_line(given) {
+        // Before the hand-over: a second start ends in the single-instance
+        // plugin's exit(0), which runs no destructors. stderr is unbuffered,
+        // so the line is out; a buffered log writer (#260) must flush here.
+        eprintln!("bitwire: {line}");
+    }
+    activation::hand_over(identifier, given)
 }
 
-/// No hand-over here: the single-instance plugin passes the arguments on.
-#[cfg(not(target_os = "linux"))]
-fn is_handed_over(_identifier: &str, _token: Option<&str>) -> bool {
-    false
+/// The app menu's Settings… item, else the tray menu's items.
+fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if !settings_window::on_app_menu(app, id) {
+        tray::on_menu(app, id);
+    }
 }
 
 /// What the shell does as the run goes: on quitting, removes the

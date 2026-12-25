@@ -12,7 +12,7 @@ use bitwire_desktop::launch::{Appearance, HIDDEN, first_appearance, is_hidden_st
 use bitwire_desktop::{FirstAppearance, first_appear, on_second_start};
 use tauri::Manager;
 
-use crate::support::activator::{FakeActivator, Told, app, presented};
+use crate::activation::fakes::{FakeActivator, Told, app, presented};
 
 const START: &str = "/usr/bin/bitwire-desktop";
 const LINK: &str = "https://a.example/one.iso";

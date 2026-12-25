@@ -17,12 +17,12 @@ impl WindowActivator<tauri::Wry> for System {
         super::linux::present(window, token)
     }
 
-    fn is_active(&self, window: &WebviewWindow) -> bool {
-        super::linux::is_active(window)
+    fn ask_for_attention(&self, window: &WebviewWindow) -> tauri::Result<bool> {
+        super::linux::ask_for_attention(window)
     }
 
-    fn set_attention(&self, window: &WebviewWindow, is_wanted: bool) -> tauri::Result<()> {
-        super::linux::set_urgency_hint(window, is_wanted)
+    fn stop_asking_for_attention(&self, window: &WebviewWindow) -> tauri::Result<()> {
+        super::linux::stop_asking_for_attention(window)
     }
 
     fn observe(&self, window: &WebviewWindow) -> Observed {
@@ -45,11 +45,12 @@ impl WindowActivator<tauri::Wry> for System {
         window.set_focus()
     }
 
-    fn is_active(&self, window: &WebviewWindow) -> bool {
-        window.is_focused().unwrap_or(false)
+    /// Nothing is asked here, so the line says `has_urgency_hint=false`.
+    fn ask_for_attention(&self, _window: &WebviewWindow) -> tauri::Result<bool> {
+        Ok(false)
     }
 
-    fn set_attention(&self, _window: &WebviewWindow, _is_wanted: bool) -> tauri::Result<()> {
+    fn stop_asking_for_attention(&self, _window: &WebviewWindow) -> tauri::Result<()> {
         Ok(())
     }
 
