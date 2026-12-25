@@ -1,7 +1,7 @@
 // The words for a refused download folder, from the shape of the refusal and
 // never from the engine's message, which starts with the setting's key.
 
-import { withoutStop, engineData, reasonOf } from "../engine/errors";
+import { engineData, reasonOf, withoutStop } from "../engine/errors";
 import { message } from "../i18n";
 
 const FOLDER_KEY = "storage.default_dir";
