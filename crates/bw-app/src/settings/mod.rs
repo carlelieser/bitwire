@@ -32,6 +32,7 @@ use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
+pub(crate) use values::{folder_problem, folder_reason};
 use values::{invalid, refused_value, usable_folder};
 use view::view;
 

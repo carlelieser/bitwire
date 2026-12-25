@@ -141,6 +141,21 @@ describe("refusal", () => {
     expect(refusal({ folder: "/x" }, denied)).toEqual({ field: "folder", text: "Bitwire can't write to this folder." });
   });
 
+  it("words a folder the engine refuses by its rule, under the folder, whatever else changed", () => {
+    const rule = { kind: "invalid_input", field: "directory", rule: { name: "notWritable" } } as const;
+    const locked = refused("folder /x is not writable", rule);
+    const words = "Choose a folder that exists and that Bitwire can save to.";
+
+    expect(refusal({ folder: "/x" }, locked)).toEqual({ field: "folder", text: words });
+    expect(refusal({ folder: "/x", name: "b.zip" }, locked)).toEqual({ field: "folder", text: words });
+  });
+
+  it("words a folder that is no full path by its rule", () => {
+    const relative = refused("folder x is not absolute", { kind: "invalid_input", field: "directory", rule: { name: "notAbsolute" } });
+
+    expect(refusal({ folder: "x" }, relative)).toEqual({ field: "folder", text: "Enter a full folder path." });
+  });
+
   it("shows any other refused check under the field that changed, as the engine wrote it, ending the sentence", () => {
     const bad = refused('"a/b" is not a file name', { kind: "invalid_input" });
     const relative = refused("downloads/x is not a full folder path.", { kind: "invalid_input" });
