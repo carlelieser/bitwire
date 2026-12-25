@@ -1,10 +1,9 @@
 //! The engine as a child process, started with `std::process`.
 
 use std::io;
-use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
 
-use super::{Launcher, Parent, inherit};
+use super::{Launcher, detach, inherit};
 
 pub(super) struct Process(Child);
 
@@ -16,9 +15,7 @@ pub(super) fn spawn(launcher: &Launcher<'_>) -> io::Result<(Process, ChildStderr
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    if launcher.parent == Parent::Terminal {
-        command.process_group(0);
-    }
+    detach::own_session(&mut command);
     inherit::standard_streams_only(&mut command);
     let mut child = command.spawn()?;
     let stderr = child.stderr.take().expect("stderr is piped");

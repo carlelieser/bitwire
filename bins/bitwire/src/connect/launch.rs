@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bw_core::location::Location;
-use bw_rpc_client::start::{Launcher, Parent, StartError, Started};
+use bw_rpc_client::start::{Launcher, StartError, Started};
 
 /// Starts an engine for a location.
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
@@ -53,7 +53,6 @@ impl Process {
             program: &self.program,
             data: location.data(),
             config: location.config(),
-            parent: Parent::Terminal,
         };
         Ok(Engine {
             started: launcher.spawn()?,
