@@ -8,13 +8,23 @@
 //! closed type imported under another name. bw-core runs no doctests, so a
 //! source check stands in for a `compile_fail` one. Part of `check-layers`.
 //!
-//! It reads lines, not Rust, so it does not see: an `impl` inside an inline
-//! `mod` (an indented `impl` line); a type alias or a macro that names a
-//! closed type; a `<OwnPath as …>` path; a `/* … */` comment between an
-//! attribute and its item; a returned reference whose lifetime is an
-//! argument's, which only `unsafe` code could fill with a new value; or a
-//! free function named `locate` in another file, as a constructor is known
-//! by its name and its type's `impl`, not its file.
+//! It reads lines, not Rust, so it does not see:
+//! - an `impl` inside an inline `mod` (an indented `impl` line);
+//! - a type alias or a macro that names a closed type;
+//! - a `<OwnPath as …>` path;
+//! - a `/* … */` comment between an attribute and its item;
+//! - a `]` inside a multi-line attribute before its `derive(…)`, where the
+//!   attribute is taken to end;
+//! - a closed type carried out inside another type: a public field or
+//!   variant of a type that is not closed (`pub struct Wrapped(pub
+//!   OwnPath)` made by a public function), or a trait's associated type
+//!   (`type Item = OwnPath`, returned as `Self::Item`);
+//! - a change through `&mut` of a container of closed types (`&mut
+//!   Vec<OwnPath>`), as `mut` must come right before the closed name;
+//! - a returned reference whose lifetime is an argument's, which only
+//!   `unsafe` code could fill with a new value;
+//! - a free function named `locate` in another file, as a constructor is
+//!   known by its name and its type's `impl`, not its file.
 
 use std::fmt;
 use std::fs;
