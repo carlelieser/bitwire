@@ -1,8 +1,5 @@
-//! A replaced sign-in is scrubbed from the copy taken before the migration
-//! as a moved one is: the copy's row becomes the live sealed row, which
-//! names the key it was sealed under, with the live revision, and only
-//! then does the mark clear. A restored copy then opens with the current
-//! sign-in, not the one it held when it was taken (#622).
+//! A restored copy must open with the current sign-in, not the one it held
+//! when it was taken.
 
 use bw_core::ports::StatePort;
 use rusqlite::{Connection, OptionalExtension};
@@ -10,8 +7,6 @@ use rusqlite::{Connection, OptionalExtension};
 use super::backed::{Folders, quiet_wait, reseal};
 use super::fixture::{JOB, Opened, backup};
 
-/// A job's nonce and sealed context, whose header names its key id, and
-/// its context revision.
 type Row = (Vec<u8>, Vec<u8>, u32);
 
 async fn live_row(opened: &Opened) -> Row {
@@ -31,8 +26,6 @@ fn backup_row(folders: &Folders) -> Option<Row> {
         .expect("read")
 }
 
-/// Replaces the job's sign-in with a new user agent, and lets the scrub
-/// that follows run.
 async fn replaced_and_scrubbed(opened: &Opened) {
     let mut owed = opened.engine.scrub_owed();
     reseal(opened, 0).await;
@@ -42,7 +35,6 @@ async fn replaced_and_scrubbed(opened: &Opened) {
     owed.changed().await.expect("the engine lives");
 }
 
-/// R1.
 #[tokio::test]
 async fn a_replaced_sign_ins_scrub_puts_the_live_row_with_its_key_id_and_revision_in_the_backup() {
     let (folders, opened) = Folders::opened().await;
@@ -57,7 +49,6 @@ async fn a_replaced_sign_ins_scrub_puts_the_live_row_with_its_key_id_and_revisio
     opened.engine.stop().await;
 }
 
-/// R3.
 #[tokio::test]
 async fn a_backup_restored_after_a_replaced_sign_ins_scrub_opens_with_the_current_sign_in() {
     let (folders, opened) = Folders::opened().await;

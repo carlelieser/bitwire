@@ -1,12 +1,6 @@
-//! Manual proxy mode without a host or port, end to end over the real
-//! HTTP adapter (ARCHITECTURE §12.4): set by the policy or a variable, the
-//! engine starts and a download from a host the proxy would carry fails as
-//! `network` / `proxy_not_set` with no connection and no lookup: the
-//! server, which counts every connection it accepts, accepts none, and the
-//! resolver, which knows the host as the server's address, is asked
-//! nothing. The failure is retried: once a host and port are set, the next
-//! attempt goes through the proxy. The clock moves only when a test moves
-//! it.
+//! The server counts every connection it accepts and the resolver records
+//! every name it is asked, so "no connection and no lookup" is checked.
+//! The clock moves only when a test moves it.
 
 use std::ffi::OsString;
 use std::io;
@@ -31,20 +25,17 @@ use url::Url;
 
 use crate::support::until;
 
-/// A host that is neither loopback nor bypassed, so the proxy would carry it.
+/// Neither loopback nor bypassed, so the proxy would carry it.
 const TARGET: &str = "files.example";
 const PATH: &str = "/data.bin";
 const BODY: &[u8] = b"sent through the proxy";
 /// Past any backoff the default retry settings choose.
 const PAST_THE_BACKOFF: Duration = Duration::from_secs(60 * 60);
 
-/// How a job ended: its failure's kind and detail.
 type Outcome = (Option<JobErrorKind>, Option<FailureDetail>);
 
 const CLOSED: Outcome = (Some(JobErrorKind::Network), Some(FailureDetail::ProxyNotSet));
 
-/// Knows [`TARGET`] as `127.0.0.1`, where the server listens, and no other
-/// name; records every name it is asked for.
 #[derive(Debug, Default)]
 struct Lookups {
     asked: Mutex<Vec<String>>,
@@ -82,8 +73,6 @@ fn manual_by_policy() -> Layers {
     }
 }
 
-/// An engine over the real HTTP adapter, whose names `lookups` knows, and
-/// a server that counts the connections it accepts.
 struct Run {
     engine: Engine,
     clock: Arc<ManualClock>,
@@ -93,8 +82,6 @@ struct Run {
 }
 
 impl Run {
-    /// Under `layers` with `state` stored, a job trying at most
-    /// `max_attempts` times.
     async fn start(layers: Layers, state: Arc<MemoryState>, max_attempts: u32) -> Self {
         let server = FaultServer::start().await;
         server.serve(PATH, Resource::new(BODY));
@@ -134,7 +121,6 @@ impl Run {
         }
     }
 
-    /// The server's file, named by [`TARGET`].
     fn source(&self) -> Url {
         let mut url = self.server.url(PATH);
         url.set_host(Some(TARGET)).expect("a host name");
@@ -164,8 +150,6 @@ impl Run {
         (kind, job.failure_detail())
     }
 
-    /// A download under `layers` with `state` stored fails closed at its
-    /// only attempt, and nothing is connected to or looked up.
     async fn closed_download(layers: Layers, state: Arc<MemoryState>) {
         let run = Self::start(layers, state, 0).await;
         let id = run.add().await;

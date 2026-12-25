@@ -1,6 +1,5 @@
-//! The HTTP adapter with a count of the requests the engine made through it
-//! and the body bytes it handed the engine, so a test can wait until those
-//! reached the server and the bytes the server sent reached the engine.
+//! Counts let a test wait until the engine's requests reached the server
+//! and the bytes the server sent reached the engine.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +14,6 @@ use bytes::Bytes;
 use tokio::sync::watch;
 use url::Url;
 
-/// Requests made and bytes delivered so far, reported on every change.
 #[derive(Debug, Default)]
 struct Counts {
     requests: AtomicU64,
@@ -48,18 +46,14 @@ impl Tap {
         }
     }
 
-    /// Body bytes the engine has received, its probes' included.
     pub fn delivered(&self) -> u64 {
         self.counts.bytes.load(Ordering::SeqCst)
     }
 
-    /// Probes and range requests the engine has made.
     pub fn requests(&self) -> u64 {
         self.counts.requests.load(Ordering::SeqCst)
     }
 
-    /// Sees every change to [`Tap::requests`] and [`Tap::delivered`]
-    /// after this call.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.counts.changes.subscribe()
     }
@@ -75,8 +69,8 @@ impl ProtocolPort for Tap {
         self.inner.handles(locator)
     }
 
-    /// A probe asks for the first byte, which the server sends with the
-    /// headers the probe answers from: it counts as delivered.
+    /// The probe's first byte comes with the headers, so it counts as
+    /// delivered.
     async fn probe(
         &self,
         source: &SourceRef,

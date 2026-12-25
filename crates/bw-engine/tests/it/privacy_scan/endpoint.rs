@@ -1,6 +1,5 @@
 //! The endpoint is named by a hash of the data folder's path, so of the
-//! home folder's (A-141): no log form names the hash, and stderr names the
-//! endpoint in full.
+//! home folder's: no log form may name the hash.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,8 +11,6 @@ use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, StartError};
 
 use super::assert_private;
 
-/// The hash an endpoint is named by: a pipe's `bitwire-<hash>`, or a
-/// runtime socket's `rpc-<hash>.sock`.
 fn hash_of(endpoint: &Endpoint) -> String {
     match endpoint {
         Endpoint::Pipe(name) => name.rsplit('-').next().expect("a hashed name").to_owned(),
@@ -24,8 +21,7 @@ fn hash_of(endpoint: &Endpoint) -> String {
     }
 }
 
-/// An engine whose data folder is `data` and whose home is `home`, the
-/// temporary folder itself, as a socket's path is short.
+/// The home is the temporary folder itself, as a socket's path is short.
 fn config_in(home: &Path, data: &Path, surroundings: &Surroundings) -> EngineConfig {
     let location = locate(surroundings, Some(data)).expect("a location");
     let mut config =
@@ -34,7 +30,6 @@ fn config_in(home: &Path, data: &Path, surroundings: &Surroundings) -> EngineCon
     config
 }
 
-/// The lines an engine at `config` logs where it listens.
 fn listening_lines(config: &EngineConfig) -> Vec<String> {
     vec![
         Listening::of(config).to_string(),
@@ -43,9 +38,6 @@ fn listening_lines(config: &EngineConfig) -> Vec<String> {
     ]
 }
 
-/// `refused` could not listen on the endpoint named by `hash`: stderr
-/// names it in full, and neither its log forms nor `lines` do. Gives
-/// `lines` with those log forms, for the check against the home folder.
 fn assert_unhashed(mut lines: Vec<String>, refused: &StartError, hash: &str) -> Vec<String> {
     assert!(matches!(refused, StartError::Io { .. }), "{refused:?}");
     let shown = refused.terminal().to_string();
@@ -57,9 +49,6 @@ fn assert_unhashed(mut lines: Vec<String>, refused: &StartError, hash: &str) -> 
     lines
 }
 
-/// A runtime socket is named by a hash of the data folder's path, so of
-/// the home folder's (A-141). The engine listens on one, then cannot make
-/// its folder: no log line names the hash, and stderr names it in full.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn no_log_line_names_the_endpoint_by_its_hash_of_the_home_folder() {
@@ -89,11 +78,7 @@ async fn no_log_line_names_the_endpoint_by_its_hash_of_the_home_folder() {
     assert_private(&assert_unhashed(lines, &refused, &hash), &home);
 }
 
-/// A pipe is named by a hash of the data folder's path, so of the home
-/// folder's (A-141). One engine holds its pipe; a second, at another data
-/// folder, is told to listen on it and cannot: no log line names the
-/// hash, and stderr names it in full. Never run yet: no Windows guest
-/// runs the tests (#285).
+/// Not yet run: no Windows machine runs the tests (#285).
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn no_log_line_names_the_pipe_by_its_hash_of_the_home_folder() {

@@ -1,21 +1,14 @@
-//! The home folder decides what the log spells out, so only the engine
-//! sets it (A-150): code that sets it on an `EngineConfig` does not
-//! compile. nextest runs no doctests, so each probe is compiled here by
-//! rustc against the bw-engine library this test was linked with; one
-//! probe that must compile shows the harness itself works. A probe that
-//! sets the field by struct update is not here: rustc refuses it for the
-//! other private fields, whatever `home` is.
+//! The home folder decides what the log spells out, so only the engine sets
+//! it. nextest runs no doctests, so each probe is compiled here by rustc
+//! against the linked bw-engine library; one probe that must compile shows
+//! the harness itself works.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The folder this test's dependencies were built in, and the bw-engine
-/// library this test was linked with, found through cargo's fingerprint
-/// of this test: its dependency on bw-engine names the fingerprint of the
-/// library build, whose folder names the library file. A cargo that keeps
-/// these otherwise, or two library folders with that fingerprint, fails the
-/// test; it never makes it pass.
+/// A cargo that keeps these otherwise, or two library folders with the
+/// same fingerprint, fails the test; it never makes it pass.
 fn engine_library() -> (PathBuf, PathBuf) {
     let binary = std::env::current_exe().expect("the test binary");
     let deps = binary.parent().expect("its folder").to_path_buf();
@@ -39,8 +32,6 @@ fn engine_library() -> (PathBuf, PathBuf) {
     (deps, library)
 }
 
-/// The fingerprint, as it is written in the library's folder, of the
-/// bw-engine this test binary was linked with.
 fn linked_fingerprint(binary: &Path, fingerprints: &Path) -> String {
     let stem = binary.file_stem().expect("a name").to_string_lossy().into_owned();
     let (_, hash) = stem.rsplit_once('-').expect("a hashed test binary");
@@ -71,7 +62,6 @@ fn rustc() -> OsString {
     }
 }
 
-/// rustc's verdict on `code`, a library that uses bw-engine.
 fn compiled(code: &str) -> Output {
     let (deps, library) = engine_library();
     let folder = tempfile::tempdir().expect("a folder");

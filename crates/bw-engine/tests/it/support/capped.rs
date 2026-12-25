@@ -1,10 +1,6 @@
-//! A download from a server that caps each connection at 1 MB/s, on a
-//! manual clock the test moves one step at a time (FEATURES F-2.1). Before
-//! each step every sleep the last one woke has run, every response the
-//! server is sending waits on its rate cap, and, while the speed is
-//! measured, every request the engine made has reached the server and every
-//! byte the server sent has reached the engine: the clock never runs ahead
-//! of the data, so the speed is arithmetic on the clock.
+//! Before each step every woken sleep has run and, while the speed is
+//! measured, every request and byte has reached the other side: the clock
+//! never runs ahead of the data, so the speed is arithmetic on the clock.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,20 +21,13 @@ use tokio::sync::watch;
 use super::tap::Tap;
 
 pub const PATH: &str = "/data.bin";
-/// Bytes per second each connection may take.
 pub const RATE: u64 = 1_000_000;
-/// The probe's range, which every download asks for first.
 const PROBED: &str = "bytes=0-0";
-/// The server sends a connection's body a frame at a time, one every
-/// 1.024 ms at the cap.
 const FRAME_PERIOD: Duration = Duration::from_micros(1_024);
-/// Where the speed is measured, from the first range request on: inside
-/// the three seconds each connection's share lasts at the cap, and whole
-/// frame periods long, so every connection sends the same whole number of
-/// frames in it however its frames line up with the window's ends.
+/// Whole frame periods long, inside each connection's three seconds at the
+/// cap, so every connection sends the same whole number of frames in it.
 const WINDOW_START: Duration = FRAME_PERIOD.saturating_mul(500);
 const WINDOW: Duration = FRAME_PERIOD.saturating_mul(2_000);
-/// A download that has not ended by then on the clock never will.
 const LIMIT: Duration = Duration::from_secs(600);
 
 pub struct Capped {
@@ -56,8 +45,6 @@ pub fn folder() -> std::path::PathBuf {
 }
 
 impl Capped {
-    /// An engine allowed `connections` per job, and a file that gives
-    /// each of them three seconds at the cap.
     pub async fn start(connections: usize) -> Self {
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let server = FaultServer::start_on(clock.clone()).await;
@@ -105,8 +92,6 @@ impl Capped {
         self.engine.add(add).await.expect("add").id
     }
 
-    /// The bytes per second the engine received over the measured window,
-    /// once the download has ended.
     pub async fn measure(&self, job: JobId) -> u64 {
         let started = self.step_until(LIMIT, |capped| capped.has_asked_a_range()).await;
         self.step_until(started + WINDOW_START, |_| false).await;
@@ -118,8 +103,6 @@ impl Capped {
         u64::try_from(per_second).expect("a speed fits")
     }
 
-    /// Moves the clock to each sleep due in turn, settled before each step,
-    /// until `is_done` holds or the clock reaches `to`; returns the time.
     async fn step_until(&self, to: Duration, is_done: impl Fn(&Self) -> bool) -> Duration {
         let mut watched = self.watch();
         loop {
@@ -135,7 +118,6 @@ impl Capped {
         }
     }
 
-    /// Whether the engine asked for a range past the probe's.
     fn has_asked_a_range(&self) -> bool {
         let requests = self.server.requests();
         requests
@@ -143,7 +125,6 @@ impl Capped {
             .any(|request| request.range.as_deref() != Some(PROBED))
     }
 
-    /// Steps until the job completes; fails when it fails or outlasts [`LIMIT`].
     async fn finish(&self, job: JobId) {
         let mut watched = self.watch();
         loop {
@@ -174,12 +155,9 @@ impl Capped {
         }
     }
 
-    /// No sleep the clock woke is still to run, every response the server
-    /// is sending waits on its rate cap, and, when `is_exact`, the server
-    /// has every request the engine made and the engine every body byte
-    /// the server sent. Past the measured window the last is not asked: a
-    /// connection racing another for the last bytes may close before its
-    /// request goes out or before it read all the server sent it.
+    /// Past the measured window exact delivery is not asked: a connection
+    /// racing another for the last bytes may close before its request goes out
+    /// or before it read all the server sent it.
     fn is_settled(&self, is_exact: bool) -> bool {
         let now = self.clock.elapsed();
         if self.clock.sleepers().iter().any(|sleeper| sleeper.due <= now) {
@@ -192,8 +170,6 @@ impl Capped {
         !is_exact || self.has_met(connections.body_bytes)
     }
 
-    /// Whether the server has every request the engine made, and the
-    /// engine the `sent` body bytes.
     fn has_met(&self, sent: u64) -> bool {
         let is_asked = self.tap.requests() == self.server.requests().len() as u64;
         is_asked && self.tap.delivered() == sent
@@ -217,7 +193,6 @@ impl Capped {
     }
 }
 
-/// Everything a step waits on.
 struct Watched {
     sleepers: watch::Receiver<Vec<Sleeper>>,
     server: watch::Receiver<u64>,
@@ -226,7 +201,6 @@ struct Watched {
 }
 
 impl Watched {
-    /// Completes once any of them changes.
     async fn changed(&mut self) {
         tokio::select! {
             _ = self.sleepers.changed() => {}

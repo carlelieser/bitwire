@@ -1,7 +1,5 @@
-//! `config_not_private` as the process running the engine writes it
-//! (P-139): the settings file in full at the person's own terminal, and on
-//! any other stderr with the home folder as `~`, as the log writes it
-//! (P-166, F-7.3), so the line says where to look; and the system's reason.
+//! The settings file is named so the line says where to look: in full at
+//! the person's own terminal, with the home folder as `~` anywhere else.
 
 use std::fmt;
 
@@ -9,7 +7,6 @@ use bw_core::api::settings::config_not_private_warning;
 use bw_core::own_path::{Form, OwnLine, OwnPath};
 use bw_private::ConfigState;
 
-/// `config.toml` was read though others may read it.
 #[derive(Clone, Debug)]
 pub struct ConfigWarning {
     file: OwnPath,
@@ -17,7 +14,6 @@ pub struct ConfigWarning {
 }
 
 impl ConfigWarning {
-    /// The warning `file` in `state` gives; none when it is private or absent.
     pub(crate) fn of(file: &OwnPath, state: &ConfigState) -> Option<Self> {
         let ConfigState::NotPrivate { reason } = state else {
             return None;
@@ -40,7 +36,6 @@ impl OwnLine for ConfigWarning {
     }
 }
 
-/// The log's copy.
 impl fmt::Display for ConfigWarning {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_line(formatter, Form::Logged)

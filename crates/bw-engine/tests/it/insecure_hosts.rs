@@ -1,7 +1,3 @@
-//! `tls.insecure_hosts` end to end over the real HTTP adapter and a server
-//! with a self-signed certificate: the download fails with `tls` until the
-//! host is listed, completes once it is, and fails again on the next
-//! attempt once the host is removed, though a connection to it is pooled.
 //! The clock never moves, so no timeout or backoff can decide an outcome.
 
 use std::sync::Arc;
@@ -110,8 +106,6 @@ async fn a_self_signed_host_downloads_only_while_it_is_listed() {
     assert_eq!(failed_kind(download.ended(second).await), Some(JobErrorKind::Tls));
 }
 
-/// A sidecar file is fetched as the download is: over a self-signed
-/// certificate only while its host is listed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sidecar_on_a_self_signed_host_is_read_only_while_it_is_listed() {
     let server = FaultServer::start_self_signed().await;

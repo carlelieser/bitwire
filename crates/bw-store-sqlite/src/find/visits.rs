@@ -1,7 +1,3 @@
-//! How many jobs the statements of a page visit: while a count runs on
-//! this thread, every read's conditions start with `bw_visit()`, which
-//! counts each job it is called for.
-
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,8 +9,6 @@ thread_local! {
     static COUNTING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// `clauses`, with `bw_visit()` before them while this thread counts, so
-/// every job a statement reads calls it.
 pub fn counted(mut clauses: Vec<&str>) -> Vec<&str> {
     if COUNTING.with(Cell::get) {
         clauses.insert(0, "bw_visit()");
@@ -22,8 +16,6 @@ pub fn counted(mut clauses: Vec<&str>) -> Vec<&str> {
     clauses
 }
 
-/// A count of the jobs visited on one connection, from its start until it
-/// is dropped.
 pub struct Visits(Arc<AtomicUsize>);
 
 impl Visits {

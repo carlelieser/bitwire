@@ -1,13 +1,10 @@
-//! A row whose JSON holds no origin (ARCHITECTURE §5) is bound to none:
-//! its secrets are never sent, even to the job's own link, and the row is
-//! erased as it opens, replaced by what is left, so its ciphertext leaves
-//! the data folder.
+//! A row bound to no origin must never send its secrets, even to the job's
+//! own link.
 
 use crate::support::stored::{AGENT, EXPIRED, Stored, asked, carries_no_secret, user_agent};
 use bw_core::job::State;
 use bw_testkit::server::{FaultServer, Resource};
 
-/// Cookies, a header, and a user agent, sealed with no origin.
 const UNBOUND_PLAIN: &[u8] = br#"{"cookies":"session=c00k1e-s3cret","headers":[["Authorization","Bearer t0ken-s3cret"]],"userAgent":"Mozilla/5.0 (Bitwire test)"}"#;
 
 #[tokio::test(flavor = "multi_thread")]

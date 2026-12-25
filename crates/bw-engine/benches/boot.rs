@@ -1,6 +1,3 @@
-//! Engine cold start on a fresh data folder: lock, create and migrate the
-//! database, write the token, and listen.
-
 use std::time::Instant;
 
 use std::sync::Arc;

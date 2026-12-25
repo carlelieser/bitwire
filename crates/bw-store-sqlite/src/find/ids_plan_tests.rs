@@ -1,6 +1,3 @@
-//! The plans of an ids-only page: by name it reads the name index alone,
-//! and a list of ids searches the primary key, beside a search too.
-
 use bw_core::ids::JobId;
 use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SortBy};
 use rusqlite::Connection;
@@ -11,8 +8,6 @@ use super::plan_tests::{assert_reads, plan};
 use super::{filtered, ids, page, page_conditions};
 use crate::SqliteStore;
 
-/// The conditions a page of `query` reads, which must not walk, and their
-/// values with the page's limit.
 fn unwalked(connection: &Connection, query: &JobQuery) -> (super::Conditions, Vec<Value>) {
     let page = page_conditions(connection, query)
         .expect("conditions")
@@ -23,8 +18,6 @@ fn unwalked(connection: &Connection, query: &JobQuery) -> (super::Conditions, Ve
     (page.conditions, values)
 }
 
-/// The plan of the statement an ids-only page of `query` runs; every line
-/// reads for the page.
 fn ids_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
     let (conditions, values) = unwalked(connection, query);
     let lines = plan(connection, &ids::sql(&conditions, query.order), values);
@@ -58,10 +51,8 @@ fn a_list_of_ids_searches_the_primary_key() {
     assert_reads(&plan, "INDEX sqlite_autoindex_jobs_1 (id=?)", true);
 }
 
-/// A list of ids beside a word every job has reads the named jobs by
-/// their primary key and tests the word on each, for the page, its ids,
-/// and its count, so it never reads the search index at all; nor does it
-/// walk, so no round or probe reads it either.
+/// The ids are read by primary key and the word tested on each, so the
+/// search index is never read.
 #[test]
 fn a_list_of_ids_beside_a_search_tests_the_search_on_each_job() {
     let store = SqliteStore::in_memory().expect("open");

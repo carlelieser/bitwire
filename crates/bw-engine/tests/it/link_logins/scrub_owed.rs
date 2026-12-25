@@ -1,10 +1,7 @@
-//! What a move owes the store's files when they cannot be overwritten
-//! (A-164): the write-ahead log's checkpoint is tried again after 100 ms,
-//! 400 ms and 1.6 s; past that the start goes on, with the scrub marked
-//! owed in the move's own commit and a warning, and the scrub is tried
-//! again at each checkpoint, at a clean exit and at the next start. The
-//! mark clears only once the checkpoint, the purge and the backups' scrub
-//! have all worked.
+//! The write-ahead log's checkpoint is tried again after 100 ms, 400 ms and
+//! 1.6 s; past that the start goes on with the scrub marked owed. The mark
+//! clears only once the checkpoint, the purge and the backups' scrub have
+//! all worked.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +12,6 @@ use tempfile::TempDir;
 
 use super::fixture::{INTERVAL, JOB, Opened, PATH, Setup, assert_not_stored, protected, stored_before};
 
-/// The waits before each retry of the checkpoint.
 const RETRIES: [Duration; 3] = [
     Duration::from_millis(100),
     Duration::from_millis(400),
@@ -44,8 +40,6 @@ impl Folders {
         Setup::new(self.data.path(), self.folder.path(), &self.credentials)
     }
 
-    /// An engine whose start moved the login but could never empty the
-    /// write-ahead log.
     async fn owed(&self) -> Opened {
         let setup = self.setup();
         setup.store.fail_checkpoints(usize::MAX);
@@ -205,8 +199,8 @@ async fn an_exit_forced_by_a_signal_leaves_the_scrub_owed_for_the_next_start() {
     again.engine.stop().await;
 }
 
-/// K6: with no mark, the log holds no erased secret, so a checkpoint that
-/// cannot finish owes nothing and warns of nothing (#570).
+/// With no mark, the log holds no erased secret, so a checkpoint that
+/// cannot finish owes nothing.
 #[tokio::test]
 async fn a_start_whose_checkpoints_fail_with_no_scrub_owed_warns_of_nothing() {
     let (server, _) = protected().await;

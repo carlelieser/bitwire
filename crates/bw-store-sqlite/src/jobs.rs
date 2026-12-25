@@ -1,5 +1,3 @@
-//! Job rows: writing one, and reading jobs back with their checksums.
-
 use std::collections::HashSet;
 
 use bw_core::bounded::{Label, Message};
@@ -39,11 +37,9 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          ageing_at = excluded.ageing_at, retry_error_kind = excluded.retry_error_kind,
          disk_full_data_folder = excluded.disk_full_data_folder";
 
-/// A write of a job whose indexed columns, and the columns triggers
-/// watch, hold what is stored: it sets only the others, so a checkpoint
-/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s
-/// but the last: whether a job is private is the insert's alone, so no
-/// later write changes it.
+/// Sets only columns no index or trigger watches, so a checkpoint rewrites
+/// no index and fires no trigger. Whether a job is private is the insert's
+/// alone, so no later write changes it.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
          completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
          error_message = ?12, mime = ?13,
@@ -57,8 +53,6 @@ const PUT_UNINDEXED: &str = "UPDATE jobs SET
          AND ignores_content_digest IS ?21 AND category IS ?25
          AND completion_seq IS ?29 AND ages_from IS ?30";
 
-/// Writes `job`: only its unindexed columns when no indexed one changed,
-/// as at a checkpoint, else the whole row.
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     let updated = put_with(transaction, PUT_UNINDEXED, job)?;
     if updated > 0 {
@@ -69,8 +63,6 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     Ok(written)
 }
 
-/// Runs `sql` with as many of `job`'s columns as it takes, numbered as in
-/// `PUT_JOB`.
 fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqlite::Result<usize> {
     let mut statement = transaction.prepare_cached(sql)?;
     let columns = params![
@@ -123,7 +115,6 @@ fn encode_challenge(challenge: &AuthChallenge) -> String {
     serde_json::to_string(challenge).expect("a challenge serializes")
 }
 
-/// What a job stopped for a full disk needs, as stored.
 fn needed_bytes(job: &JobRecord) -> Option<i64> {
     let full = job.disk_full.as_ref()?;
     full.needed_bytes.map(to_sql_int)
@@ -155,13 +146,10 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
     .collect()
 }
 
-/// The statement that reads the jobs that have one input, by the input index.
 pub fn input_lookup() -> String {
     format!("SELECT {JOB_COLUMNS} FROM jobs WHERE input = ?1")
 }
 
-/// The jobs whose input is one of `inputs`, by position, then id, each
-/// read by the input index, with its checksums.
 pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite::Result<Vec<JobRecord>> {
     let distinct: HashSet<String> = inputs
         .iter()
@@ -185,8 +173,7 @@ pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite:
         .collect()
 }
 
-/// Gives each job stored before categories its category by the built-in
-/// rules, which were the only ones then.
+/// The built-in rules were the only ones before categories were stored.
 pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let unsorted: Vec<(String, String, Option<String>)> = {
@@ -205,8 +192,7 @@ pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> 
     transaction.commit()
 }
 
-/// Deletes the job and every row keyed by it; 1 when it was a private
-/// download.
+/// 1 when it was a private download.
 pub fn delete(transaction: &Transaction<'_>, id: JobId) -> rusqlite::Result<usize> {
     let mut statement =
         transaction.prepare_cached("DELETE FROM jobs WHERE id = ?1 RETURNING private_download")?;

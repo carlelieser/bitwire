@@ -40,7 +40,7 @@ toml = "1"
 async-trait = "0.1"
 bw-adapter-http = { workspace = true, features = ["test-support"] }
 bw-engine = { path = ".", features = ["test-support"] }
-# Reports another owner for the settings file, as root's (#591).
+# Lets a test report root as the settings file's owner.
 bw-private = { workspace = true, features = ["test-support"] }
 bw-testkit.workspace = true
 bytes = "1"

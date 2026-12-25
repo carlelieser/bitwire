@@ -1,6 +1,3 @@
-//! A job behind a server that asks to sign in, on an engine over the real
-//! HTTP adapter and a database file, and what the tests read back of it.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +19,6 @@ pub const PATH: &str = "/files/private.bin";
 pub const USER: &str = "ann-us3r";
 pub const PASSWORD: &str = "pa55-s3cret";
 pub const NEW_PASSWORD: &str = "n3w-pa55";
-/// Many blocks, under two minimum segments, so one connection fetches it.
 const SECOND: Duration = Duration::from_secs(1);
 const SIZE: usize = 1024 * 1024;
 pub const HALF: u64 = 512 * 1024;
@@ -101,8 +97,6 @@ impl Setup {
             .await
     }
 
-    /// Gives the job `secret` as its new password with `job.update`, then
-    /// retries it.
     pub async fn sign_in_again(&self, id: JobId, secret: &str) {
         let change = JobChange {
             request: RequestChange {
@@ -115,7 +109,6 @@ impl Setup {
         self.engine.retry(id, false).await.expect("retry");
     }
 
-    /// Everything the engine reports or keeps of the job, as text.
     pub async fn reported(&self, id: JobId) -> String {
         let (job, log) = self.engine.job_and_log(id, None).await.expect("job and log");
         let view = serde_json::to_string(&JobView::new(&job, |_| true)).expect("a view serializes");
@@ -151,8 +144,6 @@ pub fn password(secret: &str) -> Credentials {
     }
 }
 
-/// Every file anywhere in the data folder, as bytes: the database, its
-/// journals, and whatever a subfolder such as `logs/` holds.
 pub fn stored_bytes(data: &Path) -> Vec<u8> {
     let mut bytes = Vec::new();
     for entry in std::fs::read_dir(data).expect("data folder") {
@@ -172,7 +163,7 @@ pub fn holds(haystack: &[u8], needle: &str) -> bool {
         .any(|window| window == needle.as_bytes())
 }
 
-/// The sleep a job spends in `Waiting`, which begins after the state shows.
+/// Begins after the `Waiting` state shows.
 pub fn is_backoff(sleeper: &Sleeper) -> bool {
     sleeper.due - sleeper.started < SECOND
 }

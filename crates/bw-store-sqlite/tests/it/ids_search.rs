@@ -1,7 +1,5 @@
-//! A list of ids beside a search keeps the named jobs the search matches,
-//! in SQLite as in the memory fake, over more jobs with the word than a
-//! search reads before it walks the order's index, so the store tests the
-//! search on each named job rather than reading its matches.
+//! More jobs have the word than a search reads before it walks the order's
+//! index, so the store must test the search on each named job.
 
 use crate::support;
 
@@ -16,8 +14,6 @@ const QUEUE: QueueId = QueueId::from_parts(1, 1);
 /// Past the 2,000 matches a search reads before walking an order's index.
 const JOBS: u64 = 2_500;
 
-/// Every job but each tenth is named with `common`; each seventh is
-/// unknown in size, and the time added runs against the id.
 fn jobs() -> Vec<JobRecord> {
     (0..JOBS)
         .map(|n| {
@@ -33,7 +29,6 @@ fn jobs() -> Vec<JobRecord> {
         .collect()
 }
 
-/// Jobs that match the word and ones that do not, and an id of no job.
 fn named(jobs: &[JobRecord]) -> Vec<JobId> {
     let mut ids: Vec<JobId> = jobs.iter().step_by(23).map(|job| job.id).collect();
     ids.push(JobId::from_parts(9, 9));

@@ -1,6 +1,3 @@
-//! Which index a page reads: the order's, testing the filters on each
-//! job, or the filters' own, sorting what they keep.
-
 use bw_core::ports::{JobMatch, JobOrder, SortBy};
 use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
@@ -8,21 +5,14 @@ use rusqlite::{Connection, params, params_from_iter};
 use super::order::column;
 use super::{FEW_MATCHES, conditions};
 
-/// How a page reads the jobs its filters keep.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Read {
-    /// No filter, or the index of the one on this column holds its jobs
-    /// in the page's order.
     InOrder(Option<&'static str>),
-    /// The order's index, testing the filters on each job.
     Walked,
-    /// The filters' own index, sorting what they keep.
     Sorted,
 }
 
 impl Read {
-    /// The column whose index the page reads its jobs through, written
-    /// plain while every other filter column is tested on each job.
     pub fn index_column(self, by: SortBy) -> Option<&'static str> {
         match self {
             Read::Walked => Some(column(by)),
@@ -32,9 +22,6 @@ impl Read {
     }
 }
 
-/// A page in `order` walks the order's index, testing the filters on each
-/// job, rather than read the filters' index and sort what they keep, when
-/// they keep many jobs and no index of theirs holds them in the order.
 /// The count stops at `FEW_MATCHES` and one more, so it reads no more of
 /// the filters' index than sorting their matches would.
 pub fn filter_read(connection: &Connection, filter: &JobMatch, order: JobOrder) -> rusqlite::Result<Read> {
@@ -57,8 +44,6 @@ pub fn filter_read(connection: &Connection, filter: &JobMatch, order: JobOrder) 
     })
 }
 
-/// The column of a filter whose index reads its jobs in `order`: one
-/// state by id or time added, or a queue or a category by id.
 fn held_column(filter: &JobMatch, order: JobOrder) -> Option<&'static str> {
     let is_one_state = filter.states.len() == 1 && matches!(order.by, SortBy::Id | SortBy::Added);
     if is_one_state {

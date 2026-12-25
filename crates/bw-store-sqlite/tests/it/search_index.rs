@@ -32,7 +32,7 @@ fn queued(queue: QueueId) -> JobRecord {
     }
 }
 
-/// Every block of the search index, which any write to it changes.
+/// Any write to the index changes them.
 fn index_blocks(path: &std::path::Path) -> Vec<Vec<u8>> {
     let connection = Connection::open(path).expect("raw open");
     let mut statement = connection

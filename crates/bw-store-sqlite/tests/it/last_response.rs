@@ -1,7 +1,3 @@
-//! A job's last probe response is stored apart from its row: job reads
-//! never load it, a value that no longer decodes fails only its own read,
-//! and a database from before it opens with jobs that have none.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{
@@ -18,7 +14,6 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before the stored last response.
 const BEFORE_RESPONSES: i32 = 16;
 
 fn queue() -> QueueRecord {

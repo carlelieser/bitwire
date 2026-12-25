@@ -1,9 +1,6 @@
-//! The conditions of a list of ids (at most 1,000 on the wire) or of an id
-//! prefix: the named jobs are read by their primary key, the prefix as a
-//! range of it, and the search is tested on each
-//! row's words, so the search's other matches, however many, are never
-//! read. FTS5 answers a prefix term only by merging its whole doclist, so
-//! a lookup of the index by rowid costs that merge for each named job.
+//! The named jobs are read by their primary key and the search tested on
+//! each row's words: FTS5 answers a prefix term only by merging its whole
+//! doclist, so a lookup by rowid would cost that merge for each job.
 
 use bw_core::ports::{JobMatch, JobOrder, SortBy};
 use bw_core::search::SearchText;
@@ -12,12 +9,10 @@ use rusqlite::types::Value;
 use super::order::Reading;
 use super::{Conditions, PageRead, conditions};
 
-/// One search word, with a space before it, starts a word of the row's
-/// own search words, the ones `jobs_fts` holds for it: as `"word"*` there,
-/// since the words hold no space and the index splits only at spaces.
+/// The row's words hold no space and the index splits only at spaces, so
+/// this matches `"word"*` in `jobs_fts`.
 const WORD_OF_ROW: &str = "instr(' ' || bw_search_words(name, input), ?) > 0";
 
-/// Whether `filter` names jobs by their ids, or by the start of them.
 pub fn is_named(filter: &JobMatch) -> bool {
     !filter.ids.is_empty() || filter.id_prefix.is_some()
 }
@@ -40,8 +35,7 @@ pub fn conditions_of(filter: &JobMatch) -> Conditions {
     conditions
 }
 
-/// A page of the named jobs, read by their primary key and sorted; by id
-/// that key holds them in order, so nothing is sorted. It never walks.
+/// By id the primary key holds them in order, so nothing is sorted.
 pub fn page(filter: &JobMatch, order: JobOrder) -> PageRead {
     let reading = match order.by {
         SortBy::Id => Reading::Indexed,

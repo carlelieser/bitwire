@@ -1,7 +1,4 @@
-//! Complete jobs stored before the completion order was kept take their
-//! place in it in the order they were stored, never by the completion time
-//! a wall clock wrote, and have no ageing start, so the first hold
-//! starts them ageing (FEATURES F-3.4).
+//! The stored order is used, never the completion time a wall clock wrote.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{HistoryCut, StatePort};
@@ -15,11 +12,9 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before the completion order.
 const BEFORE_ORDER: i32 = 21;
 
-/// Ids, states, and completion times as the schema before it stored them,
-/// in the order it stored them: one completed under a clock that read 1970.
+/// One completed under a clock that read 1970.
 const STORED: [(u64, &str, Option<i64>); 5] = [
     (5, "complete", Some(1_700_000_300)),
     (2, "complete", Some(1_700_000_100)),
@@ -34,8 +29,7 @@ fn id(n: u64) -> JobId {
 
 fn before_completion_order(path: &std::path::Path) {
     let mut connection = Connection::open(path).expect("raw open");
-    // The search and sort triggers call the store's functions; the words
-    // and sort names do not matter here.
+    // What the search and sort triggers return does not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())

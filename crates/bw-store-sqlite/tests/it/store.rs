@@ -95,7 +95,6 @@ fn reopening_at_the_latest_schema_writes_no_backup() {
     assert_eq!(backups, 0);
 }
 
-/// A database at schema 1 holding three jobs added in the order `ids` lists.
 fn schema_one_with_jobs(path: &std::path::Path, ids: &[JobId]) {
     let mut connection = Connection::open(path).expect("raw open");
     let first =
@@ -138,7 +137,6 @@ async fn migrating_to_schema_two_keeps_the_order_jobs_were_added_in() {
     assert_eq!(order, vec![(added[0], 0), (added[1], 1), (added[2], 2)]);
 }
 
-/// The migrations up to schema 7.
 const SCHEMA_SEVEN: [(&str, &str); 7] = [
     ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
     (
@@ -167,7 +165,6 @@ const SCHEMA_SEVEN: [(&str, &str); 7] = [
     ),
 ];
 
-/// A database at schema 7 holding queues made in the order `ids` lists.
 fn schema_seven_with_queues(path: &std::path::Path, ids: &[QueueId]) {
     let mut connection = Connection::open(path).expect("raw open");
     let migrations: Vec<refinery::Migration> = SCHEMA_SEVEN

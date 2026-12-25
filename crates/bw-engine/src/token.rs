@@ -1,8 +1,5 @@
-//! What a running engine leaves for its clients in the data folder: two
-//! tokens, each 32 random bytes, hex encoded, owner-only, replaced on every
-//! engine start so a leaked one dies with the engine (the session token,
-//! which allows every scope, and the capture token, which allows `capture`
-//! alone; ARCHITECTURE §9.1); and the endpoint it listens on.
+//! The tokens are replaced on every engine start, so a leaked one dies with
+//! the engine.
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -21,7 +18,6 @@ pub struct Tokens {
     pub capture: String,
 }
 
-/// Replaces both tokens in `data_dir` with new ones that differ.
 pub fn rotate(data_dir: &OwnPath) -> Result<Tokens, StartError> {
     let session_file = data_dir.join(paths::TOKEN);
     let session = replace(session_file.full(), "").map_err(io_error("write", session_file))?;
@@ -30,7 +26,6 @@ pub fn rotate(data_dir: &OwnPath) -> Result<Tokens, StartError> {
     Ok(Tokens { session, capture })
 }
 
-/// Writes a new token to `path`, one that is not `other`.
 fn replace(path: &Path, other: &str) -> io::Result<String> {
     let mut token = new_token()?;
     while token == other {
@@ -48,8 +43,8 @@ fn new_token() -> io::Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes where the engine listens to `record`; an endpoint a record cannot
-/// hold is no record, so clients look where they would without one.
+/// An endpoint a record cannot hold is no record, so clients look where
+/// they would without one.
 pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
     let Some(text) = endpoint.record() else {
         return remove_if_present(record);
@@ -59,10 +54,9 @@ pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Removes the files the engine left for its clients, by name and never
-/// following a link, so a clean stop leaves nothing stale and a leaked
-/// token dies with the engine (#565). Each that stays is a line for the
-/// log, `client_file_left <name>`, with no path.
+/// By name, never following a link, so a clean stop leaves nothing stale
+/// and a leaked token dies with the engine. Each file that stays is a log
+/// line with no path.
 pub fn remove_left(data_dir: &Path) -> Vec<String> {
     let left = [
         (paths::TOKEN, paths::token(data_dir)),
@@ -77,8 +71,8 @@ pub fn remove_left(data_dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// A new owner-only file at `path`, open for writing, in place of any file
-/// there: one this engine did not just make keeps whatever access it had.
+/// Replaces any file at `path`: one this engine did not just make keeps
+/// whatever access it had.
 pub(crate) fn replace_private(path: &Path) -> io::Result<File> {
     remove_if_present(path)?;
     bw_private::create_file_private(path)

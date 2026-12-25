@@ -2,7 +2,6 @@ use bw_core::ports::StateErrorKind;
 use bw_store_sqlite::{SqliteStore, latest_schema};
 use rusqlite::Connection;
 
-/// A database at the latest schema whose history then runs `sql`.
 fn edited_history(path: &std::path::Path, sql: &str, version: u32) {
     drop(SqliteStore::open(path).expect("open"));
     let connection = Connection::open(path).expect("raw open");

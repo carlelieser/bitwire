@@ -1,6 +1,5 @@
-//! A stored link that no longer decodes fails the search words with a
-//! fixed text: the link is a job's, and SQLite gives this text as the
-//! failing statement's error (A-76, A-123 S5).
+//! The link is a job's, and SQLite gives this text as the failing
+//! statement's error.
 
 use rusqlite::Connection;
 

@@ -1,6 +1,5 @@
-//! A checkpoint changes a job's progress and nothing an index or a
-//! trigger reads, so its write sets none of those columns: SQLite
-//! rewrites every index whose columns an UPDATE sets, changed or not.
+//! SQLite rewrites every index whose columns an UPDATE sets, changed or
+//! not, so a checkpoint must set none of them.
 
 use crate::support;
 
@@ -12,8 +11,6 @@ use rusqlite::Connection;
 
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 
-/// Counts each write that sets a column an index of `jobs` holds, or one
-/// the job list's generated columns or a trigger reads.
 const COUNT_INDEXED_WRITES: &str = "
     CREATE TABLE indexed_writes (job_id TEXT);
     CREATE TRIGGER count_indexed_writes

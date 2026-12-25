@@ -1,6 +1,3 @@
-//! A job's row as read: each column decoded, and one that does not decode
-//! named by its column and the job (A-76).
-
 use bw_core::bounded::{Label, Message};
 use bw_core::category::Categories;
 use bw_core::ids::JobId;
@@ -24,13 +21,10 @@ const INPUT: Column = Column::new("jobs", "input", 3);
 const STATE: Column = Column::new("jobs", "state", 4);
 const OPTIONS: Column = Column::new("jobs", "options", 9);
 
-/// The job whose row this is, when its id reads.
 fn row_job(row: &Row<'_>) -> Option<JobId> {
     parsed(row, ID, |text| text.parse().ok()).ok()
 }
 
-/// `column` of this job's row as `parse` reads it; one that does not
-/// parse names the job, where its id reads (A-76).
 fn job_parsed<T>(
     row: &Row<'_>,
     column: Column,
@@ -40,16 +34,13 @@ fn job_parsed<T>(
     parse(&text).ok_or_else(|| corrupt(column, row_job(row), "it does not parse"))
 }
 
-/// The job a row holds, its texts marked cut as its options record.
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let mut job = stored_job(row)?;
     job.mark_cut(&job_parsed(row, OPTIONS, decode_cut)?);
     Ok(job)
 }
 
-/// The job a row holds, each text within its bound: a row stored before
-/// the bounds may hold one past them. Its state and progress are read
-/// here, over the rest of the row as [`stored_choices`] reads it.
+/// A row stored before the bounds may hold a text past them.
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let base = stored_choices(row)?;
     Ok(JobRecord {
@@ -75,8 +66,6 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     })
 }
 
-/// The row's job, its options, and the flags it keeps, over a queued
-/// record of its id, queue, and input; its checksums are read apart.
 fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let id = parsed(row, ID, |text| text.parse().ok())?;
     let queue = job_parsed(row, QUEUE, |text| text.parse().ok())?;
@@ -102,8 +91,8 @@ fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     })
 }
 
-/// The stored category; a row a migration left without one reads as the
-/// built-in rules sort it, as the fill at open would.
+/// A row a migration left without one reads as the built-in rules sort it,
+/// as the fill at open would.
 fn category(row: &Row<'_>) -> rusqlite::Result<String> {
     if let Some(category) = row.get(24)? {
         return Ok(category);
@@ -112,8 +101,8 @@ fn category(row: &Row<'_>) -> rusqlite::Result<String> {
     Ok(Categories::default().assign(&name, mime.as_deref()).to_owned())
 }
 
-/// The recorded failure, present exactly when `error_message` is: the other
-/// failure columns travel with it, so a stray one alone reads as none.
+/// The other failure columns travel with `error_message`, so a stray one
+/// alone reads as none.
 fn failure(row: &Row<'_>) -> rusqlite::Result<Option<RecordedFailure>> {
     let Some(message) = row.get::<_, Option<String>>(11)? else {
         return Ok(None);

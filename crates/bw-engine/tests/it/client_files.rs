@@ -1,6 +1,5 @@
-//! #565: what the engine leaves for its clients dies with it, and the next
-//! start replaces a link or a fifo at those names, never what a link points
-//! to.
+//! The next start replaces a link or a fifo at the engine's file names,
+//! never what a link points to.
 #![cfg(unix)]
 
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -53,8 +52,6 @@ async fn a_forced_stop_leaves_neither_client_file_either() {
     assert_left(&data_dir, false);
 }
 
-/// A name the engine can't unlink, a folder with a file in it, is logged
-/// by its name alone, and the stop still ends.
 #[tokio::test]
 async fn a_client_file_that_cannot_be_removed_is_logged_and_the_stop_goes_on() {
     let dir = tempfile::tempdir().expect("temp dir");

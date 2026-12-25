@@ -1,9 +1,6 @@
-//! Idle exit through the composition root (ARCHITECTURE §2): an engine that
-//! stopped itself holds its data folder until its owner shuts it down.
-//!
-//! Time is paused, so the 10-minute grace passes once every task waits.
-//! The store's reads run on the blocking pool, which holds paused time
-//! still while they run, so the grace cannot pass during one.
+//! Time is paused, so the 10-minute grace passes once every task waits. The
+//! store's reads run on the blocking pool, which holds paused time still,
+//! so the grace cannot pass during one.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,7 +9,6 @@ use std::time::Duration;
 use bw_engine::{Engine, EngineConfig, NoPolicy, StartError};
 use tokio::time::timeout;
 
-/// Longer than the grace, on paused time.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
 fn config(data_dir: &Path) -> EngineConfig {

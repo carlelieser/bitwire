@@ -1,8 +1,5 @@
-//! A deleted or replaced request context that a copy taken before a
-//! migration still holds: emptying the store's log leaves that copy as it
-//! was, so the scrub stays owed until the backups are scrubbed too (#607).
-//! The scrub deletes there a context the live store no longer holds, and
-//! puts a replaced one's live row, revision and all, in its place (#622).
+//! Emptying the store's log leaves a migration's copy as it was, so the
+//! scrub stays owed until the backups are scrubbed too.
 
 use std::path::{Path, PathBuf};
 
@@ -20,10 +17,8 @@ const SEALED: &[u8] = b"sealed-context-bytes";
 const REPLACED: &[u8] = b"replacing-context-bytes";
 const MARK: &str = "credentials.scrub_owed";
 
-/// A job's sealed context and its revision, as one database stores them.
 type Row = (Vec<u8>, Vec<u8>, u32);
 
-/// A store holding a job, and the path a migration's copy of it takes.
 struct Backed {
     folder: TempDir,
     store: SqliteStore,
@@ -31,8 +26,7 @@ struct Backed {
 }
 
 impl Backed {
-    /// A store whose job has [`SEALED`] as its context, copied as a
-    /// migration copies it, with `VACUUM INTO`.
+    /// Copied as a migration copies it, with `VACUUM INTO`.
     async fn new() -> Self {
         let backed = Self::open().await;
         backed.seal(SEALED, 0).await;
@@ -53,7 +47,6 @@ impl Backed {
         }
     }
 
-    /// Stores `ciphertext` as the job's context, sealed under `revision`.
     async fn seal(&self, ciphertext: &[u8], revision: u32) {
         let mut job = support::job(JOB, QUEUE);
         job.context_revision = revision;
@@ -103,7 +96,6 @@ fn holds(path: &Path, needle: &[u8]) -> bool {
     bytes.windows(needle.len()).any(|window| window == needle)
 }
 
-/// M1.
 #[tokio::test]
 async fn a_deletion_whose_checkpoint_empties_the_log_stays_owed_while_a_backup_holds_the_context() {
     let backed = Backed::new().await;
@@ -119,9 +111,7 @@ async fn a_deletion_whose_checkpoint_empties_the_log_stays_owed_while_a_backup_h
     assert_eq!(backed.mark().await.as_deref(), Some("1"));
 }
 
-/// M3, the store's part: the scrub of the backups deletes there the
-/// context the live store no longer has; clearing the mark is the
-/// engine's own commit.
+/// Clearing the mark is the engine's own commit.
 #[tokio::test]
 async fn a_backup_scrub_deletes_the_context_of_a_deleted_job_from_the_backup() {
     let backed = Backed::new().await;
@@ -137,8 +127,6 @@ async fn a_backup_scrub_deletes_the_context_of_a_deleted_job_from_the_backup() {
     assert_eq!(backed.mark().await.as_deref(), Some("1"));
 }
 
-/// #554 item 2: a cleared sign-in's job stays, and the copy loses the
-/// context the live store no longer holds for it.
 #[tokio::test]
 async fn a_backup_scrub_deletes_a_cleared_sign_ins_context_from_the_backup() {
     let backed = Backed::new().await;
@@ -154,7 +142,6 @@ async fn a_backup_scrub_deletes_a_cleared_sign_ins_context_from_the_backup() {
     assert!(!holds(&backed.backup, SEALED), "the copy's file still holds it");
 }
 
-/// R1: the copy's row becomes the live one, key id, revision and all.
 #[tokio::test]
 async fn a_backup_scrub_puts_a_replaced_contexts_live_row_and_revision_in_the_backup() {
     let backed = Backed::new().await;
@@ -171,7 +158,6 @@ async fn a_backup_scrub_puts_a_replaced_contexts_live_row_and_revision_in_the_ba
     assert_eq!(backed.mark().await.as_deref(), Some("1"));
 }
 
-/// R2: a copy taken before the job had a context gains none.
 #[tokio::test]
 async fn a_backup_scrub_adds_no_context_to_a_backup_that_had_none() {
     let backed = Backed::open().await;

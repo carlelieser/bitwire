@@ -1,5 +1,3 @@
-//! The engine's plugin lifecycle around its start and exit.
-
 use std::sync::Arc;
 
 use bw_plugin_host::lifecycle::Lifecycle;

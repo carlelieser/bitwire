@@ -1,9 +1,4 @@
-//! A job's request context end to end, over the real HTTP adapter and a
-//! database file: its cookie and headers reach the origin they were given
-//! for on the probe and every range, never the origin a redirect leads to;
-//! nothing on disk holds them in plain text; and after a restart the key
-//! in the keychain opens them, while a lost key fails the job as an
-//! unreadable context. The clock never moves.
+//! The clock never moves.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -27,7 +22,6 @@ const PATH: &str = "/files/private.bin";
 const COOKIE: &str = "session=c00k1e-s3cret";
 const TOKEN: &str = "Bearer t0ken-s3cret";
 const AGENT: &str = "Mozilla/5.0 (Bitwire test)";
-/// Where the page the link was on sits on the origin server.
 const PAGE: &str = "/page/r3ferrer-s3cret";
 
 struct Setup {
@@ -51,8 +45,8 @@ impl Setup {
         }
     }
 
-    /// The data folder copied to another place while no engine runs, as a
-    /// user moving it would; downloads still go to the first one's folder.
+    /// Copied while no engine runs, as a user moving it would; downloads still
+    /// go to the first one's folder.
     fn moved(&self) -> Self {
         let data = tempfile::tempdir().expect("temp dir");
         for entry in std::fs::read_dir(self.data.path()).expect("data folder") {
@@ -104,7 +98,6 @@ fn context(page: &str) -> RequestContext {
     }
 }
 
-/// Adds a download of [`PATH`] on `server`, linked from its [`PAGE`].
 async fn add(engine: &Engine, server: &FaultServer) -> JobId {
     let job = AddJob {
         input: Locator::Url(server.url(PATH)),
@@ -118,8 +111,6 @@ async fn add(engine: &Engine, server: &FaultServer) -> JobId {
     engine.add(new).await.expect("add").id
 }
 
-/// Waits for the job to complete or fail, reading it again after each event
-/// the engine publishes.
 async fn ended(setup: &Setup, engine: &Engine, id: JobId) -> State {
     let mut published = setup.events.published();
     loop {
@@ -136,12 +127,10 @@ fn carries_secrets(request: &Recorded) -> bool {
     request.header("cookie") == Some(COOKIE) && request.header("authorization") == Some(TOKEN)
 }
 
-/// Whether `request` carries the user agent, and `referer` as its referrer.
 fn carries_context(request: &Recorded, referer: &str) -> bool {
     request.header("user-agent") == Some(AGENT) && request.header("referer") == Some(referer)
 }
 
-/// Every file of the data folder, as bytes: the database and its journals.
 fn stored_bytes(data: &Path) -> Vec<u8> {
     let entries = std::fs::read_dir(data).expect("data folder");
     entries
@@ -191,8 +180,6 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
     assert_sealed_at_rest(&setup, id).await;
 }
 
-/// The data folder holds the job's context sealed, and nothing of it, or
-/// of the key, in plain text.
 async fn assert_sealed_at_rest(setup: &Setup, id: JobId) {
     let names = setup.credentials.names();
     assert_eq!(names.len(), 1, "one key was made: {names:?}");
@@ -211,7 +198,6 @@ async fn assert_sealed_at_rest(setup: &Setup, id: JobId) {
     assert!(sealed.is_some(), "the context stays with the job");
 }
 
-/// What happens while the engine is stopped.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Between {
     Nothing,
@@ -219,15 +205,12 @@ enum Between {
     FolderMoved,
 }
 
-/// A job run after a restart, and what its server was asked.
 struct Run {
     job: JobRecord,
     requests: Vec<Recorded>,
     page: String,
 }
 
-/// Adds a job while its queue is paused, restarts the engine after
-/// `between`, and lets the job run.
 async fn run_after_restart(between: Between) -> Run {
     let server = FaultServer::start().await;
     server.serve(PATH, Resource::new(BODY));

@@ -1,6 +1,3 @@
-//! A database the schema before the stored sign-in challenge wrote opens,
-//! and its failed jobs keep what they had.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FailureDetail, StatePort};
 use bw_store_sqlite::SqliteStore;
@@ -12,15 +9,11 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before the stored sign-in challenge.
 const BEFORE_CHALLENGES: i32 = 15;
 
-/// A database at the schema before challenges were kept, holding one job
-/// that failed with `detail`.
 fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
     let mut connection = Connection::open(path).expect("raw open");
-    // The search triggers call the store's function; the words do not
-    // matter here.
+    // What the search triggers return does not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())

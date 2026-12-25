@@ -1,9 +1,5 @@
-//! A commit that erases a sealed request context leaves the scrub owed in
-//! the store, whose copy taken before the migration still holds the
-//! context. The engine scrubs once no such commit has come for 1 s, at
-//! most 5 s after the first, and only its scrub clears the mark (#607). A
-//! checkpoint that fails on disk is logged when it happens, by its kind;
-//! a busy one is not.
+//! The engine scrubs once no erasing commit has come for 1 s, at most 5 s
+//! after the first, and only its scrub clears the mark.
 
 use std::time::Duration;
 
@@ -27,7 +23,6 @@ fn assert_settled(folders: &Folders, opened: &Opened) {
     assert_eq!(opened.engine.login_warnings(), Vec::new());
 }
 
-/// M1, M2, M3.
 #[tokio::test]
 async fn a_removed_sign_in_stays_owed_until_the_engines_scrub_clears_it_from_the_backup() {
     let (folders, opened) = Folders::opened().await;
@@ -46,8 +41,8 @@ async fn a_removed_sign_in_stays_owed_until_the_engines_scrub_clears_it_from_the
     opened.engine.stop().await;
 }
 
-/// M2: commits that keep erasing put the scrub off, but by no more than
-/// 5 s after the first.
+/// Commits that keep erasing put the scrub off, but by no more than 5 s
+/// after the first.
 #[tokio::test]
 async fn erasing_commits_that_keep_coming_put_the_scrub_off_by_at_most_5_s() {
     let (_folders, opened) = Folders::opened().await;
@@ -75,7 +70,6 @@ async fn erasing_commits_that_keep_coming_put_the_scrub_off_by_at_most_5_s() {
     opened.engine.stop().await;
 }
 
-/// The owed scrub's next chance, at the checkpoint interval, settles it.
 async fn retried(folders: &Folders, opened: &Opened, owed: &mut tokio::sync::watch::Receiver<bool>) {
     assert_eq!(opened.mark().await.as_deref(), Some("1"));
     assert_eq!(folders.contexts_in_backup(), 1);
@@ -92,7 +86,6 @@ async fn retried(folders: &Folders, opened: &Opened, owed: &mut tokio::sync::wat
     assert_settled(folders, opened);
 }
 
-/// M4.
 #[tokio::test]
 async fn a_scrub_whose_backup_scrub_fails_stays_owed_with_its_warning_until_its_next_chance() {
     let (folders, opened) = Folders::opened().await;
@@ -108,7 +101,6 @@ async fn a_scrub_whose_backup_scrub_fails_stays_owed_with_its_warning_until_its_
     opened.engine.stop().await;
 }
 
-/// M4.
 #[tokio::test]
 async fn a_scrub_whose_checkpoint_fails_stays_owed_with_its_warning_until_its_next_chance() {
     let (folders, opened) = Folders::opened().await;
@@ -127,7 +119,7 @@ async fn a_scrub_whose_checkpoint_fails_stays_owed_with_its_warning_until_its_ne
     opened.engine.stop().await;
 }
 
-/// M5, M6; an I/O error, as the store names `SQLITE_IOERR*` (#622).
+/// An I/O error, as the store names `SQLITE_IOERR*`.
 #[tokio::test]
 async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     let (_folders, opened) = Folders::opened().await;
@@ -149,7 +141,6 @@ async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     opened.engine.stop().await;
 }
 
-/// A full disk, as the store names `SQLITE_FULL`.
 #[tokio::test]
 async fn a_commit_whose_checkpoint_finds_the_disk_full_is_logged_as_no_space() {
     let (_folders, opened) = Folders::opened().await;
@@ -167,8 +158,7 @@ async fn a_commit_whose_checkpoint_finds_the_disk_full_is_logged_as_no_space() {
     opened.engine.stop().await;
 }
 
-/// M6: a busy checkpoint is normal and logs nothing; the scrub that
-/// follows clears its mark.
+/// A busy checkpoint is normal and logs nothing.
 #[tokio::test]
 async fn a_commit_whose_checkpoint_is_busy_logs_nothing_and_its_mark_waits_for_the_scrub() {
     let (folders, opened) = Folders::opened().await;

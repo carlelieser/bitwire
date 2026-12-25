@@ -1,6 +1,3 @@
-//! The SQLite store and the memory fake find the same jobs for generated
-//! names, inputs, and queries.
-
 use crate::support;
 
 use crate::support::Draw;
@@ -94,7 +91,6 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     }
 }
 
-/// A fragment, or the start of one, as typed in another case or form.
 fn query(draw: &mut Draw) -> String {
     let parts = 1 + draw.below(2);
     let fragment: Vec<char> = text(draw, parts).chars().collect();

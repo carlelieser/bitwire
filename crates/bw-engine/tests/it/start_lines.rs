@@ -1,9 +1,5 @@
-//! Each start line goes three ways (A-123, A-140). The log's copy, its
-//! `Display`, writes the home folder as `~`; the terminal's
-//! (`OwnLine::terminal`) writes each own path in full; and a stderr that
-//! is no terminal, and the refusal a client reads, name each by its
-//! folder's role, with no path. None quotes `config.toml`, whose content
-//! is the person's.
+//! None of a start line's forms may quote `config.toml`, whose content is
+//! the person's.
 
 use std::io;
 use std::path::Path;
@@ -26,8 +22,6 @@ fn config_in(home: &Path) -> EngineConfig {
     EngineConfig::for_home(location, Home::new(Some(home.to_path_buf()))).with_policy(Arc::new(NoPolicy))
 }
 
-/// The log's copy names no home folder; the terminal's names `full`; a
-/// stderr that is no terminal names neither.
 fn assert_two_forms(line: &dyn LineOf, home: &Path, full: &Path) {
     let (logged, shown, unnamed) = (line.logged(), line.shown(), line.unnamed());
     let home = home.display().to_string();
@@ -89,9 +83,6 @@ fn where_the_engine_listens_is_logged_from_the_home_folder_and_shown_in_full() {
     assert!(logged.contains(paths::ENDPOINT_RECORD), "{logged}");
 }
 
-/// A pipe's name and a runtime socket's are a hash of the data folder's
-/// path (A-141): a start that cannot listen names the endpoint's record in
-/// the log, and the endpoint in full on stderr.
 #[test]
 fn a_start_that_cannot_listen_is_logged_by_the_endpoints_record() {
     const HASH: &str = "0123456789abcdef";
@@ -166,12 +157,11 @@ async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted
     assert_eq!(refused.kind, Some(Refusal::InvalidConfigFile));
 }
 
-/// `config.toml` in the marked line's reason, which names no path: the
-/// client names the folder it asked for in its place (A-140).
+/// The client names the folder it asked for in its place.
 const BY_FOLDER: &str = "config.toml in the config folder";
 
-/// Older toml lines quoted a key in their messages: a secret typed where a
-/// key goes is quoted by none of the refusal's forms.
+/// toml's messages may quote a key, and a secret may be typed where a key
+/// goes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_secret_where_a_key_goes_in_the_config_file_is_never_quoted() {
     for (text, line) in [
@@ -199,8 +189,6 @@ async fn a_secret_where_a_key_goes_in_the_config_file_is_never_quoted() {
     }
 }
 
-/// A value `config.toml` holds is the person's: its refusal names the key,
-/// its line and column, and the rule, never the value (A-123 R2).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_value_in_the_config_file_is_named_by_key_line_and_column_never_quoted() {
     let home = tempfile::tempdir().expect("home");

@@ -1,7 +1,5 @@
-//! A start the store fails is said by the failure's kind (A-76): the
-//! store's text, which names the database's path or quotes what refused a
-//! write, reaches neither the log's copy, nor stderr, nor the refusal a
-//! client reads.
+//! The store's text names the database's path or quotes what refused a
+//! write, so no form of a start failure may carry it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -13,7 +11,6 @@ use bw_store_sqlite::SqliteStore;
 
 const SENTINEL: &str = "S3NT1NEL";
 
-/// An engine whose data folder, in `home`, is named with the sentinel.
 fn config_in(home: &Path) -> EngineConfig {
     let data = home.join(format!("{SENTINEL}-data"));
     std::fs::create_dir_all(&data).expect("data folder");
@@ -31,8 +28,6 @@ async fn refused_start(config: EngineConfig) -> StartError {
     }
 }
 
-/// Every form of `error`, its `Debug` too, names neither the sentinel nor
-/// the home folder.
 fn assert_unquoted(error: &StartError, home: &Path) {
     let home = home.display().to_string();
     let forms = [
@@ -51,7 +46,7 @@ fn assert_unquoted(error: &StartError, home: &Path) {
 async fn a_database_that_cannot_be_opened_is_said_by_its_kind() {
     let home = tempfile::tempdir().expect("home");
     let config = config_in(home.path());
-    // A folder where the database goes: SQLite's refusal names its path.
+    // SQLite's refusal names the path of a folder in the database's place.
     std::fs::create_dir(config.data_dir().join("bitwire.db")).expect("a folder in the way");
 
     let error = refused_start(config).await;

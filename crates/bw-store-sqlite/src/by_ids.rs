@@ -1,6 +1,3 @@
-//! Reads of many jobs named by id: their rows, and what the store keeps
-//! beside them, each in one transaction.
-
 use std::collections::HashMap;
 
 use bw_core::ids::JobId;
@@ -12,10 +9,9 @@ use crate::codec::{Column, corrupt};
 use crate::jobs::{JOB_COLUMNS, job_from_row};
 use crate::{log, queries, responses, torrents};
 
-/// Ids per statement, well under SQLite's least limit on variables (999).
+/// Well under SQLite's least limit on variables (999).
 const CHUNK: usize = 500;
 
-/// The jobs of `ids` that exist, with their checksums, in the order of `ids`.
 pub fn jobs(connection: &mut Connection, ids: &[JobId]) -> rusqlite::Result<Vec<JobRecord>> {
     let transaction = connection.transaction()?;
     let mut found = HashMap::with_capacity(ids.len());
@@ -37,8 +33,6 @@ pub fn jobs(connection: &mut Connection, ids: &[JobId]) -> rusqlite::Result<Vec<
     Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
-/// What the store keeps beside the row of each job of `ids` that exists,
-/// in the order of `ids`.
 pub fn belongings(connection: &mut Connection, ids: &[JobId]) -> rusqlite::Result<Vec<JobBelongings>> {
     let existing: Vec<JobId> = jobs(connection, ids)?.into_iter().map(|job| job.id).collect();
     let transaction = connection.transaction()?;

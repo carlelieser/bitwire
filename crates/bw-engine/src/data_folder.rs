@@ -1,10 +1,6 @@
-//! The data folder, owner-only before anything else is touched
-//! (ARCHITECTURE §9.1): made so, repaired, or refused. A refusal is written
-//! by the folder's role and its code (`bw_core::exit`), as stderr may be a
-//! log; the person reads the Product owner's sentence with the path
-//! (P-83, P-114), filled in by the client that asked for the folder, or by
-//! `bitwired` itself when its stderr is a terminal. The line a repair
-//! leaves names no path.
+//! The data folder is made owner-only before anything else is touched. A
+//! refusal names the folder by its role and code, never a path, as stderr
+//! may be a log.
 
 use std::io;
 use std::path::Path;
@@ -15,20 +11,13 @@ use bw_private::{Folder, Refusal};
 
 use crate::{EngineConfig, StartError};
 
-/// The one line a repair leaves, for the process that runs the engine to
-/// log.
 pub(crate) const REPAIRED: &str = "made its data folder private to this account";
 
-/// Why the data folder was refused.
 #[derive(Debug)]
 pub enum FolderRefusal {
-    /// It, or the link its path ends in, belongs to another user of this
-    /// computer.
     ForeignOwner,
-    /// A link on the way to it, this many parts of its path above it,
-    /// belongs to another user of this computer (P-134).
+    /// A link this many parts above it belongs to another user.
     ForeignLinkAbove(usize),
-    /// It could not be read or made owner-only.
     NotPrivate(io::Error),
     /// Its volume keeps no owners, modes or access lists, or the link its
     /// path ends in has no owner.
@@ -36,8 +25,7 @@ pub enum FolderRefusal {
     /// Others could change it: they could write in it when it was found,
     /// or a folder above it lets them replace it.
     OthersCanChange,
-    /// Its path, or a folder on the way to it, is not valid Unicode: no
-    /// text of it names the same folder (#450).
+    /// No text of a path that is not valid Unicode names the same folder.
     PathNotUnicode,
 }
 
@@ -52,7 +40,6 @@ impl FolderRefusal {
         }
     }
 
-    /// The marked refusal's kind.
     pub(crate) fn code(&self) -> Code {
         match self {
             Self::ForeignOwner => Code::DataFolderForeign,
@@ -64,8 +51,6 @@ impl FolderRefusal {
         }
     }
 
-    /// The marked refusal's reason: the system's, for a folder that could
-    /// not be made private, which the sentence quotes; else the cause.
     pub(crate) fn reason(&self) -> String {
         match self {
             Self::ForeignOwner => "it belongs to another user of this computer".to_owned(),
@@ -77,9 +62,8 @@ impl FolderRefusal {
         }
     }
 
-    /// The marked refusal: its kind, its reason, and the link at fault by
-    /// its depth, never its path, for the client to rebuild from the
-    /// folder it asked for and word (P-134, A-140).
+    /// Names the link at fault by its depth, never its path, for the client to
+    /// rebuild from the folder it asked for.
     pub(crate) fn marked(&self) -> Refused {
         let depth = match self {
             Self::ForeignLinkAbove(depth) => Some(*depth),
@@ -91,7 +75,6 @@ impl FolderRefusal {
         }
     }
 
-    /// Without a path: the folder by its role, and the code.
     pub(crate) fn role_text(&self) -> String {
         let code = match self {
             Self::ForeignOwner => "data_folder_foreign",
@@ -104,8 +87,6 @@ impl FolderRefusal {
         format!("the data folder is refused ({code}): {}", self.reason())
     }
 
-    /// The Product owner's sentence, naming `path`, and the link at fault
-    /// rebuilt from it.
     pub(crate) fn sentence(&self, path: &Path) -> String {
         self.code()
             .data_folder_sentence(path, Some(&self.marked()))
@@ -113,8 +94,6 @@ impl FolderRefusal {
     }
 }
 
-/// The refusal `bw-private` gave, as the engine words it; a folder that
-/// could not be made at all is the system's error.
 pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Error> {
     match refusal {
         Refusal::NotMade(error) => Err(error),
@@ -126,11 +105,9 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
     }
 }
 
-/// `config` with its data folder checked: the folder's resolved path from
-/// then on, so a link re-pointed after the check is not followed, for the
-/// data folder and for the config folder when that is the data folder.
-/// The endpoint stays as configured. The home folder is also told by its
-/// resolved path, so the log still writes a resolved folder in it as `~`.
+/// Uses the folder's resolved path from then on, so a link re-pointed after
+/// the check is not followed. The home folder is resolved too, so the log
+/// still writes a folder in it as `~`.
 pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
     refuse_unreadable_path(&config)?;
     refuse_relative(&config)?;
@@ -162,9 +139,8 @@ pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), St
     ))
 }
 
-/// No text of a path that is not valid Unicode names the same folder, so
-/// a copy of it a store or a log made would point to another one (#450).
-/// Refused first, before anything is made or walked, with no path.
+/// A stored or logged copy of a path that is not valid Unicode would point
+/// to another folder, so it is refused before anything is made or walked.
 fn refuse_unreadable_path(config: &EngineConfig) -> Result<(), StartError> {
     match config.data_dir().to_str() {
         Some(_) => Ok(()),
@@ -175,12 +151,8 @@ fn refuse_unreadable_path(config: &EngineConfig) -> Result<(), StartError> {
     }
 }
 
-/// The engine uses no relative path: the folder it is relative to is its
-/// working folder, never the client's (#519). Each is refused by its role,
-/// as a relative setting is, with no path; a client makes its own
-/// absolute before it starts the engine. A relative download folder is
-/// refused already, by its key, `storage.default_dir`, once the settings
-/// are read.
+/// A relative path would resolve against the engine's working folder,
+/// never the client's.
 fn refuse_relative(config: &EngineConfig) -> Result<(), StartError> {
     let folders = [
         ("the data folder", config.data_dir()),
@@ -259,9 +231,8 @@ mod tests {
         assert!(bw_private_refused(Refusal::NotMade(denied())).is_none());
     }
 
-    /// The marked line tells the link by its depth, never a path; the
-    /// client rebuilds the link's path from the folder it asked for, and
-    /// neither piped line names a path (P-134, A-140, E1).
+    /// Neither piped line names a path; the client rebuilds the link's path
+    /// from its depth.
     #[test]
     fn a_link_of_another_users_above_is_marked_by_its_kind_and_depth() {
         let link = Path::new("/home/me/.local");

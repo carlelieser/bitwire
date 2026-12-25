@@ -1,11 +1,5 @@
-//! A server that goes silent mid-body, end to end over the real HTTP
-//! adapter and the default settings: the connection shows as Stalled after
-//! 10 s, fails at the 30 s read timeout, and the job resumes from the last
-//! byte written to a complete file. A connection whose bytes keep coming
-//! inside every interval never stalls, and one that stalls recovers when
-//! bytes come again. Time is a manual clock the test moves; the server
-//! sends only what its gate lets through, so every check follows a step of
-//! the test and never a wait.
+//! The server sends only what its gate lets through and the test moves the
+//! clock, so every check follows a step of the test and never a wait.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,14 +19,11 @@ const PATH: &str = "/data.bin";
 const KIB: u64 = 1024;
 /// Under two minimum segments, so one connection fetches it all.
 const SIZE: u64 = 1024 * KIB;
-/// Progress is kept in blocks of this size, and the server sends frames
-/// of 1 KiB.
 const BLOCK: u64 = 64 * KIB;
 const FRAMES_PER_BLOCK: usize = 64;
 const HELD_AT: u64 = BLOCK;
 const SECOND: Duration = Duration::from_secs(1);
 const NANO: Duration = Duration::from_nanos(1);
-/// The defaults of `connections.stall_after` and `connections.read_timeout`.
 const STALL_AFTER: Duration = Duration::from_secs(10);
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -45,8 +36,7 @@ struct Download {
 }
 
 impl Download {
-    /// An engine on the default settings, with checkpoints far apart so
-    /// the only one-second timer is the speed sample.
+    /// Checkpoints far apart, so the only one-second timer is the speed sample.
     async fn start(fault: Fault) -> Self {
         let server = FaultServer::start().await;
         let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
@@ -96,7 +86,7 @@ impl Download {
         self.engine.add(add).await.expect("add").id
     }
 
-    /// Bytes on disk; the one connection writes them in order from 0.
+    /// The one connection writes them in order from 0.
     async fn written(&self, id: JobId) -> u64 {
         let segments = self.engine.segments(id).await.expect("segments");
         segments
@@ -118,7 +108,6 @@ impl Download {
         self.engine.job(id).await.expect("job").state
     }
 
-    /// Moves the clock to `at` and waits for the speed sample taken there.
     async fn sample_at(&self, at: Duration) {
         self.clock.advance_to(at);
         self.clock

@@ -1,6 +1,5 @@
-//! History search and filters over 100,000 and 1,000,000 jobs on an
-//! on-disk database (FEATURES F-3.4: under 100 ms over 100k rows). Each
-//! lookup reads one `job.list` page of 101 jobs.
+//! The target is under 100 ms over 100k rows. Each lookup reads one
+//! `job.list` page of 101 jobs.
 
 use bw_core::job::JobState;
 use bw_core::ports::{
@@ -24,7 +23,6 @@ fn text(text: &str) -> JobMatch {
     }
 }
 
-/// Complete jobs of at least 500 MB added in the newer half.
 fn filtered(jobs: u64) -> JobMatch {
     let half_way = FIRST_ADDED + i64::try_from(jobs / 2).expect("small") * 60;
     JobMatch {
@@ -41,7 +39,6 @@ fn filtered(jobs: u64) -> JobMatch {
     }
 }
 
-/// The word every job has, queued, added in the newest hundredth.
 fn every_word_narrowed(jobs: u64) -> JobMatch {
     let newest = FIRST_ADDED + i64::try_from(jobs - jobs / 100).expect("small") * 60;
     JobMatch {
@@ -54,7 +51,7 @@ fn every_word_narrowed(jobs: u64) -> JobMatch {
     }
 }
 
-/// The newest 2,500 jobs, which lie at the far end of the id order.
+/// They lie at the far end of the id order.
 fn newest_2500(jobs: u64) -> JobMatch {
     let since = FIRST_ADDED + i64::try_from(jobs - 2_500).expect("small") * 60;
     JobMatch {
@@ -82,7 +79,6 @@ fn sorted(filter: JobMatch, by: SortBy, direction: Direction) -> JobQuery {
     }
 }
 
-/// The page that starts nine tenths of the way through the jobs.
 fn deep(query: JobQuery, jobs: u64) -> JobQuery {
     let n = jobs - jobs / 10;
     JobQuery {
@@ -157,9 +153,6 @@ fn sorted_lookups(jobs: u64) -> Vec<(String, JobQuery)> {
     lookups
 }
 
-/// Filters that keep most jobs, in each sort: complete (three in four),
-/// the main queue and the `other` category (all but one in a thousand),
-/// and two states.
 fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     let complete = JobMatch {
         states: vec![JobState::Complete],
@@ -198,8 +191,7 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     lookups
 }
 
-/// A page of jobs spread through the history, beside a word every job
-/// has, as a client re-checks the jobs it holds.
+/// As a client re-checks the jobs it holds.
 fn named_every_word(jobs: u64) -> JobMatch {
     let page = u64::try_from(PAGE).expect("small");
     JobMatch {
@@ -208,7 +200,6 @@ fn named_every_word(jobs: u64) -> JobMatch {
     }
 }
 
-/// Ids alone.
 fn id_lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
     let named = named_every_word(jobs);
     let by_name = |filter| sorted(filter, SortBy::Name, Direction::Ascending);
@@ -243,8 +234,7 @@ fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
     ]
 }
 
-/// The sidebar's counts in one read, and the jobs of one link and of 500
-/// links spread over the history, as the add dialog's duplicate check asks.
+/// As the add dialog's duplicate check asks.
 fn measure_sidebar(runtime: &Runtime, store: &SqliteStore, jobs: u64, iterations: u32) {
     let size = jobs / 1_000;
     bench::per_iteration(&format!("store/job_counts_{size}k"), iterations, || {

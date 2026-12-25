@@ -1,9 +1,4 @@
-//! A `job.refreshSource` link and the job's saved secrets (ARCHITECTURE
-//! §9.2), over the real HTTP adapter and a database file: a new link on
-//! the same origin keeps them; one on another origin is refused while they
-//! are saved, and once they are cleared it moves and the new origin gets
-//! none of them. The first link is never served, so the job fails before
-//! the refresh.
+//! The first link is never served, so the job fails before the refresh.
 
 use crate::support::stored::{
     AGENT, COOKIE, EXPIRED, FRESH, Stored, TOKEN, asked, carries_no_secret, carries_secrets, secrets,

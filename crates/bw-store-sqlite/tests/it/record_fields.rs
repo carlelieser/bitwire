@@ -1,7 +1,6 @@
-//! Every field of a job record survives the store and a reopen. The row's
-//! decoding builds on a queued record, so a column it forgets reads as the
-//! queued value: the record here sets every field but the queued record's
-//! own three to something else, and a field added later must be set too.
+//! Decoding builds on a queued record, so a forgotten column reads as the
+//! queued value: every field but the queued record's own three is set to
+//! something else here, and a field added later must be set too.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -24,7 +23,6 @@ use crate::support::filled;
 
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 
-/// Its failure, as stored with a failed job.
 fn failed(job: &mut JobRecord) {
     job.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
@@ -48,7 +46,6 @@ fn failed(job: &mut JobRecord) {
     job.retry_at = Some(Timestamp(1_700_000_030));
 }
 
-/// Where its download is, and when each part of it happened.
 fn progressed(job: &mut JobRecord) {
     job.name = "every.iso".to_owned();
     job.directory = Some(PathBuf::from("/downloads/isos"));
@@ -69,7 +66,6 @@ fn progressed(job: &mut JobRecord) {
     job.checksums = vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
 }
 
-/// Its own options and the flags it keeps.
 fn chosen(job: &mut JobRecord) {
     job.max_connections = Some(32);
     job.download_limit = Some(64_000);
@@ -102,12 +98,11 @@ fn full() -> JobRecord {
     job
 }
 
-/// Each top-level field of `job`'s pretty `Debug` text, name and value.
 fn fields(job: &JobRecord) -> Vec<(String, String)> {
     let mut fields: Vec<(String, String)> = Vec::new();
     for line in format!("{job:#?}").lines().skip(1) {
-        // A field's line is its name at the first indent; a nested value's
-        // lines, and its closing bracket, go with the field before.
+        // A nested value's lines, and its closing bracket, go with the field
+        // before.
         let name = line.strip_prefix("    ");
         let is_field = name.is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()));
         match (is_field, fields.last_mut()) {

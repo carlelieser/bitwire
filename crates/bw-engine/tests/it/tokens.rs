@@ -1,7 +1,3 @@
-//! What a start leaves for its clients (ARCHITECTURE §9.1): `rpc.token`
-//! and `rpc.capture.token`, two different secrets, owner-only, each
-//! replaced by the next start.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,7 +14,6 @@ fn files(data_dir: &Path) -> [PathBuf; 2] {
     [paths::token(data_dir), paths::capture_token(data_dir)]
 }
 
-/// The two tokens one start of the engine wrote.
 async fn one_start(data_dir: &Path) -> [String; 2] {
     let engine = Engine::start(config(data_dir)).await.expect("engine");
     let tokens = files(data_dir).map(|file| {
@@ -67,7 +62,7 @@ async fn both_tokens_are_owner_only() {
     engine.shutdown().await;
 }
 
-/// Makes `path` a folder, which neither a token nor a socket can replace.
+/// Neither a token nor a socket can replace a folder.
 #[cfg(unix)]
 fn block(path: &Path) {
     std::fs::create_dir_all(path).expect("a folder in the way");

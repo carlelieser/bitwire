@@ -1,7 +1,3 @@
-//! The jobs the store benchmarks fill a database with: one in a thousand
-//! in a rare queue, three in four complete, the newest paused, and a word
-//! of ten in each name.
-
 use bw_core::category::OTHER;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
@@ -12,17 +8,14 @@ use bw_store_sqlite::SqliteStore;
 use tokio::runtime::Runtime;
 
 pub const MAIN: QueueId = QueueId::from_parts(1, 1);
-/// Holds one job in a thousand.
 pub const RARE: QueueId = QueueId::from_parts(1, 2);
 const WORDS: [&str; 10] = [
     "ubuntu", "debian", "fedora", "arch", "photos", "invoice", "backup", "movie", "music", "report",
 ];
 const HOSTS: [&str; 7] = ["releases", "cdn", "mirror", "files", "media", "dl", "static"];
 const STATES: [State; 4] = [State::Complete, State::Complete, State::Complete, State::Queued];
-/// The newest jobs, the only ones paused.
 const PAUSED_AT_END: u64 = 50;
 const BATCH: u64 = 1_000;
-/// The category of one job in a thousand; the rest are `other`.
 pub const RARE_CATEGORY: &str = "rare";
 pub const FIRST_ADDED: i64 = 1_700_000_000;
 
@@ -36,18 +29,15 @@ fn state(n: u64, jobs: u64) -> State {
     STATES[usize::try_from(n % 4).expect("small")]
 }
 
-/// The word job `n`'s name and link are made of.
 fn word(n: u64) -> &'static str {
     WORDS[usize::try_from(n % 10).expect("small")]
 }
 
-/// The link of job `n`.
 fn link(n: u64) -> Locator {
     let (host, word) = (HOSTS[usize::try_from(n % 7).expect("small")], word(n));
     Locator::parse(&format!("https://{host}.example.com/files/{word}/{n}.iso")).expect("URL")
 }
 
-/// Whether job `n` is one of the few in the rare queue and category.
 fn is_rare(n: u64) -> bool {
     n.is_multiple_of(1_000)
 }
@@ -80,7 +70,6 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
     }
 }
 
-/// Fills `store` with `jobs` jobs, each shaped by `shape` first.
 pub fn fill(store: &SqliteStore, runtime: &Runtime, jobs: u64, shape: impl Fn(JobRecord) -> JobRecord) {
     let queues = vec![
         StateWrite::PutQueue(queue(MAIN, "Main")),

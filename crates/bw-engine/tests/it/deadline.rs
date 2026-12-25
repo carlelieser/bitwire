@@ -1,5 +1,4 @@
-//! The helper that moves a manual clock past a lookup's deadline, against
-//! a lookup whose task is held until the test lets it run: the order the
+//! The lookup's task is held until the test lets it run: the order the
 //! threads of a loaded machine may give.
 
 use std::pin::pin;
@@ -19,8 +18,6 @@ fn clock() -> Arc<ManualClock> {
     Arc::new(ManualClock::new(Timestamp(1_700_000_000)))
 }
 
-/// A lookup that gives `"late"` once its task, held until `release`, has
-/// slept on the clock for the deadline.
 fn held_lookup(
     clock: &Arc<ManualClock>,
     release: oneshot::Receiver<()>,

@@ -1,6 +1,5 @@
-//! Commands on 100,000 jobs named by id, over the engine's socket and its
-//! on-disk database (ARCHITECTURE §9.2). Each but `job.restore` takes 100
-//! batches, each one hold of the jobs lock.
+//! Each command but `job.restore` takes 100 batches, each one hold of the
+//! jobs lock.
 
 #[cfg(unix)]
 fn main() {
@@ -71,7 +70,6 @@ mod unix {
         client
     }
 
-    /// `JOBS` copies of `template`, queued, numbered after it.
     fn copies(template: &JobRecord) -> Vec<StateWrite> {
         let copy = |n: u64| JobRecord {
             id: JobId::from_parts(n, u128::from(n)),
@@ -83,7 +81,6 @@ mod unix {
         (1..=JOBS).map(copy).map(StateWrite::put_job).collect()
     }
 
-    /// Times `method` on every copy and reports it.
     async fn timed(client: &mut Client, method: &str, params: Value) -> Value {
         let started = Instant::now();
         let result = client.call(method, params).await;

@@ -1,8 +1,3 @@
-//! File work owed for a path that is not valid Unicode never reaches the
-//! file its lossy copy names (#598): the store refuses the row, so the
-//! next start has nothing to act on. The row is seeded as an engine
-//! before the fix stored it, through the store's own write.
-
 #![cfg(unix)]
 
 use std::ffi::OsStr;
@@ -36,13 +31,11 @@ fn ports(store: SqliteStore) -> Ports {
     }
 }
 
-/// Owes the discard of `path`, as a removal whose work a crash cut short.
 async fn owe_discard(store: &SqliteStore, path: &Path) {
     let row = RemovalWork {
         job: JobId::from_parts(1, 1),
         work: FileWork::Discard(path.to_owned()),
     };
-    // Refused since #598; before it, the row held a lossy copy of the path.
     let _ = store.commit(vec![StateWrite::PutRemovalWork(row)]).await;
 }
 

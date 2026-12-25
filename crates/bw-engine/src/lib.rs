@@ -1,8 +1,5 @@
-//! Composition root that wires adapters into the application and RPC layers.
-//!
-//! Boot order matters: the data-folder lock is taken before anything else
-//! is touched, so a second engine fails without rotating the tokens or
-//! opening the database.
+//! The data-folder lock is taken before anything else is touched, so a
+//! second engine fails without rotating the tokens or opening the database.
 
 mod config;
 mod config_warning;
@@ -48,7 +45,6 @@ pub struct Engine {
     plugins: Option<Plugins>,
     data_folder: Folder,
     config_warning: Option<ConfigWarning>,
-    /// The data folder as checked: its resolved path.
     data_dir: PathBuf,
     _lock: File,
 }
@@ -93,27 +89,22 @@ impl Engine {
         })
     }
 
-    /// The one line for the process that runs the engine to log when the
-    /// data folder was open to others and is now owner-only: no path.
+    /// Names no path.
     pub fn data_folder_notice(&self) -> Option<&'static str> {
         (self.data_folder == Folder::Repaired).then_some(data_folder::REPAIRED)
     }
 
-    /// The warning, when `config.toml` was read though others may read it
-    /// and it could not be made private (A-167, P-139).
+    /// When `config.toml` was read though others may read it and it could not
+    /// be made private.
     pub fn config_warning(&self) -> Option<&ConfigWarning> {
         self.config_warning.as_ref()
     }
 
-    /// What the engine left out of the managed policy, one line each, for
-    /// the process that runs it to log.
     pub fn policy_notices(&self) -> Vec<String> {
         let policy = self.app.settings().policy;
         policy.as_ref().map(notices::policy_notices).unwrap_or_default()
     }
 
-    /// The engine's warnings from now on, one line each, for the process
-    /// that runs it to log.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
         self.app.warnings()
     }
@@ -128,41 +119,33 @@ impl Engine {
         &self.endpoint
     }
 
-    /// The data folder the engine checked and uses, by its resolved path
-    /// (ARCHITECTURE §9.1): where the process running it may write.
+    /// The resolved path: where the process running the engine may write.
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
     }
 
-    /// Returns once the engine is asked to stop: by a client
-    /// (`engine.shutdown`), or by itself once idle for `engine.idle_exit`
-    /// (ARCHITECTURE §2). Either way the server stops listening, and the
+    /// Returns once a client or the idle timeout asks the engine to stop. The
     /// caller must then call [`Engine::shutdown`]: until then `engine.lock`
-    /// stays held with no endpoint, so no other engine can start on the
-    /// folder.
+    /// stays held, so no other engine can start on the folder.
     pub async fn stop_requested(&self) {
         let mut requested = self.shutdown.subscribe();
         // The sender lives in `self`, so the wait ends only when set.
         let _ = requested.wait_for(|is_set| *is_set).await;
     }
 
-    /// Stops accepting connections, checkpoints and closes every running
-    /// job, and releases the data folder.
     pub async fn shutdown(mut self) {
         self.stop_serving().await;
         self.app.stop().await;
     }
 
-    /// As [`Engine::shutdown`], for an exit forced by a signal or by the
-    /// system: an owed scrub is left to the next start (ARCHITECTURE §7.3).
+    /// For an exit forced by a signal or by the system: an owed scrub is left
+    /// to the next start.
     pub async fn shutdown_forced(mut self) {
         self.stop_serving().await;
         self.app.stop_forced().await;
     }
 
-    /// Stops the server and the plugins, and removes the files left for
-    /// clients; the data folder stays held. A file that stays is logged
-    /// and the stop goes on.
+    /// A file that stays is logged and the stop goes on.
     async fn stop_serving(&mut self) {
         self.shutdown.send_replace(true);
         let _ = (&mut self.server).await;
@@ -175,8 +158,6 @@ impl Engine {
     }
 }
 
-/// The data folder's database and instance id, `own` naming the folder in
-/// a failure.
 async fn open_data(data_dir: &Path, own: &OwnPath) -> Result<wiring::Data, StartError> {
     let database = paths::database(data_dir);
     let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))

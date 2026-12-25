@@ -1,5 +1,5 @@
-//! The info hashes of torrent jobs' inputs, kept beside their rows so the
-//! jobs that share a hash are found by an index (schema v22).
+//! Kept beside the jobs' rows so the jobs that share a hash are found by an
+//! index.
 
 use std::collections::HashMap;
 
@@ -12,7 +12,6 @@ use rusqlite::{Connection, Transaction, params};
 use crate::checksums;
 use crate::jobs::{JOB_COLUMNS, job_from_row};
 
-/// Indexes the hashes `job`'s input names, in place of those it had.
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<()> {
     let id = job.id.to_string();
     transaction
@@ -26,8 +25,6 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<(
     Ok(())
 }
 
-/// The jobs whose input shares a hash with one of `hashes`, by position,
-/// then id, with their checksums.
 pub fn sharing(connection: &mut Connection, hashes: &[InfoHashes]) -> rusqlite::Result<Vec<JobRecord>> {
     let sql = format!(
         "SELECT {JOB_COLUMNS} FROM jobs WHERE id IN (SELECT job_id FROM torrent_hashes WHERE hash = ?1)"
@@ -53,7 +50,6 @@ pub fn sharing(connection: &mut Connection, hashes: &[InfoHashes]) -> rusqlite::
         .collect()
 }
 
-/// The keys of the hashes a magnet link input names; none for another input.
 fn keys(input: &Locator) -> Vec<String> {
     let Locator::Magnet(magnet) = input else {
         return Vec::new();

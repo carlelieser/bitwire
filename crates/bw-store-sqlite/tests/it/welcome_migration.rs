@@ -1,9 +1,3 @@
-//! A data folder this version first opens counts as set up, so the welcome
-//! flow does not show, when it already holds a job, a setting the person
-//! set, a mark of something the person did, a queue the person made, or an
-//! installed plugin; one holding only what the engine made by itself, or
-//! nothing, is new (FEATURES F-5.1).
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
 use bw_store_sqlite::SqliteStore;
@@ -15,14 +9,10 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before `welcome.version`.
 const BEFORE_WELCOME: i32 = 25;
 
-/// The queue the engine makes at its first start.
 const DEFAULT_QUEUE: QueueId = QueueId::from_parts(1, 1);
 
-/// Every mark the engine writes into the settings by itself whatever the
-/// person does, but the default queue's, which names [`DEFAULT_QUEUE`].
 const MARKS: [(&str, &str); 6] = [
     ("history.seen", "1700000000"),
     ("history.highest", "1700000000"),
@@ -32,9 +22,6 @@ const MARKS: [(&str, &str); 6] = [
     ("history.completions", "0"),
 ];
 
-/// The marks the engine writes only once the person has done something: a
-/// download added, a request context sealed for one, a browser's
-/// extension connected.
 const MARKS_OF_USE: [(&str, &str); 3] = [
     ("history.started", "true"),
     ("contexts.key_id", "00112233445566778899aabbccddeeff"),
@@ -43,8 +30,7 @@ const MARKS_OF_USE: [(&str, &str); 3] = [
 
 fn before_welcome(path: &std::path::Path) -> Connection {
     let mut connection = Connection::open(path).expect("raw open");
-    // The schema's triggers call the store's functions; what they return
-    // does not matter here.
+    // What the schema's triggers return does not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())
@@ -71,8 +57,6 @@ fn put_setting(connection: &Connection, key: &str, value: &str) {
         .expect("setting");
 }
 
-/// The engine's marks and its default queue, as its first start leaves
-/// a data folder.
 fn put_marks(connection: &Connection) {
     for (key, value) in MARKS {
         put_setting(connection, key, value);

@@ -1,9 +1,5 @@
-//! What the retention pass reads of the history (FEATURES F-3.4): only the
-//! id, completion order, and ageing start of `Complete` jobs, through the
-//! partial indexes on their age and their order, so a pass reads no row
-//! it keeps beyond those, and none of the rest of any row. Each read names
-//! its index: the index of the stored state matches `state = 'complete'`
-//! too, and would read every complete job.
+//! Each read names its partial index: the stored state's index matches
+//! `state = 'complete'` too, and would read every complete job.
 
 use bw_core::ports::{Ageing, HistoryCut, HistoryEntry};
 use bw_core::time::Timestamp;
@@ -11,7 +7,7 @@ use rusqlite::{Connection, Row, params};
 
 use crate::codec::{Column, from_sql_int, parsed};
 
-/// The rows of each cut: a list and its count read the same ones.
+/// A list and its count read the same rows.
 macro_rules! aged_before {
     () => {
         "FROM jobs INDEXED BY jobs_complete_age WHERE state = 'complete' AND ages_from < ?1 AND completion_seq IS NOT NULL"
@@ -31,38 +27,29 @@ macro_rules! unaged {
     };
 }
 
-/// Complete jobs that started to age before `?1`, oldest first.
 pub const AGED_BEFORE: &str = concat!(
     "SELECT id, completion_seq, ages_from ",
     aged_before!(),
     " ORDER BY ages_from, id"
 );
 
-/// Complete jobs beyond the newest `?1`, oldest first: those that
-/// completed no later than the newest one past the count.
 pub const BEYOND_NEWEST: &str = concat!(
     "SELECT id, completion_seq, ages_from ",
     beyond_newest!(),
     " ORDER BY completion_seq"
 );
 
-/// Complete jobs that have not started to age, by id.
 pub const UNAGED: &str = concat!("SELECT id, completion_seq, ages_from ", unaged!(), " ORDER BY id");
 
-/// Starts at most `?2` complete jobs not yet ageing and placed no later
-/// than `?3` ageing at `?1`, or their completion time where that is later,
-/// noting `?1` as the believed time their ageing started.
 pub const START_AGEING: &str = concat!(
     "UPDATE jobs SET ages_from = MAX(?1, COALESCE(completed_at, ?1)), ageing_at = ?1 WHERE rowid IN (SELECT rowid ",
     unaged!(),
     " AND completion_seq <= ?3 LIMIT ?2)"
 );
 
-/// The latest believed time a complete job started to age at. A scan of
-/// the complete jobs, run only at a start that lost `history.highest`.
+/// A scan, run only at a start that lost `history.highest`.
 pub const LATEST_AGEING_START: &str = "SELECT MAX(ageing_at) FROM jobs WHERE state = 'complete'";
 
-/// How many rows each of the three reads.
 pub const COUNT_AGED_BEFORE: &str = concat!("SELECT COUNT(*) ", aged_before!());
 pub const COUNT_BEYOND_NEWEST: &str = concat!("SELECT COUNT(*) ", beyond_newest!());
 pub const COUNT_UNAGED: &str = concat!("SELECT COUNT(*) ", unaged!());

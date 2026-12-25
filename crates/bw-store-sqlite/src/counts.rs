@@ -1,5 +1,4 @@
-//! How many jobs there are in each place the sidebar counts, each read
-//! from a covering index of its column alone, in one transaction.
+//! Each count reads a covering index of its column alone.
 
 use std::collections::BTreeMap;
 
@@ -36,8 +35,6 @@ fn state(row: &Row<'_>) -> rusqlite::Result<JobState> {
     })
 }
 
-/// The stored states' counts joined by the state without its details, in
-/// a job's life order.
 fn by_rank(stored: Vec<(JobState, u64)>) -> Vec<(JobState, u64)> {
     let mut by_state: BTreeMap<u8, (JobState, u64)> = BTreeMap::new();
     for (state, count) in stored {
@@ -46,7 +43,6 @@ fn by_rank(stored: Vec<(JobState, u64)>) -> Vec<(JobState, u64)> {
     by_state.into_values().collect()
 }
 
-/// Each group `sql` counts, by the key `key` reads from its first column.
 fn grouped<K>(
     transaction: &Transaction<'_>,
     sql: &str,

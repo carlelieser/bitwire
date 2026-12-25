@@ -1,6 +1,4 @@
-//! An engine over the real HTTP adapter, file storage, and SHA-256
-//! verifier, serving one file from a [`FaultServer`]. Its clock moves only
-//! when the test moves it.
+//! The clock moves only when the test moves it.
 
 pub mod capped;
 pub mod deadline;
@@ -36,12 +34,10 @@ pub struct Download {
     pub engine: Engine,
     pub body: Vec<u8>,
     pub folder: tempfile::TempDir,
-    /// Where trashed files go, so no test reaches the user's Trash.
+    /// So no test reaches the user's Trash.
     pub trash: tempfile::TempDir,
 }
 
-/// A server holding the test's file at `PATH`, with the `digests` fields,
-/// and the file's bytes.
 async fn served(digests: Vec<DigestField>) -> (FaultServer, Vec<u8>) {
     let server = FaultServer::start().await;
     let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
@@ -62,8 +58,6 @@ impl Download {
         .await
     }
 
-    /// An engine on defaults changed by `settings`, and a file served with
-    /// the `digests` fields.
     pub async fn serving(digests: Vec<DigestField>, settings: impl FnOnce(Settings) -> Settings) -> Self {
         let (server, body) = served(digests).await;
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
@@ -101,7 +95,6 @@ impl Download {
         }
     }
 
-    /// The deadline of a sidecar lookup on this engine's clock.
     pub fn deadline(&self) -> deadline::Deadline<'_> {
         deadline::Deadline {
             clock: &self.clock,
@@ -136,13 +129,10 @@ impl Download {
     }
 }
 
-/// How long [`until`] lets a condition take before the test fails: a bound
-/// that stops broken code, far past what any outcome here needs.
+/// A bound that stops broken code, far past what any outcome here needs.
 const UNTIL_BOUND: Duration = Duration::from_secs(60);
 
-/// Lets the engine and the server run until `condition` holds, failing the
-/// test past [`UNTIL_BOUND`]. Nothing here moves the clock, so how long
-/// this takes changes no outcome.
+/// Nothing here moves the clock, so how long this takes changes no outcome.
 pub async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
     let wait = async {
         while !condition().await {
@@ -154,7 +144,6 @@ pub async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
     }
 }
 
-/// The paths the server was asked for, in order.
 pub fn paths(server: &FaultServer) -> Vec<String> {
     let requests = server.requests().into_iter();
     requests.map(|request| request.path).collect()
@@ -167,21 +156,15 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// The most times [`Watched::reaches`] reads a job again before it gives
-/// up: far more events than one download publishes.
+/// Far more events than one download publishes.
 const MAX_LOOKS: u32 = 100_000;
 
-/// An engine and the sink its events go to.
 pub struct Watched<'a> {
     pub engine: &'a Engine,
     pub events: &'a RecordingSink,
 }
 
 impl Watched<'_> {
-    /// Waits for the job to reach a state `is_reached` takes, reading it
-    /// again after each event the engine publishes. A job that ends in any
-    /// other state, or never gets there within [`MAX_LOOKS`] events, fails
-    /// the test at once with the state it is in.
     pub async fn reaches(&self, id: JobId, is_reached: impl Fn(State) -> bool) -> State {
         let mut published = self.events.published();
         for _ in 0..MAX_LOOKS {

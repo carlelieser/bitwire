@@ -1,6 +1,3 @@
-//! File work removals owe the jobs they took off the list, one row a job
-//! (schema v23), with a torrent's files in rows of their own (schema v28).
-
 use std::path::PathBuf;
 
 use bw_core::ids::JobId;
@@ -31,7 +28,6 @@ pub fn delete(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     transaction.execute("DELETE FROM removal_work WHERE job_id = ?1", [job.to_string()])
 }
 
-/// Counts one more refusal of the job's row, if it has one.
 pub fn refuse(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usize> {
     transaction.execute(
         "UPDATE removal_work SET attempts = attempts + 1 WHERE job_id = ?1",
@@ -39,7 +35,6 @@ pub fn refuse(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     )
 }
 
-/// The first `limit` rows, those refused fewer times first, then by job id.
 pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<RemovalWork>> {
     let mut statement = connection
         .prepare_cached("SELECT job_id, kind, path FROM removal_work ORDER BY attempts, job_id LIMIT ?1")?;

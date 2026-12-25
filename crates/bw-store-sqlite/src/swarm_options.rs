@@ -1,9 +1,6 @@
-//! A torrent job's own options and where it is with seeding, kept in the
-//! job's options JSON beside its other options, so the jobs table needs
-//! no column for them: `"seedRatio"` (thousandths, `null` for none),
-//! `"seedTime"` (milliseconds, `null` for none), `"uploadLimit"`,
-//! `"sequential"`, and `"seeding"`, each only when set. A ratio limit is at
-//! most [`Ratio::MAX`]: a larger one is stored, and read back, as that.
+//! Kept in the job's options JSON, so the jobs table needs no column for
+//! them. A ratio limit larger than [`Ratio::MAX`] is stored, and read
+//! back, as that.
 
 use std::time::Duration;
 
@@ -33,7 +30,6 @@ pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
     }
 }
 
-/// The options from stored JSON; `None` when it is damaged.
 pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
     let options: Value = serde_json::from_str(text).ok()?;
     let ratio = decode_limit(&options, key::SEED_RATIO, |value| {
@@ -59,7 +55,6 @@ pub fn decode_swarm(text: &str) -> Option<SwarmOptions> {
     })
 }
 
-/// Where the job is with seeding; `None` when the JSON is damaged.
 pub fn decode_seeding(text: &str) -> Option<Option<Seeding>> {
     let options: Value = serde_json::from_str(text).ok()?;
     match options.get(key::SEEDING) {
@@ -76,8 +71,7 @@ fn encode_limit<T>(limit: SeedLimit<T>, encode: impl FnOnce(T) -> Value) -> Opti
     }
 }
 
-/// The limit under `key`: absent is the setting's, `null` none; `None`
-/// when the value is not one `decode` reads.
+/// Absent is the setting's, `null` none.
 fn decode_limit<T>(
     options: &Value,
     key: &str,

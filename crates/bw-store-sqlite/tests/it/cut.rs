@@ -1,7 +1,3 @@
-//! A job keeps which of its texts were cut as they were stored, in its
-//! options' `cut`; a name a later version wrote is left out, and a text
-//! stored before the bounds is cut as it is read and said to be.
-
 use bw_core::bounded::{Label, Message};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{JobRecord, RecordedFailure, StatePort};
@@ -14,7 +10,6 @@ use crate::support;
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 const JOB: JobId = JobId::from_parts(1, 1);
 
-/// Runs `sql` on the job's row, as another version or an older one left it.
 fn rewrite(path: &std::path::Path, sql: &str, value: &str) {
     let connection = Connection::open(path).expect("raw open");
     connection

@@ -1,10 +1,3 @@
-//! The SQLite store and the memory fake page through the same jobs in the
-//! same order, as jobs and as ids, and count the same total, for generated
-//! jobs, filters, and orders: ids out of step with the time added, ties in
-//! every field, every state with its details and steps, unknown sizes,
-//! checksums in every status, jobs renamed, given checksums, and deleted
-//! after they were added, and lists of ids with one of no job.
-
 use crate::support;
 
 use crate::support::Draw;
@@ -69,8 +62,6 @@ fn state(draw: &mut Draw) -> State {
     *draw.pick(&states)
 }
 
-/// None, or one or two checksums: unverified, verified, mismatched, a
-/// piece of the file, or of an algorithm no verifier computes.
 fn checksums(draw: &mut Draw) -> Vec<Checksum> {
     (0..draw.below(3)).map(|_| checksum(draw)).collect()
 }
@@ -91,8 +82,6 @@ fn checksum(draw: &mut Draw) -> Checksum {
     checksum
 }
 
-/// Renames, new checksums, and deletes of some of `jobs`, as a history
-/// changes after jobs are added.
 fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
     let mut writes = Vec::new();
     for job in jobs {
@@ -125,7 +114,6 @@ fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
     writes
 }
 
-/// A place in the queues' order, with ties and some below zero.
 fn place(draw: &mut Draw) -> i64 {
     i64::try_from(draw.below(20)).expect("small") - 5
 }
@@ -158,7 +146,6 @@ fn states(draw: &mut Draw) -> Vec<JobState> {
     (0..count).map(|_| *draw.pick(&JOB_STATES)).collect()
 }
 
-/// A few of `jobs`' ids and one of no job, a third of the time.
 fn ids(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<JobId> {
     if draw.below(3) != 0 {
         return Vec::new();
@@ -188,7 +175,6 @@ fn filter(draw: &mut Draw, jobs: &[JobRecord]) -> JobMatch {
     }
 }
 
-/// The start of one of `jobs`' ids, a fifth of the time.
 fn id_prefix(draw: &mut Draw, jobs: &[JobRecord]) -> Option<IdPrefix> {
     if draw.below(5) != 0 {
         return None;
@@ -213,9 +199,8 @@ fn order(draw: &mut Draw) -> JobOrder {
     }
 }
 
-/// Every page of `query`, each ending where the next starts; a store
-/// whose keys disagree with the cursor's could page forever, so more
-/// pages than jobs fail.
+/// A store whose keys disagree with the cursor's could page forever, so
+/// more pages than jobs fail.
 async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     let mut pages = Vec::new();
     loop {
@@ -232,9 +217,7 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     }
 }
 
-/// Every page of `query` as its ids and whether it carries a cursor,
-/// each after the cursor the last one carries. Only the first page may
-/// be empty.
+/// Only the first page may be empty.
 async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<(Vec<JobId>, bool)> {
     let mut pages = Vec::new();
     loop {
@@ -257,8 +240,6 @@ async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<(Vec<JobId>
     }
 }
 
-/// The ids pages of both stores are the same, each with or without a
-/// cursor alike, and hold the jobs `expected` lists.
 async fn assert_ids_agree(
     sqlite: &dyn StatePort,
     memory: &dyn StatePort,

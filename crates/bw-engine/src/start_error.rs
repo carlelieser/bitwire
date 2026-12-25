@@ -1,13 +1,8 @@
-//! Why an engine did not start, as `bitwired` writes it and exits with.
-//! It goes two ways (A-123). Its `Display` is the log's copy: a path of
-//! the engine's own is written as the logs write it, with the home folder
-//! as `~` (FEATURES F-7.3). [`OwnLine::terminal`] is the line for the
-//! person at their own terminal, with each path in full. Either way an
-//! error beneath it is named by its kind, and `config.toml`'s content is
-//! never quoted. On a stderr that is no terminal, which whatever reads it
-//! may keep as a log, no path is named at all: each own path is named by
-//! its folder's role ([`StartError::for_stderr`], A-140), and so is every
-//! path in the marked line's reason, which a client fills in.
+//! Its `Display` is the log's copy, with the home folder as `~`;
+//! [`OwnLine::terminal`] is the person's, with each path in full. On a
+//! stderr that is no terminal, which may be kept as a log, each own path is
+//! named by its folder's role instead. `config.toml`'s content is never
+//! quoted.
 
 use std::fmt;
 use std::io;
@@ -18,21 +13,16 @@ use bw_core::ports::{StateError, StateErrorKind};
 
 use crate::data_folder::FolderRefusal;
 
-/// Why others' changes refuse the settings file, as the marked line and
-/// the log give it: no path.
 const OTHERS_CHANGE: &str = "other people on this computer can change it";
 
 pub enum StartError {
-    /// Another engine holds the data folder's lock.
     AlreadyRunning(OwnPath),
-    /// The data folder is another user's, or cannot be kept owner-only;
     /// `path` is the one asked for, shown only to a person.
     DataFolder {
         path: OwnPath,
         refusal: FolderRefusal,
     },
-    /// The data folder could not be made, or its protection had; `path`
-    /// is the one asked for, shown only to a person.
+    /// `path` is the one asked for, shown only to a person.
     DataFolderNotMade {
         path: OwnPath,
         source: io::Error,
@@ -43,29 +33,20 @@ pub enum StartError {
         source: io::Error,
     },
     State(StateError),
-    /// A variable or a flag holds a value this engine refuses; the reason
-    /// names which.
     Settings(String),
-    /// `config.toml` is not TOML, or holds a value this engine refuses.
     /// Boxed, so the error stays small to return.
     ConfigFile(Box<ConfigFileRefusal>),
-    /// Others could change `config.toml`, or Bitwire's own folder for it:
-    /// starting without what it sets could send traffic another way
-    /// (A-167). `file` is shown only to a person.
+    /// Starting without what it sets could send traffic another way. `file` is
+    /// shown only to a person.
     ConfigOpen {
         file: OwnPath,
         part: Part,
     },
-    /// The managed policy cannot be read or holds a value the engine
-    /// refuses; the reason names where.
     Policy(String),
-    /// An adapter or the application engine could not start.
     Setup(String),
 }
 
-/// Why `config.toml` is refused: the file, where in it, and why, in words
-/// that quote none of it: the parser's message, or the key and the rule
-/// its value breaks.
+/// In words that quote none of the file.
 #[derive(Debug)]
 pub struct ConfigFileRefusal {
     pub file: OwnPath,
@@ -74,7 +55,7 @@ pub struct ConfigFileRefusal {
     pub message: String,
 }
 
-/// The log's copy: the sink writes this (A-123).
+/// The log's copy.
 impl fmt::Display for StartError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_line(formatter, Form::Logged)
@@ -127,7 +108,6 @@ impl OwnLine for StartError {
     }
 }
 
-/// The refusal of the settings file, or of its folder, that others can change.
 fn write_config_refused(formatter: &mut fmt::Formatter<'_>, part: Part) -> fmt::Result {
     let what = match part {
         Part::File => "the settings file",
@@ -140,8 +120,6 @@ fn write_config_refused(formatter: &mut fmt::Formatter<'_>, part: Part) -> fmt::
 }
 
 impl StartError {
-    /// The reason alone, without the kind's words, for a refusal that has
-    /// one.
     fn write_reason(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
         match self {
             Self::Settings(reason) | Self::Policy(reason) => formatter.write_str(reason),
@@ -158,7 +136,6 @@ impl StartError {
         }
     }
 
-    /// The exit status `bitwired` ends with for this refusal.
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
@@ -171,12 +148,8 @@ impl StartError {
         }
     }
 
-    /// The refusal as `bitwired` writes it on stderr for a client to read:
-    /// its kind, and the reason without the kind's words, each own path by
-    /// its folder's role, as the line is written whether or not stderr is
-    /// a terminal. A client reads the kind, never a path out of the reason,
-    /// and names the folders it asked for in the roles' place
-    /// (`own_path::in_full`).
+    /// Each own path is named by its folder's role: a client reads the kind,
+    /// never a path, and names the folders it asked for in their place.
     pub fn refused(&self) -> exit::Refused {
         let kind = match self {
             Self::DataFolder { refusal, .. } => return refusal.marked(),
@@ -187,13 +160,9 @@ impl StartError {
         exit::Refused::new(kind, Reason(self).to_string())
     }
 
-    /// The refusal as `bitwired` says it on stderr, after the marked line.
-    /// A path is named only when stderr is a terminal, a person who
-    /// started `bitwired` themselves (and who may keep that terminal as a
-    /// log, their own choice): the data folder's refusal in Product's
-    /// sentence, every other line with its paths in full (A-123).
-    /// Collected by a service manager or a client it is a log, so each own
-    /// path is named by its folder's role (A-140).
+    /// A path is named only when stderr is a terminal. Collected by a service
+    /// manager or a client, stderr is a log, so each own path is named by its
+    /// folder's role.
     pub fn for_stderr(&self, is_terminal: bool) -> String {
         match self {
             Self::DataFolder { path, refusal } if is_terminal => refusal.sentence(path.full()),
@@ -206,7 +175,6 @@ impl StartError {
     }
 }
 
-/// A refusal's reason, each own path by its folder's role.
 struct Reason<'a>(&'a StartError);
 
 impl fmt::Display for Reason<'_> {

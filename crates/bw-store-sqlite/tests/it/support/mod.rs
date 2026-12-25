@@ -1,13 +1,11 @@
-//! What the store's tests share: a seeded generator, so the tests that
-//! hold the SQLite store to the memory fake check the same cases every
-//! run, and jobs.
+//! The generator is seeded, so the tests that hold the SQLite store to the
+//! memory fake check the same cases every run.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
-/// A seeded xorshift generator.
 pub struct Draw(pub u64);
 
 impl Draw {
@@ -24,8 +22,6 @@ impl Draw {
     }
 }
 
-/// A queued job of unknown size in `queue`, added at 1, named `a.iso`;
-/// callers set its name and input.
 pub fn job(id: JobId, queue: QueueId) -> JobRecord {
     JobRecord {
         name: "a.iso".to_owned(),
@@ -39,7 +35,6 @@ pub fn job(id: JobId, queue: QueueId) -> JobRecord {
     }
 }
 
-/// Puts `queues`, then `jobs`, in one commit.
 pub async fn filled(state: &dyn StatePort, queues: &[QueueId], jobs: &[JobRecord]) {
     let mut writes: Vec<StateWrite> = queues
         .iter()

@@ -1,7 +1,5 @@
-//! Another program reading the database holds every checkpoint back. The
-//! engine does not wait for it: each checkpoint answers busy at once, the
-//! start goes on with the scrub owed, and the next checkpoint interval
-//! after the reader goes settles it (#651).
+//! Another program reading the database holds every checkpoint back; the
+//! engine must not wait for it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,8 +38,6 @@ impl Folders {
     }
 }
 
-/// Another connection to the database at `path`, with a read open on the
-/// frames its log holds now.
 fn reading(path: &Path) -> Connection {
     let reader = Connection::open(path).expect("reader");
     reader

@@ -1,9 +1,3 @@
-//! The real store, whose checkpoints, purges and backup scrubs a test can
-//! make fail, as another program reading the database or a full disk
-//! would, and whose commits' checkpoints it can report as busy or failed,
-//! and which tells each setting it has read. Everything else goes to the
-//! store as it is.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -44,20 +38,14 @@ impl FlakyStore {
         }
     }
 
-    /// Reports `checkpoint` for each commit whose checkpoint ran, as a
-    /// reader holding the log or a failing disk would leave it; the
-    /// commit itself is stored as it is.
     pub fn report_checkpoints(&self, checkpoint: Checkpoint) {
         *self.reported_checkpoint.lock().expect("reported") = Some(checkpoint);
     }
 
-    /// The key of each setting read so far, in order, told as each read
-    /// returns, in the task that read it.
     pub fn read_settings(&self) -> watch::Receiver<Vec<String>> {
         self.read_settings.subscribe()
     }
 
-    /// Fails the next `count` checkpoints; `usize::MAX`, every one.
     pub fn fail_checkpoints(&self, count: usize) {
         self.failing_checkpoints.store(count, Ordering::SeqCst);
     }

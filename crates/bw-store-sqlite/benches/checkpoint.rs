@@ -1,5 +1,3 @@
-//! Checkpoint commits and job lookups on an on-disk database.
-
 use std::time::Instant;
 
 use bw_core::ids::{JobId, QueueId, ResourceId};

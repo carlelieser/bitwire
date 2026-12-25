@@ -1,7 +1,3 @@
-//! The copy written before a migration, taken while a private download is
-//! still unfinished: it holds none of it, it keeps every other job, and a
-//! crash or a failure leaves no unscrubbed copy behind (ARCHITECTURE §8.1).
-
 use std::path::Path;
 
 use bw_core::ids::{JobId, QueueId};
@@ -18,12 +14,10 @@ use crate::{SqliteStore, latest_schema, migrate};
 
 const PRIVATE: JobId = JobId::from_parts(1, 1);
 const PUBLIC: JobId = JobId::from_parts(2, 2);
-/// One word each, as the search index holds the words of a name and link,
-/// each starting with a letter of its own: the index stores a word after
-/// the shared start of the word before it, which would hide it from a scan.
+/// Each starts with a letter of its own: the index stores a word after the
+/// shared start of the word before it, which would hide it from a scan.
 const SENTINELS: [&str; 4] = ["lemurname", "marmothost", "ocelotpath", "pumasealed"];
 
-/// The private job holds the sentinels; the ordinary one holds none.
 fn job(id: JobId, is_private: bool) -> JobRecord {
     let (name, link) = if is_private {
         ("lemurname.iso", "https://marmothost.example/ocelotpath")
@@ -39,8 +33,6 @@ fn job(id: JobId, is_private: bool) -> JobRecord {
     }
 }
 
-/// A database at the newest schema holding an unfinished private job with
-/// a request context and a log entry, and an ordinary job.
 async fn stored(path: &Path) {
     let store = SqliteStore::open(path).expect("open");
     let queue = QueueRecord {
@@ -71,8 +63,6 @@ async fn stored(path: &Path) {
     store.commit(writes).await.expect("commit");
 }
 
-/// The names in `dir` that start with `bitwire.db.<kind>-`, and whether
-/// any of those files holds a sentinel.
 fn scanned(dir: &Path, kind: &str) -> (Vec<String>, bool) {
     let prefix = format!("bitwire.db.{kind}-");
     let mut names = Vec::new();
@@ -178,8 +168,7 @@ fn a_missing_copy_fails_its_scrub_and_is_not_created() {
     assert!(!copy.exists(), "the scrub made the copy");
 }
 
-/// A database whose second table's first page is overwritten, so a copy
-/// reads the first table and fails part way on the second.
+/// A copy reads the first table and fails part way on the second.
 fn damaged_part_way(path: &Path) -> Connection {
     let connection = Connection::open(path).expect("open");
     connection

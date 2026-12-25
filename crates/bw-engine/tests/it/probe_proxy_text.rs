@@ -1,10 +1,5 @@
-//! A link probe's reason, end to end over the real HTTP adapter (#294,
-//! #473): through a manual proxy that cannot be reached it reads "request
-//! to <host> failed: the proxy could not be reached" and nothing after
-//! it, the operating system's text staying in a job's own log; a proxy
-//! that answers and refuses keeps its phrase; a direct connection that
-//! fails reads as the same failure does on a job. A job through the
-//! unreachable proxy keeps the system text in its log (#294).
+//! The operating system's text stays in a job's own log, never in a probe's
+//! reason.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -26,10 +21,9 @@ use tokio::net::TcpListener;
 
 use crate::support::until;
 
-/// A host that is neither loopback nor bypassed, so a proxy would carry it.
+/// Neither loopback nor bypassed, so a proxy would carry it.
 const TARGET: &str = "files.example";
 
-/// Knows [`TARGET`] as `127.0.0.1` and no other name.
 #[derive(Debug)]
 struct Lookups;
 
@@ -70,7 +64,6 @@ async fn engine(folder: &tempfile::TempDir) -> Engine {
         .expect("the engine starts")
 }
 
-/// A port nothing listens on.
 async fn closed_port() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     listener.local_addr().expect("address").port()
@@ -96,7 +89,6 @@ async fn probe_reason(engine: &Engine, input: Locator) -> String {
     refused.expect_err("the probe fails").to_string()
 }
 
-/// What the job's own `error.message` says once it has failed.
 async fn job_reason(engine: &Engine, input: Locator) -> String {
     let add = AddJob {
         input,

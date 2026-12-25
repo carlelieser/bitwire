@@ -1,7 +1,5 @@
-//! A `job.update` that clears or replaces request options deletes the
-//! job's old sealed row through the store's deleting commit, so the row
-//! leaves the data folder's files, the WAL included, while the engine
-//! still runs; clearing a job's credentials does too.
+//! The old sealed row must leave the data folder's files, the WAL included,
+//! while the engine still runs.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -70,9 +68,6 @@ fn cookies_and_user_agent() -> RequestContext {
     }
 }
 
-/// Adds a job with `context`, applies `request` to it, and returns the
-/// row stored after, and whether the first row's sealed bytes are still
-/// anywhere in the data folder while the engine runs.
 async fn changed(context: RequestContext, request: RequestChange) -> (Option<SealedContext>, bool) {
     let (data, folder) = (
         tempfile::tempdir().expect("dir"),

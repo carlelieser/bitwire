@@ -1,7 +1,5 @@
-//! The error a read fails with when a stored value no longer decodes. It
-//! names where the value is stored and why it does not decode, never the
-//! value, which can hold a header, a sign-in name, or a file's name
-//! (FEATURES F-7.3).
+//! Never names the value, which can hold a header, a sign-in name, or a
+//! file's name.
 
 use std::fmt;
 
@@ -9,7 +7,6 @@ use bw_core::ids::JobId;
 use rusqlite::Row;
 use rusqlite::types::Type;
 
-/// A stored column: its table, its name, and its place in the row a query reads.
 #[derive(Clone, Copy, Debug)]
 pub struct Column {
     pub table: &'static str,
@@ -42,16 +39,12 @@ impl fmt::Display for Corrupt {
 
 impl std::error::Error for Corrupt {}
 
-/// A conversion error for a value of `column`, of job `id` where the row
-/// has one, that does not decode for `reason`. It takes no value, so none
-/// can reach a message; the message names the column, so the error keeps
-/// no column index.
+/// It takes no value, so none can reach a message.
 pub fn corrupt(column: Column, id: Option<JobId>, reason: &'static str) -> rusqlite::Error {
     let corrupt = Corrupt { column, id, reason };
     rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(corrupt))
 }
 
-/// Parses the text of `column` with `parse`.
 pub fn parsed<T>(
     row: &Row<'_>,
     column: Column,

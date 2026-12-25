@@ -1,8 +1,3 @@
-//! A job's options JSON over a save: a key this version does not read is
-//! kept, whether the save rewrites the whole row or only a checkpoint's
-//! columns, every key it writes goes once the record clears it, and a
-//! ratio limit stays within its bound.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -71,7 +66,6 @@ async fn a_key_this_version_does_not_read_outlives_a_save() {
     }
 }
 
-/// The job with every option this version writes set.
 fn fully_set() -> JobRecord {
     JobRecord {
         directory: Some(PathBuf::from("/downloads/isos")),
@@ -92,7 +86,7 @@ fn fully_set() -> JobRecord {
     }
 }
 
-/// A type the server gave longer than its bound, so stored as cut.
+/// Longer than its bound, so stored as cut.
 fn cut_mime() -> Label {
     let mut mime = Label::cut("application/x-iso9660-image");
     mime.mark(true);

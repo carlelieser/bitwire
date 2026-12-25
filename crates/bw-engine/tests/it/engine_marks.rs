@@ -1,11 +1,8 @@
-//! Every key the engine writes into its settings by itself, on the paths
-//! [`used_engine`] drives, is listed in the store's `ENGINE_MARKS`, and no
-//! setting the person sets is, so the welcome migration never takes a mark
-//! for the person's setting or a setting for a mark (ARCHITECTURE §8.1).
-//! The clock never moves, so the first reading is still watched when the
-//! engine stops: `history.pending` is written, while `history.seen`,
-//! `history.highest` and `history.ageing`, which a believed reading or a
-//! hold writes, are not reached.
+//! Every key the engine writes into its settings by itself must be in the
+//! store's `ENGINE_MARKS`, and no setting the person sets may be, so the
+//! welcome migration never mistakes one for the other. The clock never
+//! moves, so `history.seen`, `history.highest` and `history.ageing` are not
+//! reached.
 
 use bw_app::{AddJob, NewJob};
 use bw_core::api::settings::SETTING_KINDS;
@@ -16,7 +13,6 @@ use bw_testkit::server::{FaultServer, Resource};
 
 use crate::support::stored::{FRESH, Stored, secrets};
 
-/// The keys of every row in the data folder's `settings` table.
 fn stored_keys(stored: &Stored) -> Vec<String> {
     let path = stored.data.path().join("bitwire.db");
     let connection = rusqlite::Connection::open(path).expect("raw open");
@@ -29,10 +25,8 @@ fn is_setting(key: &str) -> bool {
     SETTING_KINDS.iter().any(|(name, _)| *name == key)
 }
 
-/// A first start, a download with a request context that completes, a
-/// browser's extension connecting, and a stop, which waits for the
-/// history's pass under way and then stores the time itself, so the clock
-/// marks are written whatever the pass's scheduling.
+/// The stop waits for the history's pass under way and then stores the
+/// time itself, so the clock marks are written whatever the scheduling.
 async fn used_engine() -> Stored {
     let server = FaultServer::start().await;
     server.serve(FRESH, Resource::new(&b"fresh"[..]));

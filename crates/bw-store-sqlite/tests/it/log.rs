@@ -1,7 +1,3 @@
-//! The job log on disk: it outlives the store, existing jobs get their
-//! start when the schema adds it, within the bound, `seq` never repeats,
-//! and a purged job leaves none of it behind.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent, LoggedOrigin};
@@ -96,7 +92,6 @@ async fn a_purged_job_leaves_no_log_in_the_files() {
     assert!(!has_secret, "the log's text stayed in the files");
 }
 
-/// The migrations up to schema 9.
 const SCHEMA_NINE: [(&str, &str); 9] = [
     ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
     (
@@ -133,8 +128,6 @@ const SCHEMA_NINE: [(&str, &str); 9] = [
     ),
 ];
 
-/// A database at schema 9 holding `count` queued jobs, `JOB` the oldest,
-/// added at 77, the others one second apart after it.
 fn schema_nine_with_jobs(path: &std::path::Path, count: u64) {
     let migrations: Vec<refinery::Migration> = SCHEMA_NINE
         .iter()
@@ -167,7 +160,6 @@ fn schema_nine_with_jobs(path: &std::path::Path, count: u64) {
     transaction.commit().expect("commit");
 }
 
-/// `JOB`, then jobs after it.
 fn nth(n: u64) -> JobId {
     JobId::from_parts(1, 2 + u128::from(n))
 }
