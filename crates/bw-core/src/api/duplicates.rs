@@ -27,7 +27,7 @@ pub struct CheckDuplicatesResult {
 }
 
 /// What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of
-/// one row. With `add` every row is added.
+/// one row. With `add` a row a job has is added, and a repeat is still left out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum DuplicateRow {
