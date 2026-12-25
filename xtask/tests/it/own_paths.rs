@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use xtask::own_paths::{Finding, check};
 
+mod blind_spots;
+
 const OWN_PATH: &str = "#[derive(Clone, PartialEq, Eq)]
 pub struct Roots {
     data: PathBuf,
