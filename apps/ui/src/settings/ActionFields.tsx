@@ -6,7 +6,7 @@ import { reasonOf } from "../engine/errors";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
-import { clearCompleted, countCompleted, downloads, resetAll, revealDataFolder } from "./actions";
+import { clearCompleted, countCompleted, downloads, resetAll, revealDataFolder, runSetupAgain } from "./actions";
 import type { SectionsProps } from "./SectionContent";
 import { Row } from "./Row";
 
@@ -77,6 +77,15 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
         <span class="setting-path">{props.dataDir ?? "—"}</span>
         <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>Reveal</Button>
       </div>
+    </Row>
+  );
+}
+
+export function RunSetup(props: { shell: Shell; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="run-setup-message" problem={problem()}>
+      <Button onClick={() => void runSetupAgain(props.shell).then(setProblem)}>{props.label}</Button>
     </Row>
   );
 }

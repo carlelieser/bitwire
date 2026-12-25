@@ -38,6 +38,7 @@ export function gateFor(facts: GateFacts): WelcomeGate {
  */
 export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
   const [isLeft, setIsLeft] = createSignal(false);
+  const [again, setAgain] = createSignal<"never" | "open" | "ended">("never");
   const [isEnding, setIsEnding] = createSignal(false);
   const decide = (): WelcomeGate => {
     const view = settings.view();
@@ -47,16 +48,24 @@ export function createWelcomeGate(settings: EngineSettingsStore, connection: Acc
     }
     return gateFor(facts);
   };
-  const gate = createMemo<WelcomeGate>((previous) => (previous === "window" || isLeft() ? "window" : decide()), "unread");
+  const gate = createMemo<WelcomeGate>((previous) => (again() === "open" ? "flow" : previous === "window" || isLeft() ? "window" : decide()), "unread");
   return {
     gate,
-    /** Whether a variable, a flag or the policy fixes the mark, so it is never written. */
-    isMarkFixed: () => settings.fixedBy("welcome.version") !== undefined,
+    /** Whether the mark is never written: a variable, a flag or the policy fixes it, or the flow is run again, which finds it at the current version already. */
+    isMarkFixed: () => again() === "open" || settings.fixedBy("welcome.version") !== undefined,
+    /** Whether the flow is, or was last, run again from Settings, so it started from the person's values and ends where they were. */
+    isAgain: () => again() !== "never",
+    /** Settings asked for the flow again; it does nothing while the flow is open, or before the window has shown. */
+    runAgain: () => {
+      if (gate() === "window") {
+        setAgain("open");
+      }
+    },
     /** Whether the flow itself is ending, so its closing is not another client's doing. */
     isEnding,
     setEnding: setIsEnding,
     /** Shows the main window now, writing nothing; the flow shows again at the next start unless the mark was written. */
-    leave: () => (setIsEnding(true), setIsLeft(true)),
+    leave: () => (setIsEnding(true), setIsLeft(true), setAgain((phase) => (phase === "open" ? "ended" : phase))),
   };
 }
 

@@ -92,3 +92,13 @@ export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): 
     return reasonOf(error);
   }
 }
+
+/** Why the welcome flow could not be run again; `undefined` when the shell took the request. */
+export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Outcome {
+  try {
+    await shell.runSetupAgain?.();
+    return undefined;
+  } catch (error) {
+    return reasonOf(error);
+  }
+}

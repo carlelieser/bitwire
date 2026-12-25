@@ -36,7 +36,7 @@ import {
   withSidecarDiscovery,
 } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
-import { firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
+import { finishedSettings, firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -139,6 +139,11 @@ export const SCENARIOS = {
     settings: firstRunPolicyMarkSettings,
     leftOver: null,
     hasHadJobs: false,
+  },
+  "welcome-rerun": {
+    ...EVERYTHING,
+    description: "A data folder the flow has been through, with downloads, a chosen folder (`/Volumes/Archive/Downloads`) and sorting on. Settings → General's Run setup again opens the flow in the main window (`?window=main`, in another tab) with those values; ending it returns to the view and selection the main window had.",
+    settings: finishedSettings,
   },
   categories: { ...EVERYTHING, description: "The sidebar's Categories group: every built-in category has downloads, in states of their own; the built-in Audio is renamed Sounds, and the person's Audio and Fonts have downloads too (`bitwirePreview.engine.settingsPatch({ \"categories.user\": [] })` removes them).", jobs: categoryJobs, settings: withFonts },
   integrity: {

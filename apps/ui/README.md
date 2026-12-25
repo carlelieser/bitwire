@@ -88,6 +88,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
 | `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
 | `welcome-policy` | First run with the managed policy fixing the download folder and sorting by category, so step 2's controls are disabled with the policy's note |
+| `welcome-rerun` | A data folder the flow has been through, with downloads, the folder `/Volumes/Archive/Downloads` and sorting on: **Run setup again** in Settings (`window=settings`) shows the flow in the main window (`window=main`, another tab) from those values, and ending it returns to the view and selection the main window had |
 | `welcome-fixed` | First run with the managed policy fixing the welcome mark at 0: Done, Skip and Skip setup close the flow for the run without writing it |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |

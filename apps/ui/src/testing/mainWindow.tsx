@@ -69,11 +69,11 @@ async function mount({ scenario, prepare, isConnecting }: Mounting) {
   const shellCalls: string[] = [];
   const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
-  const { shell, showAdd, showView, showJob } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
+  const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect, shellCalls, settingsOpened, showAdd, showView, showJob };
+  return { engine, transport, reconnect, shellCalls, settingsOpened, showAdd, showView, showJob, runSetup };
 }

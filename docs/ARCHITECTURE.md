@@ -3161,8 +3161,8 @@ deltas rather than full snapshots:
   line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
-  - `trigger` (`second_instance`, `tray`, `menu` for the command palette and
-    the macOS app menu, `shortcut`, `notification`, or `dock`);
+  - `trigger` (`second_instance`, `tray`, `menu` for the command palette,
+    the macOS app menu and Settings' **Run setup again**, `shortcut`, `notification`, or `dock`);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;

@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bitwire_desktop::activation::{Activation, Activator, FOCUS_PATIENCE, Trigger, with_token};
-use bitwire_desktop::{on_second_start, on_window_event, settings_window};
+use bitwire_desktop::{on_second_start, on_window_event, run_setup_again, settings_window};
 use tauri::test::MockRuntime;
-use tauri::{Manager, WindowEvent};
+use tauri::{Listener, Manager, WindowEvent};
 
 use super::fakes::{FakeActivator, START, Told, app, app_on, arguments, asked_anew, attention, presented};
 use crate::clock::ManualClock;
@@ -144,4 +144,18 @@ fn focus_ends_the_call_for_attention() {
     let [cleared, set] = asked_anew(label);
     assert_eq!(asked, [presented(label, None), cleared, set]);
     assert_eq!(activator.told(), [attention(label, false)]);
+}
+
+#[test]
+fn running_setup_again_raises_the_main_window_and_tells_it_to_run_the_flow() {
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+    let main = app.get_webview_window("main").expect("main window");
+    let heard = Arc::new(AtomicBool::new(false));
+    let hearing = Arc::clone(&heard);
+    main.listen("show-welcome", move |_| hearing.store(true, Ordering::SeqCst));
+
+    run_setup_again(app.handle(), &Activation::by(Trigger::Menu)).expect("run setup again");
+
+    assert_eq!((activator.told(), heard.load(Ordering::SeqCst)), (vec![Told::Focused { window: "main".to_owned() }], true));
 }
