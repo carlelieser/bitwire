@@ -7,3 +7,8 @@ sidebar-folder-not-unicode = This folder's name, or the name of a folder above i
 
 # $name (queue name) The existing queue's name, as the sidebar shows it (P-127).
 sidebar-queue-name-taken = A queue named { $name } already exists.
+
+## The queue Delete question (FEATURES §5.1 "Confirmation dialogs").
+
+# $name (queue name) The queue whose Delete was pressed (P-150).
+sidebar-queue-delete-unknown = Bitwire lost its connection to the engine before hearing back, so the queue { $name } may or may not have been deleted. Check it once Bitwire reconnects.

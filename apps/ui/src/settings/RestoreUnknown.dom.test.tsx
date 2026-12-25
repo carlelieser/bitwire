@@ -14,7 +14,7 @@ useBrowserFocus();
 const dialog = () => screen.queryByRole("alertdialog");
 const button = (name: string) => within(screen.getByRole("alertdialog")).getByRole("button", { name }) as HTMLButtonElement;
 const lost = () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false });
-const WORDS = "Bitwire lost its connection to the engine before hearing back, so Downloads's defaults may or may not have been restored. Check them once Bitwire reconnects.";
+const WORDS = "Bitwire lost its connection to the engine before hearing back, so the defaults for Downloads may or may not have been restored. Check them once Bitwire reconnects.";
 
 async function lostBeforeTheAnswer() {
   const section = await openSection("downloads");

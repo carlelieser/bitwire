@@ -65,7 +65,7 @@ settings-clearing = Clearing…
 settings-skipping = Skipping…
 
 # $section (the section's label) The section whose Restore defaults was pressed (P-142).
-settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so { $section }'s defaults may or may not have been restored. Check them once Bitwire reconnects.
+settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so the defaults for { $section } may or may not have been restored. Check them once Bitwire reconnects.
 
 ## The category sheet's Name field (FEATURES §5 "Settings", Categories).
 
