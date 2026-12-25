@@ -3966,8 +3966,11 @@ deltas rather than full snapshots:
   any source as well (#497: `unsupported_locator`, rule `networkPath`),
   so one typed into the dialog fails its row. One start gives at most 1
   MiB in all: the argument that would pass it is read and dropped, and
-  every one after is left out unread. One line gives how many arguments and lines were left
-  out, nothing else. A file on another host given as an argument opens
+  every one after is left out unread. One line gives how many arguments
+  were left out, and another how many links of the lists read were left out
+  as not on this computer's own drives ("left out of an opened list: {n}
+  links to files not on this computer's own drives", "a dropped list" for a
+  drop; P-160), each a count and nothing else. A file on another host given as an argument opens
   nothing; its own last component (never the host, the share or a folder)
   waits in `refusals::Refusals`, and the shell tells the window the person
   sees with the `start-refused` event: the add dialog's own window when the
@@ -4002,7 +4005,7 @@ deltas rather than full snapshots:
   `Refusals` too, told by the `start-elsewhere` event and taken with
   `take_start_elsewhere`; it gives one info toast, `add-list-all-elsewhere`
   (P-149), and is counted as an empty list is in whether a dialog opens. The
-  lines dropped on a drop are counted in one log line, as a start's are.
+  links dropped on a drop are counted in one log line, as a start's are.
   When every list given was empty and nothing else gave text,
   the start or the drop on the Dock icon (`launch::on_dropped`, the same
   path as a second start) opens no dialog and brings the main window

@@ -156,10 +156,7 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
 pub fn on_dropped<R: Runtime>(app: &AppHandle<R>, urls: &[Url]) {
     let dropped = opened::dropped(urls, opened::read_list);
     if dropped.network_lines > 0 {
-        logged::counted(
-            "left out of the dropped files, on another host",
-            dropped.network_lines,
-        );
+        logged::left_out_links("a dropped list", dropped.network_lines);
     }
     let told = dropped.empty_lists.len() + dropped.elsewhere_lists.len() + dropped.not_unicode;
     let opening = Opening {
@@ -224,12 +221,11 @@ fn tell_empty<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) 
 /// what they hold.
 fn read(urls: &[Url]) -> opened::StartText {
     let read = opened::start_text(urls, opened::read_list);
-    let left_out = read.ignored + read.network_lines;
-    if left_out > 0 {
-        logged::counted(
-            "left out of the start's arguments, past 1 MiB or on another host",
-            left_out,
-        );
+    if read.ignored > 0 {
+        logged::counted("left out of the start's arguments, past 1 MiB", read.ignored);
+    }
+    if read.network_lines > 0 {
+        logged::left_out_links("an opened list", read.network_lines);
     }
     read
 }

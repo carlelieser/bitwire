@@ -118,7 +118,7 @@ fn a_list_with_some_links_left_opens_the_dialog_and_logs_only_a_count() {
     assert_eq!(told(&app), Vec::<String>::new());
     assert_eq!(
         captured.written(),
-        "bitwire: left out of the start's arguments, past 1 MiB or on another host: 2\n"
+        "bitwire: left out of an opened list: 2 links to files not on this computer's own drives\n"
     );
 }
 
@@ -136,7 +136,7 @@ fn a_dropped_list_with_some_links_left_opens_the_dialog_with_them_and_logs_a_cou
     assert_eq!(told(&app), Vec::<String>::new());
     assert_eq!(
         captured.written(),
-        "bitwire: left out of the dropped files, on another host: 1\n"
+        "bitwire: left out of a dropped list: 1 links to files not on this computer's own drives\n"
     );
 }
 
