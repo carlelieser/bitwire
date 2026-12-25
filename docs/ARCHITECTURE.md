@@ -3177,9 +3177,9 @@ deltas rather than full snapshots:
   `bitwire: info window.attention window=<label> trigger=<trigger>
   reason=no_focus_after_500ms` to the same stderr; it writes nothing when
   the window is active by then. No line names a path, a link, or a token.
-- A start's arguments (FEATURES F-1.3): Linux and Windows hand the links
-  and files a person opens with Bitwire (**Open with**, a double-click) to
-  the app as arguments, as `bitwire-desktop <link-or-path>...`, with no flag;
+- A start's arguments (FEATURES F-1.3): Linux and Windows hand the links and
+  files a person opens with Bitwire (**Open with**, a double-click) to the
+  app as arguments, as `bitwire-desktop <link-or-path>...`, with no flag;
   macOS sends them as the `Opened` event instead. No deep-link plugin is in
   the tree, so the shell reads them itself (`opened::arguments`, a pure
   function tested on every system), on a first start and on a second start
@@ -3187,25 +3187,40 @@ deltas rather than full snapshots:
   program's own path, first, is skipped. Up to a bare `--`, every argument
   that starts with `--` is the shell's own (`--activation-token=`,
   `--qa-webdriver-port`, and any flag added later) and is never a link or a
-  path; the bare `--` goes, and what follows it is taken by the rules
-  below. An argument over 32 KiB is ignored. An absolute path becomes its
-  `file:` URL, anything else with a scheme stays as it is, and anything else (a relative path, `~`, a
-  pattern, a variable) is left out: nothing is expanded, resolved against
-  the working folder, or run. The URLs then go through `opened::text`, as a
-  drop on the Dock icon does: a list (`.txt`, `.text`, `.list`, `.urls`) is
-  read up to 1 MiB, and any other file goes in as its path. A second start
-  with something to open opens the add dialog with it where F-5.1 says, and
-  brings that window forward with the start's activation token; with
-  nothing, it only brings the main window forward. A first start leaves the
-  text waiting for the main window's dialog, which takes it as its page
+  path; the bare `--` goes, and what follows it is taken by the rules below.
+  An argument over 32 KiB, or holding U+FFFD (a name that was not Unicode),
+  is ignored. A network location is refused in every spelling, so no
+  argument makes the shell reach another host: `\\server\share`, `\\?\UNC\`,
+  a device path, a `file:` URL naming a host other than `localhost`, and a
+  drive the system reports as remote (`GetDriveTypeW`, behind a seam the
+  tests fake; `opened::is_network_location`). An absolute path becomes its
+  `file:` URL, anything else with a scheme of two letters or more stays as
+  it is (`C:foo` is a drive-relative name), and anything else (a relative
+  path, `~`, a pattern, a variable) is left out: nothing is expanded,
+  resolved against the working folder, or run. The URLs then go through
+  `opened::start_text`, which reads them as a drop on the Dock icon does: a
+  list (`.txt`, `.text`, `.list`, `.urls`) is read up to 1 MiB, opened
+  without waiting (`O_NONBLOCK` on Unix) and read only if the opened file is
+  a regular one, so a pipe or a device goes in as its path; any other file
+  goes in as its path. One start gives at most 1 MiB in all: what would pass
+  it is not read, and one line gives how many arguments were left out,
+  nothing else. The text waits in `add::Pending` marked as a start's
+  (`take_add_text` returns `{ text, isFromStart }`), and the window always
+  opens the dialog with it, even with *Skip the add dialog* on, since
+  another program chose it; a drop on the Dock icon still follows that
+  setting. A second start with something to open opens the add dialog with
+  it where F-5.1 says, and brings that window, a new standalone one
+  included, forward with the start's activation token; with nothing, it only
+  brings the main window forward and opens no dialog. A first start leaves
+  the text waiting for the main window's dialog, which takes it as its page
   starts, and asks for nothing, since the window shows by itself; an empty
-  list opens no dialog then. Nothing is added without the dialog, and no
-  line names an argument. The packages' desktop entry has
-  `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}`
-  only with a deep-link scheme (` %U`) or a Linux file association (` %F`),
-  as its `desktopTemplate` documentation says, and this app has neither. It has no `MimeType` line yet, so a file manager
-  does not list Bitwire under **Open with** for a type, and Windows
-  registers none; macOS lists it for `.txt` with rank `Alternate`
+  list opens no dialog then. No line names an argument. The packages'
+  desktop entry has `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills
+  `{{exec_arg}}` only with a deep-link scheme (` %U`) or a Linux file
+  association (` %F`), as its `desktopTemplate` documentation says, and this
+  app has neither. It has no `MimeType` line yet, so a file manager does not
+  list Bitwire under **Open with** for a type, and Windows registers none
+  (#430); macOS lists it for `.txt` with rank `Alternate`
   (`tauri.macos.conf.json`).
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
