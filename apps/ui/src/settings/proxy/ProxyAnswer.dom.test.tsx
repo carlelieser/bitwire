@@ -8,7 +8,8 @@ import { PENDING_LINE, UNSET_LINE, field, flush, holdPatches, open, radio, type,
 
 const HELD = "held.example.com";
 const PORT_REFUSAL = () => refused({ kind: "invalid_input", field: "proxy.manual.port" }, "proxy.mode is manual without proxy.manual.port");
-const TYPE_REFUSAL = () => refused({ kind: "invalid_input", field: "proxy.manual.type" }, "the store is read-only.");
+/** The engine names no field for a Type, so the refusal lands on the row of the only key the send held. */
+const TYPE_REFUSAL = () => refused({ kind: "invalid_input" }, "the store is read-only.");
 const TYPE_REFUSED_TEXT = "Bitwire couldn't save Type: the store is read-only.";
 const TYPE_MESSAGE = "proxy.manual.type-message";
 
