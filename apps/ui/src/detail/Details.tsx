@@ -44,12 +44,18 @@ function Folder(props: { row: Row; onReveal: () => void }) {
   const categories = useCategories();
   const job = () => props.row.job;
   const canReveal = () => job().directory !== undefined && openableIds([props.row]).length > 0;
+  const offId = () => `folder-reveal-off-${job().id}`;
   return (
     <Item label={message("detail-folder")}>
       {job().directory ?? "—"}{" "}
-      <button type="button" class="bw-link-button" disabled={!canReveal()} onClick={() => props.onReveal()}>
+      <button type="button" class="bw-link-button" aria-disabled={canReveal() ? undefined : true} aria-describedby={canReveal() ? undefined : offId()} title={canReveal() ? undefined : message("detail-reveal-off")} onClick={() => canReveal() && props.onReveal()}>
         {message("detail-reveal")}
       </button>
+      <Show when={!canReveal()}>
+        <span id={offId()} hidden>
+          {message("detail-reveal-off")}
+        </span>
+      </Show>
       <Show when={job().folderKept}>{(kept) => <FieldMessage id={`folder-kept-${job().id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
     </Item>
   );

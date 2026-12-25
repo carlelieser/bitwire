@@ -8,6 +8,7 @@ import { menuGroups, queueChoices } from "../jobs/actions";
 import { menuModel } from "../jobs/menuItems";
 import type { Row } from "../jobs/table";
 import { job } from "../sidebar/fixtures";
+import { describedBy } from "../testing/described";
 import { rowOf } from "../testing/signIn";
 import { person, settleReads } from "../testing/user";
 import { ManyJobs } from "./ManyJobs";
@@ -111,6 +112,31 @@ describe("the pane over 1,000 selected downloads", () => {
     expect(disabled.map((button) => button.textContent)).toEqual(["Re-download", "Open", "Reveal", "Copy URL", "Edit…"]);
     expect(disabled.every((button) => button.getAttribute("aria-describedby") === note.id)).toBe(true);
     expect(names().slice(-2)).toEqual(["Cancel…", "Remove…"]);
+  });
+
+  it("describes the capped items under More by the limit line, which ends that menu and can't be chosen", async () => {
+    paneWidth = 250;
+    show(many);
+    await person().click(screen.getByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("menu", { name: "More actions" });
+
+    const capped = within(menu)
+      .getAllByRole("menuitem")
+      .filter((item) => item.getAttribute("aria-disabled") === "true");
+    expect(capped.map((item) => item.textContent?.trim())).toEqual(["Open", "Reveal", "Copy URL", "Edit…"]);
+    expect(capped.map(describedBy)).toEqual(Array(4).fill("Select at most 1,000 downloads for these."));
+    const last = menu.lastElementChild as HTMLElement;
+    expect(last.textContent).toBe("Select at most 1,000 downloads for these.");
+    expect(within(menu).queryByRole("menuitem", { name: "Select at most 1,000 downloads for these." })).toBeNull();
+  });
+
+  it("adds no limit line to More when nothing under it is capped", async () => {
+    paneWidth = 250;
+    show();
+    await person().click(screen.getByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("menu", { name: "More actions" });
+
+    expect(within(menu).queryByText("Select at most 1,000 downloads for these.")).toBeNull();
   });
 
   it("heads the pane with the count in the system's number format", () => {
