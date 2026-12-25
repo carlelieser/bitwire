@@ -93,7 +93,8 @@ impl Roots {
     /// Where the engine listens: its socket, or its pipe's name, in full.
     /// The log names the record that holds it instead, as a pipe's or a
     /// runtime socket's name is a hash of the data folder's path, so of
-    /// the account name (A-141).
+    /// the account name (A-141). Nothing is joined on it
+    /// ([`OwnPath::join`]).
     pub fn endpoint(&self) -> OwnPath {
         OwnPath {
             logged_as: Some(self.record.clone()),
@@ -134,11 +135,20 @@ pub struct OwnPath {
 impl OwnPath {
     /// This path joined with `name`, such as `paths::DATABASE`. The name
     /// is fixed in the code, so no path of a job's can be joined on.
+    ///
+    /// # Panics
+    ///
+    /// On the endpoint, a socket or a pipe and not a folder: the log names
+    /// it by its record, and a path under it would carry its hashed name.
     #[must_use]
     pub fn join(&self, name: &'static str) -> Self {
+        assert!(
+            self.logged_as.is_none(),
+            "nothing is joined on the endpoint: it is not a folder"
+        );
         Self {
             path: self.path.join(name),
-            logged_as: self.logged_as.clone(),
+            logged_as: None,
             home: self.home.clone(),
         }
     }

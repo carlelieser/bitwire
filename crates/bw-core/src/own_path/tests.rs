@@ -151,6 +151,15 @@ fn the_endpoint_is_logged_by_its_record_never_its_hashed_name() {
     }
 }
 
+/// A path under the endpoint would carry its hashed name into the log.
+#[test]
+#[should_panic(expected = "nothing is joined on the endpoint")]
+fn nothing_is_joined_on_the_endpoint() {
+    let (_home, roots) = in_temp_home();
+
+    let _ = roots.endpoint().join(paths::DATABASE);
+}
+
 #[test]
 fn debug_names_no_home_either() {
     let (home, roots) = in_temp_home();
