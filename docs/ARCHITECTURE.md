@@ -3020,7 +3020,8 @@ Conventions:
   with `onDuplicate` `skip`, `replace`, or `error` (`Engine::settle_duplicates`),
   asked before the add: links compare as the engine stores them, without
   the login either holds, and only the first row of a link is kept; with
-  `add` every row is added whatever this says. An input the add refuses
+  `add` the rows jobs have are added, and a repeat is left out all the same
+  (P-98: one add makes one download of a link). An input the add refuses
   (`unsupported_locator`, or a login that could not be sent, with
   `data.path` `inputs[N]`) refuses the whole call as the add does. The
   scope is `read`: it says only which jobs exist, as `job.list` does. The
