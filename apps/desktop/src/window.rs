@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::activation::{self, Activation, Trigger};
 use crate::appearance::FirstAppearance;
@@ -15,6 +15,9 @@ use crate::tray::Tray;
 use crate::tray_watch;
 
 pub const MAIN: &str = "main";
+
+/// Asks the main window to run the welcome flow again.
+const SHOW_WELCOME: &str = "show-welcome";
 
 /// *Always show in Dock*; off means only while the main window is open.
 pub struct Dock {
@@ -76,6 +79,22 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
         window.show()?;
         activation::bring_forward(window, activation)
     });
+}
+
+/// Brings the main window forward for the welcome flow run again from
+/// Settings → General (FEATURES F-5.1), and tells it so. Raising the window
+/// logs its own failure, as every other raise does, and does not fail the
+/// request; a missing main window or an event that cannot be sent does.
+pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> tauri::Result<()> {
+    main(app).ok_or(tauri::Error::WindowNotFound)?;
+    show(app, activation);
+    app.emit_to(MAIN, SHOW_WELCOME, ())
+}
+
+/// **Run setup again**, from the settings window.
+#[tauri::command]
+pub fn show_welcome(app: AppHandle) -> Result<(), String> {
+    run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
 }
 
 /// A second start of the app brings the main window forward, on the main

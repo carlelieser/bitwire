@@ -49,7 +49,7 @@ pub enum Trigger {
     Start,
     SecondInstance,
     Tray,
-    /// The app's own menus: the command palette and the macOS app menu.
+    /// An in-app command: a menu item or a button in Bitwire's own windows.
     Menu,
     /// `⌘,` / `Ctrl+,`.
     Shortcut,

@@ -43,3 +43,17 @@ written when its PR is on `main`.
   3. `Ctrl+C`, then `Ctrl+E` — wait: a toast, bound 5 s each.
      - Checks 3.1, 3.2: the toast reads "Select at most 1,000 downloads for this."; no sheet opens.
 - Stated gaps: every selected download removed elsewhere; the engine away; reconnecting with the Edit sheet open; Re-download (needs a failed download in the selection).
+
+## QA-LSU-03: No failed-load banner is left after the engine ends or is held
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 by QA B for #408 (fixes #278).
+- Documentation: `FEATURES.md` §F-5.1 Sidebar: "Every banner about a failed load in the main window goes in the same way when a read of what it names answers. … Each of those loads, after a failed read, is read again after 1 s, then 2 s, doubling up to 30 s, and when the engine connection returns, until it answers."
+- Fixtures: FX-TINY.
+- Steps:
+  1. Add FX-TINY through the dialog — wait: tiny.bin Completed, bound 60 s. Read the engine's processes in the guest (`ps -C bitwired -o pid=,stat=,lstart=`). End the engine with `pkill -x bitwired`; read the window each second for 12 s; then wait, bound 45 s, until it reads "Connected ·", lists tiny.bin and shows no line holding "couldn't load your". Nothing is clicked.
+     - Check 1.1: it does, and one engine runs whose pid is not the ended one's.
+  2. Hold the running engine with `kill -STOP` for 45 s, reading the window every 5 s; let it run with `kill -CONT`; wait as in step 1, bound 40 s.
+     - Check 2.1: it does. Whether a banner showed while the engine was held is recorded.
+- Goal: after the engine has been away, the window shows the person their downloads again with no stale banner, by itself.
+- What this does not reach: the banner going. In the runs so far no failed-load banner ever showed (the engine's return is a new connection, and a held engine's reads wait instead of failing), so #408's own path (a read fails, the banner shows, a later read answers, the banner goes) is NOT REACHED in the real app. QA knows no way for a person to make one read fail while the connection holds.
+- Seen on the way: the ended engine stays in the process list, not collected (#443).
