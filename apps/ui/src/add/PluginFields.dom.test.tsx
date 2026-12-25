@@ -9,6 +9,7 @@ import type { ErrorData } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
 import type { Intercept } from "../request/fakeApi";
 import { isUnavailable, person, settleReads } from "../testing/user";
+import { wholeText } from "../testing/wholeText";
 import { choose, describeAll, download, MEDIA_DOC, OTHER, open, plan, plannedWith, RELEASE, RELEASES_DOC, section, sectionCount, sent, TAG, view } from "./pluginHarness";
 import { PLAN_DELAY_MS } from "./plan";
 import { DESCRIPTION_WAIT_MS } from "./pluginWait";
@@ -72,7 +73,7 @@ describe("a row's plugin fields", () => {
     await user.type(within(section(ANSWERS)).getByLabelText("Copies"), "7");
     await settleReads();
     expect(screen.getByText("Enter 3 or less.")).toBeTruthy();
-    expect(within(screen.getByRole("listitem")).getByText("See GitHub Releases")).toBeTruthy();
+    expect(within(screen.getByRole("listitem")).getByText(wholeText("See GitHub Releases"))).toBeTruthy();
     expect(isUnavailable(download())).toBe(true);
   });
 
@@ -125,7 +126,7 @@ describe("plugins a row names but can't show", () => {
     const opened = await open(RELEASE, [view("dev.gh", "GitHub Releases", "disabled")], DOCS);
     const asked = await plan(opened);
     expect(sectionCount()).toBe(0);
-    expect(screen.getByText("GitHub Releases is turned off, so its options aren't used.")).toBeTruthy();
+    expect(screen.getByText(wholeText("GitHub Releases is turned off, so its options aren't used."))).toBeTruthy();
     await person().click(download());
     await settleReads();
     expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
@@ -145,7 +146,7 @@ describe("plugins a row names but can't show", () => {
     const opened = await open(RELEASE, GH, { "dev.gh": secret });
     await plan(opened);
     expect(screen.queryByLabelText("Password")).toBeNull();
-    expect(screen.getByText("GitHub Releases's options can't be shown, so its defaults are used.")).toBeTruthy();
+    expect(screen.getByText(wholeText("GitHub Releases's options can't be shown, so its defaults are used."))).toBeTruthy();
     expect(screen.queryByText(/is turned off/)).toBeNull();
   });
 
@@ -161,7 +162,7 @@ describe("plugins a row names but can't show", () => {
     opened.scheduler.advance(1);
     await settleReads();
     expect(sent(opened.calls)).toEqual([]);
-    expect(screen.getByText("GitHub Releases's options haven't loaded, so its defaults will be used.")).toBeTruthy();
+    expect(screen.getByText(wholeText("GitHub Releases's options haven't loaded, so its defaults will be used."))).toBeTruthy();
 
     await user.click(download());
     await settleReads();

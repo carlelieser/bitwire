@@ -81,11 +81,13 @@ function runningSeeds(now: number): Seed[] {
   ];
 }
 
+const TIMED_OUT: JobErrorView = { kind: "network", message: "request to downloads.example.com failed: the connection timed out" };
+
 function waitingSeeds(now: number): Seed[] {
   const waiting = (name: string, retryAt?: number): Seed => ({ name, state: "waiting", totalBytes: GB, completedBytes: 300 * MB, ...(retryAt === undefined ? {} : { retryAt }) });
   return [
-    waiting(RETRYING_NAMES[0] ?? "", now + 8),
-    waiting(RETRYING_NAMES[1] ?? "", now + 30),
+    { ...waiting(RETRYING_NAMES[0] ?? "", now + 8), lastError: TIMED_OUT },
+    { ...waiting(RETRYING_NAMES[1] ?? "", now + 30), lastError: TIMED_OUT },
     waiting("waiting-retry-in-2-min.iso", now + 95),
     waiting("waiting-retry-in-1-h-7-min.iso", now + 4_000),
     waiting("waiting-host-quiet-longest-text.iso", now + 85_000),
@@ -131,6 +133,8 @@ const FAILURES: readonly JobErrorView[] = [
   },
   { kind: "auth_required", message: "files.example.com refused the sign-in", detail: "sign_in_rejected", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "Ann's files" } },
   { kind: "auth_required", message: "a proxy on the way to files.example.com asked for a sign-in", detail: "proxy_sign_in_needed" },
+  { kind: "tls", message: "the certificate of files.example.com was withdrawn by the authority that issued it", detail: "revoked_certificate" },
+  { kind: "tls", message: "bitwire couldn't check whether the certificate of files.example.com is still valid", detail: "revocation_unknown" },
   { kind: "unrecognized_kind", message: "The engine said something new" },
   { kind: "unrecognized_kind_without_message" },
 ];

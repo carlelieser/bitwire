@@ -8,6 +8,8 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
+import { wholeText } from "../testing/wholeText";
 import { Overview } from "../detail/Overview";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
@@ -34,7 +36,7 @@ async function showFailed(plugins: FakePlugin[] = [GITHUB], entry: JobView = FAI
 describe("a download a plugin failed for want of a sign-in", () => {
   it("offers the plugin's sign-in in its alert, and keeps the app's own words without that plugin's sign-in", async () => {
     await showFailed();
-    expect(screen.getByText("GitHub Releases needs you to sign in.")).toBeTruthy();
+    expect(screen.getByText(wholeText("GitHub Releases needs you to sign in."))).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in to GitHub Releases" })).toBeTruthy();
   });
 
@@ -46,18 +48,18 @@ describe("a download a plugin failed for want of a sign-in", () => {
     call.answer({ effects: [{ kind: "beginSignIn", signInId: "s1", url: AUTHORIZE }] });
     await settleReads();
     const question = screen.getByRole("alertdialog", { name: "From GitHub Releases Sign in to GitHub Releases?" });
-    expect(within(question).getByText("GitHub Releases wants to open github.com in your browser.")).toBeTruthy();
+    expect(within(question).getByText(wholeText("GitHub Releases wants to open github.com in your browser."))).toBeTruthy();
     expect(window.opened).toEqual([]);
     await afterTypedAhead();
     await person().tab();
     await person().keyboard("{Enter}");
     expect(window.opened).toEqual([AUTHORIZE]);
-    expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeTruthy();
     expect(window.retried).toEqual([]);
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [{ kind: "showToast", message: "Signed in as ada." }] } });
     await settleReads();
-    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
-    expect(toasts.items.map((toast) => toast.message)).toContain("Signed in as ada.");
+    expect(screen.queryByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeNull();
+    expect(toasts.items.map((toast) => plain(toast.message))).toContain("Signed in as ada.");
     expect(window.retried).toEqual([["j1"]]);
   });
 
@@ -72,7 +74,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await settleReads();
     const question = () => screen.getByRole("alertdialog", { name: "From GitHub Releases Sign in to GitHub Releases?" });
     await person().click(within(question()).getByRole("button", { name: "Open" }));
-    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
+    expect(screen.queryByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeNull();
     expect(question().contains(document.activeElement)).toBe(true);
     await afterTypedAhead();
     await person().keyboard("{Tab}{Enter}");
@@ -80,10 +82,10 @@ describe("a download a plugin failed for want of a sign-in", () => {
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s2", outcome: "done", effects: [] } });
     await settleReads();
     expect(window.retried).toEqual([["j1"]]);
-    expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeTruthy();
     window.plugins.emit({ seq: 2, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [] } });
     await settleReads();
-    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
+    expect(screen.queryByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeNull();
     expect(window.retried).toEqual([["j1"]]);
   });
 
@@ -98,7 +100,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await person().click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Open" }));
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome, effects: [] } });
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toEqual([words]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual([words]);
     expect(window.retried).toEqual([]);
   });
 
@@ -124,7 +126,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await person().click(screen.getByRole("button", { name: "Sign in to GitHub Releases" }));
     window.plugins.take("invoke").refuse(new Error("the plugin is busy"));
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["GitHub Releases couldn't run Sign in to GitHub Releases: the plugin is busy."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["GitHub Releases couldn't run Sign in to GitHub Releases: the plugin is busy."]);
     expect(window.retried).toEqual([]);
   });
 
@@ -134,7 +136,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
   ])("keeps the app's own alert when %s", async (_about, plugin) => {
     await showFailed([plugin]);
     expect(screen.queryByRole("button", { name: "Sign in to GitHub Releases" })).toBeNull();
-    expect(screen.queryByText("GitHub Releases needs you to sign in.")).toBeNull();
+    expect(screen.queryByText(wholeText("GitHub Releases needs you to sign in."))).toBeNull();
   });
 
   it("names a hostile plugin cleaned and cut in its alert and button", async () => {

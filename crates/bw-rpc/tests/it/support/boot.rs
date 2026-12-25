@@ -9,7 +9,7 @@ use bw_rpc::{Bounds, ServerConfig};
 use bw_testkit::fakes::{FakeDrives, MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use tokio::sync::broadcast;
 
-use super::{CAPTURE_TOKEN, Example, TOKEN, folder};
+use super::{CAPTURE_TOKEN, Example, SCHEMA_VERSION, TOKEN, folder};
 
 struct Broadcast(broadcast::Sender<DomainEvent>);
 
@@ -69,6 +69,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         token: TOKEN.into(),
         capture_token: CAPTURE_TOKEN.into(),
         engine_version: "9.9.9".into(),
+        schema_version: SCHEMA_VERSION,
         engine,
         events: Arc::new(move || sender.subscribe()),
         shutdown: tokio::sync::watch::Sender::new(false),

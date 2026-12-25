@@ -154,7 +154,7 @@ async fn waiting_after_restart() -> (Fixture, JobId) {
 fn failed_with(job: &JobRecord, detail: FailureDetail) -> bool {
     let kind = JobErrorKind::Storage;
     let is_failed = matches!(job.state, State::Failed(Failure { kind: failed, .. }) if failed == kind);
-    is_failed && job.error_detail == Some(detail)
+    is_failed && job.failure_detail() == Some(detail)
 }
 
 #[tokio::test(start_paused = true)]
@@ -188,7 +188,7 @@ async fn a_locked_keychain_fails_the_attempt_until_a_retry_after_unlocking() {
     fixture.credentials.set_unavailable(false);
     fixture.engine.retry(id, false).await.expect("retry");
     let running = fixture.wait_for_state(id, State::Active).await;
-    assert_eq!(running.error_detail, None);
+    assert_eq!(running.failure_detail(), None);
 }
 
 #[tokio::test(start_paused = true)]

@@ -67,15 +67,7 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
         };
     }
     if let Some(tls) = find::<rustls::Error>(error) {
-        let failure = AdapterFailure::new(
-            JobErrorKind::Tls,
-            Retry::Fatal,
-            format!("TLS with {} failed: {}", host(url), chain(error)),
-        );
-        if is_untrusted(tls) {
-            return failure.with_detail(FailureDetail::UntrustedCertificate);
-        }
-        return failure;
+        return tls_failure(url, error, tls);
     }
     let failure = AdapterFailure::new(
         JobErrorKind::Network,
@@ -88,14 +80,69 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
     }
 }
 
-/// Apple's `errSecNotTrusted`, which the platform verifier (0.6.2,
-/// `verification/apple.rs`) leaves unmapped and only prints after the
-/// description, so a self-signed certificate arrives as `Other`.
-const APPLE_NOT_TRUSTED: &str = ": -67843";
+/// Revocation failures are worded without the verifier's text, which is
+/// the system's and not written for people.
+fn tls_failure(url: &Url, error: &(dyn Error + 'static), tls: &rustls::Error) -> AdapterFailure {
+    let worded = |message: String, detail| {
+        AdapterFailure::new(JobErrorKind::Tls, Retry::Fatal, message).with_detail(detail)
+    };
+    if is_revoked(tls) {
+        let message = format!(
+            "the certificate of {} was withdrawn by the authority that issued it",
+            host(url)
+        );
+        return worded(message, FailureDetail::RevokedCertificate);
+    }
+    if is_revocation_unknown(tls) {
+        let message = format!(
+            "bitwire couldn't check whether the certificate of {} is still valid",
+            host(url)
+        );
+        return worded(message, FailureDetail::RevocationUnknown);
+    }
+    let failure = AdapterFailure::new(
+        JobErrorKind::Tls,
+        Retry::Fatal,
+        format!("TLS with {} failed: {}", host(url), chain(error)),
+    );
+    if is_untrusted(tls) {
+        return failure.with_detail(FailureDetail::UntrustedCertificate);
+    }
+    failure
+}
+
+/// Windows's `CERT_E_REVOKED`, which rustls-platform-verifier 0.6.2 leaves
+/// untyped; every other revocation arrives as `Revoked`.
+const WINDOWS_REVOKED: &str = " (os error -2146762484)";
+
+pub(crate) fn is_revoked(error: &rustls::Error) -> bool {
+    match error {
+        rustls::Error::InvalidCertificate(CertificateError::Revoked) => true,
+        rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
+            other.to_string().ends_with(WINDOWS_REVOKED)
+        }
+        _ => false,
+    }
+}
+
+/// Only webpki fails on this; the Windows and Apple verifiers accept an
+/// unknown status.
+fn is_revocation_unknown(error: &rustls::Error) -> bool {
+    matches!(
+        error,
+        rustls::Error::InvalidCertificate(CertificateError::UnknownRevocationStatus)
+    )
+}
+
+/// Apple's `errSecNotTrusted` and Windows's `CERT_E_CHAINING`, which
+/// rustls-platform-verifier 0.6.2 leaves untyped, so only their text
+/// identifies them.
+const PLATFORM_NOT_TRUSTED: [&str; 2] = [": -67843", " (os error -2146762486)"];
 
 /// Whether the system's trust store, or the roots given, do not vouch for
 /// the certificate. Windows (`CERT_E_UNTRUSTEDROOT`) reports that as
-/// `UnknownIssuer`; macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
+/// `UnknownIssuer`, or, for a chain it can't build, `CERT_E_CHAINING`;
+/// macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
 /// or `errSecNotTrusted`; Linux (webpki) as `UnknownIssuer`, or, for a
 /// self-signed certificate marked CA:TRUE as `openssl req -x509` makes it,
 /// `CaUsedAsEndEntity`, which no trust store can overcome.
@@ -103,10 +150,15 @@ fn is_untrusted(error: &rustls::Error) -> bool {
     match error {
         rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
         rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
-            is_ca_as_end_entity(other) || other.to_string().ends_with(APPLE_NOT_TRUSTED)
+            is_ca_as_end_entity(other) || is_platform_not_trusted(other)
         }
         _ => false,
     }
+}
+
+fn is_platform_not_trusted(other: &OtherError) -> bool {
+    let text = other.to_string();
+    PLATFORM_NOT_TRUSTED.iter().any(|ending| text.ends_with(ending))
 }
 
 fn is_ca_as_end_entity(other: &OtherError) -> bool {

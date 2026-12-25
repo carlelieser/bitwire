@@ -32,6 +32,14 @@ describe("probeFailure", () => {
     expect(probeFailure(failed({ kind: "tls", detail: "untrusted_certificate" }, certificate))).toBe("Certificate not trusted");
   });
 
+  it("words a withdrawn certificate and one whose status is unknown from the detail, not from the message", () => {
+    const withdrawn = "the certificate of files.example.org was withdrawn by the authority that issued it";
+    const unknown = "bitwire couldn't check whether the certificate of files.example.org is still valid";
+
+    expect(probeFailure(failed({ kind: "tls", detail: "revoked_certificate" }, withdrawn))).toBe("Certificate withdrawn");
+    expect(probeFailure(failed({ kind: "tls", detail: "revocation_unknown" }, unknown))).toBe("Certificate status unknown");
+  });
+
   it("words a keychain failure from its detail, not from the message", () => {
     const stored = (detail: "credentials_unavailable" | "credentials_unreadable") =>
       new EngineError({ code: 1301, message: "the credential store could not be reached: locked", data: { kind: "storage", error: { kind: "storage", detail } } });

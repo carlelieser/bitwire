@@ -261,11 +261,10 @@ fn a_private_group_data_folder_with_no_list_starts_owner_only() {
     assert_eq!(mode(&path), 0o700);
 }
 
-/// The check a client runs passes what the engine's start repairs, and
-/// changes nothing: here a named entry that may write, which shows in the
-/// group bits through the mask.
+/// A named entry that may write shows in the group bits through the mask;
+/// the engine's start would remove the list, so a client only reads.
 #[test]
-fn the_check_passes_an_owner_only_data_folder_with_a_named_entry_and_leaves_its_list() {
+fn the_check_opens_an_owner_only_data_folder_with_a_named_entry_to_read_and_writes_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
     fs::create_dir(&path).expect("an earlier folder");
@@ -277,7 +276,13 @@ fn the_check_passes_an_owner_only_data_folder_with_a_named_entry_and_leaves_its_
     let Ok(checked) = checked else {
         panic!("{checked:?}");
     };
-    checked.folder("crashes").expect("a folder is made in it");
+    assert!(!checked.can_write(), "a folder still to repair is written in");
+    let made = checked.folder("crashes").map(drop);
+    assert!(
+        matches!(&made, Err(error) if error.kind() == io::ErrorKind::PermissionDenied),
+        "{made:?}"
+    );
+    assert!(!path.join("crashes").exists(), "a folder was made in it");
     assert!(list(&path, ACCESS).is_some(), "the check removed the list");
     assert_eq!(mode(&path), 0o770);
 }

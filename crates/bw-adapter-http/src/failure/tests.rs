@@ -1,10 +1,15 @@
 use std::sync::Arc;
 
 use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-use rustls::{ClientConfig, ClientConnection, OtherError, RootCertStore, ServerConfig, ServerConnection};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::{OtherError, RootCertStore};
 
 use super::*;
+use handshake::Served;
+
+mod handshake;
+mod platform;
+mod revocation;
 
 fn detail_of(error: rustls::Error) -> Option<FailureDetail> {
     let url = Url::parse("https://localhost/").expect("url");
@@ -51,38 +56,14 @@ fn self_signed(is_ca: bool) -> (CertificateDer<'static>, PrivateKeyDer<'static>)
     (certificate, key)
 }
 
-/// What rustls's webpki verifier, the one Linux uses, refuses a handshake
-/// with: in memory, with no roots.
+/// What a client with no roots refuses a self-signed certificate for.
 fn handshake_refusal(is_ca: bool) -> rustls::Error {
     let (certificate, key) = self_signed(is_ca);
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let client_config = ClientConfig::builder_with_provider(Arc::clone(&provider))
-        .with_safe_default_protocol_versions()
-        .expect("versions")
-        .with_root_certificates(RootCertStore::empty())
-        .with_no_client_auth();
-    let server_config = ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("versions")
-        .with_no_client_auth()
-        .with_single_cert(vec![certificate], key)
-        .expect("server config");
-    let name = ServerName::try_from("localhost").expect("name");
-    let mut client = ClientConnection::new(Arc::new(client_config), name).expect("client");
-    let mut server = ServerConnection::new(Arc::new(server_config)).expect("server");
-    for _ in 0..10 {
-        let mut bytes = Vec::new();
-        client.write_tls(&mut bytes).expect("client writes");
-        server.read_tls(&mut bytes.as_slice()).expect("server reads");
-        server.process_new_packets().expect("server accepts");
-        bytes.clear();
-        server.write_tls(&mut bytes).expect("server writes");
-        client.read_tls(&mut bytes.as_slice()).expect("client reads");
-        if let Err(error) = client.process_new_packets() {
-            return error;
-        }
-    }
-    panic!("the handshake was not refused");
+    let served = Served {
+        chain: vec![certificate],
+        key,
+    };
+    handshake::refusal(handshake::trusting(RootCertStore::empty()), served)
 }
 
 #[test]

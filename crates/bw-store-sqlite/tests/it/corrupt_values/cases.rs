@@ -53,14 +53,20 @@ pub const CASES: &[(&str, Read, &str)] = &[
     ("UPDATE jobs SET input = ?1", Read::Job, "jobs.input"),
     ("UPDATE jobs SET options = ?1", Read::Job, "jobs.options"),
     (
-        "UPDATE jobs SET error_detail = ?1",
+        // The failure's other columns are read only with its message.
+        "UPDATE jobs SET error_message = 'reset', error_detail = ?1",
         Read::Job,
         "jobs.error_detail",
     ),
     (
-        "UPDATE jobs SET error_challenge = ?1",
+        "UPDATE jobs SET error_message = 'reset', error_challenge = ?1",
         Read::Job,
         "jobs.error_challenge",
+    ),
+    (
+        "UPDATE jobs SET error_message = 'reset', retry_error_kind = ?1",
+        Read::Job,
+        "jobs.retry_error_kind",
     ),
     (
         "INSERT INTO checksums (job_id, position, algorithm, expected, scope, origin) VALUES ('{job}', 0, 'sha256', x'00', ?1, 'user')",

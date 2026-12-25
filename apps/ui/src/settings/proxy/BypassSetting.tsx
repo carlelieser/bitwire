@@ -3,7 +3,7 @@
 import { createEffect, on } from "solid-js";
 
 import { isComposingKey } from "../../components/composition";
-import { message } from "../../i18n";
+import { message, sentence } from "../../i18n";
 import { createDraft } from "../draft";
 import type { EngineSettingsStore } from "../engine";
 import { Row } from "../Row";
@@ -30,7 +30,7 @@ export function BypassSetting(props: { engine: EngineSettingsStore; state: Proxy
       }
       return props.state.unsentOf("bypass");
     },
-    supersededText: () => message("settings-superseded-area", { key: savesWith() }),
+    supersededText: () => sentence("settings-superseded-area", { key: savesWith() }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
   const problem = () => draft.problem() ?? props.state.problemOf("bypass");

@@ -4,7 +4,7 @@
 
 import { Show } from "solid-js";
 
-import { Button, InlineAlert, Sheet } from "../../components";
+import { Button, InlineAlert, Prose, Sheet } from "../../components";
 import { isComposingKey } from "../../components/composition";
 import { ExtensionsField, FolderField, NameField } from "./SheetFields";
 import { type CategorySheetProps, createSheetState, type SheetState } from "./sheetState";
@@ -49,8 +49,20 @@ export function CategorySheet(props: CategorySheetProps) {
     <Sheet title={titleOf(props)} width={480} isOpen={true} onClose={() => props.onClose()} footer={<Footer sheet={props} state={state} />}>
       <div class="category-form" onKeyDown={onKeyDown}>
         <Show when={props.isReadOnly === true && props.fixedBy}>{(text) => <InlineAlert severity="info">{`${text()} Its categories can be read here, not changed.`}</InlineAlert>}</Show>
-        <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity={state.isWholeUnknown() ? "warning" : "danger"}>{text()}</InlineAlert>}</Show>
-        <Show when={state.otherProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+        <Show when={state.wholeProblem()}>
+          {(text) => (
+            <InlineAlert severity={state.isWholeUnknown() ? "warning" : "danger"}>
+              <Prose text={text()} />
+            </InlineAlert>
+          )}
+        </Show>
+        <Show when={state.otherProblem()}>
+          {(text) => (
+            <InlineAlert severity="danger">
+              <Prose text={text()} />
+            </InlineAlert>
+          )}
+        </Show>
         <NameField state={state} />
         <ExtensionsField state={state} />
         <FolderField state={state} downloadFolder={props.downloadFolder} onChoose={() => void state.chooseFolder()} />

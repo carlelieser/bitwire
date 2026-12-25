@@ -147,6 +147,7 @@ impl Delivery {
             previous,
             current,
             error,
+            last_error,
             ..
         } = change
         else {
@@ -160,6 +161,7 @@ impl Delivery {
             previous: previous.into(),
             current: current.into(),
             error,
+            last_error: last_error.map(|cause| *cause),
             job: view,
         };
         self.send("job.state", event).await

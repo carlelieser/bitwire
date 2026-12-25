@@ -32,7 +32,7 @@ describe("the window's language", () => {
     startLocale({ locale: "ar-XB", region: "en-US" }, rightToLeft);
 
     expect(rightToLeft).toEqual({ lang: "ar-XB", dir: "rtl" });
-    expect(message("engine-restart")).toBe("\u200f\u202eRestart engine\u202c\u200f");
+    expect(message("engine-restart")).toBe("\u202eRestart engine\u202c");
 
     const pseudo = root();
     startLocale({ locale: "en-XA", region: "en-US" }, pseudo);

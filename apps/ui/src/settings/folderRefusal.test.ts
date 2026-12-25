@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { ErrorData } from "../engine/rpc.gen";
-import { folderRefusal, folderUnusable, folderWords, isFolderRefusal } from "./folderRefusal";
+import { plain } from "../i18n";
+import { folderRefusal as refusedWords, folderUnusable, folderWords as wordsOf, isFolderRefusal } from "./folderRefusal";
+
+const folderWords = (error: unknown) => (wordsOf(error) === undefined ? undefined : plain(wordsOf(error) ?? ""));
+const folderRefusal = (error: unknown) => (refusedWords(error) === undefined ? undefined : plain(refusedWords(error) ?? ""));
 
 const refusal = (data: ErrorData, message = "storage.default_dir is not an existing folder") => new EngineError({ code: 1104, message, data });
 const ruled = (name: "notAbsolute" | "notFound" | "notADirectory" | "notWritable", message?: string) => refusal({ kind: "invalid_input", field: "storage.default_dir", path: "storage.default_dir", rule: { name } }, message);

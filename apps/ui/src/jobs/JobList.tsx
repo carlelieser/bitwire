@@ -219,6 +219,7 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
         <JobRow
           row={row() as Row}
           columns={props.list.columns.keys()}
+          widthOf={props.list.columns.widthOf}
           index={props.index}
           height={props.list.rowHeight}
           isSelected={props.isSelected}

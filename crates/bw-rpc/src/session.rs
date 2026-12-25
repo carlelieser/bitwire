@@ -9,8 +9,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, folders, fs, jobs, list, parse,
-    plugins, queues, reply, settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, diagnostics, duplicates, folders, fs,
+    jobs, list, parse, plugins, queues, reply, settings,
 };
 
 mod apart;
@@ -147,6 +147,7 @@ impl Session {
             "engine.pauseAll" => commands::pause_all(engine, self.listing()).await,
             "engine.resumeAll" => commands::resume_all(engine, self.listing()).await,
             "engine.setLimits" => settings::set_limits(engine, params).await,
+            "engine.diagnostics" => diagnostics::report(&self.config).await,
             "engine.shutdown" => {
                 self.config.shutdown.send_replace(true);
                 Ok(Value::Null)

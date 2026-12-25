@@ -211,7 +211,7 @@ async fn a_stored_value_that_disagrees_with_the_files_is_left_out_with_a_warning
     assert_eq!(view.connections.read_timeout, "15s");
     assert_eq!(view.sources[READ].layer, SettingLayer::File);
     assert_eq!(view.connections.stall_after, "10s");
-    assert_eq!(view.start_warnings, [refused(&[STALL, READ])]);
+    assert_eq!(view.start_warnings, [refused(&[STALL])]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -222,7 +222,7 @@ async fn a_stored_value_that_disagrees_with_the_policys_is_left_out_with_a_warni
 
     assert_eq!(view.connections.read_timeout, "15s");
     assert_eq!(view.connections.stall_after, "10s");
-    assert_eq!(view.start_warnings, [refused(&[STALL, READ])]);
+    assert_eq!(view.start_warnings, [refused(&[STALL])]);
     let ignored = view.policy.expect("a policy").ignored_keys;
     assert_eq!(ignored.len(), 1, "{ignored:?}");
     assert_eq!(
@@ -232,7 +232,7 @@ async fn a_stored_value_that_disagrees_with_the_policys_is_left_out_with_a_warni
 }
 
 fn names_both_timeouts(result: Result<SettingsView, AppError>) {
-    let Err(AppError::InvalidInput(reason)) = result else {
+    let Err(AppError::Pair { reason, .. }) = result else {
         panic!("not refused as invalid input: {result:?}");
     };
     for key in [READ, STALL] {

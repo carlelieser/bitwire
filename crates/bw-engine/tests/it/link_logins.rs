@@ -74,7 +74,7 @@ async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
 
     assert!(matches!(opened.ended().await, State::Failed(_)));
     let job = opened.engine.job(JOB).await.expect("job");
-    assert_eq!(job.error_detail, Some(FailureDetail::CredentialsUnavailable));
+    assert_eq!(job.failure_detail(), Some(FailureDetail::CredentialsUnavailable));
     assert!(job.input.has_login(), "kept where it was");
     assert_hidden("the engine", &opened.reported().await);
     assert!(server.requests().is_empty(), "nothing is sent from the link");

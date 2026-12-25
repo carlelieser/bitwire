@@ -26,7 +26,7 @@ impl Jobs {
                  commit failed on disk; the commit is stored, and the scrub stays owed",
                 kind.name()
             );
-            drop(self.warnings.send(line));
+            self.warnings.send(line);
         }
         self.scrub_asked.send_replace(());
     }

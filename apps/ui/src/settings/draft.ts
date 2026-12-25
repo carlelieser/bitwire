@@ -5,7 +5,7 @@
 import { type Accessor, createSignal } from "solid-js";
 
 import type { Problem } from "../engine/errors";
-import { message } from "../i18n";
+import { sentence, type Words } from "../i18n";
 import type { Outcome } from "./engine";
 import type { Checked } from "./values";
 
@@ -15,7 +15,7 @@ export interface DraftOptions<Value> {
   check: (text: string) => Checked<Value>;
   send: (value: Value) => Outcome;
   /** What a field that saves on another key than Enter says of a replaced change; the value in force by default. */
-  supersededText?: () => string;
+  supersededText?: () => Words;
 }
 
 export function createDraft<Value>(options: DraftOptions<Value>) {
@@ -27,7 +27,7 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
   const [superseded, setSuperseded] = createSignal<string>();
   /** What the field says: a replaced change reads the value in force as it is now, as information. */
   const problem = (): Problem | undefined =>
-    superseded() === undefined ? refusal() : { text: options.supersededText?.() ?? message("settings-superseded", { value: options.current() }), isUnknown: false, canRetry: false, isSuperseded: true };
+    superseded() === undefined ? refusal() : { text: options.supersededText?.() ?? sentence("settings-superseded", { value: options.current() }), isUnknown: false, canRetry: false, isSuperseded: true };
   /** The text a refusal that judged no value left unsent: the stored value it is not yet, even when the section holds it as typed. */
   let unsent: string | undefined;
   const setProblem = (next: Problem | undefined) => (setSuperseded(undefined), setRefusal(next));

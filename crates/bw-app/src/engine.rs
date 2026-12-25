@@ -25,6 +25,7 @@ use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
+use crate::warnings::Warnings;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, network_input, retention, schedule};
 
@@ -66,7 +67,9 @@ pub(crate) struct Core {
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
-    pub(crate) warnings: broadcast::Sender<String>,
+    pub(crate) warnings: Arc<Warnings>,
+    /// When the engine started, on its clock.
+    pub(crate) started: std::time::Instant,
     /// The turns every view takes to read whole.
     pub(crate) rebuilds: crate::views::Rebuilds,
 }
@@ -81,7 +84,8 @@ pub struct Engine {
 impl Core {
     fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
         Self {
-            warnings: shared.jobs.warnings.clone(),
+            warnings: Arc::clone(&shared.jobs.warnings),
+            started: shared.jobs.clock.now(),
             shared,
             running: Mutex::new(BTreeMap::new()),
             kick,
@@ -136,7 +140,7 @@ impl Engine {
         };
         let core = Arc::new(Core::new(shared, kick));
         let warnings = crate::start_warning::lines(started.warnings, &core.shared.settings.get());
-        warnings.for_each(|warning| drop(core.warnings.send(warning)));
+        warnings.for_each(|warning| core.warnings.send(warning));
         link_logins::at_start(&core.shared).await?;
         run_beside(&core, kicks, default_queue);
         core.kick();
@@ -148,20 +152,12 @@ impl Engine {
     /// engine was created, up to the last `WARNINGS_KEPT`; a later call
     /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        let first = self
-            .core
-            .shared
-            .jobs
-            .first_warnings
-            .lock()
-            .expect("first warnings lock")
-            .take();
-        first.unwrap_or_else(|| self.core.warnings.subscribe())
+        self.core.warnings.receiver()
     }
 
     /// Writes `warning` to the engine's log; with no writer listening, it is lost.
     pub fn warn(&self, warning: String) {
-        let _ = self.core.warnings.send(warning);
+        self.core.warnings.send(warning);
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.

@@ -2009,7 +2009,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`); "Failed · certificate withdrawn" (`revoked_certificate`), "Failed · certificate status unknown" (`revocation_unknown`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2025,7 +2025,9 @@ the code and data.
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
   ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
-  always stay.
+  always stay: as the list narrows further, Name is cut first, then Progress
+  shows its bar alone, then State's detail is cut; the state's icon and
+  label are always shown in full.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -2110,6 +2112,10 @@ visible while the row is hovered, focused, or selected:
 | Failed | Retry |
 | Completed | Reveal |
 
+When the State column is too narrow for the button beside the state's icon
+and label, the button isn't shown; its action stays in the context menu, on
+`Space`, and in the detail pane.
+
 **Context menu** (right-click, `Shift+F10`, Menu key), in groups:
 
 1. Pause, Resume, Retry, Re-download
@@ -2184,7 +2190,11 @@ are not updated until scrolled into view.
 **Overview**, top to bottom:
 
 1. **Problem alert**: inline alert, error, shown for `Failed` jobs and
-   `Paused` jobs with a reason:
+   `Paused` jobs with a reason, and for a `Waiting` job whose retry follows
+   a failure for want of the manual proxy's host or port (`lastError` with
+   `detail: proxy_not_set`), which shows the same alert and **Open proxy
+   settings** as a failed one; a job waiting after any other
+   failure shows only its "Waiting · retry in {time}" state:
 
    | Error | Text | Action |
    | --- | --- | --- |
@@ -2199,6 +2209,8 @@ are not updated until scrolled into view.
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
+   | Certificate withdrawn (`detail: revoked_certificate`), {host} the link's host | "The certificate of {host} was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner." | — (**Retry** stays in the pane's header) |
+   | Certificate status unknown (`detail: revocation_unknown`), {host} the link's host | "Bitwire couldn't check whether the certificate of {host} is still valid, so it didn't connect. Check your connection, then try again." | — (**Retry** stays in the pane's header) |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
@@ -2211,6 +2223,10 @@ are not updated until scrolled into view.
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
+
+   This is not built yet on Linux: until it is, Bitwire there doesn't check whether a site's certificate was withdrawn, so it connects to such a site as to any other, and "Certificate withdrawn" and "Certificate status unknown" show only on macOS and Windows.
+
+   Not built yet: the host named is the one whose certificate was refused, which may be a host the link redirected to; the link's own host is named only when the engine doesn't say which host refused.
 
    A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
    as in the list's) that has not finished says, as an info alert above the
@@ -2650,6 +2666,10 @@ Linux shows neither; no standard interface covers them.
 In the browser preview, where no desktop shell runs the flow, the row is left out.
 
 A refused folder is worded from the refusal's `data.rule` alone, under the field and never with the setting's key: `notFound`, `notADirectory`, and `notWritable` read "Choose a folder that exists and that Bitwire can save to."; `notAbsolute` reads "Enter a full folder path."; any other refusal of the folder reads "Bitwire couldn't use that folder: {reason}." The window makes no check of its own for a full path, only for an empty field, since what is a full path depends on the system the engine runs on. The add dialog, a category's sheet, and the queue sheet use the same words. A refusal of a setting's value reads as that field's own message (for a number, "Enter a whole number from {min} to {max}."); any other refusal of a setting reads "Bitwire couldn't save {setting}: {reason}.", {setting} being the row's label and {reason} the engine's text with the setting's key left out. A reason that names another setting says it by that row's label. A setting the Settings window has no label for is never shown by its key: as the subject it reads "a setting" ("Bitwire couldn't save a setting: {reason}."), and named inside another setting's reason it reads "another setting". The edit sheet words a job's refused folder the same way, under its Folder field. No refusal shows a settings key.
+
+A write refused because of the other setting of its pair (`data.pair`) reads under the field: "This can't be more than {other label}, which is {value} in your settings." (or "…which is {value} by default.", "…which config.toml sets to {value}.", "…which your organization's settings set to {value}.", "…which Bitwire was started with set to {value}." for a variable or flag); a setting with no row reads "another setting" for its label. When the start left saved settings out because they don't fit together, an inline alert (warning) tops the Settings section that holds the pair: "Your saved {label 1} and {label 2} don't fit together, so Bitwire isn't using them. Change one of them so they fit." Each field shows the value in force, no toast shows, and the alert goes once a write makes the pair valid. When one of the person's categories has the name of a built-in category, an inline alert tops Settings → Categories: "One of your categories is named {name}, like a built-in category, so Bitwire isn't using the built-in {name}. Rename yours to use both." (several: "Some of your categories have the names of built-in categories ({names}), so Bitwire isn't using those built-ins. Rename yours to use both."). In the CLI, once per command on stderr, hidden by `-q`: "warning: your saved {key 1} and {key 2} don't fit together, so bitwire isn't using them" then "hint: set one of them so they fit, for example with 'bitwire config set {key 1} <value>'."; for a category, one pair of lines per name: "warning: one of your categories is named {name}, like a built-in category, so bitwire isn't using the built-in {name}" then "hint: rename yours to use both." A refused write reads "error: retry.base must not exceed retry.cap (10m from your settings)".
+
+When the start left out only one saved setting of such a pair, because the other one's value comes from the default, `config.toml`, the organization's settings, or a variable or flag, the warning names that other setting and its value. In Settings: "Your saved {label} doesn't fit with {other label} ({value}), so Bitwire isn't using it. Change it so they fit." (a setting with no row reads "another setting", with no value). In the CLI: "warning: your saved {key} doesn't fit with {other key} ({value} from {source}), so bitwire isn't using it" then "hint: set it so it fits, for example with 'bitwire config set {key} <value>'.", {source} being "the default", "config.toml", "your organization's settings", or the variable or flag.
 
 Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says
@@ -3275,9 +3295,11 @@ full name. Wildcards aren't allowed.", "Enter the host name alone, without
 https://, a port, or a path.", "Enter a host name or IP address, such as
 nas.local or 192.168.1.20.", "{host} is already on the list."; the
 engine's reason when it refuses. Then it confirms (NFR-S1): "Skip
-certificate checks for {host}?" / "Bitwire won't check {host}'s
-certificate. Downloads from it aren't protected against tampering." /
-**Cancel**, **Skip checks**. **Remove** does not ask. A list from
+certificate checks for {host}?" / on macOS and Windows "Bitwire won't
+check whether {host}'s certificate is trusted, but still refuses one its
+issuer withdrew. Downloads from it aren't protected against tampering.",
+on Linux "Bitwire won't check {host}'s certificate. Downloads from it
+aren't protected against tampering." / **Cancel**, **Skip checks**. **Remove** does not ask. A list from
 `config.toml` shows an info line "Set in {path}." so the file that turns
 checks off is always named. Matching rules are in
 [ARCHITECTURE §12.3](ARCHITECTURE.md#123-security) ("Insecure hosts").
@@ -4062,7 +4084,7 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped."; one: "1 line isn't a valid URL and was skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, "Bitwire only opens files on this computer's own drives. Copy it to one, then add it." for a file that isn't on one of this computer's own drives (P-132), else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "Certificate withdrawn" (`revoked_certificate`), "Certificate status unknown" (`revocation_unknown`), "keychain unavailable" or "saved cookies unreadable" for the credential store, "Bitwire only opens files on this computer's own drives. Copy it to one, then add it." for a file that isn't on one of this computer's own drives (P-132), else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Server's connections in use (no free connection within 5 s under the per-host limit; probe answered `connections_in_use`, `limit` `host`) | Row status, info | Status column; "Other downloads use Bitwire's connections to this server; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
 | All connections in use (no free connection within 5 s under the global limit; probe answered `connections_in_use`, `limit` `global`) | Row status, info | Status column; "Other downloads use all of Bitwire's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
 | Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "Until {time}; the download starts then" on the second line, {time} as the Log tab's `host_busy` entry shows it | "Server asked to wait" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |
@@ -4389,7 +4411,7 @@ binary. Credentials use the file vault; no browser integration is registered.
 ### F-7.3 Privacy controls — `MVP` · FR-D1
 
 - **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a failure in Bitwire's own code, or an error Bitwire caught, saves a report; a process the system ends, for example after a fatal signal, saves none on this computer, the newest 10 kept and older ones removed the next time Bitwire starts, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere. This is built only in part (see [TODO](TODO.md)): for now the setting is turned on only with `bitwire config set telemetry.crash_reports true`, and no screen yet shows, saves, or removes a report. With it on, a failure in the engine's code or in the desktop app's once it has reached the engine, or an error one of them caught, saves a report in the data folder's `crashes` folder, the newest 10 kept and older ones removed the next time Bitwire starts; the CLI saves one only in a run of `bitwire config`; a crash of the app before it reaches the engine saves none.
-- **Diagnostics.** A diagnostics file (`bitwire-diagnostics-{YYYY-MM-DD-HHMM}.zip`, at most 20 MB) is made on this computer and never sent. It holds `summary.txt` (the versions of the app, engine and CLI; the system, its version and architecture, the Linux desktop, and the language; the schema version; the engine's uptime or "Engine not reachable"; settings that differ from their defaults by key, paths with `~` and secrets as `[secret]`; downloads counted by state; the number of queues and categories; each plugin's id, version, state and faults in the last 24 h; the extension's browser and version if it connected; and, if logs were cut, the line "Logs from {time}"), the engine's and the app's logs newest first until the file would pass 20 MB, the saved crash reports, and the engine's recent warnings. It never holds a download's link path, name, or file name, a header, cookie, sign-in, or token, the list of downloads, or a path of the person's own; a download is named by its id and host only. This is not built yet: until it is, Bitwire makes no diagnostics file.
+- **Diagnostics.** A diagnostics file (`bitwire-diagnostics-{YYYY-MM-DD-HHMM}.zip`, at most 20 MB) is made on this computer and never sent. It holds `summary.txt` (the versions of the app, engine and CLI; the system, its version and architecture, the Linux desktop, and the language; the schema version; the engine's uptime or "Engine not reachable"; settings that differ from their defaults, by key; numbers, switches and fixed choices show their value, lists their count, and paths and text only that they changed; downloads counted by state; the number of queues and categories; each plugin's id, version, state and faults in the last 24 h; the extension's browser and version if it connected; and, if logs were cut, the line "Logs from {time}"), the engine's and the app's logs newest first until the file would pass 20 MB, the saved crash reports, and the engine's recent warnings. It never holds a download's link path, name, or file name, a header, cookie, sign-in, or token, the list of downloads, or a path of the person's own; a download is named by its id and host only. This is not built yet: until it is, Bitwire makes no diagnostics file.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
   What Bitwire writes to its logs (its log files, and its processes' output when another Bitwire process or the system keeps it as a log) and to the diagnostics bundle identifies a job by its id and host only, never its link's path, its name, a file's name, a header, or a sign-in name; a path of Bitwire's own is written there with the home folder as `~` (`%USERPROFILE%` on Windows). A message to the person, such as the engine's refusal to start, names the full path of the file it is about so they can find it; the app or the CLI that started the engine shows that message, and writes it to a log only with the home folder as `~`. A job's own log, shown in its Log tab, is the job's and is removed with it. What the CLI prints, a refusal's full path included, goes only where its output is sent: a terminal, a file, or a service manager's journal or mail when the person runs it from one.

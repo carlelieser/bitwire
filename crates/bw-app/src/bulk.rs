@@ -7,8 +7,8 @@
 use std::future::Future;
 
 use bw_core::ids::JobId;
-use tokio::sync::broadcast;
 
+use crate::warnings::Warnings;
 use crate::{AppError, Engine};
 
 /// How many ids one batch decides and stores in one transaction unless
@@ -20,7 +20,7 @@ pub const BATCH: usize = 1_000;
 #[derive(Clone, Copy)]
 pub(crate) struct Batching<'a> {
     pub size: usize,
-    pub warnings: &'a broadcast::Sender<String>,
+    pub warnings: &'a Warnings,
 }
 
 /// Why a command left a job as it was.
@@ -174,7 +174,7 @@ where
                     rest.len(),
                     refused.name()
                 );
-                let _ = batching.warnings.send(warning);
+                batching.warnings.send(warning);
                 all.skip_failed(rest, refused);
                 break;
             }

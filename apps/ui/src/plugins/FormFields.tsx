@@ -4,6 +4,7 @@
 
 import { createMemo, For, Show } from "solid-js";
 
+import { PluginText } from "../components";
 import type { FormView } from "./session";
 import { PluginField } from "./PluginField";
 import { fieldMessages, fieldNotes } from "./problemText";
@@ -64,8 +65,16 @@ export function FormFields(props: FormFieldsProps) {
         {(group) => (
           <Show when={fieldsOf(group).length > 0}>
             <fieldset class="plugin-group">
-              <legend class="plugin-group-title">{group.label}</legend>
-              <Show when={group.description}>{(text) => <p class="bw-field-message">{text()}</p>}</Show>
+              <legend class="plugin-group-title">
+                <PluginText text={group.label} />
+              </legend>
+              <Show when={group.description}>
+                {(text) => (
+                  <p class="bw-field-message">
+                    <PluginText text={text()} />
+                  </p>
+                )}
+              </Show>
               <For each={fieldsOf(group)}>{field}</For>
             </fieldset>
           </Show>

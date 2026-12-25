@@ -114,7 +114,10 @@ async fn a_fetch_the_keychain_does_not_answer_fails_the_attempt_and_sends_nothin
     let failed = fixture
         .wait_for(id, |job| matches!(job.state, State::Failed(_)))
         .await;
-    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnavailable));
+    assert_eq!(
+        failed.failure_detail(),
+        Some(FailureDetail::CredentialsUnavailable)
+    );
     assert_eq!(fixture.protocol.opens(), Vec::new(), "something was fetched");
 }
 

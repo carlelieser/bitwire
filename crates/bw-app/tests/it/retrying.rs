@@ -163,7 +163,10 @@ async fn a_fatal_failure_of_one_connection_fails_the_job() {
     let is_expired =
         matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::LinkExpired);
     assert!(is_expired, "{:?}", failed.state);
-    assert_eq!(failed.error_message.as_deref(), Some("403"));
+    assert_eq!(
+        failed.failure_message().map(|message| message.as_str()),
+        Some("403")
+    );
     assert_eq!(breaking.probes(), 1, "the job was not retried");
 }
 
@@ -185,7 +188,10 @@ async fn a_range_that_keeps_failing_fails_the_job_after_its_attempts() {
 
     let is_network = matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::Network);
     assert!(is_network, "{:?}", failed.state);
-    assert_eq!(failed.error_message.as_deref(), Some("reset"));
+    assert_eq!(
+        failed.failure_message().map(|message| message.as_str()),
+        Some("reset")
+    );
     assert_eq!(opens_at(&fixture, &(MIDWAY..2 * BLOCK)), 2, "two retries");
     assert_eq!(breaking.probes(), 1, "the job did not start over");
 }

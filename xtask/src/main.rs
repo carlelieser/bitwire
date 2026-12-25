@@ -6,12 +6,11 @@ use std::process::ExitCode;
 
 use xtask::vendor::{self, Origin, Outcome};
 use xtask::{
-    bridge_symbols, bundled_binaries, feed, fuzz_lock, msi, own_paths, release_features, release_git,
-    shell_lines, test_time, version,
+    Failure, bridge_symbols, bundled_binaries, feed, fuzz_lock, fuzzing, msi, own_paths,
+    release_features, release_git, repo_root, sbom, shell_lines, test_time, version,
 };
 
 mod benching;
-mod fuzzing;
 mod scenarios;
 
 const USAGE: &str = "usage:
@@ -27,6 +26,7 @@ const USAGE: &str = "usage:
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask bench <p1|p3|idle|p9>   (Unix only; see cargo xtask bench --help)
   cargo xtask fuzz [<target>] [--seconds <n>]
+  cargo xtask sbom
   cargo xtask update-feed <packages> <output> [--url <base>]
   cargo xtask vendor-torrent [--from <folder>]";
 
@@ -44,6 +44,7 @@ fn main() -> ExitCode {
         Some((task, [])) if task == "wix-config" => run_wix_config(),
         Some((task, rest)) if task == "bench" => benching::run_bench(rest),
         Some((task, rest)) if task == "fuzz" => fuzzing::run_fuzz(rest),
+        Some((task, [])) if task == "sbom" => run_sbom(),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
         Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
         _ => Err(Failure::Usage),
@@ -59,21 +60,6 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-enum Failure {
-    Usage,
-    Task(String),
-}
-
-impl From<String> for Failure {
-    fn from(message: String) -> Self {
-        Self::Task(message)
-    }
-}
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
 fn run_check_layers(args: &[String]) -> Result<(), Failure> {
@@ -127,7 +113,7 @@ fn run_check_bundled_binaries() -> Result<(), Failure> {
 }
 
 /// Fails when the fuzz lock holds a shared crate at a version the
-/// workspace lock does not (#423).
+/// workspace lock does not.
 fn run_check_fuzz_lock() -> Result<(), Failure> {
     report("check-fuzz-lock", fuzz_lock::check(&repo_root()))
 }
@@ -211,10 +197,42 @@ fn run_release_check(args: &[String]) -> Result<(), Failure> {
         [flag, tag] if flag == "--tag" => {
             let branches = release_git::release_branches_containing(&format!("refs/tags/{tag}"))?;
             version::release_check(tag, version, &branches)?;
-            println!("release-check: ok");
         }
         _ => return Err(Failure::Usage),
     }
+    // The release ships a SBOM per target: the gate fails when any
+    // of the 24 files is missing or empty.
+    run_sbom()?;
+    println!("release-check: ok");
+    Ok(())
+}
+
+/// Writes one CycloneDX SBOM per release target and shipped binary to
+/// `target/sbom/<triple>/`, one `cargo cyclonedx` run per target, and
+/// fails when the tool could not run or a file is missing or empty.
+fn run_sbom() -> Result<(), Failure> {
+    let root = repo_root();
+    let out = root.join("target/sbom");
+    std::fs::create_dir_all(&out).map_err(|error| format!("sbom: create {}: {error}", out.display()))?;
+    let mut kept = Vec::new();
+    for triple in sbom::TARGETS {
+        let made = sbom::run_target(&root, triple, &out)
+            .map_err(|error| format!("sbom: {error}"))?;
+        kept.extend(made);
+    }
+    // What the tool leaves beside the manifests goes, not the SBOMs.
+    let removed = sbom::tidy(&root, &kept).map_err(|error| format!("sbom: {error}"))?;
+    for file in &removed {
+        println!("sbom: removed {}", file.display());
+    }
+    let findings = sbom::check(&out);
+    for finding in &findings {
+        eprintln!("sbom: {finding}");
+    }
+    if !findings.is_empty() {
+        return Err(format!("sbom: {} finding(s)", findings.len()).into());
+    }
+    println!("sbom: ok, {} file(s) in {}", kept.len(), out.display());
     Ok(())
 }
 

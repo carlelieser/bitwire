@@ -75,8 +75,8 @@ pub struct JobRemovedEvent {
 
 /// `job.state`: one change of a job's state. Each change is told once, in
 /// the order it happened, and each `previous` is the `current` of the
-/// change before it; a client acts on `name`, `previous`, `current` and
-/// `error`, never on the state of `job`.
+/// change before it; a client acts on `name`, `previous`, `current`,
+/// `error` and `lastError`, never on the state of `job`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobStateEvent {
     pub seq: u64,
@@ -93,6 +93,11 @@ pub struct JobStateEvent {
     /// later state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
+    /// What the change recorded about the failure the job waits to retry:
+    /// present exactly when `current` is `waiting` for a retry after a
+    /// failure, as the job's `lastError` is. Never read it from `job`.
+    #[serde(default, rename = "lastError", skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<JobErrorView>,
     /// The latest view of the job, as it is when the event is sent and not
     /// as it was at the change: a later change may have moved it on. Absent
     /// once the job is gone.

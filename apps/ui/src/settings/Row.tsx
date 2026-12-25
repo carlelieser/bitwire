@@ -2,7 +2,7 @@ import { type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
 import { isSupersededProblem, isUnknownProblem, type Problem, problemText } from "../engine/errors";
-import { joinWords, message as format, type Words } from "../i18n";
+import { joinWords, sentence, type Words } from "../i18n";
 
 export interface RowProps {
   label: string;
@@ -37,7 +37,7 @@ export function Row(props: RowProps) {
 /** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row (P-122). */
 function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: Words } | undefined {
   if (props.problem !== undefined && isUnknownProblem(props.problem)) {
-    return { severity: "warning", text: props.isAction === true ? problemText(props.problem) : format("settings-unknown-outcome", { setting: props.label }) };
+    return { severity: "warning", text: props.isAction === true ? problemText(props.problem) : sentence("settings-unknown-outcome", { setting: props.label }) };
   }
   if (props.problem !== undefined) {
     return { severity: isSupersededProblem(props.problem) ? "info" : "danger", text: problemText(props.problem) };

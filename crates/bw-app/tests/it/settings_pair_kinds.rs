@@ -71,7 +71,7 @@ async fn a_patch_that_disagrees_with_a_valid_file_value_is_invalid_input() {
 
     let refused = fixture.engine.patch_settings(&stall_of_20_seconds()).await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::Pair { reason, .. }) = refused else {
         panic!("not refused as invalid input: {refused:?}");
     };
     names_both_timeouts(&reason);
@@ -95,7 +95,7 @@ async fn a_patch_that_disagrees_with_a_policy_value_keeps_its_kind() {
 
     let refused = fixture.engine.patch_settings(&stall_of_20_seconds()).await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::Pair { reason, .. }) = refused else {
         panic!("not refused as invalid input: {refused:?}");
     };
     names_both_timeouts(&reason);

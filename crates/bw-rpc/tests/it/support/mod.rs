@@ -10,35 +10,29 @@ use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::ports::PluginsPort;
 use bw_rpc::{ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 mod boot;
 mod example;
 pub mod keyed;
+mod messages;
 pub mod raw;
 
 pub use boot::{Setup, boot, server};
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
+pub use messages::{hello, options_only};
 
 pub const TOKEN: &str = "0123456789abcdef";
 /// The capture token, as long as the session token.
 pub const CAPTURE_TOKEN: &str = "fedcba9876543210";
+/// The schema the server says its store is at.
+pub const SCHEMA_VERSION: u32 = 28;
 pub const URL: &str = "https://example.com/file.bin";
 /// Longer than any wait a test sets up. The tests run on paused time, which
 /// moves only once every task waits, so the bound passes only when nothing
 /// but time is left to happen, however slow the runner.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
-
-/// A request view's options alone: the tests of options leave the method
-/// and the last response to their own.
-pub fn options_only(mut request: Value) -> Value {
-    if let Some(fields) = request.as_object_mut() {
-        fields.remove("method");
-        fields.remove("lastResponse");
-    }
-    request
-}
 
 pub struct Peer {
     stream: DuplexStream,
@@ -234,8 +228,4 @@ impl Peer {
             }
         }
     }
-}
-
-pub fn hello(token: &str, versions: &[u32]) -> Value {
-    json!({ "token": token, "client": { "name": "test", "version": "0" }, "versions": versions })
 }

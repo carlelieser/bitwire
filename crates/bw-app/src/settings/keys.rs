@@ -25,7 +25,7 @@ pub(crate) fn key(name: &str) -> Option<&'static Key> {
 
 #[cfg(test)]
 mod tests {
-    use bw_core::api::settings::SETTING_KINDS;
+    use bw_core::api::settings::{SETTING_DIAGNOSTICS, SETTING_KINDS};
 
     use super::*;
 
@@ -34,5 +34,14 @@ mod tests {
         let keys: Vec<_> = KEYS.iter().map(|key| (key.name, key.kind)).collect();
 
         assert_eq!(keys, SETTING_KINDS);
+    }
+
+    #[test]
+    fn every_key_says_how_a_diagnostics_report_shows_it() {
+        let keys: Vec<_> = KEYS.iter().map(|key| key.name).collect();
+
+        let classified: Vec<_> = SETTING_DIAGNOSTICS.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(classified, keys, "a key with no class, or a class with no key");
     }
 }

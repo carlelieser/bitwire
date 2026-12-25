@@ -7,6 +7,7 @@
 import { BadgeCheck, ShieldAlert } from "lucide-solid";
 import { Show } from "solid-js";
 
+import { PluginText } from "../../components";
 import type { PluginView } from "../wire";
 
 export function VerifiedBadge() {
@@ -42,7 +43,7 @@ export const trustOf = (plugin: Pick<PluginView, "publisher" | "isSideloaded">):
 export function PublisherLine(props: { publisher: string | undefined; trust: Trust }) {
   return (
     <>
-      <Show when={props.publisher}>{(publisher) => <span class="plugin-publisher">{publisher()}</span>}</Show>
+      <Show when={props.publisher}>{(publisher) => <span class="plugin-publisher"><PluginText text={publisher()} /></span>}</Show>
       <Show when={props.trust === "verified"}>
         <VerifiedBadge />
       </Show>

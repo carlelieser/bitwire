@@ -7,7 +7,8 @@
 
 import { For, Index, Show } from "solid-js";
 
-import { FieldMessage } from "../components";
+import { FieldMessage, Prose } from "../components";
+import { sentence } from "../i18n";
 import { PluginSource } from "../components/PluginSource";
 import { FormFields } from "../plugins/FormFields";
 import type { Entry } from "./model";
@@ -55,13 +56,21 @@ export function SharedPluginSections(props: { plugins: AddPlugins; isSplit: (bat
   return <Index each={props.plugins.shared()}>{(each) => <PluginSection plugins={props.plugins} each={each()} applies={appliesOf(each())} />}</Index>;
 }
 
+function Note(props: { id: "plugins-options-off" | "plugins-options-undescribed" | "plugins-options-stalled"; plugin: string }) {
+  return (
+    <div class="add-entry-note">
+      <Prose text={sentence(props.id, { plugin: props.plugin })} />
+    </div>
+  );
+}
+
 /** What a row says of the plugins it names whose fields it doesn't show. */
 export function PluginNotes(props: { notes: RowNotes }) {
   return (
     <>
-      <For each={props.notes.off}>{(plugin) => <div class="add-entry-note">{`${plugin} is turned off, so its options aren't used.`}</div>}</For>
-      <For each={props.notes.undescribed}>{(plugin) => <div class="add-entry-note">{`${plugin}'s options can't be shown, so its defaults are used.`}</div>}</For>
-      <For each={props.notes.stalled}>{(plugin) => <div class="add-entry-note">{`${plugin}'s options haven't loaded, so its defaults will be used.`}</div>}</For>
+      <For each={props.notes.off}>{(plugin) => <Note id="plugins-options-off" plugin={plugin} />}</For>
+      <For each={props.notes.undescribed}>{(plugin) => <Note id="plugins-options-undescribed" plugin={plugin} />}</For>
+      <For each={props.notes.stalled}>{(plugin) => <Note id="plugins-options-stalled" plugin={plugin} />}</For>
     </>
   );
 }

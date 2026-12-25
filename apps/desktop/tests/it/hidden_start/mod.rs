@@ -14,6 +14,7 @@ mod opened;
 mod rules;
 mod showing;
 mod tray;
+mod unbuilt;
 mod waiting;
 
 use std::future::{Future, poll_fn};
@@ -28,6 +29,7 @@ use bitwire_desktop::activation::{Activator, Given, WindowActivator};
 use bitwire_desktop::add;
 use bitwire_desktop::launch::HIDDEN;
 use bitwire_desktop::tray::Tray;
+use bitwire_desktop::tray::built::follow_host;
 use bitwire_desktop::{Dock, FirstAppearance, TrayHost, TrayWatch, before_first_appearance};
 use bw_core::ports::ClockPort;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -112,15 +114,33 @@ impl Started {
     /// Setup, with a tray host that answers `answers`: whether one is
     /// there, each at its time in seconds.
     pub(super) fn set_up(&self, answers: &[(u64, bool)]) {
+        self.set_up_on(self.host_answering(answers));
+    }
+
+    /// The setup's tray step after the tray icon was `built`, or not.
+    pub(super) fn set_up_after_tray(
+        &self,
+        built: tauri::Result<()>,
+        answers: &[(u64, bool)],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let host = self.host_answering(answers);
+        follow_host(self.app.handle(), built, || {
+            *self.host.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(Arc::clone(&host) as Arc<dyn TestHost>);
+            host as Arc<dyn TrayHost>
+        })
+    }
+
+    fn host_answering(&self, answers: &[(u64, bool)]) -> Arc<FakeHost> {
         let answers = answers
             .iter()
             .map(|&(at, is_present)| (Duration::from_secs(at), is_present))
             .collect();
-        self.set_up_on(Arc::new(FakeHost {
+        Arc::new(FakeHost {
             answers,
             told: AtomicUsize::new(0),
             clock: Arc::clone(&self.clock),
-        }));
+        })
     }
 
     /// Setup, with `host` as the desktop's tray host.

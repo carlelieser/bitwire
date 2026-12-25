@@ -5,10 +5,11 @@ import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, run
 
 import { endSentence, engineData, isStale, LinkError, reasonOf, type Refusal, refusalOf, withoutStop } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
-import { message } from "../i18n";
+import { plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
 import { folderRefusal, folderWords, isFolderRefusal, reasonWithoutKey } from "./folderRefusal";
+import { pairRefusal } from "./pairs";
 import { retentionRefusal } from "./retention";
 import { refusedKey, settingLabel } from "./settingKeys";
 import { resetRefusal } from "./categories/restore";
@@ -25,11 +26,12 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<Refusal | undefined>;
 
-/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
-const fieldRefusal = (error: unknown): string | undefined => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
+/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
+const fieldRefusal = (error: unknown, changes: SettingsPatchParams): Words | undefined =>
+  limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? pairRefusal(error, changes) ?? folderWords(error);
 
 /** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
-function saveRefused(error: unknown, changes: SettingsPatchParams): string {
+function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
   const isLink = error instanceof LinkError;
   if (engineData(error) === undefined && !isLink) {
     return reasonOf(error);
@@ -38,25 +40,26 @@ function saveRefused(error: unknown, changes: SettingsPatchParams): string {
   const key = refusedKey(error, changes, reasonOf(error));
   const setting = key === undefined ? undefined : settingLabel(key);
   if (setting !== undefined) {
-    return message("settings-save-refused", { setting, reason });
+    return sentence("settings-save-refused", { setting, reason });
   }
-  return isLink ? endSentence(reason) : message("settings-save-refused-unlabelled", { reason });
+  return isLink ? endSentence(reason) : sentence("settings-save-refused-unlabelled", { reason });
 }
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
-export function describeRefusal(error: unknown, changes: SettingsPatchParams): string {
+export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
   const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-  return folder ?? fieldRefusal(error) ?? saveRefused(error, changes);
+  return folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
 }
 
 /** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */
 export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
   const folder = "storage.default_dir" in changes && isFolderRefusal(error) ? folderWords(error) : undefined;
   if (folder !== undefined) {
-    return { text: folder, isFolder: true };
+    return { text: plain(folder), isFolder: true };
   }
   const isEngine = engineData(error) !== undefined;
-  return { text: fieldRefusal(error) ?? (isEngine ? reasonWithoutKey(error) : reasonOf(error)), isFolder: false };
+  const field = fieldRefusal(error, changes);
+  return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false };
 }
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
