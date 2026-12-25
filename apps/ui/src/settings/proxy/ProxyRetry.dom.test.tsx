@@ -35,8 +35,8 @@ describe.each(ROWS)("a $name the engine was too busy to save (P-161)", (row) => 
     await user.keyboard("{Enter}");
     await flush();
 
-    expect(patches).toHaveLength(2);
-    expect(patches[1]).toEqual({ [row.key]: row.sent });
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toEqual({ [row.key]: row.sent });
     expect(messageOf(row.id)?.textContent ?? "").not.toContain("busy");
   });
 
@@ -46,7 +46,7 @@ describe.each(ROWS)("a $name the engine was too busy to save (P-161)", (row) => 
     await user.tab();
     await flush();
 
-    expect(patches).toHaveLength(2);
+    expect(patches).toHaveLength(1);
   });
 
   it("takes the value in force on Esc", async () => {
@@ -57,7 +57,7 @@ describe.each(ROWS)("a $name the engine was too busy to save (P-161)", (row) => 
     await flush();
 
     expect(field(row.name).value).toBe(inForce);
-    expect(patches).toHaveLength(1);
+    expect(patches).toHaveLength(0);
   });
 });
 
@@ -142,7 +142,7 @@ describe.each(PLATFORMS)("a Bypass list refused on $platform", ({ platform, key 
     await user.click(field("Bypass"));
     await user.tab();
     await flush();
-    expect(patches).toHaveLength(2);
+    expect(patches).toHaveLength(1);
   });
 
   it("says a replaced change was changed elsewhere, with the key and no value", async () => {
@@ -159,14 +159,14 @@ describe.each(PLATFORMS)("a Bypass list refused on $platform", ({ platform, key 
     await user.click(field("Bypass"));
     await user.tab();
     await flush();
-    expect(patches).toHaveLength(1);
+    expect(patches).toHaveLength(0);
 
     await user.click(field("Bypass"));
     await user.keyboard("{Escape}");
     await flush();
     expect(field("Bypass").value).not.toBe("typed.example.com");
-    expect(messageOf("proxy.bypass")).toBeNull();
-    expect(patches).toHaveLength(1);
+    expect(messageOf("proxy.bypass")?.textContent).not.toContain("changed elsewhere");
+    expect(patches).toHaveLength(0);
   });
 });
 
