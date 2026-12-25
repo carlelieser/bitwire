@@ -33,8 +33,13 @@ pub const DATA_FOLDER_NOT_PRIVATE: u8 = 81;
 /// its path ends in has no owner.
 pub const DATA_FOLDER_UNKEPT: u8 = 82;
 /// Others could change the data folder: they could write in it when it was
-/// found, or a folder above it lets them replace it.
+/// found, or a folder above it lets them replace it. Also `config.toml` or
+/// Bitwire's own folder for it, marked with [`Target::Config`] (A-167).
 pub const OTHERS_CAN_CHANGE: u8 = 83;
+
+mod others;
+
+pub use others::{Part, Target};
 
 /// A refused start, told by its exit status alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,18 +119,35 @@ impl Refusal {
 pub struct Refused {
     /// None for a refusal no exit status tells apart.
     pub kind: Option<Refusal>,
+    /// What others could change, for a refusal that is not of the data
+    /// folder; it carries no path (A-140).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    /// Which part of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
     /// The reason only, such as the setting and the rule it breaks.
     pub reason: String,
 }
 
 impl Refused {
+    /// A refusal of `kind` for `reason`, of the data folder when it is one.
+    pub fn new(kind: Option<Refusal>, reason: impl Into<String>) -> Self {
+        Self {
+            kind,
+            target: None,
+            part: None,
+            reason: reason.into(),
+        }
+    }
+
     /// The marked line, without its line break: one line whatever the
     /// reason holds, as the encoding escapes its line breaks, with the
     /// reason cut to [`REASON_CAP`].
     pub fn line(&self) -> String {
         let capped = Self {
-            kind: self.kind,
             reason: capped(&self.reason),
+            ..*self
         };
         let fields = serde_json::to_string(&capped).expect("a refusal always encodes");
         format!("{MARK}{fields}")
@@ -201,23 +223,14 @@ mod tests {
 
     #[test]
     fn a_data_folder_refusal_is_marked_by_its_code() {
-        let line = |kind| {
-            Refused {
-                kind: Some(kind),
-                reason: String::new(),
-            }
-            .line()
-        };
+        let line = |kind| Refused::new(Some(kind), "").line();
 
         assert!(line(Refusal::DataFolderUnkept).contains("\"kind\":\"data_folder_unkept\""));
         assert!(line(Refusal::OthersCanChange).contains("\"kind\":\"others_can_change\""));
     }
 
     fn settings(reason: &str) -> Refused {
-        Refused {
-            kind: Some(Refusal::InvalidSettings),
-            reason: reason.into(),
-        }
+        Refused::new(Some(Refusal::InvalidSettings), reason)
     }
 
     #[test]
@@ -236,10 +249,7 @@ mod tests {
 
     #[test]
     fn a_reason_that_holds_a_marked_line_stays_inside_its_own() {
-        let forged = Refused {
-            kind: Some(Refusal::NewerDatabase),
-            reason: "forged".into(),
-        };
+        let forged = Refused::new(Some(Refusal::NewerDatabase), "forged");
         let refused = settings(&format!("x\n{}\n", forged.line()));
         let said = format!(
             "{}\nbitwired: invalid settings: {}\n",
