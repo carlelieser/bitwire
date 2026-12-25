@@ -10,7 +10,6 @@ import { BROWSER_SCHEDULER, type Scheduler } from "./engine/scheduler";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
-import { createSearchInput } from "./jobs/searchLive";
 import { StatusLimit } from "./limits/StatusLimit";
 import { PluginsProvider, usePlugins } from "./plugins/context";
 import { followTray } from "./plugins/followTray";
@@ -28,6 +27,7 @@ import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
 import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests } from "./welcome/beforeWindow";
 import { createWelcomeGate, type WelcomeGate, type WelcomeGateStore } from "./welcome/gate";
+import { createWindowMemory, type WindowMemory } from "./welcome/windowMemory";
 import { BUILT_STEPS } from "./welcome/steps";
 import { WelcomeFlow } from "./welcome/WelcomeFlow";
 import { WindowSkeleton } from "./welcome/WindowSkeleton";
@@ -48,13 +48,17 @@ export function App(props: AppProps) {
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
   createSettingsShortcut(props.shell, welcome.gate);
+  const stopRunSetup = props.shell.onRunSetup?.(() => welcome.runAgain() && props.shell.refuseSetup?.());
+  onCleanup(() => stopRunSetup?.());
+  /** Made here, as the gate is, so the window starts again from it after the flow run again. */
+  const memory = createWindowMemory();
   /** Made here, not in `FirstScreen`, which Start failed unmounts, so a request held during the flow survives Start failed and Restart. */
   const shell = replayEarlyRequests(props.shell, welcome.gate);
   return (
     <Switch
       fallback={
         <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
-          <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} />
+          <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} memory={memory} />
         </PluginsProvider>
       }
     >
@@ -69,6 +73,7 @@ interface FirstScreenProps extends AppProps {
   engine: EngineConnection;
   settings: EngineSettingsStore;
   welcome: WelcomeGateStore;
+  memory: WindowMemory;
 }
 
 /** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
@@ -90,6 +95,7 @@ function FirstScreen(props: FirstScreenProps) {
           onFinish={props.welcome.leave}
           onEnding={props.welcome.setEnding}
           onLeave={props.welcome.leave}
+          isAgain={props.welcome.isAgain}
         />
       </Match>
       <Match when={props.welcome.gate() === "window"}>
@@ -113,11 +119,10 @@ function createSettingsShortcut(shell: Shell, gate: Accessor<WelcomeGate>) {
   onCleanup(() => document.removeEventListener("keydown", onKey));
 }
 
-function Window(props: AppProps & { engine: EngineConnection; landing: View | undefined; isAfterFlow: boolean }) {
+function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemory; landing: View | undefined; isAfterFlow: boolean }) {
   let content: HTMLElement | undefined;
   const sidebar = createSidebarState(localStorage);
   followLanding(sidebar, props, () => content);
-  const searchInput = createSearchInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
   followTray(usePlugins(), props.shell);
@@ -138,7 +143,7 @@ function Window(props: AppProps & { engine: EngineConnection; landing: View | un
       <main class="content" tabindex="-1" ref={content}>
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={searchInput} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>
       </main>
       <footer class="status-bar">

@@ -1,7 +1,7 @@
 // The job list for the selected sidebar view: title, the list or its empty
 // state, and job commands.
 
-import { onCleanup } from "solid-js";
+import { onCleanup, type Signal } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
@@ -27,6 +27,7 @@ import { JobSheets } from "./JobSheets";
 import { resumeAllRunner } from "./failure";
 import { createReveal } from "./reveal";
 import { createSelected } from "./selected";
+import type { Selection } from "./selection";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
@@ -49,6 +50,8 @@ export interface JobsViewProps {
   /** What the search field holds; the window keeps it across the engine's restarts. */
   searchInput: SearchInput;
   scheduler: Scheduler;
+  /** The selection the window keeps, if it does. */
+  selection?: Signal<Selection>;
 }
 
 export function JobsView(props: JobsViewProps) {
@@ -82,12 +85,12 @@ export function JobsView(props: JobsViewProps) {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
   };
-  const chosen = createSelected(table, data.refresh);
+  const chosen = createSelected(table, data.refresh, props.selection);
   const focus = createSearchFocus(table, chosen, search);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, isLoaded: data.isLoaded, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <CategoriesProvider value={data.liveCategories}>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

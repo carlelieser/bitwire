@@ -89,7 +89,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | The add dialog after a lost reply (FEATURES "Add dialog"): send each row's add key, and send the call's rows again with the same keys, so a resend never adds a job twice; until then the alert says the connection closed and Download may add the call's rows again | The dialog's follow-up; the engine takes add keys since #226 (A-37) | v0.1 |
 | The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
-| Settings → General **Run setup again** and the re-run's finish (FEATURES F-5.1): not built; until they are, the flow cannot be run again and finishing never returns to the view the person was on | MVP build | MVP |
 | Welcome flow steps 4 and 5 (FEATURES F-5.1): not built; until they are, the flow shows without them | MVP build | MVP |
 | Welcome flow step 3, Browser integration (FEATURES F-5.1): not built; until it is, the flow shows without it | Browser extension | With the extension |
 | Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |

@@ -306,3 +306,23 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
 ## QA-SET-30: Plugins section
 
 - Tier: v0.2 (`FEATURES.md` §F-5.1 Settings: "**Plugins** (v0.2; Browse v0.3)"). NOT BUILT for the MVP by tier; scenarios are written when the tier is reached or when main says the section is current.
+- 2026-12-25: #250 put the section on main ahead of its tier. QA-SET-31 below covers what a person can reach with no plugin package. The rest of the section (the install review, a plugin's states in the list, turning one on and off, removing one, the permissions sheet, a plugin's settings tab) is NOT REACHABLE BY A PERSON: no sample package exists and one cannot be made without writing code (#417).
+
+## QA-SET-31: Settings → Plugins with nothing installed
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 by QA B for #250.
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Settings, Plugins: "**Install from file…**, which offers only `.bwx` files, installs nothing by itself: it reads the chosen package with `plugin.inspect` and opens the install review … A package Bitwire can't read shows "Couldn't install {file}: {reason}" under **Install from file…**".
+  - D2 `apps/ui/src/plugins/settings/PluginList.tsx` (#250): with no plugin the list says "No plugins installed." (FEATURES gives no sentence for the empty list).
+  - D3 `FEATURES.md` §F-5.1 Engine connection: "Engine stopped mid-session | … Restart after 1 s, 2 s, 4 s".
+- Steps:
+  1. Open Settings and choose **Plugins** — wait: the list, bound 15 s.
+     - Check 1.1 [D1, D2]: **Install from file…** shows, and the list reads "No plugins installed."
+  2. Click **Install from file…**; 4 s later read the section and take a picture of the screen (while the system's picker is open the window answers no WebDriver screenshot). Press `Esc`.
+     - Check 2.1 [D1]: the button was busy while the picker was open; after `Esc` it is usable, with no alert, no plugin and no dialog. The picker and the file type it offers ("Bitwire plugin") are read from the picture.
+  3. In the guest, make `~/Downloads/notes.bwx` holding the text "not a package". Click **Install from file…**; press `Ctrl+L` (the picker's location field), type the file's path, press `Enter` — wait: an alert under the button, bound 15 s.
+     - Check 3.1 [D1]: it starts "Couldn't install notes.bwx: "; no review opens and nothing is installed. The reason's words are recorded (#444).
+  4. End the engine with `pkill -x bitwired`; read the section each second for 6 s; wait, bound 60 s, until the list shows again.
+     - Check 4.1 [D3]: it does, Settings left open, and one engine runs whose pid is not the ended one's.
+- Goal: with nothing installed, the section says so, offers the one way to install, refuses a file that is no package in words, and survives the engine ending.
+- Not covered: `plugins.allow_sideload` false (the button hidden); everything that needs a package (#417).

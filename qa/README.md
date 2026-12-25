@@ -31,6 +31,7 @@ arm64 builds are exercised.
 | QA-ADD-02 | Add several links at once, with bad lines | C1 |
 | QA-ADD-03 | Adding a link that is already in the list | C1 |
 | QA-ADD-20 | One link given twice in an add, and duplicate answers that come late (Linux) | C2 |
+| QA-ADD-21 | The line beside an unavailable Download, and that it adds nothing (Linux) | C2 |
 | QA-CTL-01 | Pause and resume a download | C1 |
 | QA-RES-01 | Quit the app mid-download and start it again | C1 |
 | QA-RES-02 | The engine dies mid-download | C1 |
@@ -68,8 +69,10 @@ arm64 builds are exercised.
 | QA-SET-10 | Download through a manual proxy | C2 |
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |
+| QA-SET-31 | Settings → Plugins with nothing installed: the list, Install from file…, and the engine ending (Linux) | C2 |
 | QA-LSU-01 | The sidebar's numbers follow the engine | C2 |
 | QA-LSU-02 | More than 1,000 selected: five actions are disabled with a reason | C3 |
+| QA-LSU-03 | No failed-load banner is left after the engine ends or is held (Linux) | C2 |
 | QA-APP-10 | Opening Bitwire again brings its window forward (Linux) | C2 |
 | QA-APP-11 | A second start from the launcher hands its activation token on (Linux) | C3 |
 | QA-APP-12 | A link or file handed to a second start reaches the add dialog (Linux; evidence for #286) | C2 |

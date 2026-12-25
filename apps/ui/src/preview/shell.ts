@@ -27,6 +27,8 @@ export interface ShellDeps {
 }
 
 const CLIENT_SETTINGS = "client-settings";
+const SHOW_WELCOME = "show-welcome";
+const SETUP_REFUSED = "setup-refused";
 const NOT_CHECKED: UpdateStatus = { kind: "idle" };
 const FOLDER = "/Users/preview/Downloads/Chosen";
 const SET_ASIDE = "config.toml.bak";
@@ -38,6 +40,8 @@ export interface FakeShell {
   /** The tray, or a notification, asked for a view of the sidebar, or for a job, to be shown. */
   showView: (key: string) => void;
   showJob: (id: string) => void;
+  /** The settings window asked for the welcome flow to run again, as its **Run setup again** does. */
+  runSetup: () => void;
   /** Something outside the window sent text to the add dialog, as a drop on the Dock icon does. */
   sendToAdd: (text: string) => void;
   /** The clipboard monitor and the notification center. */
@@ -64,6 +68,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const addListeners = new Set<() => void>();
   const viewListeners = new Set<(key: string) => void>();
   const jobListeners = new Set<(id: string) => void>();
+  const setupListeners = new Set<() => void>();
   let waiting = deps.addText;
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
@@ -87,6 +92,19 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     ...desktop.shell,
     openSettings: async (section, trigger) => deps.openSettings(section, trigger),
     onShowSection: () => () => undefined,
+    runSetupAgain: async () => (record("runSetupAgain"), deps.channel.postMessage(SHOW_WELCOME)),
+    onRunSetup: (listener) => {
+      const hear = (event: Event) => (event as MessageEvent).data === SHOW_WELCOME && listener();
+      deps.channel.addEventListener("message", hear);
+      setupListeners.add(listener);
+      return () => (deps.channel.removeEventListener("message", hear), void setupListeners.delete(listener));
+    },
+    refuseSetup: () => deps.channel.postMessage(SETUP_REFUSED),
+    onSetupRefused: (listener) => {
+      const hear = (event: Event) => (event as MessageEvent).data === SETUP_REFUSED && listener();
+      deps.channel.addEventListener("message", hear);
+      return () => deps.channel.removeEventListener("message", hear);
+    },
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
     choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
     announceClientSettings: () => deps.channel.postMessage(CLIENT_SETTINGS),
@@ -130,5 +148,5 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     leftOverSettings: async () => deps.leftOver,
   };
   const showAdd = () => addListeners.forEach((listener) => listener());
-  return { shell, showAdd, showView: (key) => viewListeners.forEach((listener) => listener(key)), showJob: (id) => jobListeners.forEach((listener) => listener(id)), sendToAdd, desktop, tray };
+  return { shell, showAdd, showView: (key) => viewListeners.forEach((listener) => listener(key)), showJob: (id) => jobListeners.forEach((listener) => listener(id)), runSetup: () => setupListeners.forEach((listener) => listener()), sendToAdd, desktop, tray };
 }
