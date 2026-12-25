@@ -983,7 +983,6 @@ name = "bw-rpc-client"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
- "bw-private",
  "dirs",
  "libc",
  "rustix",

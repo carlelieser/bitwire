@@ -101,8 +101,11 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     engine.shutdown().await;
 }
 
+/// The engine works in the root folder, never the shell's, and the shell
+/// makes no folder: only the engine makes the data folder (ARCHITECTURE
+/// §9.1), which this stand-in never does.
 #[tokio::test]
-async fn the_engine_works_in_its_data_folder() {
+async fn the_engine_works_in_the_root_folder_and_the_shell_makes_no_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let script = dir.path().join("engine.sh");
     let worked_in = dir.path().join("worked-in");
@@ -116,6 +119,6 @@ async fn the_engine_works_in_its_data_folder() {
 
     assert!(stopped.is_err(), "the stand-in never listens");
     let worked_in = std::fs::read_to_string(&worked_in).expect("the stand-in ran");
-    let data_dir = data_dir.canonicalize().expect("the data folder exists");
-    assert_eq!(worked_in.trim_end(), data_dir.display().to_string());
+    assert_eq!(worked_in.trim_end(), "/");
+    assert!(!data_dir.exists(), "the shell made the data folder");
 }

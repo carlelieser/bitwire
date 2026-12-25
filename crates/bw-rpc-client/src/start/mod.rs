@@ -64,16 +64,15 @@ pub struct Launcher<'a> {
 }
 
 impl Launcher<'_> {
-    /// Starts the engine in the data folder, which it creates, so the
-    /// engine never holds the client's working folder, such as one on a
-    /// removable drive: nothing on its stdin and stdout, its stderr kept
-    /// for the client to read why it did not start, and nothing else of
-    /// this process's open files or pipes.
+    /// Starts the engine, which makes and checks the data folder: the
+    /// client makes no folder, as only the engine makes the data folder
+    /// (ARCHITECTURE §9.1). The engine works in a folder that is always
+    /// there and never the client's, so it never holds the client's working
+    /// folder, such as one on a removable drive: the root folder on Unix,
+    /// the user's temporary folder on Windows. Nothing on its stdin and
+    /// stdout, its stderr kept for the client to read why it did not start,
+    /// and nothing else of this process's open files or pipes.
     pub fn spawn(&self) -> Result<Started, StartError> {
-        bw_private::create_dir_private(self.data).map_err(|error| StartError::DataFolder {
-            folder: self.data.to_owned(),
-            error,
-        })?;
         let spawned = process::spawn(self);
         let (process, stderr) =
             spawned.map_err(|error| StartError::spawning(self.program.to_owned(), error))?;
