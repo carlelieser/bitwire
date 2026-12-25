@@ -3,13 +3,14 @@
 
 import { render, screen } from "@solidjs/testing-library";
 import type { JSX } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { AddWindow } from "../add/AddWindow";
 import { toasts } from "../components/toasts";
 import { LimitWindow } from "../limits/LimitWindow";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
+import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { useBrowserFocus } from "../testing/browserFocus";
@@ -20,6 +21,13 @@ useBrowserFocus();
 afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 
 const NOW = 1_800_000_000;
+
+/** The preview's shell, which has the whole of the shell's shape, with the text waiting for the add window. */
+function fakeShell(addText: string): Shell {
+  const scenario = SCENARIOS["request-options"];
+  const channel = new BroadcastChannel("banner-focus-small");
+  return createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText, updateResult: scenario.updateResult, openSettings: () => undefined }, []).shell;
+}
 
 /** A small window over an engine that goes away when `drop` is called and answers Restart engine. */
 async function openDropped(scenario: keyof typeof SCENARIOS, window: (transport: EngineTransport) => JSX.Element) {
@@ -46,7 +54,7 @@ async function pressRestartFromDisabled(window: { drop: () => Promise<void> }, n
 
 describe("focus when the banner goes in the Custom speed limit window", () => {
   it("goes to the number field, not the first thing that can take focus (P-145)", async () => {
-    const shell = { closeLimitWindow: vi.fn(async () => undefined) } as unknown as Shell;
+    const shell = fakeShell("");
     const window = await openDropped("limit-custom", (transport) => <LimitWindow transport={transport} shell={shell} />);
 
     await pressRestartFromDisabled(window, "Cancel");
@@ -57,16 +65,7 @@ describe("focus when the banner goes in the Custom speed limit window", () => {
 
 describe("focus when the banner goes in the add window", () => {
   it("goes to the links field, not the first thing that can take focus (P-145)", async () => {
-    const shell = {
-      onAddDownload: () => () => undefined,
-      takeAddText: async () => ({ text: "https://files.example/new.iso", isFromStart: false }),
-      onStartRefused: () => () => undefined,
-      onStartEmpty: () => () => undefined,
-      onStartNotUnicode: () => () => undefined,
-      closeAddWindow: vi.fn(async () => undefined),
-      notifyAdded: vi.fn(),
-      chooseFolder: async () => null,
-    } as unknown as Shell;
+    const shell = fakeShell("https://files.example/new.iso");
     const window = await openDropped("request-options", (transport) => <AddWindow transport={transport} shell={shell} />);
 
     await pressRestartFromDisabled(window, "Cancel");
