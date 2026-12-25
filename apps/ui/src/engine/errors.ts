@@ -49,14 +49,27 @@ function linkText(failure: LinkFailure): string {
   }
 }
 
+/** The connection a failed call was sent on, as the shell numbers them (ARCHITECTURE §10.1). */
+export interface SentOn {
+  generation: number;
+  /** The window has heard of a newer connection: the call was lost with its own, and says nothing of the one the window has now. */
+  isStale: boolean;
+}
+
+const UNNUMBERED: SentOn = { generation: 0, isStale: false };
+
 /** The call never reached the engine, or its answer never came back. */
 export class LinkError extends Error {
   readonly failure: LinkFailure;
+  readonly generation: number;
+  readonly isStale: boolean;
 
-  constructor(failure: LinkFailure) {
+  constructor(failure: LinkFailure, sentOn: SentOn = UNNUMBERED) {
     super(linkText(failure));
     this.name = "LinkError";
     this.failure = failure;
+    this.generation = sentOn.generation;
+    this.isStale = sentOn.isStale;
   }
 }
 
@@ -86,21 +99,29 @@ function isLinkFailure(value: unknown): value is LinkFailure {
   return kind === "notConnected" || hasCause || isTooLarge(value);
 }
 
+/** The generation the shell says the call was sent on, `newest` when it says none, and whether a newer one is known. */
+function sentOn(rejection: unknown, newest: number): SentOn {
+  const told = field(rejection, "generation");
+  const generation = typeof told === "number" ? told : newest;
+  return { generation, isStale: generation < newest };
+}
+
 /**
- * The error a rejected `engine_call` stands for. Text and errors from Tauri
- * itself are passed on as they are; any other value is a reply that made no sense.
+ * The error a rejected `engine_call` stands for, given the newest connection
+ * the window has heard of. Text and errors from Tauri itself are passed on as
+ * they are; any other value is a reply that made no sense.
  */
-export function callError(rejection: unknown): unknown {
+export function callError(rejection: unknown, newest = 0): unknown {
   if (isEngineFailure(rejection)) {
     return new EngineError(rejection.error);
   }
   if (isLinkFailure(rejection)) {
-    return new LinkError(rejection);
+    return new LinkError(rejection, sentOn(rejection, newest));
   }
   if (typeof rejection === "string" || rejection instanceof Error) {
     return rejection;
   }
-  return new LinkError({ kind: "badReply", cause: String(JSON.stringify(rejection)) });
+  return new LinkError({ kind: "badReply", cause: String(JSON.stringify(rejection)) }, sentOn(rejection, newest));
 }
 
 /** The engine's error data, when `error` is a refusal by the engine. */
