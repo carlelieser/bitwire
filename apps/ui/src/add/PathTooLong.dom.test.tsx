@@ -10,7 +10,7 @@ import { MAX_DIRECTORY_BYTES } from "../preview/fakePaths";
 import { NEARLY_TOO_LONG } from "../preview/longPathJobs";
 import { fakeApi } from "../request/fakeApi";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 import type { AddedJobs } from "./submit";
 import { NAME_DELAY_MS } from "./namePreview";
@@ -46,7 +46,7 @@ describe("a row whose category's folder would be too long", () => {
     expect(folderMessage()?.textContent).toBe("The Deep archives category's folder path would be too long, so this saves to /Users/preview/Downloads.");
     expect(folderMessage()?.dataset["severity"]).toBe("info");
     expect(folder().placeholder).toBe("/Users/preview/Downloads");
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     await user.click(download());
     await settleReads();
 
@@ -66,7 +66,7 @@ describe("a row whose folder and name together would be too long", () => {
     expect(folderMessage()?.getAttribute("role")).toBe("alert");
     expect(folder().getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("1 row needs a change before Download.")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 
   it("lets Download go once the folder is edited", async () => {
@@ -76,7 +76,7 @@ describe("a row whose folder and name together would be too long", () => {
 
     paste("/Users/preview/Elsewhere");
 
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     expect(statuses().join(" ")).not.toContain(PATH_TOO_LONG);
     expect(folderMessage()?.textContent).not.toBe(PATH_TOO_LONG_REASON);
   });
@@ -88,7 +88,7 @@ describe("a row whose folder and name together would be too long", () => {
 
     await user.type(screen.getByLabelText("Name"), "r.pdf");
 
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
   });
 
   it("marks the row in the window's words when the add refuses it, never the engine's", async () => {
@@ -101,7 +101,7 @@ describe("a row whose folder and name together would be too long", () => {
     expect(statuses().join(" ")).toContain(PATH_TOO_LONG);
     expect(document.body.textContent).not.toContain("bytes, more than");
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 });
 
@@ -122,7 +122,7 @@ describe("rows of which one has a path too long", () => {
     await user.click(screen.getByRole("button", { name: "Show next" }));
     expect(document.activeElement).toBe(longRow);
     await user.click(longRow);
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     await user.click(download());
     await settleReads();
 

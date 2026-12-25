@@ -37,6 +37,8 @@ has decided yet.
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Torrents on main: the adapter's part store meeting the store contract; until then `job.add` refuses torrent and magnet inputs | Store-contract PR after #188 | v0.3 |
 | A torrent's finished files are compared at join and rechecked before serving (A-93 f11) | The seeding PR | v0.3 |
+| No release enables torrent downloads until PR-2b (finalize, trash, discard, removal and journal replay relative to the folder handle, A-70) has merged. | PR-2b | Before torrent downloads ship |
+| A folder inside a torrent's folder marked at its rows (P-36 per-row marks): each row it applies to reads "Folder refused" with "See Folder", and a row whose own folder it is opens its Advanced section | Follow-up after #200 | v0.3 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
@@ -65,7 +67,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| The CLI's commands other than `config`, `ls`, and `show` (F-5.2): `add`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
+| The CLI's commands other than `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` (F-5.2): `add`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
 
 ## Settings
 
@@ -171,6 +173,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] A `link` + `unlink` finalize interrupted between the two on Windows: the name counts as taken there, since the standard library has no file index to tell it is the part's own; Windows finalizes with `MoveFileExW`, so only a forced link mover reaches it
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 - [ ] The tray's **Speed limit** submenu and its **Custom…** window in the running desktop app on every OS: the menu's entries, checks, and actions are tested on the shell's types and its handler on Tauri's mock runtime against a real engine, and the window's page was rendered in the browser preview; QA read the real tray menu on one Linux guest (arm64), with its Speed limit entries, but no run clicked an entry, saw a check, saw the check move, or opened the Custom… window; on macOS the debug app started and ran, but its menu bar item could not be opened because screen control was not approved; so the native menu (a check that follows a click, the refresh while the menu is open) and the real window (size, place, focus, in front) were not seen on any system
+- [ ] The fs adapter's Windows link cases (junctions, file symlinks) have not run on Windows; QA verifies them on the Windows VM.
+- [ ] The fs adapter's Windows link count of a reopened part (`nNumberOfLinks` from `GetFileInformationByHandle`, A-70): written for Windows and never run there; QA verifies a hard-linked part is refused on the Windows VM
 - [ ] The `libtorrent` feature's C++ on Windows and Linux: libtorrent and the bridge were compiled, linked, and tested on macOS (arm64, Apple clang) only; the MSVC flags, the Windows definitions and system libraries, and a GCC or Clang build on Linux were written from libtorrent's CMake build and never compiled
 - [ ] The libtorrent session against other clients: transfers were tested only between two of its own sessions on 127.0.0.1; no Transmission or qBittorrent peer was run, as neither is installed where it was built
 - [ ] The libtorrent session in a real swarm: no public torrent, DHT, LSD, or peer behind NAT was used; every test joins a swarm of local sessions with discovery off

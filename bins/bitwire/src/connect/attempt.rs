@@ -9,7 +9,6 @@ use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, ClientError, location, read_token};
 
 use super::session::{Session, timed_out};
-use crate::exit;
 use crate::failure::Failure;
 
 /// How long a connection and the hello on it, then each call, may take.
@@ -47,7 +46,7 @@ pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Sessi
             Err(Missed::Refused(endpoint))
         }
         Ok(Err(ClientError::Io(_))) => Err(Missed::Gone),
-        Ok(Err(error)) => Err(Missed::Failed(error.into())),
+        Ok(Err(error)) => Err(Missed::Failed(Failure::at_hello(&error))),
         Err(_) => Err(Missed::Failed(silent(&endpoint, deadlines.connect))),
     }
 }
@@ -82,7 +81,7 @@ pub(super) fn shown(endpoint: &Endpoint) -> String {
 
 fn unreachable(endpoint: &Endpoint, error: &io::Error) -> Failure {
     let message = format!("Bitwire can't reach the engine at {}: {error}", shown(endpoint));
-    Failure::new(exit::ENGINE_UNAVAILABLE, message)
+    Failure::unreachable(message)
 }
 
 fn silent(endpoint: &Endpoint, within: Duration) -> Failure {
@@ -95,5 +94,5 @@ fn unreadable_token(data_dir: &std::path::Path, error: &io::Error) -> Failure {
         "Bitwire can't read the engine's access token {}: {error}",
         token.display()
     );
-    Failure::new(exit::ENGINE_UNAVAILABLE, message).hint("run bitwire as the user the engine runs as.")
+    Failure::unreachable(message).hint("run bitwire as the user the engine runs as.")
 }

@@ -4,7 +4,7 @@
 
 use crate::support::{Running, Setup};
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{PauseReason, State};
+use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, StateWrite};
 use serde_json::Value;
@@ -57,6 +57,14 @@ async fn engine() -> Running {
             },
         )),
         StateWrite::put_job(job(3, "gamma.iso", State::Complete)),
+        StateWrite::put_job(job(
+            4,
+            "delta.iso",
+            State::Failed(Failure {
+                kind: JobErrorKind::Network,
+                failed_step: None,
+            }),
+        )),
     ];
     Running::start_with(Setup::default(), writes).await
 }
@@ -103,4 +111,105 @@ async fn show_resolves_a_printed_prefix_and_prints_its_job() {
         "{}",
         shown.out
     );
+}
+
+fn short(n: u64) -> String {
+    id_of(n)[..8].to_owned()
+}
+
+#[tokio::test]
+async fn pause_resume_and_retry_change_the_real_engines_jobs() {
+    let server = engine().await;
+
+    let paused = server.bitwire(&["pause", &short(1)]).await;
+    let resumed = server.bitwire(&["resume", &short(2)]).await;
+    let retried = server.bitwire(&["retry", &short(4)]).await;
+
+    assert_eq!(
+        paused.out,
+        format!("Paused {} alpha.iso\n", short(1)),
+        "{}",
+        paused.err
+    );
+    assert_eq!(
+        resumed.out,
+        format!("Resumed {} beta.iso\n", short(2)),
+        "{}",
+        resumed.err
+    );
+    assert_eq!(
+        retried.out,
+        format!("Retried {} delta.iso\n", short(4)),
+        "{}",
+        retried.err
+    );
+    let listed = server.bitwire(&["ls", "--state", "paused"]).await;
+    assert!(listed.out.contains("alpha.iso"), "{}", listed.out);
+    assert!(!listed.out.contains("beta.iso"), "{}", listed.out);
+}
+
+#[tokio::test]
+async fn rm_removes_finished_and_unfinished_jobs_from_the_real_engine() {
+    let server = engine().await;
+
+    let finished = server.bitwire(&["rm", &short(3), "--yes"]).await;
+    let refused = server.bitwire(&["rm", &short(1), "--yes"]).await;
+    let cancelled = server.bitwire(&["rm", &short(1), "--cancel", "--yes"]).await;
+
+    assert_eq!(
+        finished.out,
+        format!("Removed {} gamma.iso\n", short(3)),
+        "{}",
+        finished.err
+    );
+    assert_eq!(refused.code, 2, "{}", refused.err);
+    assert_eq!(
+        cancelled.out,
+        format!("Removed {} alpha.iso\n", short(1)),
+        "{}",
+        cancelled.err
+    );
+    let listed = server.bitwire(&["ls", "--all"]).await;
+    assert!(!listed.out.contains("gamma.iso"), "{}", listed.out);
+    assert!(!listed.out.contains("alpha.iso"), "{}", listed.out);
+    assert!(listed.out.contains("beta.iso"), "{}", listed.out);
+}
+
+#[tokio::test]
+async fn mv_moves_a_job_to_another_queue_of_the_real_engine() {
+    let server = engine().await;
+
+    let moved = server.bitwire(&["mv", &short(1), "--queue", "default"]).await;
+
+    assert_eq!(
+        moved.out,
+        format!("Moved {} alpha.iso\n", short(1)),
+        "{}",
+        moved.err
+    );
+    let listed = server.bitwire(&["ls", "--queue", "default"]).await;
+    assert!(listed.out.contains("alpha.iso"), "{}", listed.out);
+}
+
+#[tokio::test]
+async fn limit_sets_shows_and_clears_the_real_engines_limits() {
+    let server = engine().await;
+
+    let set = server.bitwire(&["limit", "5M"]).await;
+    let queue = server.bitwire(&["limit", "512Ki", "--queue", "night"]).await;
+    let shown = server.bitwire(&["limit"]).await;
+    let off = server.bitwire(&["limit", "off"]).await;
+    let refused = server.bitwire(&["limit", "10B"]).await;
+
+    assert_eq!(set.out, "Limit set to 4.8 MiB/s\n", "{}", set.err);
+    assert_eq!(
+        queue.out, "Limit of queue Night set to 512.0 KiB/s\n",
+        "{}",
+        queue.err
+    );
+    assert!(shown.out.contains("all downloads  4.8 MiB/s"), "{}", shown.out);
+    assert!(shown.out.contains("queue Night    512.0 KiB/s"), "{}", shown.out);
+    assert_eq!(off.out, "Limit removed\n", "{}", off.err);
+    assert_eq!(refused.code, 2, "{}", refused.err);
+    assert!(refused.err.starts_with("error: "), "{}", refused.err);
 }

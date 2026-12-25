@@ -97,6 +97,17 @@ describe("createLiveCounts", () => {
     expect(live.reads).toEqual([0]);
   });
 
+  it("reads 150 ms after the engine asks for a fresh read, as it does when the connection returns", async () => {
+    const live = await started();
+
+    live.emit({ method: "events.resync", params: { seq: 1 } });
+    await live.pass(149);
+    expect(live.reads).toEqual([]);
+    await live.pass(1);
+
+    expect(live.reads).toEqual([0]);
+  });
+
   it("answers a burst of 1,000 events at one instant with one read, 150 ms after the last", async () => {
     const live = await started();
     live.engine.total = 1000;

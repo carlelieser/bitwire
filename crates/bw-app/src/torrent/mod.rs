@@ -12,5 +12,5 @@ pub(crate) use add::{TorrentRow, magnet_row};
 pub(crate) use announce::Announcing;
 pub use announce::{TrackerOutcome, TrackerView};
 pub use refusal::TorrentRefusal;
-pub(crate) use run::{TorrentData, data_of, store_bound};
+pub(crate) use run::{PartPlace, TorrentData, data_of, store_bound};
 pub(crate) use same::{hashes_of, is_same_input};
