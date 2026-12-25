@@ -10,7 +10,7 @@ use bitwire_desktop::{on_second_start, on_window_event, run_setup_again, setting
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use super::fakes::{FakeActivator, START, Told, app, app_on, arguments, asked_anew, attention, presented};
+use super::fakes::{FakeActivator, START, Told, app, app_on, app_without_windows, arguments, asked_anew, attention, presented};
 use crate::clock::ManualClock;
 
 #[test]
@@ -186,8 +186,7 @@ fn running_setup_again_raises_the_hidden_main_window_and_only_it_hears_the_flow_
 #[test]
 fn running_setup_again_fails_when_there_is_no_main_window() {
     let activator = Arc::new(FakeActivator::default());
-    let app = app(&activator);
-    app.get_webview_window("main").expect("main window").destroy().expect("destroy");
+    let app = app_without_windows(&activator, &Arc::new(ManualClock::new()));
 
     let outcome = run_setup_again(app.handle(), &Activation::by(Trigger::Menu));
 
