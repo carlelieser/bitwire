@@ -43,3 +43,11 @@ pub struct Connections {
     /// Body bytes of every response, handed to their connections so far.
     pub body_bytes: u64,
 }
+
+/// What the server sent for one path: its body bytes, and when each
+/// request for it came, since the server started on its clock.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SourceCount {
+    pub bytes: u64,
+    pub attempts: Vec<std::time::Duration>,
+}
