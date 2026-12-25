@@ -3241,11 +3241,18 @@ deltas rather than full snapshots:
   client, never when it failed. A call made while no session is open fails
   `notConnected` at once, as before, with the generation of the last
   connection opened (0 before the first); one made while a session opens
-  waits for it and is sent on it. A new connection is announced only once
-  every call sent on an older one has failed: one whose connection broke
-  with that connection's `closed` cause, and one still waiting for its
-  reply as `closed` with the cause `connection aborted`, though the engine
-  may have carried it out. The UI may see a reconnection before a failure of a call sent on the old connection; both carry the connection's generation.
+  waits for it and is sent on it. A generation ends, and its pending calls
+  are rejected, only when its connection has actually closed; a live
+  connection's calls are never cancelled. So Restart to update with nothing
+  to install (no update kept, or a damaged one) keeps the session, its
+  generation, and the calls out on it: the engine was never stopped. Every
+  other new connection follows an engine that stopped or a connection that
+  broke. A new connection is announced only once every call sent on an older
+  one has failed: one whose connection broke with that connection's `closed`
+  cause, and one still waiting for its reply as `closed` with the cause
+  `connection aborted`, though the engine may have carried it out.
+  The UI may see a reconnection before a failure of a call sent on the old
+  connection; both carry the connection's generation.
   Each window's transport keeps the newest generation it has been told of,
   by an answer or a change, never an older one after it, and a `LinkError`
   of a call sent on an older one is stale (`isStale`): lost with that
@@ -3255,7 +3262,8 @@ deltas rather than full snapshots:
   ask is out on an older connection, unless a newer ask for that row is
   out, and an ask on an older connection settles neither the alert nor its
   retry; the job list loads again at once, showing no failure, when a load
-  fails stale.
+  fails stale; and the Settings window, which a reconnection does not
+  remount, shows no failure of a settings load that fails stale.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
