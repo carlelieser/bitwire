@@ -50,10 +50,12 @@ impl Switch {
 /// known to be fatal writes once for each place in the source it comes
 /// from in this run, at most [`NOT_FATAL_PER_RUN`] in all, and a fatal one
 /// unless its folder cannot be written. It holds this run's lock in that
-/// folder from now on ([`Reports::hold_run`]); a process that cannot hold
-/// it writes no report. A process that exits cleanly calls [`end_runs`]
-/// as it does. The hook it replaces runs after it, so the panic is still
-/// written to stderr as before.
+/// folder from now on when the data folder passes this process's own check
+/// ([`Reports::hold_run`]); until a later hold passes, reports wait in
+/// memory, and a process that never holds the lock writes none, so a fatal
+/// crash before then loses what waited. A process that exits cleanly calls
+/// [`end_runs`] as it does. The hook it replaces runs after it, so the
+/// panic is still written to stderr as before.
 pub fn install(reports: Reports, process: Process, wall: Wall) -> Switch {
     let switch = Switch::default();
     // A folder the lock cannot be held in is one no report is written to.

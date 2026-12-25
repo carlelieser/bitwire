@@ -1,10 +1,10 @@
 // Which of several reads of one thing, begun one after another, may still say
-// something: an answer older than one already used, and a failure older than
-// an answer, are stale.
+// something: a reply is stale once a newer read has concluded, by answering or
+// by failing. While a newer read is still out, an older answer is the best data so far.
 
 export class ReadOrder {
   private started = 0;
-  private answered = 0;
+  private concluded = 0;
 
   /** A read begins; returns its number. */
   begin(): number {
@@ -12,17 +12,21 @@ export class ReadOrder {
     return this.started;
   }
 
-  /** The read answered: true if nothing newer has answered, so its answer is the one to use. */
+  /** The read answered: true if no newer read has concluded, so its answer is the one to use. */
   answers(read: number): boolean {
-    if (read <= this.answered) {
-      return false;
-    }
-    this.answered = read;
-    return true;
+    return this.conclude(read);
   }
 
-  /** The read failed: true if no newer read has answered. */
+  /** The read failed: true if no newer read has concluded, so its failure is the one to show. */
   fails(read: number): boolean {
-    return read > this.answered;
+    return this.conclude(read);
+  }
+
+  private conclude(read: number): boolean {
+    if (read <= this.concluded) {
+      return false;
+    }
+    this.concluded = read;
+    return true;
   }
 }

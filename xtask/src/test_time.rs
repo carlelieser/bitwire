@@ -1,13 +1,15 @@
 //! Test code waits on events, never on the real clock (CONTRIBUTING.md,
 //! "Tests"). Finds real sleeps and real clock reads in test code, Tokio
 //! timers in test files whose tests do not pause time, and Tokio timers in
-//! paused tests over real sockets.
+//! paused tests over real sockets. A clock read on a line marked as a
+//! hang guard is accepted, up to the workspace's cap (`hang_guard`).
 
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::hang_guard;
 use crate::library_time;
 use crate::paused_sockets;
 use crate::settling;
@@ -69,6 +71,7 @@ impl fmt::Display for Finding {
 /// Every finding under `root`, by path and line.
 pub fn check(root: &Path) -> io::Result<Vec<Finding>> {
     let mut findings = Vec::new();
+    let mut guards = Vec::new();
     for path in rust_files(root)? {
         let relative = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
         if is_allowed(&relative) {
@@ -78,8 +81,11 @@ pub fn check(root: &Path) -> io::Result<Vec<Finding>> {
         let Some(first) = first_test_line(&relative, &text) else {
             continue;
         };
+        let marked = hang_guard::marked_lines(&text, first);
+        guards.extend(marked.map(|line| (relative.clone(), line)));
         findings.extend(check_file(&relative, &text, first));
     }
+    findings.extend(hang_guard::past_cap(guards));
     findings.sort_by(|left, right| (&left.path, left.line).cmp(&(&right.path, right.line)));
     Ok(findings)
 }
@@ -112,7 +118,8 @@ fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
     let has_real_time_test = has_unpaused_tokio_test(text);
     let lines = text.lines().enumerate().skip(first);
     let code = lines.filter(|(_, line)| !line.trim_start().starts_with("//"));
-    let mut findings: Vec<Finding> = code
+    let unguarded = code.filter(|(_, line)| !hang_guard::is_marked(line));
+    let mut findings: Vec<Finding> = unguarded
         .filter_map(|(index, line)| {
             let why = why_real_time(line, is_tokio_instant, has_real_time_test)?;
             Some(Finding {

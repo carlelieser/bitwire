@@ -4,6 +4,8 @@
 import { createMemo, createSignal } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";
+import { createFolderPick } from "../../folderPick";
+import type { FolderPicker } from "../../shell";
 import type { SaveTarget } from "./editor";
 import { type CategoryDraft, draftOf, draftProblems } from "./model";
 import type { Problem } from "./problems";
@@ -25,7 +27,7 @@ export interface CategorySheetProps {
   save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
   /** The person changed a field, so what the engine refused no longer stands. */
   onEdit: () => void;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   onClose: () => void;
 }
 
@@ -35,21 +37,24 @@ export function createSheetState(props: CategorySheetProps) {
   const [tagProblem, setTagProblem] = createSignal<string>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.items.filter((item) => item.id !== props.item?.id);
-  const local = createMemo(() => draftProblems(draft(), others(), navigator.platform));
+  const local = createMemo(() => draftProblems(draft(), others()));
   const id = () => props.item?.id ?? newCategoryId(draft().name.trim(), new Set(props.items.map((item) => item.id)));
   const target = (): SaveTarget => ({ list: props.item?.isBuiltin === true ? "builtin" : "user", id: id(), isNew: props.item === undefined });
-  const { engineProblem, wholeProblem, otherProblem } = sheetProblems(() => props.problems, id);
+  const { engineProblem, wholeProblem, isWholeUnknown, otherProblem } = sheetProblems(() => props.problems, id);
+  const pick = createFolderPick("settings-folder-not-unicode");
   const edit = (change: Partial<CategoryDraft>) => {
     props.onEdit();
     setTagProblem(undefined);
+    "folder" in change && pick.clear();
     setDraft({ ...draft(), ...change });
   };
+  const chooseFolder = () => pick.choose(props.chooseFolder, draft().folder, (folder) => edit({ folder }));
   const editTags = (words: string[]) => {
     const tags = applyTags(words);
     edit({ extensions: tags.extensions });
     setTagProblem(tags.problem);
   };
-  const shown = (field: "name" | "folder") => (draft()[field] === initial[field] ? undefined : local()[field]);
+  const shown = (field: "name") => (draft()[field] === initial[field] ? undefined : local()[field]);
   const canSave = () => Object.keys(local()).length === 0 && !isSaving() && props.isReadOnly !== true;
   const submit = async () => {
     if (!canSave()) {
@@ -64,7 +69,7 @@ export function createSheetState(props: CategorySheetProps) {
       setSaving(false);
     }
   };
-  return { isReadOnly: () => props.isReadOnly === true, draft, edit, editTags, tagProblem, shown, engineProblem, wholeProblem, otherProblem, others, canSave, submit };
+  return { isReadOnly: () => props.isReadOnly === true, draft, edit, chooseFolder, pickProblem: pick.problem, editTags, tagProblem, shown, engineProblem, wholeProblem, isWholeUnknown, otherProblem, others, canSave, submit };
 }
 
 export type SheetState = ReturnType<typeof createSheetState>;

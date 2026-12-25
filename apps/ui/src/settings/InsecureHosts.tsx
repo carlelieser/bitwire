@@ -6,6 +6,7 @@ import { For, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert } from "../components";
 import { isComposingKey } from "../components/composition";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
 import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, RISK } from "./hosts";
 import { Row } from "./Row";
@@ -30,8 +31,10 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
             body={`Bitwire won't check ${host}'s certificate. Downloads from it aren't protected against tampering.`}
             keep="Cancel"
             confirm="Skip checks"
+            busy={message("settings-skipping")}
+            isHeld={true}
             onClose={editor.cancel}
-            onConfirm={() => void editor.add(host)}
+            onConfirm={() => editor.add(host)}
           />
         )}
       </Show>

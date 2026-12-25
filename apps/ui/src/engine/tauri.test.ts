@@ -48,4 +48,47 @@ describe("TauriTransport.listen", () => {
     heard.get("engine-state")?.({ payload: { kind: "connected", info } });
     expect(received).toEqual(["job.added", "events.resync"]);
   });
+
+  it("numbers the resync it makes up from 0, as the new connection's changes count from 1 (#437)", () => {
+    const received: unknown[] = [];
+    new TauriTransport().listen((notification) => notification.method === "events.resync" && received.push(notification.params));
+
+    heard.get("engine-state")?.({ payload: { kind: "connected", info } });
+
+    expect(received).toEqual([{ seq: 0 }]);
+  });
+});
+
+describe("TauriTransport and the connection's generation", () => {
+  const info = (generation: number) => ({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [], generation });
+  const connected = (generation: number) => heard.get("engine-state")?.({ payload: { kind: "connected", info: info(generation) } });
+  const closedOn = (generation: number) => ({ kind: "closed", cause: "early eof", generation });
+
+  it("marks a failure of a call sent on an older connection than the window heard of as stale, with the generation it was sent on", async () => {
+    const transport = new TauriTransport();
+    connected(2);
+    invoke.mockRejectedValueOnce(closedOn(1));
+
+    await expect(transport.call("job.list")).rejects.toMatchObject({ failure: { kind: "closed" }, generation: 1, isStale: true });
+    expect(transport.generation()).toBe(2);
+  });
+
+  it("does not mark a failure on the newest connection the window heard of as stale", async () => {
+    const transport = new TauriTransport();
+    connected(1);
+    invoke.mockRejectedValueOnce(closedOn(1));
+
+    await expect(transport.call("job.list")).rejects.toMatchObject({ generation: 1, isStale: false });
+  });
+
+  it("takes the generation from a connect's answer too, and never back to an older one", async () => {
+    const transport = new TauriTransport();
+    invoke.mockResolvedValueOnce(info(3));
+    await transport.connect();
+    connected(2);
+    invoke.mockRejectedValueOnce(closedOn(2));
+
+    await expect(transport.call("job.list")).rejects.toMatchObject({ generation: 2, isStale: true });
+    expect(transport.generation()).toBe(3);
+  });
 });

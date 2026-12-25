@@ -2,15 +2,16 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
+import type { EngineApi, JobMoveParams, JobsResult } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
 import { allGoneText, isWithinCap, readFailedText, showOverCap } from "./byId";
 import type { JobReader } from "./reader";
 import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast } from "./removal";
-import { chunks, removeChunked, sendRuns } from "./chunked";
+import { chunks, removeChunked, type Sent, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
+import { failedActionToast, lostRunToast, type NameOf, showIfAny } from "./unknownOutcome";
 
 export type FileAction = "open" | "reveal";
 
@@ -50,9 +51,13 @@ export function fileReader(reader: Pick<JobReader, "existing">, shell: Shell, qu
   };
 }
 
-/** Cancels the unfinished jobs and removes the finished ones as the person chose. */
+/**
+ * Cancels the unfinished jobs and removes the finished ones as the person chose. Answers why the engine refused the first call it refused, for the
+ * question to show; a call whose outcome is unknown shows its P-122 warning as a toast and is no refusal.
+ */
 export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
+  return async (plan: RemovalPlan, checked: ReadonlySet<string>): Promise<string | undefined> => {
+    let refusal: string | undefined;
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
         const result = await removeChunked(api, params);
@@ -64,13 +69,26 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
           queue.show(removedToast(api, message, result.undo, queue));
         }
         showSkipped(queue, isFinished ? "remove" : "cancel", result, params.ids?.length ?? 0);
+        showIfAny(queue, lostRunToast(result.lost, { done: "removed", nameOf: namesIn(plan) }));
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
-        queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
+        const unknown = failedActionToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
+        if (unknown === undefined) {
+          refusal ??= `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}`;
+        } else {
+          queue.show(unknown);
+        }
       }
     }
+    return refusal;
   };
+}
+
+/** The names of the jobs a removal is about, by id. */
+function namesIn(plan: RemovalPlan): NameOf {
+  const names = new Map([...plan.finished, ...plan.unfinished].map((row) => [row.job.id, row.job.name]));
+  return (id) => names.get(id);
 }
 
 export type MoveAction = "moveTop" | "moveBottom" | "moveToQueue";
@@ -87,22 +105,31 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
+/** Where a move tells of a failure, and the names of the jobs it moves, for one whose outcome is unknown. */
+export interface MoveReport {
+  queue?: ToastQueue;
+  nameOf?: NameOf | undefined;
+}
+
 /** Sends `job.move`, in several calls when one takes too few ids: to the top, the last run goes first, so the runs keep their order; a refusal shows as a toast. */
-export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
+export async function sendMove(api: EngineApi, params: JobMoveParams, report: MoveReport = {}): Promise<void> {
+  const queue = report.queue ?? toasts;
   try {
     const ids = params.ids ?? [];
     const runs = params.ids === undefined ? [] : chunks(ids);
     const ordered = params.to === "top" ? runs.reverse() : runs;
-    const moved = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
+    const moved: Sent<JobsResult> = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
     showSkipped(queue, "move", moved, ids.length);
+    showIfAny(queue, lostRunToast(moved.lost, { done: "moved", nameOf: report.nameOf }));
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;
-    queue.show({ message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
+    const unknown = failedActionToast(error, { done: "moved", ids: params.ids ?? [], nameOf: report.nameOf });
+    queue.show(unknown ?? { message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
   }
 }
 
 /** Moves the jobs; a failure shows as a toast. */
-export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), queue);
+export function moveRunner(api: EngineApi, report: MoveReport = {}) {
+  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), report);
 }

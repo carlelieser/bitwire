@@ -59,8 +59,18 @@ pub fn will_fail(policy: ConflictPolicy) -> NamePreview {
 }
 
 pub fn named(name: &str) -> NewJob {
+    named_of(URL, name)
+}
+
+/// As `named`, for row `position` of an add: its link differs from every
+/// other row's, as one add makes one download of a link.
+pub fn named_at(position: usize, name: &str) -> NewJob {
+    named_of(&format!("{URL}?row={position}"), name)
+}
+
+fn named_of(url: &str, name: &str) -> NewJob {
     let add = AddJob {
-        input: Locator::parse(URL).expect("URL"),
+        input: Locator::parse(url).expect("URL"),
         directory: None,
         queue: None,
     };

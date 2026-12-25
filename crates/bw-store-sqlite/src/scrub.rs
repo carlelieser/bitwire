@@ -21,18 +21,21 @@ const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
 /// Where the copy of the database at `path` is scrubbed before it becomes
 /// the backup of `schema`.
 pub(crate) fn copy_path(path: &Path, schema: u32) -> PathBuf {
-    path.with_file_name(format!("{}{schema}", copy_prefix(path)))
+    let prefix = copy_prefix(path).unwrap_or_default();
+    path.with_file_name(format!("{prefix}{schema}"))
 }
 
-fn copy_prefix(path: &Path) -> String {
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
-    format!("{}.scrub-", name.unwrap_or_default())
+/// `None` for a database name that is not valid Unicode, which is never
+/// backed up, so has no copy.
+fn copy_prefix(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    Some(format!("{name}.scrub-"))
 }
 
 /// Deletes every copy, and its side files, that an open interrupted
 /// before it was scrubbed.
 pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
-    let (Some(folder), prefix) = (path.parent(), copy_prefix(path)) else {
+    let (Some(folder), Some(prefix)) = (path.parent(), copy_prefix(path)) else {
         return Ok(());
     };
     let entries = match fs::read_dir(folder_or_here(folder)) {
@@ -49,7 +52,8 @@ pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
     };
     for entry in entries {
         let entry = entry.map_err(|error| io_error("list the data folder", folder, error))?;
-        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+        let is_copy = entry.file_name().to_str().is_some_and(|name| name.starts_with(&prefix));
+        if is_copy {
             let leftover = entry.path();
             fs::remove_file(&leftover)
                 .map_err(|error| io_error("delete an unscrubbed copy", &leftover, error))?;
@@ -61,7 +65,7 @@ pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
 /// Writes the copy of the database `connection` has open to `copy`.
 pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), StateError> {
     remove_with_side_files(copy)?;
-    let written = connection.execute("VACUUM INTO ?1", [copy.to_string_lossy()]);
+    let written = connection.execute("VACUUM INTO ?1", [super::sql_path(copy)?]);
     let Err(error) = written else {
         return Ok(());
     };

@@ -77,7 +77,7 @@ impl fmt::Display for DirectWrite {
         }
         write!(
             formatter,
-            "{path}:{line}: `{}` writes to the terminal directly; write through `logged` (`said`, `failed`, or `window_line`)",
+            "{path}:{line}: `{}` writes to the terminal directly; write through `logged` (`said`, `failed`, `counted`, or `window_line`)",
             self.call
         )
     }

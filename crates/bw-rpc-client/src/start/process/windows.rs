@@ -3,7 +3,9 @@
 //! handles and nothing else. Without the list a child inherits every
 //! inheritable handle of this process, such as a fourth pipe a parent
 //! like Node gave the client, which would then not end while the engine
-//! runs; std's `Command` sets no list.
+//! runs; std's `Command` sets no list. It is detached whatever started
+//! it: no console, a process group of its own, and out of the client's
+//! job object where the job allows it.
 #![allow(
     unsafe_code,
     reason = "process creation and its attribute list have no safe wrapper"
@@ -11,7 +13,7 @@
 
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
-use std::io;
+use std::io::{self, Write};
 use std::marker::PhantomData;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -19,6 +21,7 @@ use std::os::windows::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::ptr::{null, null_mut};
+use std::sync::Once;
 
 use windows_sys::Win32::Foundation::{
     HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -26,15 +29,21 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
-    CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, DETACHED_PROCESS,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS,
     DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
     InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
     PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
     UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
+use super::Launcher;
+use super::breakaway::{Job, out_of_job_where_allowed};
 use super::quote::command_line;
-use super::{Launcher, Parent};
+use super::system_folder::windows_folder;
+
+/// Said once on stderr when the client's job keeps the engine.
+const KEPT_IN_JOB: &str =
+    "bitwire: this program's job object does not let the engine leave it; the engine ends when the job does";
 
 pub(super) struct Process {
     handle: OwnedHandle,
@@ -64,7 +73,11 @@ pub(super) fn spawn(launcher: &Launcher<'_>) -> io::Result<(Process, File)> {
     };
     let handles = standard.raw();
     let list = HandleList::new(&handles)?;
-    let created = create(launcher, &program, &handles, &list)?;
+    let startup = startup(&handles, &list);
+    let (created, job) = out_of_job_where_allowed(|job| create(launcher, &program, &startup, job))?;
+    if job == Job::Kept {
+        say_kept_in_job();
+    }
     drop(standard);
     // SAFETY: CreateProcessW returned both handles, owned by this process.
     let (handle, thread) = unsafe {
@@ -84,19 +97,15 @@ pub(super) fn spawn(launcher: &Launcher<'_>) -> io::Result<(Process, File)> {
 fn create(
     launcher: &Launcher<'_>,
     program: &Path,
-    handles: &[HANDLE; 3],
-    list: &HandleList<'_>,
+    startup: &STARTUPINFOEXW,
+    job: Job,
 ) -> io::Result<PROCESS_INFORMATION> {
     let arguments = launcher.arguments().map(wide);
     let arguments = arguments.each_ref().map(Vec::as_slice);
     let mut line = command_line(&wide(program.as_os_str()), &arguments)?;
     line.push(0);
-    let (application, directory) = (
-        nul_ended(program.as_os_str())?,
-        nul_ended(std::env::temp_dir().as_os_str())?,
-    );
-    let startup = startup(handles, list);
-    let flags = EXTENDED_STARTUPINFO_PRESENT | detached(launcher.parent);
+    let (application, directory) = (nul_ended(program.as_os_str())?, windows_folder()?);
+    let flags = creation_flags(job);
     let mut created = PROCESS_INFORMATION::default();
     // SAFETY: every string is NUL-ended and outlives the call, the command
     // line is writable, and the list names handles that are open.
@@ -134,11 +143,22 @@ fn startup(handles: &[HANDLE; 3], list: &HandleList<'_>) -> STARTUPINFOEXW {
     }
 }
 
-fn detached(parent: Parent) -> u32 {
-    match parent {
-        Parent::Terminal => DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
-        Parent::App => CREATE_NO_WINDOW,
+/// No console and a process group of its own, so closing the client's
+/// console or its `Ctrl-C` does not reach it; out of the client's job when
+/// it leaves it.
+fn creation_flags(job: Job) -> u32 {
+    let flags = EXTENDED_STARTUPINFO_PRESENT | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    match job {
+        Job::Left => flags | CREATE_BREAKAWAY_FROM_JOB,
+        Job::Kept => flags,
     }
+}
+
+fn say_kept_in_job() {
+    static SAID: Once = Once::new();
+    SAID.call_once(|| {
+        let _ = writeln!(io::stderr().lock(), "{KEPT_IN_JOB}");
+    });
 }
 
 /// The program at its path, or a bare name found on the `PATH`, so the
@@ -296,5 +316,30 @@ impl Process {
             return Err(io::Error::last_os_error());
         }
         Ok(Some(ExitStatus::from_raw(code)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_engine_has_no_console_and_a_group_of_its_own() {
+        for job in [Job::Left, Job::Kept] {
+            let flags = creation_flags(job);
+
+            assert_eq!(flags & DETACHED_PROCESS, DETACHED_PROCESS, "{job:?}");
+            assert_eq!(
+                flags & CREATE_NEW_PROCESS_GROUP,
+                CREATE_NEW_PROCESS_GROUP,
+                "{job:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_engine_that_leaves_the_job_asks_to_break_away() {
+        assert_ne!(creation_flags(Job::Left) & CREATE_BREAKAWAY_FROM_JOB, 0);
+        assert_eq!(creation_flags(Job::Kept) & CREATE_BREAKAWAY_FROM_JOB, 0);
     }
 }

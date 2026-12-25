@@ -8,16 +8,18 @@ use std::time::Duration;
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
-use bw_rpc_client::start::{self as starting, Launcher, Parent, Turn, Wait};
+use bw_rpc_client::start::{self as starting, Launcher, Turn, Wait};
 use bw_rpc_client::{Client, ClientError, location, read_token};
 use serde::Serialize;
 
 use crate::call_failure::CallFailure;
 
 mod clock;
+mod distrust;
 mod failure;
 mod folders;
 mod holder;
+mod kept;
 mod reach;
 mod stop;
 
@@ -26,6 +28,7 @@ pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
+pub use kept::{Exit, Process, kept};
 pub use reach::{Connect, Installed, Launch, Recorded, Spawn};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
@@ -85,17 +88,25 @@ pub async fn open_owned(
 
 /// As [`open_owned`], reaching the engine through `reach`. An engine that
 /// closes the connection before it answers `api.hello` was on its way out
-/// (ARCHITECTURE §2), so one is started as when none listens.
+/// (ARCHITECTURE §2), so one is started as when none listens. So is one
+/// whose client file is refused once the lock is seen free: no engine owns
+/// that file, and the start replaces it (#565). While the lock is held,
+/// the refusal stands.
 pub async fn open_through(
     reach: &impl Launch,
     data_dir: &Path,
 ) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
-    if let Ok(client) = reach.connect().await {
-        match hello(data_dir, client).await {
+    match reach.connect().await {
+        Ok(client) => match hello(data_dir, client).await {
             Ok((client, info)) => return Ok((client, info, None)),
             Err(Unwelcome::Gone(_)) => {}
             Err(failed) => return Err(String::from(failed).into()),
-        }
+        },
+        Err(error) => match distrust::distrusted(&error, data_dir) {
+            Some(_) if distrust::is_left_file(&error) && !reach.is_lock_held() => {}
+            Some(failure) => return Err(failure),
+            None => {}
+        },
     }
     let (client, process) = reach.start().await?;
     let (client, info) = hello(data_dir, client).await.map_err(String::from)?;
@@ -186,14 +197,17 @@ impl From<Unwelcome> for String {
 
 async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), Unwelcome> {
     let token = read_token(data_dir).map_err(|error| {
-        Unwelcome::Failed(format!("Bitwire can't read the engine's access token: {error}."))
+        let distrusted = distrust::distrusted(&error, data_dir).map(String::from);
+        Unwelcome::Failed(
+            distrusted.unwrap_or_else(|| format!("Bitwire can't read the engine's access token: {error}.")),
+        )
     })?;
     let me = ClientInfo {
         name: "bitwire-desktop".into(),
         version: env!("CARGO_PKG_VERSION").into(),
     };
     let hello = client.hello(&token, me).await.map_err(|error| match error {
-        ClientError::Io(_) => Unwelcome::Gone(error),
+        ClientError::Io(_) | ClientError::NotSent(_) => Unwelcome::Gone(error),
         refused => Unwelcome::Failed(format!("The engine refused the connection: {refused}.")),
     })?;
     let info = EngineInfo {
@@ -210,7 +224,6 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
         program: engine,
         data: &folders.data,
         config: &folders.config,
-        parent: Parent::App,
     };
     let started = launcher
         .spawn()
@@ -219,9 +232,10 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
 }
 
 /// Waits for the engine to listen where it records it does, reading the
-/// record again at each try: the engine started rewrites it. Each try
-/// first follows the engine started, as the CLI's does, and the tries and
-/// the pause before a start again are the CLI's ([`Wait`]).
+/// record again at each try: the engine started rewrites it, as it does a
+/// client file it finds refused, so one is waited out while that engine
+/// runs. Each try first follows the engine started, as the CLI's does, and
+/// the tries and the pause before a start again are the CLI's ([`Wait`]).
 async fn start<S: Spawn + ?Sized>(
     installed: &Installed<'_, S>,
 ) -> Result<(Client, Option<Started>), Failure> {
@@ -238,9 +252,14 @@ async fn start<S: Spawn + ?Sized>(
             None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
             None => None,
         };
-        if let Ok(client) = location::connect(&folders.data).await {
-            return Ok((client, process.and_then(|running| still_running(running.process))));
+        match location::connect(&folders.data).await {
+            Ok(client) => return Ok((client, process.and_then(|running| still_running(running.process)))),
+            Err(error) if process.is_some() && distrust::is_left_file(&error) => {}
+            Err(error) => distrust::distrusted(&error, &folders.data).map_or(Ok(()), Err)?,
         }
+    }
+    if let Some(running) = process {
+        running.process.reap();
     }
     Err("The engine didn't start listening in time.".to_owned().into())
 }

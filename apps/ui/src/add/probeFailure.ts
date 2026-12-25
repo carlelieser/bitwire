@@ -4,6 +4,7 @@
 
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { failureWords } from "../request/credentials";
 import type { Busy } from "./model";
 
@@ -62,9 +63,21 @@ export function busyOf(error: unknown): Busy | undefined {
   return data?.kind === "host_busy" && data.retryAt !== undefined ? { kind: "quiet", retryAt: data.retryAt } : undefined;
 }
 
+/** Whether the engine refused the row's link as a file that isn't on one of this computer's own drives. */
+function isNetworkPath(error: unknown): boolean {
+  const data = engineData(error);
+  return data?.kind === "unsupported_locator" && data.rule?.name === "networkPath";
+}
+
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
+  if (isNetworkPath(error)) {
+    return message("add-probe-not-on-own-drives");
+  }
   const cause = engineData(error)?.error;
+  if (cause?.kind === "auth_required" && cause.detail === "sign_in_needed") {
+    return message("add-probe-sign-in-answer");
+  }
   const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
   if (worded !== undefined) {
     return worded;

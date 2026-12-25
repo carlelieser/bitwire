@@ -24,7 +24,7 @@ fn of_process_1(second: i64) -> String {
 
 #[test]
 fn two_overlapping_runs_of_ten_leave_ten_once_both_quit_cleanly() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let reports = held(dir.path());
     let other = File::create(folder.join("run-1-0.lock")).expect("lock file");
@@ -56,7 +56,7 @@ fn two_overlapping_runs_of_ten_leave_ten_once_both_quit_cleanly() {
 
 #[test]
 fn a_run_killed_after_ten_leaves_ten_after_the_next_start() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     // Ten places and its crash; its lock is left, held by nobody.
     for second in 1..=11 {
@@ -75,7 +75,7 @@ fn a_run_killed_after_ten_leaves_ten_after_the_next_start() {
 
 #[test]
 fn with_the_setting_off_a_start_still_prunes() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     for second in 1..=12 {
         from_an_earlier_run(&folder, second);
@@ -100,7 +100,7 @@ fn the_engine_holding_ten(folder: &Path) -> File {
 
 #[test]
 fn a_shells_crash_report_survives_its_next_start_while_the_engine_holds_ten() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let _engine = the_engine_holding_ten(&folder);
     // The shell, process 2, crashed at 20: its report and its lock are left.
@@ -116,7 +116,7 @@ fn a_shells_crash_report_survives_its_next_start_while_the_engine_holds_ten() {
 
 #[test]
 fn a_shell_that_quits_cleanly_keeps_its_newer_reports_while_the_engine_holds_ten() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     let _engine = the_engine_holding_ten(&folder);
     let shell = held(dir.path());
@@ -130,7 +130,7 @@ fn a_shell_that_quits_cleanly_keeps_its_newer_reports_while_the_engine_holds_ten
 
 #[test]
 fn after_a_clean_exit_no_report_is_written() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
 
     bw_crash::end_runs();

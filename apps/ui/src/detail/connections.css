@@ -1,0 +1,57 @@
+/* The Connections table takes the width the pane has (P-172): retries go first, then the byte range; host, speed and status always stay.
+   The other columns take a fixed width and the host the rest, down to about 88 px, then it is cut in the middle. */
+
+.connections {
+  container-type: inline-size;
+}
+
+.connections-table {
+  table-layout: fixed;
+}
+
+.connections-table .col-range {
+  width: 4.75rem;
+}
+
+.connections-table .col-speed {
+  width: 4.25rem;
+}
+
+.connections-table .col-status {
+  width: 5.5rem;
+  overflow-wrap: anywhere;
+}
+
+.connections-table .col-retries {
+  width: 3.25rem;
+}
+
+.host {
+  display: flex;
+  min-width: 0;
+}
+
+.host-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-tail {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The widths of host (88) and the columns that stay, with Retries, then without. */
+@container (max-width: 371px) {
+  .connections-table .col-retries {
+    display: none;
+  }
+}
+
+@container (max-width: 319px) {
+  .connections-table .col-range {
+    display: none;
+  }
+}

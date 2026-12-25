@@ -161,7 +161,7 @@ impl AddStart {
 }
 
 /// What `job.add` does with an input an existing job already has. An input
-/// given twice in one call counts once, except with `add`.
+/// given twice in one call counts once under every rule.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum OnDuplicate {

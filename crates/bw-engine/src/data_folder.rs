@@ -9,7 +9,7 @@
 use std::io;
 use std::path::Path;
 
-use bw_core::exit::{self, Refusal as Code};
+use bw_core::exit::{self, Refusal as Code, Refused};
 use bw_core::location::{self, Surroundings};
 use bw_private::{Folder, Refusal};
 
@@ -25,6 +25,9 @@ pub enum FolderRefusal {
     /// It, or the link its path ends in, belongs to another user of this
     /// computer.
     ForeignOwner,
+    /// A link on the way to it, this many parts of its path above it,
+    /// belongs to another user of this computer (P-134).
+    ForeignLinkAbove(usize),
     /// It could not be read or made owner-only.
     NotPrivate(io::Error),
     /// Its volume keeps no owners, modes or access lists, or the link its
@@ -33,15 +36,19 @@ pub enum FolderRefusal {
     /// Others could change it: they could write in it when it was found,
     /// or a folder above it lets them replace it.
     OthersCanChange,
+    /// Its path, or a folder on the way to it, is not valid Unicode: no
+    /// text of it names the same folder (#450).
+    PathNotUnicode,
 }
 
 impl FolderRefusal {
     pub(crate) fn exit_code(&self) -> u8 {
         match self {
-            Self::ForeignOwner => exit::DATA_FOLDER_FOREIGN,
+            Self::ForeignOwner | Self::ForeignLinkAbove(_) => exit::DATA_FOLDER_FOREIGN,
             Self::NotPrivate(_) => exit::DATA_FOLDER_NOT_PRIVATE,
             Self::NotKept => exit::DATA_FOLDER_UNKEPT,
             Self::OthersCanChange => exit::OTHERS_CAN_CHANGE,
+            Self::PathNotUnicode => exit::DATA_FOLDER_PATH_NOT_UNICODE,
         }
     }
 
@@ -49,9 +56,11 @@ impl FolderRefusal {
     pub(crate) fn code(&self) -> Code {
         match self {
             Self::ForeignOwner => Code::DataFolderForeign,
+            Self::ForeignLinkAbove(_) => Code::ForeignLinkAbove,
             Self::NotPrivate(_) => Code::DataFolderNotPrivate,
             Self::NotKept => Code::DataFolderUnkept,
             Self::OthersCanChange => Code::OthersCanChange,
+            Self::PathNotUnicode => Code::DataFolderPathNotUnicode,
         }
     }
 
@@ -60,9 +69,25 @@ impl FolderRefusal {
     pub(crate) fn reason(&self) -> String {
         match self {
             Self::ForeignOwner => "it belongs to another user of this computer".to_owned(),
+            Self::ForeignLinkAbove(_) => "a link on the way to it is another user's".to_owned(),
             Self::NotPrivate(error) => error.to_string(),
             Self::NotKept => "its drive can't keep it private to this account".to_owned(),
             Self::OthersCanChange => "other people on this computer can change it".to_owned(),
+            Self::PathNotUnicode => "its path is not valid Unicode".to_owned(),
+        }
+    }
+
+    /// The marked refusal: its kind, its reason, and the link at fault by
+    /// its depth, never its path, for the client to rebuild from the
+    /// folder it asked for and word (P-134, A-140).
+    pub(crate) fn marked(&self) -> Refused {
+        let depth = match self {
+            Self::ForeignLinkAbove(depth) => Some(*depth),
+            _ => None,
+        };
+        Refused {
+            depth,
+            ..Refused::new(Some(self.code()), self.reason())
         }
     }
 
@@ -70,18 +95,20 @@ impl FolderRefusal {
     pub(crate) fn role_text(&self) -> String {
         let code = match self {
             Self::ForeignOwner => "data_folder_foreign",
+            Self::ForeignLinkAbove(_) => "foreign_link_above",
             Self::NotPrivate(_) => "data_folder_not_private",
             Self::NotKept => "data_folder_unkept",
             Self::OthersCanChange => "others_can_change",
+            Self::PathNotUnicode => "data_folder_path_not_unicode",
         };
         format!("the data folder is refused ({code}): {}", self.reason())
     }
 
-    /// The Product owner's sentence, naming `path`.
+    /// The Product owner's sentence, naming `path`, and the link at fault
+    /// rebuilt from it.
     pub(crate) fn sentence(&self, path: &Path) -> String {
-        let reason = self.reason();
         self.code()
-            .data_folder_sentence(path, &reason)
+            .data_folder_sentence(path, Some(&self.marked()))
             .expect("a data folder's code has its sentence")
     }
 }
@@ -92,6 +119,7 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
     match refusal {
         Refusal::NotMade(error) => Err(error),
         Refusal::ForeignOwner => Ok(FolderRefusal::ForeignOwner),
+        Refusal::ForeignLinkAbove { depth, .. } => Ok(FolderRefusal::ForeignLinkAbove(depth)),
         Refusal::NotPrivate(error) => Ok(FolderRefusal::NotPrivate(error)),
         Refusal::NotKept => Ok(FolderRefusal::NotKept),
         Refusal::OthersCanChange => Ok(FolderRefusal::OthersCanChange),
@@ -104,6 +132,8 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
 /// The endpoint stays as configured. The home folder is also told by its
 /// resolved path, so the log still writes a resolved folder in it as `~`.
 pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
+    refuse_unreadable_path(&config)?;
+    refuse_relative(&config)?;
     let asked = config.roots().data();
     let ensured = bw_private::ensure_dir_private(config.data_dir()).map_err(|refusal| {
         let path = asked.clone();
@@ -130,6 +160,36 @@ pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), St
             ..config
         },
     ))
+}
+
+/// No text of a path that is not valid Unicode names the same folder, so
+/// a copy of it a store or a log made would point to another one (#450).
+/// Refused first, before anything is made or walked, with no path.
+fn refuse_unreadable_path(config: &EngineConfig) -> Result<(), StartError> {
+    match config.data_dir().to_str() {
+        Some(_) => Ok(()),
+        None => Err(StartError::DataFolder {
+            path: config.roots().data(),
+            refusal: FolderRefusal::PathNotUnicode,
+        }),
+    }
+}
+
+/// The engine uses no relative path: the folder it is relative to is its
+/// working folder, never the client's (#519). Each is refused by its role,
+/// as a relative setting is, with no path; a client makes its own
+/// absolute before it starts the engine. A relative download folder is
+/// refused already, by its key, `storage.default_dir`, once the settings
+/// are read.
+fn refuse_relative(config: &EngineConfig) -> Result<(), StartError> {
+    let folders = [
+        ("the data folder", config.data_dir()),
+        ("the config folder", config.config_dir()),
+    ];
+    match folders.into_iter().find(|(_, path)| !path.is_absolute()) {
+        Some((role, _)) => Err(StartError::Settings(format!("{role} is not an absolute path"))),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -197,6 +257,41 @@ mod tests {
     #[test]
     fn a_folder_that_cannot_be_made_is_the_systems_error() {
         assert!(bw_private_refused(Refusal::NotMade(denied())).is_none());
+    }
+
+    /// The marked line tells the link by its depth, never a path; the
+    /// client rebuilds the link's path from the folder it asked for, and
+    /// neither piped line names a path (P-134, A-140, E1).
+    #[test]
+    fn a_link_of_another_users_above_is_marked_by_its_kind_and_depth() {
+        let link = Path::new("/home/me/.local");
+        let error = refused(Refusal::ForeignLinkAbove {
+            link: link.to_path_buf(),
+            depth: 2,
+        });
+
+        let line = error.refused().line();
+        let read = Refused::read(&line).0.expect("the line reads back");
+
+        assert_eq!(error.exit_code(), exit::DATA_FOLDER_FOREIGN);
+        assert_eq!((read.kind, read.depth), (Some(Code::ForeignLinkAbove), Some(2)));
+        assert_eq!(
+            read.link_above(Path::new(PATH)),
+            Some(link),
+            "rebuilt from the folder asked for"
+        );
+        let piped = format!("{line}\n{}", error.for_stderr(false));
+        assert!(!piped.contains('/'), "{piped}");
+        assert_eq!(
+            error.for_stderr(false),
+            "the data folder is refused (foreign_link_above): a link on the way to it is another user's"
+        );
+        assert_eq!(
+            error.for_stderr(true),
+            format!(
+                "Bitwire can't use its data folder, {PATH}, because /home/me/.local, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed."
+            )
+        );
     }
 
     #[test]

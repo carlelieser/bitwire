@@ -14,7 +14,7 @@ import { type Planned, checkProbe, checkUpdate, updatedView } from "./fakeReques
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkCategory } from "./categories";
 import { MAX_COMMAND_IDS } from "../jobs/chunked";
-import { refused } from "./refusals";
+import { folderBroken, refused } from "./refusals";
 import type { Placed } from "./fakePaths";
 import { addJobs, type Placement } from "./fakeAdd";
 
@@ -204,7 +204,7 @@ export class FakeJobs {
     return this.change(id, { ...fields, ...checksums, ...limits, ...sorted });
   }
 
-  /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
+  /** `job.update`: a name another download has in the folder, or a new folder with `missing`, `a-file` or `read-only` in its path, is refused as the engine refuses them, by the folder's rule, before anything moves; renaming a download that sits in a `read-only` folder fails the move. */
   edit(id: string, changes: JobChanges): JobView {
     const current = this.require(id);
     checkUpdate(changes, current.input);
@@ -215,9 +215,12 @@ export class FakeJobs {
     if (isMoving && holder !== undefined) {
       throw refused({ kind: "invalid_input", takenName: name }, `a file named ${name} already exists in this folder`);
     }
+    const broken = changes.directory === undefined ? undefined : folderBroken(changes.directory);
+    if (broken !== undefined) {
+      throw refused({ kind: "invalid_input", field: "directory", rule: broken.rule }, `folder ${changes.directory} ${broken.reason}`);
+    }
     if (isMoving && directory?.includes("read-only") === true) {
-      const failed = changes.directory === undefined ? `relocate failed for ${directory}/${name}` : `check_folder failed for ${directory}`;
-      throw refused({ kind: "storage", storage: "permission_denied" }, `${failed}: PermissionDenied`);
+      throw refused({ kind: "storage", storage: "permission_denied" }, `relocate failed for ${directory}/${name}: PermissionDenied`);
     }
     return this.update(id, changes);
   }

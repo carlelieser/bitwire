@@ -34,13 +34,18 @@ const MARKS: &[&str] = &[
     "history.completions",
 ];
 
-/// Fails the test on a line holding the sentinel or any form of `home`.
+/// The password the refused sign-in sends, which no line may hold (A-164).
+const PASSWORD: &str = "n33dle-pa55word";
+
+/// Fails the test on a line holding the sentinel, the password, or any
+/// form of `home`.
 fn assert_private(lines: &[String], home: &Path) {
     let canonical = home.canonicalize().expect("home");
     let homes = [home, canonical.as_path()].map(|home| home.to_string_lossy().to_lowercase());
     for line in lines {
         let line = line.to_lowercase();
         assert!(!line.contains(SENTINEL), "a line leaks: {line}");
+        assert!(!line.contains(PASSWORD), "a line leaks the password: {line}");
         for home in &homes {
             assert!(
                 !line.contains(home.as_str()),
@@ -70,7 +75,7 @@ async fn leaky_jobs(run: &Run, scene: &Scene) -> JobId {
     assert_eq!(run.ended(answered).await, State::Complete);
     let password = Login::Password {
         user_name: Secret::new(user()),
-        password: Secret::new("not-the-password"),
+        password: Secret::new(PASSWORD),
     };
     let refused_sign_in = NewJob {
         context: RequestContext {

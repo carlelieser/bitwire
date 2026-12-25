@@ -2,6 +2,7 @@
 // gateway's answers.
 
 import { render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { GatedPlugins } from "../testing/gatedPlugins";
@@ -43,6 +44,23 @@ describe("PluginsProvider", () => {
     expect(read?.view()).toEqual({ kind: "loaded", entries: [], canSideload: false });
     unmount();
     expect(plugins.listening).toBe(0);
+  });
+
+  it("reads the list again for each new connection, and not for the one it began on", async () => {
+    const plugins = new GatedPlugins();
+    const [generation, setGeneration] = createSignal(1);
+    render(() => (
+      <PluginsProvider gateway={plugins.gateway} scheduler={new ManualScheduler()} generation={generation}>
+        {null}
+      </PluginsProvider>
+    ));
+    plugins.take("list").answer({ plugins: [], canSideload: false });
+    await settleReads();
+    expect(plugins.waiting("list")).toHaveLength(0);
+
+    setGeneration(2);
+
+    expect(plugins.waiting("list")).toHaveLength(1);
   });
 
   it("is absent outside a provider", () => {

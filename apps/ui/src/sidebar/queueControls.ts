@@ -6,7 +6,7 @@ import { createSignal } from "solid-js";
 import type { MenuAnchor } from "../components";
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, QueueMoveParams, QueueView } from "../engine/rpc.gen";
-import { reasonOf } from "../engine/errors";
+import { reasonOf, type Refusal, refusalOf } from "../engine/errors";
 import type { QueueAction } from "./queueMenu";
 import { createParams, type QueueDraft, updateParams } from "./queueForm";
 import type { SidebarState } from "./state";
@@ -36,7 +36,12 @@ export function createQueueControls(api: EngineApi, sidebar: SidebarState, notic
         return setDeleting(queue);
     }
   };
-  const remove = (queue: QueueView) => void api.queueRemove({ id: queue.id }).catch(failed(`delete the queue ${queue.name}`));
+  /** Why the engine refused to delete `queue`, for the question to show, or `undefined` when it did. */
+  const remove = (queue: QueueView): Promise<Refusal | undefined> =>
+    api.queueRemove({ id: queue.id }).then(
+      () => undefined,
+      (error: unknown) => refusalOf(error, `Bitwire couldn't delete the queue ${queue.name}: ${reasonOf(error)}`),
+    );
   const move = (params: QueueMoveParams, name: string) =>
     api.queueMove(params).then((result) => sidebar.setQueues(result.queues), failed(`move the queue ${name}`));
   /** Creates or changes the queue, sending nothing when nothing changed; rejects with the engine's reason. */

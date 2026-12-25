@@ -157,6 +157,10 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
         File::create_new(path)
     }
@@ -169,6 +173,10 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
@@ -178,6 +186,10 @@ impl Maker for Unreadable {
     }
 
     fn repair(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
         Err(io::Error::other("not reached"))
     }
 }

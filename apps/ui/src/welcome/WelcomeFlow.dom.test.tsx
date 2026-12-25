@@ -7,7 +7,7 @@ import { CHOSEN, chooseFolder, DEFAULT_FOLDER, openFlow, valuesOtherThanMark } f
 import type { WelcomeStepSpec } from "./step";
 import { BUILT_STEPS } from "./steps";
 
-const stubStep = (id: string, title: string): WelcomeStepSpec => ({ id, title: () => title, Content: () => <p>{title} content</p>, hasSkip: true });
+const stubStep = (id: string, title: string): WelcomeStepSpec => ({ id, title: () => title, name: () => title, Content: () => <p>{title} content</p>, hasSkip: true });
 const THREE_STEPS = [...BUILT_STEPS, stubStep("later", "A later step")];
 const open = openFlow;
 
@@ -28,7 +28,7 @@ describe("the welcome flow's first step", () => {
     const title = screen.getByRole("heading", { level: 1 });
     expect(document.activeElement).toBe(title);
     expect(title.getAttribute("aria-describedby")).toBe("welcome-progress");
-    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step \u20681\u2069 of \u20682\u2069");
+    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step 1 of 2");
   });
 
   it("draws the progress under the title", async () => {
@@ -65,7 +65,7 @@ describe("the download folder step", () => {
     await press("Get started");
 
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
-    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step \u20682\u2069 of \u20682\u2069");
+    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step 2 of 2");
   });
 
   it("is completable by keyboard alone, in reading order", async () => {
@@ -217,12 +217,12 @@ describe("the step list", () => {
     const { press, patch, onFinish } = await open([stubStep("one", "First"), stubStep("two", "Second"), stubStep("three", "Third")]);
     const buttons = () => screen.getAllByRole("button").map((button) => button.textContent);
 
-    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step \u20681\u2069 of \u20683\u2069");
+    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step 1 of 3");
     expect(buttons()).toEqual(["Skip setup", "Skip", "Continue"]);
     await press("Continue");
     expect(buttons()).toEqual(["Back", "Skip setup", "Skip", "Continue"]);
     await press("Continue");
-    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step \u20683\u2069 of \u20683\u2069");
+    expect(document.getElementById("welcome-progress")?.textContent).toBe("Step 3 of 3");
     expect(buttons()).toEqual(["Back", "Skip setup", "Skip", "Done"]);
     expect(onFinish).not.toHaveBeenCalled();
     await press("Done");

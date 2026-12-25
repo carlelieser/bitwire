@@ -6,6 +6,7 @@ import { type Component, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { FieldMessage } from "../components";
+import type { FolderPicker } from "../shell";
 import { ChoiceControl, MultiChoiceControl } from "./ChoiceControls";
 import { ListControl, MapControl } from "./ListControls";
 import type { OptionsState } from "./options";
@@ -34,7 +35,7 @@ export interface ControlProps {
   onChange: (value: FieldValue) => void;
   onRetry: () => void;
   onPress: () => void;
-  chooseFolder: ((current: string) => Promise<string | null>) | undefined;
+  chooseFolder: FolderPicker | undefined;
 }
 
 const CONTROLS: Readonly<Record<FieldType, Component<ControlProps>>> = {

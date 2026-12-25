@@ -61,7 +61,8 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
         report?.recovered();
       }
     } else if (notification.method === "events.resync") {
-      newest = (notification.params as ResyncEvent).seq;
+      // A resync with no number starts the count again, never leaves it unset (#437).
+      newest = (notification.params as Partial<ResyncEvent> | undefined)?.seq ?? 0;
       nextRetry = createBackoff();
       read();
     }

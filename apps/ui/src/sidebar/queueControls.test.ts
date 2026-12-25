@@ -59,10 +59,11 @@ describe("queue controls", () => {
   it("names the queue and the reason when the engine refuses", async () => {
     const { notices, queue } = controls(() => Promise.reject(new Error("no queue q1")));
     queue.run("pause", nightly);
-    queue.remove(nightly);
+    const refusal = await queue.remove(nightly);
     await settle();
 
-    expect(notices.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't pause the queue Nightly: no queue q1", "Bitwire couldn't delete the queue Nightly: no queue q1"]);
+    expect(notices.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't pause the queue Nightly: no queue q1"]);
+    expect(refusal).toEqual({ text: "Bitwire couldn't delete the queue Nightly: no queue q1", isUnknown: false, canRetry: false });
   });
 
   it("shows the order the engine answers a move with", async () => {

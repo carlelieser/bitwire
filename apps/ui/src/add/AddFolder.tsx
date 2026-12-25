@@ -6,6 +6,7 @@ import type { LiveCategories } from "../categories/list";
 import { keptAtAdd } from "../category/kept";
 import { Button, FieldMessage } from "../components";
 import type { FsFreeSpaceParams, QueueView } from "../engine/rpc.gen";
+import type { Words } from "../i18n";
 import type { AddForm } from "./form";
 import { type NameState, previewOf } from "./namePreview";
 import { PATH_TOO_LONG_REASON } from "./pathRefusal";
@@ -51,7 +52,7 @@ export function keptSource(form: AddForm, names: NameState, categories: LiveCate
 }
 
 /** What the folder field says: an invalid path first, then a picker failure, then a row's path too long, then the source of the folder. */
-function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undefined): { severity: "info" | "danger"; text: string } {
+function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undefined): { severity: "info" | "danger"; text: Words } {
   const failure = form.folderFailure();
   if (!form.isFolderValid()) {
     return { severity: "danger", text: "Enter a full folder path." };

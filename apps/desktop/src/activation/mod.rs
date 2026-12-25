@@ -110,6 +110,11 @@ impl Activation {
         Self::new(trigger, None)
     }
 
+    /// What asked.
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
+    }
+
     fn token(&self) -> Option<&str> {
         self.given.token()
     }

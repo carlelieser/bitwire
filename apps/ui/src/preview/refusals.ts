@@ -2,7 +2,7 @@
 // engine sends (ARCHITECTURE §9.3).
 
 import { EngineError } from "../engine/errors";
-import type { ErrorData, ErrorKind, SettingLayer } from "../engine/rpc.gen";
+import type { ErrorData, ErrorKind, FolderRule, SettingLayer } from "../engine/rpc.gen";
 
 const CODES: Record<ErrorKind, number> = {
   parse_error: -32700,
@@ -34,6 +34,30 @@ export function refused(data: ErrorData, message: string): EngineError {
 /** A setting the engine will not take, as `invalid(key, reason)` words it: the key, then why. */
 export function settingRefused(key: string, reason: string): EngineError {
   return refused({ kind: "invalid_input" }, `${key} ${reason}`);
+}
+
+/** The folders the fake engine refuses, chosen by words in the path, with the rule each breaks and the reason the engine words it. */
+export const FOLDER_REFUSALS: readonly (readonly [string, FolderRule["name"], string])[] = [
+  ["missing", "notFound", "is not an existing folder"],
+  ["a-file", "notADirectory", "is not a folder"],
+  ["read-only", "notWritable", "is not writable"],
+];
+
+/** Whether `folder` is a full path on any system the fake engine stands in for. */
+export function isFullFolder(folder: string): boolean {
+  return /^(\/|[A-Za-z]:[\\/])/.test(folder);
+}
+
+/** The rule and reason of the folder the fake engine refuses, or `undefined` when it takes it: not a full path, or one the words above choose. */
+export function folderBroken(folder: string | undefined): { rule: FolderRule; reason: string } | undefined {
+  if (folder === undefined) {
+    return undefined;
+  }
+  if (!isFullFolder(folder)) {
+    return { rule: { name: "notAbsolute" }, reason: "is not an absolute path" };
+  }
+  const found = FOLDER_REFUSALS.find(([word]) => folder.includes(word));
+  return found === undefined ? undefined : { rule: { name: found[1] } as FolderRule, reason: found[2] };
 }
 
 /** A key a variable, a flag, or the policy fixes, so a change is refused. */

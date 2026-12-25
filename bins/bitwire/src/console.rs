@@ -3,6 +3,8 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 
 use crate::failure::Failure;
+use crate::home::Home;
+use crate::keys::{self, KeySource, SystemKeys};
 
 /// What a command prints: its result on stdout, the `error:` lines of the
 /// inputs that failed, and a line on stderr that says what an empty result
@@ -107,6 +109,10 @@ pub struct Console<'a> {
     err: &'a mut dyn Write,
     terminal: Terminal,
     answers: Option<&'a mut dyn BufRead>,
+    /// Where add keys come from; the system's random source when none.
+    keys: Option<&'a mut dyn KeySource>,
+    /// Where the home folder is; this machine's when none.
+    home: Option<Home>,
 }
 
 impl<'a> Console<'a> {
@@ -117,6 +123,8 @@ impl<'a> Console<'a> {
             err,
             terminal: Terminal::default(),
             answers: None,
+            keys: None,
+            home: None,
         }
     }
 
@@ -155,6 +163,37 @@ impl<'a> Console<'a> {
             answers.read_line(&mut line)?;
         }
         Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes"))
+    }
+
+    /// A console whose add keys come from `keys`.
+    #[must_use]
+    pub fn with_keys(self, keys: &'a mut dyn KeySource) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
+        }
+    }
+
+    /// A console whose home folder is `home`.
+    #[must_use]
+    pub fn with_home(self, home: Home) -> Self {
+        Self {
+            home: Some(home),
+            ..self
+        }
+    }
+
+    /// The home folder lines write as `~`.
+    pub fn home(&self) -> Home {
+        self.home.clone().unwrap_or_else(Home::system)
+    }
+
+    /// `count` add keys, one for each row an add sends.
+    pub fn add_keys(&mut self, count: usize) -> Result<Vec<String>, Failure> {
+        match self.keys.as_deref_mut() {
+            Some(source) => keys::keys(source, count),
+            None => keys::keys(&mut SystemKeys, count),
+        }
     }
 
     #[must_use]

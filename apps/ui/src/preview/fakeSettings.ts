@@ -6,7 +6,8 @@ import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkedRetention } from "./fakeHistory";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
-import { settingLocked, settingRefused } from "./refusals";
+import { checkProxyPatch } from "./fakeProxy";
+import { folderBroken, refused, settingLocked, settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
@@ -50,12 +51,6 @@ function normalizeExtensions(values: readonly string[]): string[] {
   return [...kept];
 }
 
-/** Why the engine would refuse a download folder, chosen by words in its path. */
-const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
-  ["missing", "is not an existing folder"],
-  ["read-only", "is not writable"],
-];
-
 /** `limits.download` as the engine keeps it: absent when unlimited. */
 function downloadLimit(limit: string | null): string | undefined {
   if (limit === null || limit === "unlimited") {
@@ -84,6 +79,7 @@ export class FakeSettings {
     keys.forEach((key) => this.refuseIfFixed(key));
     Object.entries(params).forEach(([key, value]) => refuseIfNotAllowed(key, value));
     refuseFolder(params["storage.default_dir"]);
+    checkProxyPatch(params, this.view);
     const sources = { ...this.view.sources };
     for (const key of keys) {
       sources[key] = { layer: "stored" };
@@ -146,9 +142,9 @@ export class FakeSettings {
 }
 
 function refuseFolder(folder: string | undefined): void {
-  const refusal = FOLDER_REFUSALS.find(([word]) => folder?.includes(word) === true);
-  if (refusal !== undefined) {
-    throw settingRefused("storage.default_dir", refusal[1]);
+  const broken = folderBroken(folder);
+  if (broken !== undefined) {
+    throw refused({ kind: "invalid_input", field: "storage.default_dir", path: "storage.default_dir", rule: broken.rule }, `storage.default_dir ${broken.reason}`);
   }
 }
 

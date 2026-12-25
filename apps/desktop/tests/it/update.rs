@@ -5,14 +5,15 @@ use bitwire_desktop::update::progress::Progress;
 use bitwire_desktop::update::release::{self, Package};
 use bitwire_desktop::update::{Check, is_due};
 use bw_core::api::settings::UpdateChannel::{self, Beta, Stable};
+use bw_private::CheckedFolder;
 use tauri::App;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
-fn app(updater: serde_json::Value) -> App<MockRuntime> {
+pub(crate) fn app(updater: serde_json::Value) -> App<MockRuntime> {
     app_at("1.0.0", updater)
 }
 
-fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
+pub(crate) fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
     let mut context = mock_context(noop_assets());
     context.package_info_mut().version = version.parse().expect("version");
     context.config_mut().plugins.0.insert("updater".into(), updater);
@@ -22,7 +23,7 @@ fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
         .expect("app")
 }
 
-fn signed(version: &str) -> Release<'_> {
+pub(crate) fn signed(version: &str) -> Release<'_> {
     Release {
         version,
         signed_as: Some(version),
@@ -35,7 +36,7 @@ async fn offered(app: &App<MockRuntime>, channel: UpdateChannel) -> Option<Strin
     update.map(|update| update.version)
 }
 
-async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
+pub(crate) async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
     let update = release::find(app.handle(), Stable).await.expect("check");
     release::download(update.expect("an update"), |_| ()).await
 }
@@ -154,17 +155,17 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let first = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
-    let kept = folder.path().join("updates");
+    let folder = crate::support::data_folder();
 
     let package = downloaded(&first).await.expect("download");
-    package.save(&kept).expect("save");
+    package.save(folder.path()).expect("save");
 
     let next = app(server.config());
+    let kept = CheckedFolder::open(folder.path()).expect("a checked data folder");
     let restored = Package::restore(next.handle(), &kept).expect("restore");
     assert_eq!(restored.version(), "1.1.0");
     let updated = app_at("1.1.0", server.config());
-    assert!(Package::restore(updated.handle(), &kept).is_none());
+    assert!(Package::restore(updated.handle(), &kept).is_err());
 }
 
 /// The engine makes the data folder, owner-only; the shell never does
@@ -174,11 +175,11 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
+    let folder = crate::support::data_folder();
     let data = folder.path().join("data");
     let package = downloaded(&app).await.expect("download");
 
-    let saved = package.save(&data.join("updates"));
+    let saved = package.save(&data);
 
     assert_eq!(
         saved.map_err(|error| error.kind()),
@@ -187,18 +188,36 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
     assert!(!data.exists(), "the shell made the data folder");
 }
 
+/// The shell writes only in a data folder it checked itself (#489).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_package_is_not_kept_in_a_data_folder_others_can_write_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let server = UpdateServer::start().await;
+    server.publish("stable", &signed("1.1.0"));
+    let data = crate::support::data_folder();
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o777)).expect("open it");
+    let package = downloaded(&app(server.config())).await.expect("download");
+
+    let saved = package.save(data.path());
+
+    assert!(saved.is_err());
+    assert_eq!(std::fs::read_dir(data.path()).expect("data folder").count(), 0);
+}
+
 #[tokio::test]
 async fn a_kept_package_that_changed_on_disk_is_not_used() {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
+    let folder = crate::support::data_folder();
     let package = downloaded(&app).await.expect("download");
     package.save(folder.path()).expect("save");
 
-    std::fs::write(folder.path().join("package"), b"something else").expect("tamper");
+    std::fs::write(folder.path().join("updates/package"), b"something else").expect("tamper");
 
-    assert!(Package::restore(app.handle(), folder.path()).is_none());
+    let kept = CheckedFolder::open(folder.path()).expect("a checked data folder");
+    assert!(Package::restore(app.handle(), &kept).is_err());
 }
 
 /// NFR-S7: no cookies and nothing that tells one install from another.

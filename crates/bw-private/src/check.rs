@@ -71,6 +71,10 @@ pub struct UnixFolder {
     pub uid: u32,
     pub gid: u32,
     pub mode: u32,
+    /// It has an extended access list: on Linux a POSIX list beyond the
+    /// mode's three entries, whose named entries show in the group bits
+    /// through the mask (A-167).
+    pub has_extended_acl: bool,
 }
 
 /// A user, as the system's account database has it.
@@ -105,9 +109,10 @@ pub const ROOT: u32 = 0;
 /// the user's primary group, that group is named as the user is, and it
 /// has no member but the user. A lookup that fails says it is not. Another
 /// account whose primary group it is cannot be seen without reading every
-/// account, which this does not do.
+/// account, which this does not do. A folder with an extended access list
+/// is never one: its group bits may be another user's entry (A-167).
 pub fn is_private_group(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
-    if folder.uid != user {
+    if folder.uid != user || folder.has_extended_acl {
         return false;
     }
     let Some(account) = accounts.user(user) else {
@@ -131,14 +136,43 @@ pub fn lets_others_write_unix(folder: UnixFolder, user: u32, accounts: &impl Acc
         || (folder.mode & GROUP_WRITE != 0 && !is_private_group(folder, user, accounts))
 }
 
+/// Others may write in the data folder, or in a thing Bitwire keeps in it,
+/// as its mode's own entries say ([`lets_others_write_unix`]). An extended
+/// list never makes it theirs: its lists are always Bitwire's to remove, so
+/// its group passes as the user's private group by the mode alone (A-167,
+/// #594). Read by its base entries, a named entry never shows in its group
+/// bits.
+pub fn lets_others_write_own(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    let unlisted = UnixFolder {
+        has_extended_acl: false,
+        ..folder
+    };
+    lets_others_write_unix(unlisted, user, accounts)
+}
+
 /// A Unix folder above the data folder keeps it from others when the user
 /// (`user`, a uid) or root owns it and nobody else may write in it
 /// ([`lets_others_write_unix`]), unless it is sticky, as `/tmp` is: there
 /// others may add their own entries but not rename or remove another's.
 pub fn is_safe_above(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     const STICKY: u32 = 0o1000;
-    let is_trusted_owner = folder.uid == ROOT || folder.uid == user;
-    is_trusted_owner && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
+    is_trusted_owner(folder.uid, user)
+        && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
+}
+
+/// A Unix owner, by uid, that may own what is above the data folder, or
+/// `config.toml` (#591): the user (`user`, a uid), or root.
+pub fn is_trusted_owner(uid: u32, user: u32) -> bool {
+    uid == ROOT || uid == user
+}
+
+/// A Windows owner, as `S-1-…`, that may own a link above the data folder,
+/// or `config.toml` (#591): the user (`user`), SYSTEM, or the
+/// Administrators group, which may take any folder's ownership anyway.
+pub fn is_trusted_link_owner(owner: &str, user: &str) -> bool {
+    const SYSTEM: &str = "S-1-5-18";
+    const ADMINISTRATORS: &str = "S-1-5-32-544";
+    owner == user || owner == SYSTEM || owner == ADMINISTRATORS
 }
 
 /// Who may write in a Windows folder without making it others': the

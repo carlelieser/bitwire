@@ -23,6 +23,8 @@ export interface StepperProps {
   onInput: (text: string) => void;
   /** Enter, leaving the field, a button, or an arrow key (unless `isStepDeferred`). */
   onCommit: (text: string) => void;
+  /** Leaving the field, when that is not the same as Enter; it commits when absent. */
+  onLeave?: (text: string) => void;
   /** Esc in the field. */
   onCancel?: () => void;
 }
@@ -30,6 +32,8 @@ export interface StepperProps {
 /** A number, typed or stepped: one at a time unless `step` says otherwise. */
 export function Stepper(props: StepperProps) {
   let field: HTMLInputElement | undefined;
+  /** A press keeps the focus where it is, so a step never leaves the field and commits it. */
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
   const step = (by: number) => {
     const next = Number((props.value + by * (props.step ?? 1)).toPrecision(12));
     if (next >= props.min && next <= props.max) {
@@ -58,7 +62,7 @@ export function Stepper(props: StepperProps) {
   };
   return (
     <div class="bw-stepper">
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Decrease ${props.label}`} disabled={props.disabled || props.value <= props.min} onClick={() => press(-1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Decrease ${props.label}`} disabled={props.disabled || props.value <= props.min} onMouseDown={keepFocus} onClick={() => press(-1)}>
         <Minus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
       <input
@@ -78,10 +82,10 @@ export function Stepper(props: StepperProps) {
         disabled={props.disabled}
         value={props.text}
         onInput={(event) => props.onInput(event.currentTarget.value)}
-        onBlur={(event) => props.onCommit(event.currentTarget.value)}
+        onBlur={(event) => (props.onLeave ?? props.onCommit)(event.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onClick={() => press(1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onMouseDown={keepFocus} onClick={() => press(1)}>
         <Plus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
     </div>

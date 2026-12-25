@@ -10,7 +10,7 @@ use bitwire_desktop::link::{self, Folders};
 use bw_core::location::{Surroundings, locate};
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
-use bw_rpc_client::start::{Launcher, Parent};
+use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
 
 /// Stands in for an engine that finds the data folder taken once.
@@ -49,7 +49,6 @@ impl link::Spawn for Relisting {
             program: &self.program,
             data: &folders.data,
             config: &folders.config,
-            parent: Parent::App,
         };
         Ok(link::Spawned::new(launcher.spawn().expect("spawn the stand-in")))
     }

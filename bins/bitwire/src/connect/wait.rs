@@ -4,10 +4,9 @@
 
 use bw_core::location::Location;
 use bw_core::paths::Endpoint;
-use bw_rpc_client::location;
 use bw_rpc_client::start::{self, Turn, Wait};
 
-use super::attempt::{Missed, attempt};
+use super::attempt::{self, Missed, attempt};
 use super::started::said_besides;
 use super::{Launch, Launched, LocalEngine, Session};
 use crate::failure::Failure;
@@ -63,7 +62,7 @@ impl<L: Launch> LocalEngine<L> {
                 Err(Missed::Absent | Missed::Gone) => {}
             }
         }
-        let endpoint = location::endpoint(at.data());
+        let endpoint = attempt::endpoint_of(at)?;
         Err(match last {
             Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
             Waiting::Held => Failure::held_elsewhere(at.data(), &endpoint),

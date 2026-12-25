@@ -2,8 +2,8 @@
 //! can only take bits away and nothing is ever open to others; a folder is
 //! then set to its full mode, which the umask may have narrowed, and read
 //! back. A folder that was already there is repaired by dropping the bits
-//! it gives others. Accounts and groups are read with `getpwuid_r` and
-//! `getgrgid_r`, through nix.
+//! it gives others, and of any extended access list it has. Accounts and
+//! groups are read with `getpwuid_r` and `getgrgid_r`, through nix.
 
 use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
@@ -12,9 +12,10 @@ use std::path::Path;
 
 use nix::unistd::{Gid, Uid, User};
 
+use crate::above::above_folder;
 use crate::{
-    Account, Accounts, Found, Group, Maker, Object, Owner, UnixFolder, is_owner_only_mode, is_safe_above,
-    lets_others_write_unix,
+    Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
+    is_safe_above, is_trusted_owner, lets_others_write_own, reported,
 };
 
 /// The mode of a folder made above the data folder, whatever the umask:
@@ -56,23 +57,40 @@ impl Maker for Native {
     }
 
     fn folder(&self, path: &Path, mode: &u32) -> io::Result<Found> {
-        let metadata = fs::metadata(path)?;
-        Ok(Found {
-            owner: owner(metadata.uid()),
-            is_private: is_owner_only_mode(metadata.mode(), *mode),
-            others_can_write: lets_others_write_unix(unix_folder(&metadata), effective_uid(), self),
-        })
+        read_folder(path, *mode, self)
+    }
+
+    fn is_own_made(&self, path: &Path) -> io::Result<bool> {
+        let metadata = fs::symlink_metadata(path)?;
+        Ok(metadata.is_dir() && reported::uid(path, metadata.uid()) == effective_uid())
     }
 
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         let metadata = fs::symlink_metadata(path)?;
-        Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))
+        Ok(metadata
+            .file_type()
+            .is_symlink()
+            .then(|| owner(reported::uid(path, metadata.uid()))))
     }
 
+    fn is_trusted_link(&self, path: &Path) -> io::Result<bool> {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => {
+                let is_link = metadata.file_type().is_symlink();
+                Ok(!is_link || is_trusted_owner(reported::uid(path, metadata.uid()), effective_uid()))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// A folder above is never changed: one whose access list lets anyone
+    /// but the user or root change it is unsafe, as one whose mode does.
     fn is_safe_from(&self, path: &Path) -> io::Result<bool> {
         let user = effective_uid();
         for folder in path.ancestors() {
-            if !is_safe_above(unix_folder(&fs::metadata(folder)?), user, self) {
+            let found = above_folder(folder, &fs::metadata(folder)?, self);
+            if !is_safe_above(found, user, self) || acl_native::lets_others_change(folder, &[user, ROOT])? {
                 return Ok(false);
             }
         }
@@ -87,6 +105,13 @@ impl Maker for Native {
     fn repair(&self, path: &Path, mode: &u32) -> io::Result<()> {
         let current = fs::metadata(path)?.mode();
         fs::set_permissions(path, Permissions::from_mode(current & mode))
+    }
+
+    fn strip_extended(&self, path: &Path) -> io::Result<()> {
+        if acl_native::has_extended(path)? {
+            acl_native::remove(path)?;
+        }
+        Ok(())
     }
 }
 
@@ -108,16 +133,43 @@ impl Accounts for Native {
     }
 }
 
-fn unix_folder(metadata: &fs::Metadata) -> UnixFolder {
-    UnixFolder {
-        uid: metadata.uid(),
+/// The data folder at `path`, or a thing Bitwire keeps in it, owner-only
+/// at `mode`, with `accounts` telling the user's private group. An
+/// extended access list makes it open to others, to be repaired; whether
+/// others may write in it is told by the mode's own entries
+/// ([`lets_others_write_own`]).
+pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> io::Result<Found> {
+    let metadata = fs::metadata(path)?;
+    let folder = base_folder(path, &metadata)?;
+    Ok(Found {
+        owner: owner(folder.uid),
+        is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, mode),
+        others_can_write: lets_others_write_own(folder, effective_uid(), accounts),
+    })
+}
+
+/// The folder at `path`, as `metadata` reads it, with its group bits as the
+/// group's own entry gives them, not the mask a list shows there.
+pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
+    Ok(UnixFolder {
+        mode: reported::mode(path, acl_native::base_mode(path, metadata.mode())?),
+        ..unix_folder(path, metadata)?
+    })
+}
+
+/// The folder at `path`, as `metadata` reads it, and whether it has an
+/// extended access list, read by its path.
+pub(crate) fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
+    Ok(UnixFolder {
+        uid: reported::uid(path, metadata.uid()),
         gid: metadata.gid(),
-        mode: metadata.mode(),
-    }
+        mode: reported::mode(path, metadata.mode()),
+        has_extended_acl: acl_native::has_extended(path)?,
+    })
 }
 
 /// A Unix owner is always there: a uid.
-fn owner(uid: u32) -> Owner {
+pub(crate) fn owner(uid: u32) -> Owner {
     if uid == effective_uid() {
         Owner::User
     } else {
@@ -125,7 +177,7 @@ fn owner(uid: u32) -> Owner {
     }
 }
 
-fn effective_uid() -> u32 {
+pub(crate) fn effective_uid() -> u32 {
     nix::unistd::geteuid().as_raw()
 }
 

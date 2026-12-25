@@ -40,6 +40,16 @@ export function replayEarlyRequests(shell: Shell, gate: Accessor<WelcomeGate>): 
   };
 }
 
+/** Tells the shell while the flow is the window's content, so what the tray and the menu ask for waits there for its end (#401). A page that starts again tells it again if the flow shows. */
+export function reportSetupState(shell: Pick<Shell, "setupState">, gate: Accessor<WelcomeGate>): void {
+  createEffect(() => {
+    if (gate() === "flow") {
+      shell.setupState(true);
+      onCleanup(() => shell.setupState(false));
+    }
+  });
+}
+
 /** The returned function runs `run` at once when the main window shows, and otherwise once, as the window shows. */
 export function afterFlow(gate: Accessor<WelcomeGate>, run: () => void): () => void {
   const [isWaiting, setIsWaiting] = createSignal(false);

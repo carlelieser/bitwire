@@ -11,8 +11,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, plugins,
-    queues, reply, settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, folders, fs, jobs, list, parse,
+    plugins, queues, reply, settings,
 };
 
 mod apart;
@@ -45,6 +45,11 @@ impl Session {
             subscriptions: HashMap::new(),
             next_subscription: 0,
         }
+    }
+
+    /// Whether `api.hello` has succeeded on this connection.
+    pub fn is_authenticated(&self) -> bool {
+        self.scope.is_some()
     }
 
     pub fn bounds(&self) -> &crate::Bounds {
@@ -125,6 +130,7 @@ impl Session {
                 format!("{} needs more than {scope:?}", method.name),
             ));
         }
+        folders::check(&self.config.engine, scope, method.name, &request.params)?;
         self.call(method.name, request.params.clone()).await
     }
 

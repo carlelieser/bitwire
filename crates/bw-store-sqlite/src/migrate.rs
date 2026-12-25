@@ -118,16 +118,27 @@ pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), S
 }
 
 pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    path.with_file_name(format!("{name}.pre-{schema}"))
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".pre-{schema}"));
+    path.with_file_name(name)
+}
+
+/// `path` as the text SQL takes. A path that is not valid Unicode is
+/// refused, never copied lossily to name another file (#450); the engine
+/// refuses such a data folder at start, so this is the store's own guard.
+pub fn sql_path(path: &Path) -> Result<&str, StateError> {
+    path.to_str().ok_or_else(|| {
+        StateError::new(
+            StateErrorKind::Io,
+            "a database path is not valid Unicode".to_owned(),
+        )
+    })
 }
 
 /// Writes the backup of `schema`, scrubbed of private downloads, before
 /// the database at `path` migrates away from it.
 pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
+    sql_path(path)?;
     let copy = scrub::copy_path(path, schema);
     scrub::write_copy(connection, &copy)?;
     scrub::scrub(&copy)?;
@@ -139,25 +150,30 @@ pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Resu
 /// Deletes all but the newest [`BACKUPS_KEPT`] backups. Best effort: a
 /// leftover backup costs disk space, not correctness.
 fn prune_backups(path: &Path) {
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+    let Ok(backups) = backups(path) else {
         return;
     };
-    let prefix = format!("{}.pre-", name.to_string_lossy());
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
+    for (_, stale) in backups.into_iter().skip(BACKUPS_KEPT) {
+        let _ = fs::remove_file(stale);
+    }
+}
+
+/// The backups of the database at `path`, newest schema first.
+pub fn backups(path: &Path) -> std::io::Result<Vec<(u32, PathBuf)>> {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
+        return Ok(Vec::new());
     };
-    let mut backups: Vec<(u32, PathBuf)> = entries
+    let prefix = format!("{name}.pre-");
+    let mut backups: Vec<(u32, PathBuf)> = fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
-            let file_name = entry.file_name().to_string_lossy().into_owned();
+            let file_name = entry.file_name().into_string().ok()?;
             let schema = file_name.strip_prefix(&prefix)?.parse().ok()?;
             Some((schema, entry.path()))
         })
         .collect();
     backups.sort_by_key(|(schema, _)| std::cmp::Reverse(*schema));
-    for (_, stale) in backups.into_iter().skip(BACKUPS_KEPT) {
-        let _ = fs::remove_file(stale);
-    }
+    Ok(backups)
 }
 
 #[cfg(test)]
@@ -192,5 +208,22 @@ mod tests {
         let kept = |schema| backup_path(&path, schema).exists();
         assert_eq!([kept(1), kept(2), kept(3), kept(10)], [false, false, true, true]);
         assert!(dir.path().join("bitwire.db.pre-x").exists());
+    }
+
+    /// #450: a lossy copy of the path would write the copy under another
+    /// name than the database's.
+    #[cfg(unix)]
+    #[test]
+    fn a_database_path_that_is_not_utf8_is_refused_and_nothing_is_written() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join(std::ffi::OsStr::from_bytes(b"bitwire-\xff.db"));
+        let connection = Connection::open_in_memory().expect("a database");
+
+        let backed_up = back_up(&connection, &path, 1);
+
+        let written: Vec<_> = fs::read_dir(dir.path()).expect("read").collect();
+        assert!(backed_up.is_err(), "backed up under a lossy name: {written:?}");
+        assert!(written.is_empty(), "wrote {written:?}");
     }
 }

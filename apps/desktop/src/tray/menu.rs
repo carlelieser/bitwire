@@ -109,7 +109,8 @@ fn rewrite(items: &[Item], old: &[Entry], new: &[Entry]) -> tauri::Result<()> {
             (Item::Plain(item), Entry::Item { text: old, .. }, Entry::Item { text, .. }) if old != text => {
                 item.set_text(literal(text))?;
             }
-            // A click checks the item by itself, whatever the engine says.
+            // A click checks the item by itself, whatever the engine says, so every
+            // check is set here, not only the ones that changed.
             (Item::Check(item), Entry::Check { text: old, .. }, Entry::Check { text, is_checked, .. }) => {
                 if old != text {
                     item.set_text(literal(text))?;

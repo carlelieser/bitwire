@@ -9,9 +9,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    Ageing, Committed, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor,
+    JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -74,7 +74,7 @@ impl MemoryState {
 
 #[async_trait]
 impl StatePort for MemoryState {
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         let mut data = self.data.lock().expect("state lock");
         let mut next = data.clone();
         let is_checksums = |write: &StateWrite| matches!(write, StateWrite::PutChecksums { .. });
@@ -84,7 +84,7 @@ impl StatePort for MemoryState {
         self.checksum_writes.fetch_add(checksum_writes, Ordering::SeqCst);
         drop(data);
         self.commits.report();
-        Ok(())
+        Ok(Committed::without_checkpoint())
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {

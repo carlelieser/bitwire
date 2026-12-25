@@ -8,8 +8,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bitwire_desktop::activation::Trigger;
-use bitwire_desktop::add::{self, Destination, Pending};
+use bitwire_desktop::activation::{Activation, Trigger};
+use bitwire_desktop::add::{self, Destination, Offer, Pending};
 use bitwire_desktop::{SHOWING_PATIENCE, on_first_load, on_second_start};
 use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -93,16 +93,22 @@ fn a_hidden_start_shown_by_a_later_start_stays_shown() {
 fn waiting(started: &Started) -> (String, String) {
     let pending = started.app.state::<Pending>();
     (
-        pending.take(Destination::Sheet),
-        pending.take(Destination::Standalone),
+        pending.take(Destination::Sheet).text,
+        pending.take(Destination::Standalone).text,
     )
+}
+
+/// A link dropped on the Dock icon.
+fn drop_link(started: &Started) {
+    let dock = Activation::by(Trigger::Dock);
+    add::open(started.app.handle(), &Offer::by_person(LINK), &dock).expect("opened");
 }
 
 #[test]
 fn a_link_opened_before_the_first_showing_waits_and_opens_as_the_main_windows_sheet() {
     let started = normal();
 
-    add::open(started.app.handle(), LINK, Trigger::Dock).expect("opened");
+    drop_link(&started);
     assert_eq!(started.activator.told(), Vec::<Told>::new());
     on_first_load(started.app.handle());
 
@@ -116,7 +122,7 @@ fn a_link_opened_during_a_hidden_start_makes_the_window_first_show() {
     let started = hidden();
     started.set_up_without_tray();
 
-    add::open(started.app.handle(), LINK, Trigger::Dock).expect("opened");
+    drop_link(&started);
     on_first_load(started.app.handle());
 
     assert_eq!(started.activator.told(), [presented("main", None)]);
@@ -128,7 +134,7 @@ fn a_link_opened_during_a_hidden_start_makes_the_window_first_show() {
 fn a_link_opened_during_a_hidden_start_shows_the_window_by_10_s_without_a_page_load() {
     let started = hidden();
     started.set_up_without_tray();
-    add::open(started.app.handle(), LINK, Trigger::Dock).expect("opened");
+    drop_link(&started);
 
     let waits = started.run_out();
 
@@ -146,10 +152,11 @@ fn the_trays_add_during_a_hidden_start_opens_the_dialog_once_the_page_takes_its_
         heard.fetch_add(1, Ordering::SeqCst);
     });
 
-    add::open(started.app.handle(), "", Trigger::Tray).expect("asked");
+    let tray = Activation::by(Trigger::Tray);
+    add::open(started.app.handle(), &Offer::by_person(""), &tray).expect("asked");
     on_first_load(started.app.handle());
     let asked_before_the_page = told.load(Ordering::SeqCst);
-    let text = add::window::take_text(started.app.handle(), "main");
+    let text = add::window::take_text(started.app.handle(), "main").text;
 
     assert_eq!(started.activator.told(), [presented("main", None)]);
     assert_eq!((asked_before_the_page, text.as_str()), (1, ""));
@@ -165,7 +172,7 @@ fn a_link_after_a_hidden_starts_page_has_loaded_shows_the_window_at_once() {
     on_first_load(started.app.handle());
     assert_eq!(started.activator.told(), Vec::<Told>::new());
 
-    add::open(started.app.handle(), LINK, Trigger::Dock).expect("opened");
+    drop_link(&started);
 
     assert_eq!(started.activator.told(), [presented("main", None)]);
     assert_eq!(waiting(&started), (LINK.to_owned(), String::new()));
@@ -179,7 +186,7 @@ fn a_link_once_a_hidden_start_has_settled_in_the_tray_shows_the_main_window_and_
     on_first_load(started.app.handle());
     started.run_out();
 
-    add::open(started.app.handle(), LINK, Trigger::Dock).expect("opened");
+    drop_link(&started);
 
     assert_eq!(started.activator.told(), [presented("main", None)]);
     assert_eq!(waiting(&started), (LINK.to_owned(), String::new()));

@@ -152,3 +152,17 @@ async fn a_local_file_as_a_path_or_a_file_url_is_still_taken() {
         json!({ "kind": "invalid_input", "detail": "torrents_unavailable", "inputs": [0, 1, 2] })
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_drive_letter_path_is_read_as_a_local_file_not_a_url() {
+    let mut peer = Peer::ready().await;
+    let inputs = json!([r"C:\a.torrent", "c:/a.torrent", "C:/dir/x.torrent"]);
+
+    let error = peer.call("job.add", json!({ "inputs": inputs })).await.error;
+
+    let data = error.map(|error| error.data).unwrap_or_default();
+    assert_eq!(
+        data,
+        json!({ "kind": "invalid_input", "detail": "torrents_unavailable", "inputs": [0, 1, 2] })
+    );
+}

@@ -4,6 +4,8 @@
 use std::sync::Arc;
 
 #[cfg(unix)]
+pub mod adding;
+#[cfg(unix)]
 pub mod changes;
 #[cfg(unix)]
 pub mod changing;
@@ -139,9 +141,8 @@ impl Running {
     /// `settings.get`'s answer as the engine sends it.
     pub async fn settings_get(&self) -> serde_json::Value {
         let data = self.data_dir();
-        let mut client = bw_rpc_client::Client::connect(&bw_rpc_client::location::endpoint(&data))
-            .await
-            .expect("connect");
+        let endpoint = bw_rpc_client::location::endpoint(&data).expect("the record read");
+        let mut client = bw_rpc_client::Client::connect(&endpoint).await.expect("connect");
         let token = bw_rpc_client::read_token(&data).expect("token");
         let me = bw_core::api::ClientInfo {
             name: "test".into(),
@@ -238,6 +239,54 @@ pub async fn run_asking<C: Connect>(
     let mut typed = std::io::Cursor::new(answers.to_owned());
     let code = {
         let mut console = Console::new(&mut out, &mut err).asking(terminals, &mut typed);
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// A run whose home folder is `home`.
+pub async fn run_with_home<C: Connect>(
+    args: &[&str],
+    home: bitwire::Home,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).with_home(home);
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// A random source that always fails.
+struct NoRandom;
+
+impl bitwire::KeySource for NoRandom {
+    fn fill(&mut self, _: &mut [u8]) -> Result<(), String> {
+        Err("no random source".to_owned())
+    }
+}
+
+/// A run whose random source fails, so no add key can be made.
+pub async fn run_without_keys<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalArgs) -> C) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut keys = NoRandom;
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).with_keys(&mut keys);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);

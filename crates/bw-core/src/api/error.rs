@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::error_field::ErrorField;
 use crate::api::settings::SettingLocked;
+use crate::folder_rule::FolderRule;
 use crate::job::JobErrorKind;
 use crate::limit_rules::LimitRule;
 use crate::locator::LocatorRule;
@@ -130,8 +131,8 @@ pub struct ErrorData {
     /// `inputs[3].key`, or a setting's key; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// `invalid_input`: the rule the refused speed limit or
-    /// `history.retention` broke.
+    /// `invalid_input`: the rule the refused speed limit,
+    /// `history.retention`, or folder broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<RefusedRule>,
     /// `invalid_params`: the limit a refused `job.list` query went past.
@@ -186,6 +187,9 @@ pub enum RefusalDetail {
     /// `job.add` held a magnet link or a `.torrent` file while torrents are
     /// switched off in this build (FEATURES F-2.10).
     TorrentsUnavailable,
+    /// The folder `data.field` names is not valid Unicode, so no text of
+    /// it names the same folder (#598).
+    FolderNotUnicode,
 }
 
 /// Why a call failed as `internal`, when a client can do better than say so.
@@ -276,6 +280,13 @@ pub enum RefusedRule {
     Limit(LimitRule),
     Retention(RetentionRule),
     Locator(LocatorRule),
+    Folder(FolderRule),
+}
+
+impl From<FolderRule> for RefusedRule {
+    fn from(rule: FolderRule) -> Self {
+        Self::Folder(rule)
+    }
 }
 
 impl From<LimitRule> for RefusedRule {

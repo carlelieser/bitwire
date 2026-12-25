@@ -10,7 +10,7 @@ import { sectionsFor } from "./catalog";
 import { SettingsWindow } from "./SettingsWindow";
 
 // FEATURES F-5.1 "Settings": General, Appearance, Notifications, Downloads, Connections, Limits, Proxies, Browser integration, Categories, Privacy, Plugins, Remote access, Advanced; the sections built so far.
-const BUILT_ORDER = ["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Categories", "Advanced"];
+const BUILT_ORDER = ["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Proxies", "Categories", "Advanced"];
 
 const channels: BroadcastChannel[] = [];
 
@@ -22,7 +22,10 @@ async function open() {
   const channel = new BroadcastChannel("section-order");
   channels.push(channel);
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} />;
+  });
   return within(await screen.findByRole("navigation", { name: "Settings sections" }));
 }
 
@@ -36,7 +39,13 @@ describe("the Settings window's section list", () => {
   it("puts Plugins after Categories and before Advanced when the engine has plugins", () => {
     const labels = sectionsFor("macOS", true).map((section) => section.label);
 
-    expect(labels).toEqual(["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Categories", "Plugins", "Advanced"]);
+    expect(labels).toEqual(["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Proxies", "Categories", "Plugins", "Advanced"]);
+  });
+
+  it("puts Proxies between Limits and Categories, where F-5.1 does", () => {
+    const labels = sectionsFor("macOS").map((section) => section.label);
+
+    expect(labels.slice(labels.indexOf("Limits"), labels.indexOf("Categories") + 1)).toEqual(["Limits", "Proxies", "Categories"]);
   });
 
   it("starts on General", async () => {

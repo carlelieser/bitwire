@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineChange, EngineNotification, EngineTransport } from "../engine/transport";
 import { JobSync } from "./sync";
@@ -27,7 +28,9 @@ class FakeEngine implements EngineTransport {
     this.release();
   }
 
-  connect = () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [] });
+  connect = () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 });
+
+  generation = () => 1;
 
   restart = this.connect;
 
@@ -157,7 +160,7 @@ describe("JobSync", () => {
 
     const started = sync.start(engine);
     await settle();
-    engine.watcher({ kind: "connected", info: { engine: "0", apiVersion: 1, dataDir: "/data", methods: [] } });
+    engine.watcher({ kind: "connected", info: { engine: "0", apiVersion: 1, dataDir: "/data", methods: [], generation: 2 } });
     await settle();
     expect(engine.listCalls).toHaveLength(2);
     sync.stop();
@@ -165,6 +168,48 @@ describe("JobSync", () => {
 
     expect(engine.listCalls).toHaveLength(2);
     expect(table.size).toBe(0);
+  });
+
+  it("loads again at once, and reports nothing, when a load out on an older connection fails after the engine's return", async () => {
+    const engine = new FakeEngine();
+    engine.pages = [new LinkError({ kind: "closed", cause: "early eof" }, { generation: 1, isStale: true }), { jobs: [job("j1")] }];
+    const failures: unknown[] = [];
+    const table = new JobTable();
+    const sync = new JobSync(new EngineApi(engine), table, { changed: () => undefined, failed: (error) => failures.push(error), delay: () => new Promise(() => undefined) });
+
+    engine.hold();
+    const started = sync.start(engine);
+    await settle();
+    engine.watcher({ kind: "connected", info: { engine: "0", apiVersion: 1, dataDir: "/data", methods: [], generation: 2 } });
+    engine.open();
+    await settle();
+
+    expect(engine.listCalls).toHaveLength(2);
+    expect(failures).toEqual([]);
+    expect(table.size).toBe(1);
+    sync.stop();
+    await started;
+  });
+});
+
+describe("JobSync after stop", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("arms no timer when a load that was out fails after stop", async () => {
+    vi.useFakeTimers();
+    const engine = new FakeEngine();
+    engine.pages = [new Error("gone")];
+    engine.hold();
+    const started = new JobSync(new EngineApi(engine), new JobTable(), { changed: () => undefined });
+    const loading = started.start(engine);
+    await vi.advanceTimersByTimeAsync(0);
+
+    started.stop();
+    engine.open();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await loading;
   });
 });
 

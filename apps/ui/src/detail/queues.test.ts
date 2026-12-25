@@ -1,6 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import { EngineApi } from "../engine/rpc.gen";
 import { heldEngine } from "../testing/heldEngine";
 import { createQueues } from "./live";
@@ -12,8 +13,8 @@ function open() {
   const engine = heldEngine();
   const events: string[] = [];
   const report = { failed: () => events.push("failed"), recovered: () => events.push("recovered") };
-  const dispose = createRoot((stop) => (createQueues(new EngineApi(engine.transport), engine.transport, report), stop));
-  return { engine, events, dispose };
+  const { queues, dispose } = createRoot((stop) => ({ queues: createQueues(new EngineApi(engine.transport), engine.transport, report), dispose: stop }));
+  return { engine, events, dispose, queues };
 }
 
 describe("the queues after a failed read", () => {
@@ -140,6 +141,32 @@ describe("the queues after a failed read", () => {
     expect(events).toEqual(["recovered"]);
   });
 
+  it("keep their value, the failure and the retry when an older read answers after a newer one failed", async () => {
+    const { engine, events, queues } = open();
+    await engine.send("events.resync", { seq: 1 });
+    await engine.fail("queue.list", "gone", 1);
+
+    await engine.answer("queue.list", 0);
+
+    expect(queues()).toBeNull();
+    expect(events).toEqual(["failed"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(engine.reads("queue.list")).toBe(3);
+  });
+
+  it("use an older read's answer while a newer read is in flight, and the newer answer replaces it", async () => {
+    const { engine, queues } = open();
+    await engine.send("events.resync", { seq: 1 });
+    const older = { id: "older" };
+    const newer = { id: "newer" };
+
+    await engine.answer("queue.list", 0, { queues: [older] });
+    expect(queues()).toEqual([older]);
+
+    await engine.answer("queue.list", 1, { queues: [newer] });
+    expect(queues()).toEqual([newer]);
+  });
+
   it("wait at most 30 s between reads", async () => {
     const { engine } = open();
     for (const wait of [1000, 2000, 4000, 8000, 16_000, 30_000]) {
@@ -153,5 +180,42 @@ describe("the queues after a failed read", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(engine.reads("queue.list")).toBe(8);
+  });
+});
+
+describe("the queues after the connection returns (#438)", () => {
+  const lostWithTheOld = () => new LinkError({ kind: "closed", cause: "early eof" }, { generation: 1, isStale: true });
+
+  it("show no failure of a read sent on the older connection that fails after the new read answered", async () => {
+    const { engine, events } = open();
+    await engine.send("events.resync", { seq: 0 });
+    await engine.answer("queue.list", 1);
+
+    await engine.failWith("queue.list", lostWithTheOld(), 0);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(events).toEqual(["recovered"]);
+    expect(engine.reads("queue.list")).toBe(2);
+  });
+
+  it("show no failure of a read sent on the older connection that fails before the new read answers", async () => {
+    const { engine, events } = open();
+    await engine.send("events.resync", { seq: 0 });
+
+    await engine.failWith("queue.list", lostWithTheOld(), 0);
+    expect(events).toEqual([]);
+    await engine.answer("queue.list", 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(events).toEqual(["recovered"]);
+    expect(engine.reads("queue.list")).toBe(2);
+  });
+
+  it("show the failure of a read on the current connection", async () => {
+    const { engine, events } = open();
+
+    await engine.failWith("queue.list", new LinkError({ kind: "closed", cause: "early eof" }, { generation: 2, isStale: false }), 0);
+
+    expect(events).toEqual(["failed"]);
   });
 });

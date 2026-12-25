@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bitwire_desktop::link::{self, Folders};
-use bw_rpc_client::start::{Launcher, Parent};
+use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
 
 /// Starts a stand-in that ends with 3, as an engine does that finds
@@ -25,7 +25,6 @@ impl link::Spawn for HeldElsewhere {
             program: &self.program,
             data: &folders.data,
             config: &folders.config,
-            parent: Parent::App,
         };
         let mut started = launcher.spawn().expect("spawn the stand-in");
         started.wait().expect("the stand-in ends");

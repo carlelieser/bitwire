@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "bins/*", "apps/desktop", "xtask"]
-exclude = ["fuzz", "xtask/tests/fixtures", "crates/bw-plugin-host/fixtures/resolver"]
+exclude = ["fuzz", "xtask/tests/fixtures", "crates/bw-plugin-host/fixtures/resolver", "third_party"]
 
 [workspace.package]
 version = "0.1.0-dev"
@@ -28,6 +28,11 @@ bw-testkit = { path = "crates/bw-testkit" }
 bw-plugin-host = { path = "crates/bw-plugin-host" }
 bw-private = { path = "crates/bw-private" }
 bw-integrate = { path = "crates/bw-integrate" }
+
+# tray-icon with one change for #567; third_party/tray-icon/PATCHED.md says
+# what it is and how to drop it.
+[patch.crates-io]
+tray-icon = { path = "third_party/tray-icon" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -2,6 +2,7 @@
 //! (FEATURES §5 "Tray and menu bar").
 
 mod act;
+pub mod click;
 pub mod face;
 mod glyph;
 mod inputs;
@@ -14,19 +15,23 @@ mod show;
 pub mod text;
 pub mod unseen;
 
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bw_core::api::Request;
 use bw_core::api::job::JobView;
+use bw_core::ports::ClockPort;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
 use crate::call_failure::CallFailure;
+use crate::link::TokioClock;
 use crate::logged::{self, Why};
 use crate::{link, session, window};
-pub use act::{choose, on_menu};
+pub use act::{Chosen, choose, on_menu};
+pub(crate) use act::{show_job, show_view};
 use face::{Engine, Face, Link, face};
 use jobs::{Applied, Jobs};
 use limits::Limits;
@@ -35,13 +40,15 @@ use limits::Limits;
 const REFRESH: Duration = Duration::from_secs(1);
 /// "12 min ago" goes stale even when nothing happens.
 const AGING: Duration = Duration::from_secs(30);
-/// Before reading the jobs again after that failed.
-const RETRY: Duration = Duration::from_secs(5);
+/// Before reading the jobs again after that failed, or its stream ended.
+pub const RETRY: Duration = Duration::from_secs(5);
 
 pub struct Tray {
     known: Mutex<Known>,
     limits: watch::Sender<Limits>,
     changed: Notify,
+    /// A change the person must see at once, such as the limit (P-123).
+    urgent: Notify,
 }
 
 impl Default for Tray {
@@ -50,6 +57,7 @@ impl Default for Tray {
             known: Mutex::default(),
             limits: watch::channel(Limits::default()).0,
             changed: Notify::new(),
+            urgent: Notify::new(),
         }
     }
 }
@@ -98,19 +106,40 @@ impl Tray {
 
     fn set_limits(&self, limits: Limits) {
         self.limits.send_replace(limits);
-        self.refresh();
+        self.refresh_now();
     }
 
     /// Takes in what an engine notification says of the limits.
     pub fn follow_limits(&self, event: &Request) {
         if self.limits.send_if_modified(|limits| limits.apply(event)) {
-            self.refresh();
+            self.refresh_now();
         }
     }
 
     /// Looks again, such as after the main window came forward.
     pub fn refresh(&self) {
         self.changed.notify_one();
+    }
+
+    /// Looks again without waiting for [`REFRESH`]: for the limit, which
+    /// shows within 100 ms of the engine's word (P-123), and to set the
+    /// checks right after a click, which a native item checks by itself.
+    pub fn refresh_now(&self) {
+        self.urgent.notify_one();
+    }
+
+    /// Returns when the tray should be drawn again: at once for an urgent
+    /// change, else after [`REFRESH`] and a change, or [`AGING`].
+    pub async fn next_look(&self) {
+        let paced = async {
+            tokio::time::sleep(REFRESH).await;
+            // Running out of time is the signal to write the times anew.
+            let _ = tokio::time::timeout(AGING, self.changed.notified()).await;
+        };
+        tokio::select! {
+            () = self.urgent.notified() => {}
+            () = paced => {}
+        }
     }
 
     /// Whether a job has `input`, as far as the tray knows the jobs.
@@ -159,7 +188,8 @@ impl Tray {
 /// Creates the icon and keeps it current until the app ends.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     restore_unseen(&app.state::<Tray>());
-    let mut shown = show::Shown::new(app)?;
+    let (first, _) = look(app);
+    let mut shown = show::Shown::new(app, &first.menu)?;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
@@ -167,9 +197,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
             if shown.update(&app, &face, shows_speed).is_err() {
                 logged::said("can't update the tray icon");
             }
-            tokio::time::sleep(REFRESH).await;
-            // Running out of time is the signal to write the times anew.
-            let _ = tokio::time::timeout(AGING, app.state::<Tray>().changed.notified()).await;
+            app.state::<Tray>().next_look().await;
         }
     });
     Ok(())
@@ -177,7 +205,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
 
 fn restore_unseen(tray: &Tray) {
     let Some(data_dir) = link::data_dir() else { return };
-    let opened = unseen::Store::open(data_dir.join(unseen::FILE_NAME));
+    let opened = unseen::Store::open_in(&data_dir);
     if let Some(kind) = opened.problem {
         logged::failed(
             "the unseen failures start empty, as their file can't be read",
@@ -205,9 +233,20 @@ fn unix_now() -> i64 {
 /// Follows the engine's jobs, on connections of its own so that it never
 /// holds up the windows. Ends when the task is aborted.
 pub async fn follow<R: Runtime>(app: AppHandle<R>, data_dir: PathBuf) {
-    while let Err((what, why)) = follow_once(&app, &data_dir).await {
-        logged::failed(what, why);
-        tokio::time::sleep(RETRY).await;
+    again_and_again(|| follow_once(&app, &data_dir), &TokioClock).await;
+}
+
+/// Runs `once` again [`RETRY`] after each end: a failure, which is logged,
+/// or its stream ending, which may have missed events (A-2). Never ends.
+pub async fn again_and_again<F>(mut once: impl FnMut() -> F, clock: &dyn ClockPort)
+where
+    F: Future<Output = Result<(), Failed>>,
+{
+    loop {
+        if let Err((what, why)) = once().await {
+            logged::failed(what, why);
+        }
+        clock.sleep(RETRY).await;
     }
 }
 
@@ -218,7 +257,7 @@ const JOBS_UNREAD: &str = "the tray can't load the downloads";
 const SETTINGS_UNREAD: &str = "the tray can't read the engine's settings";
 
 /// The step that failed, and why.
-type Failed = (&'static str, Why);
+pub type Failed = (&'static str, Why);
 
 fn failed(what: &'static str) -> impl FnOnce(CallFailure) -> Failed {
     move |failure| (what, Why::from(&failure))

@@ -12,11 +12,15 @@
 use std::fmt;
 use std::io;
 
-use bw_core::exit::{self, Refusal};
+use bw_core::exit::{self, Part, Refusal};
 use bw_core::own_path::{Form, OwnLine, OwnPath};
 use bw_core::ports::{StateError, StateErrorKind};
 
 use crate::data_folder::FolderRefusal;
+
+/// Why others' changes refuse the settings file, as the marked line and
+/// the log give it: no path.
+const OTHERS_CHANGE: &str = "other people on this computer can change it";
 
 pub enum StartError {
     /// Another engine holds the data folder's lock.
@@ -45,6 +49,13 @@ pub enum StartError {
     /// `config.toml` is not TOML, or holds a value this engine refuses.
     /// Boxed, so the error stays small to return.
     ConfigFile(Box<ConfigFileRefusal>),
+    /// Others could change `config.toml`, or Bitwire's own folder for it:
+    /// starting without what it sets could send traffic another way
+    /// (A-167). `file` is shown only to a person.
+    ConfigOpen {
+        file: OwnPath,
+        part: Part,
+    },
     /// The managed policy cannot be read or holds a value the engine
     /// refuses; the reason names where.
     Policy(String),
@@ -88,6 +99,7 @@ impl OwnLine for StartError {
                 )
             }
             Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.role_text()),
+            Self::ConfigOpen { part, .. } => write_config_refused(formatter, *part),
             Self::DataFolderNotMade { path, source } => {
                 write!(
                     formatter,
@@ -115,6 +127,18 @@ impl OwnLine for StartError {
     }
 }
 
+/// The refusal of the settings file, or of its folder, that others can change.
+fn write_config_refused(formatter: &mut fmt::Formatter<'_>, part: Part) -> fmt::Result {
+    let what = match part {
+        Part::File => "the settings file",
+        Part::Folder => "the settings file's folder",
+    };
+    write!(
+        formatter,
+        "{what} is refused (others_can_change): {OTHERS_CHANGE}"
+    )
+}
+
 impl StartError {
     /// The reason alone, without the kind's words, for a refusal that has
     /// one.
@@ -129,6 +153,7 @@ impl StartError {
                 formatter.write_str(&refusal.message)
             }
             Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.reason()),
+            Self::ConfigOpen { .. } => formatter.write_str(OTHERS_CHANGE),
             other => other.write_line(formatter, form),
         }
     }
@@ -140,6 +165,7 @@ impl StartError {
             Self::Settings(_) | Self::ConfigFile(_) => exit::INVALID_SETTINGS,
             Self::Policy(_) => exit::INVALID_POLICY,
             Self::DataFolder { refusal, .. } => refusal.exit_code(),
+            Self::ConfigOpen { .. } => exit::OTHERS_CAN_CHANGE,
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }
@@ -153,13 +179,12 @@ impl StartError {
     /// (`own_path::in_full`).
     pub fn refused(&self) -> exit::Refused {
         let kind = match self {
+            Self::DataFolder { refusal, .. } => return refusal.marked(),
             Self::ConfigFile(_) => Some(Refusal::InvalidConfigFile),
+            Self::ConfigOpen { part, .. } => return exit::Refused::config(*part, OTHERS_CHANGE),
             other => Refusal::of_status(i32::from(other.exit_code())),
         };
-        exit::Refused {
-            kind,
-            reason: Reason(self).to_string(),
-        }
+        exit::Refused::new(kind, Reason(self).to_string())
     }
 
     /// The refusal as `bitwired` says it on stderr, after the marked line.
@@ -172,6 +197,10 @@ impl StartError {
     pub fn for_stderr(&self, is_terminal: bool) -> String {
         match self {
             Self::DataFolder { path, refusal } if is_terminal => refusal.sentence(path.full()),
+            Self::ConfigOpen { file, .. } if is_terminal => {
+                let sentence = self.refused().sentence(file.full(), file.full());
+                sentence.expect("a settings file refusal has its sentence")
+            }
             other => other.on_stderr(is_terminal).to_string(),
         }
     }

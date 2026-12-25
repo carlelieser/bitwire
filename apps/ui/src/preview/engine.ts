@@ -2,11 +2,12 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
+import { slowSettings } from "./slowSettings";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
 import { type ClockWatch, countExpired } from "./fakeHistory";
@@ -17,6 +18,7 @@ import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
 import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
+import { checkSystemFolder } from "./fakeSystemFolder";
 import { checkTorrents } from "./fakeTorrents";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
@@ -33,7 +35,7 @@ import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
 import { failFirstReads } from "./failedReads";
-import { refused } from "./refusals";
+import { fakeFreeSpace, refuseShare } from "./fakeShares";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 import { PREVIEW_ONLY_MARKER } from "./marker";
@@ -41,8 +43,6 @@ import { PREVIEW_ONLY_MARKER } from "./marker";
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
-
-const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
   /** Carried by every fake engine, so a release build that bundles one holds the marker and fails (`vite.config.ts`). */
@@ -103,6 +103,7 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
     failFirstReads(this, scenario.failedReads);
+    slowSettings(this, scenario.settingsMs);
     this.duplicateCheck = scenario.duplicateCheck;
   }
 
@@ -201,6 +202,7 @@ export class FakeEngine implements EngineMethods {
     return checkDuplicates(this.jobs.all(), params);
   };
   jobProbe: EngineApi["jobProbe"] = async (params) => {
+    refuseShare(params.input);
     await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
@@ -210,6 +212,7 @@ export class FakeEngine implements EngineMethods {
       checkPluginValues(params, this.jobs.defaultQueue);
     }
     checkTorrents(params.inputs);
+    checkSystemFolder(params, this.settings.get(), this.queues.list());
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {
@@ -255,7 +258,7 @@ export class FakeEngine implements EngineMethods {
     return (id) => ids.has(id);
   }
 
-  fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
+  fsFreeSpace: EngineApi["fsFreeSpace"] = async (params = {}) => fakeFreeSpace(this.space, params.directory);
 
   queueList = async () => ({ queues: this.queues.list() });
   queueCreate: EngineApi["queueCreate"] = async (params) => this.queues.create(params);
@@ -301,10 +304,4 @@ export class FakeEngine implements EngineMethods {
     return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
   }
 
-  private freeSpace(): FreeSpaceResult {
-    if (this.space.kind === "unreadable") {
-      throw refused({ kind: "storage", storage: "other" }, "free_space failed: the volume could not be read");
-    }
-    return { freeBytes: this.space.freeBytes, volume: VOLUME };
-  }
 }

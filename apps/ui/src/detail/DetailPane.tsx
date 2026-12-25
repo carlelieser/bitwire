@@ -6,8 +6,8 @@ import { type Accessor, Match, Show, Switch } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import { InlineAlert, type MenuAnchor, Tabs } from "../components";
-import type { EngineApi } from "../engine/rpc.gen";
-import type { JobAction } from "../jobs/actions";
+import type { EngineApi, ProxyMode } from "../engine/rpc.gen";
+import { type JobAction, queueChoices } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
 import { type SizeBase, splitName, viewState } from "../jobs/format";
 import { createStateLine } from "../jobs/stateLine";
@@ -36,7 +36,10 @@ export interface DetailPaneProps {
   queueNames: Accessor<ReadonlyMap<string, string>>;
   layout: Layout;
   sizeBase: SizeBase;
-  onAction: (action: JobAction, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[], queue?: string) => void;
+  /** Opens the settings window at `section`. */
+  onOpenSettings?: (section: string) => void;
+  proxyMode?: Accessor<ProxyMode | undefined> | undefined;
   /** The engine is away: engine actions show disabled. */
   isDimmed: boolean;
   /** Whether the ⋯ menu has anything to list. */
@@ -62,7 +65,7 @@ export function DetailPane(props: DetailPaneProps) {
       <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
           <Match when={props.rows.length > 1}>
-            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onCommand={props.onAction} />
+            <ManyJobs rows={props.rows} queues={queueChoices(props.queueNames())} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onAction={props.onAction} />
           </Match>
           <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
         </Switch>
@@ -78,7 +81,18 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const live = createDetail(props.pane.api, job, period);
   const run = (command: Command) => props.pane.onAction(command, [job().id]);
   const overview = () => (
-    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} isDisabled={props.pane.isDimmed} onCommand={run} />
+    <Overview
+      api={props.pane.api}
+      row={props.row}
+      detail={live.detail()}
+      queueName={props.pane.queueNames().get(job().queue)}
+      sizeBase={props.pane.sizeBase}
+      isDisabled={props.pane.isDimmed}
+      onCommand={run}
+      onReveal={() => props.pane.onAction("reveal", [job().id])}
+      onOpenSettings={props.pane.onOpenSettings}
+      proxyMode={props.pane.proxyMode}
+    />
   );
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";

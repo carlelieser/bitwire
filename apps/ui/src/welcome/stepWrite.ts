@@ -3,12 +3,15 @@
 
 import { createSignal } from "solid-js";
 
+import { isOutcomeUnknown } from "../engine/errors";
 import type { SettingsPatchParams } from "../engine/rpc.gen";
 import { describeSetupRefusal, type EngineSettingsStore } from "../settings/engine";
 
 /** A refusal is an object of its own, so the same reason twice is two refusals, each announced. */
 export interface Refusal {
   text: string;
+  /** The connection closed before the engine answered: the write may or may not have been made (P-122, P3). */
+  isOutcomeUnknown: boolean;
 }
 
 /** Why the engine refused the last write: in an alert, or, when it is the folder's, under the folder's field. */
@@ -22,8 +25,9 @@ function createRefusals() {
     /** A refusal stays shown while the write is tried again, and is replaced by the next one. */
     show: (failure: unknown, changes: SettingsPatchParams) => {
       const { text, isFolder } = describeSetupRefusal(failure, changes);
-      setError(isFolder ? undefined : { text });
-      setFieldRefusal(isFolder ? { text } : undefined);
+      const refusal = { text, isOutcomeUnknown: isOutcomeUnknown(failure) };
+      setError(isFolder ? undefined : refusal);
+      setFieldRefusal(isFolder ? refusal : undefined);
     },
     clearError: () => setError(undefined),
     clearFieldRefusal: () => setFieldRefusal(undefined),

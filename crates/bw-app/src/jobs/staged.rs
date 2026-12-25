@@ -115,7 +115,7 @@ impl Jobs {
         }
         writes.extend(placed);
         writes.extend(ended.iter().copied().map(StateWrite::DeleteJob));
-        if let Err(error) = self.state.commit(writes).await {
+        if let Err(error) = self.write(writes).await {
             waiting.into_iter().for_each(Waiting::restore);
             return Err(error.into());
         }

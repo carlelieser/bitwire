@@ -1,11 +1,13 @@
 //! A fake engine that holds fixed jobs and answers `job.list` (paged by
-//! cursor, as the engine pages), `job.get`, and `queue.list`, and keeps what
-//! it was asked, so a test sees what the command sent.
+//! cursor, as the engine pages), `job.get`, `queue.list`, and `job.add`,
+//! whose downloads it then lists, and keeps what it was asked, so a test
+//! sees what the command sent.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use bw_core::api::job::JobView;
+use bw_core::api::listing::Listing;
 use bw_core::api::{ErrorKind, Request, Response, RpcError};
 use bw_core::id_prefix::distinguishing_length;
 use bw_core::ids::{JobId, QueueId};
@@ -14,8 +16,9 @@ use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use serde_json::{Value, json};
 
+use super::adding::{self, Made};
 use super::changes;
-use super::fake::{serve, welcome};
+use super::fake::{serve, serve_dropping_reply, welcome};
 
 pub fn default_queue() -> String {
     QueueId::from_parts(1, 1).to_string()
@@ -64,37 +67,80 @@ impl Seen {
 /// the call to it.
 pub type Override = Arc<dyn Fn(&Request) -> Option<Result<Value, RpcError>> + Send + Sync>;
 
-/// Serves `jobs`, at most `page` to a page, in `data_dir`, answering first
-/// as `first` says.
-pub fn serve_library(data_dir: &Path, (jobs, page): (Vec<JobView>, usize), first: Override) -> Seen {
+/// How a fake of fixed jobs answers: at most `page` jobs to a page, first
+/// as `first` says, and the first call of `drops` with its connection
+/// closed instead of its answer, once it was answered.
+pub struct Library {
+    pub jobs: Vec<JobView>,
+    pub page: usize,
+    pub first: Override,
+    pub drops: Option<&'static str>,
+}
+
+/// The jobs a fake holds: the fixed ones, and those its `job.add` made.
+struct Holding {
+    jobs: Vec<JobView>,
+    made: Made,
+}
+
+impl Holding {
+    /// Every job, in id order, as the engine lists them.
+    fn all(&self) -> Vec<JobView> {
+        let mut all = self.jobs.clone();
+        all.extend(self.made.iter().map(|(_, view)| view.clone()));
+        all.sort_by(|left, right| left.id.cmp(&right.id));
+        all
+    }
+}
+
+/// Serves `library` in `data_dir`.
+pub fn serve_library(data_dir: &Path, library: Library) -> Seen {
     let seen = Seen::default();
     let kept = seen.clone();
-    let mut jobs = jobs;
+    let Library {
+        mut jobs,
+        page,
+        first,
+        drops,
+    } = library;
     jobs.sort_by(|left, right| left.id.cmp(&right.id));
+    let held = Mutex::new(Holding {
+        jobs,
+        made: Vec::new(),
+    });
     let answer = Arc::new(move |request: &Request, _: &Path| {
         if request.method == "api.hello" {
             return Some(welcome(request));
         }
         kept.0.lock().expect("seen").push(request.clone());
-        let result = first(request).unwrap_or_else(|| answer(request, &jobs, page));
+        let mut held = held.lock().expect("held");
+        let result = first(request).unwrap_or_else(|| answer(request, &mut held, page));
         Some(match result {
             Ok(value) => Response::success(request.id.clone(), value),
             Err(error) => Response::failure(request.id.clone(), error),
         })
     });
-    serve(data_dir, "t", answer);
+    match drops {
+        Some(method) => {
+            serve_dropping_reply(data_dir, method, answer);
+        }
+        None => {
+            serve(data_dir, "t", answer);
+        }
+    }
     seen
 }
 
-fn answer(request: &Request, jobs: &[JobView], page: usize) -> Result<Value, RpcError> {
+fn answer(request: &Request, held: &mut Holding, page: usize) -> Result<Value, RpcError> {
     match request.method.as_str() {
-        "job.list" => Ok(list(&request.params, jobs, page)),
-        "job.get" => get(&request.params, jobs),
+        "job.list" => Ok(list(&request.params, &held.all(), page)),
+        "job.get" => get(&request.params, &held.jobs),
         "queue.list" => Ok(queues()),
+        "job.add" => adding::add(&request.params, &held.jobs, &mut held.made),
         "job.pause" | "job.resume" | "job.retry" | "job.move" => {
-            Ok(changes::change(&request.method, &request.params, jobs))
+            Ok(changes::change(&request.method, &request.params, &held.jobs))
         }
-        "job.remove" => Ok(changes::remove(&request.params, jobs)),
+        "job.remove" => Ok(changes::remove(&request.params, &held.jobs)),
         other => changes::other(other, &request.params),
     }
 }
@@ -128,7 +174,8 @@ fn is_kept(job: &JobView, params: &Value) -> bool {
     is_prefixed && is_queued && has("ids", &job.id) && has("states", state.as_str().unwrap_or_default())
 }
 
-/// A page whose cursor is how many kept jobs came before it.
+/// A page whose cursor is how many kept jobs came before it, cut as the
+/// engine's listing rule cuts it.
 fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let kept: Vec<&JobView> = jobs.iter().filter(|job| is_kept(job, params)).collect();
     let start: usize = params["cursor"]
@@ -138,16 +185,15 @@ fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let asked = params["limit"].as_u64().map_or(page, |limit| limit as usize);
     let end = (start + asked.min(page)).min(kept.len());
     let with_prefix = params["fields"] == "withPrefix";
-    let rows: Vec<Value> = kept[start..end]
-        .iter()
-        .map(|job| {
-            let mut row = serde_json::to_value(job).expect("a job");
-            if with_prefix {
-                row["idPrefixLength"] = json!(prefix_length(jobs, &job.id));
-            }
-            row
-        })
-        .collect();
+    let rows = kept[start..end].iter().map(|job| {
+        let mut row = serde_json::to_value(job).expect("a job");
+        if with_prefix {
+            row["idPrefixLength"] = json!(prefix_length(jobs, &job.id));
+        }
+        row
+    });
+    let rows = Listing::default().first(rows).expect("rows");
+    let end = start + rows.len();
     let mut answer = json!({ "jobs": rows });
     if end < kept.len() {
         answer["nextCursor"] = json!(end.to_string());
@@ -159,7 +205,9 @@ fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
 }
 
 fn prefix_length(jobs: &[JobView], id: &str) -> usize {
-    let at = jobs.iter().position(|job| job.id == id).expect("a held job");
+    let at = jobs
+        .binary_search_by(|job| job.id.as_str().cmp(id))
+        .expect("a held job");
     let neighbour = |index: Option<usize>| index.and_then(|index| jobs.get(index)).map(|job| job.id.as_str());
     distinguishing_length(id, [neighbour(at.checked_sub(1)), neighbour(Some(at + 1))])
 }
@@ -178,14 +226,54 @@ impl Held {
 
     /// `start`, with the calls `first` answers answered so.
     pub fn answering(jobs: Vec<JobView>, page: usize, first: Override) -> Self {
+        Self::serving(Library {
+            jobs,
+            page,
+            first,
+            drops: None,
+        })
+    }
+
+    /// `start`, closing the connection of the first call of `method`
+    /// once the fake has answered it, before the answer is sent.
+    pub fn dropping_first(jobs: Vec<JobView>, method: &'static str) -> Self {
+        Self::serving(Library {
+            jobs,
+            page: 100,
+            first: Arc::new(|_| None),
+            drops: Some(method),
+        })
+    }
+
+    /// `dropping_first`, with the calls `first` answers answered so.
+    pub fn dropping_first_answering(jobs: Vec<JobView>, method: &'static str, first: Override) -> Self {
+        Self::serving(Library {
+            jobs,
+            page: 100,
+            first,
+            drops: Some(method),
+        })
+    }
+
+    fn serving(library: Library) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
-        let seen = serve_library(&data, (jobs, page), first);
+        let seen = serve_library(&data, library);
         Self {
             _dir: dir,
             data,
             seen,
         }
+    }
+
+    /// Runs `bitwire` with a home folder at `home`, written as `style` does.
+    pub async fn bitwire_with_home(&self, args: &[&str], home: bitwire::Home) -> super::Ran {
+        super::run_with_home(&self.args(args), home, bitwire::LocalEngine::new).await
+    }
+
+    /// Runs `bitwire` with a random source that always fails.
+    pub async fn bitwire_without_keys(&self, args: &[&str]) -> super::Ran {
+        super::run_without_keys(&self.args(args), bitwire::LocalEngine::new).await
     }
 
     /// Runs `bitwire` with `args` against the fake, its stdout piped.

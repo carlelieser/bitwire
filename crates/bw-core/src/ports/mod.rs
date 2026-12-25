@@ -6,6 +6,7 @@
 //! adapters.
 
 mod clock;
+mod committed;
 mod conflict;
 mod credentials;
 mod drives;
@@ -31,6 +32,7 @@ mod tracker;
 mod verify;
 
 pub use clock::ClockPort;
+pub use committed::{Checkpoint, Committed};
 pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use drives::{DriveKind, DriveLetter, DrivesPort};

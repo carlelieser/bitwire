@@ -12,6 +12,7 @@ use xtask::{
 
 mod benching;
 mod fuzzing;
+mod scenarios;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
@@ -24,6 +25,7 @@ const USAGE: &str = "usage:
   cargo xtask release-check [--tag <tag>]
   cargo xtask wix-config
   cargo xtask bench [--record <machine>] [--compare <machine>]
+  cargo xtask bench <p1|p3|idle|p9>   (Unix only; see cargo xtask bench --help)
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask update-feed <packages> <output> [--url <base>]
   cargo xtask vendor-torrent [--from <folder>]";

@@ -47,6 +47,8 @@ fn parse(text: &str) -> Result<Limit, Failure> {
         Err(Unread::Bits { fix }) => {
             Err(not_a_speed(text).hint(format!("Bitwire's speeds are in bytes: use {fix}, or off.")))
         }
+        Err(Unread::BelowOneByte) => Err(Failure::new(exit::USAGE, format!("'{text}' is below 1 B/s"))
+            .hint("give at least 1 B/s, or off to remove the limit.")),
         Err(Unread::NotASpeed) => {
             Err(not_a_speed(text).hint("give a number with a unit per second, such as 5M or 512Ki, or off."))
         }

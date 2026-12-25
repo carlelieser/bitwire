@@ -4,7 +4,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
-import { message } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 import type { Shell } from "../shell";
 
 export type UpdateStatus =
@@ -14,7 +14,7 @@ export type UpdateStatus =
   | { kind: "failed"; cause: string };
 
 /** The result text under **Check now**; `undefined` before any check. */
-export function resultText(status: UpdateStatus): string | undefined {
+export function resultText(status: UpdateStatus): Words | undefined {
   switch (status.kind) {
     case "idle":
     case "failed":
@@ -28,15 +28,15 @@ export function resultText(status: UpdateStatus): string | undefined {
     case "downloading":
       return downloadText(status);
     case "ready":
-      return message("update-ready", { version: status.version });
+      return sentence("update-ready", { version: status.version });
   }
 }
 
 /** "Downloading Bitwire {version}…", with the whole percentage received once the size is known. */
-function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): string {
+function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): Words {
   const { total, version } = status;
-  if (total === null || total <= 0) return message("update-downloading", { version });
-  return message("update-downloading-share", { version, done: Math.min(100, Math.floor((status.received * 100) / total)) / 100 });
+  if (total === null || total <= 0) return sentence("update-downloading", { version });
+  return sentence("update-downloading-share", { version, done: Math.min(100, Math.floor((status.received * 100) / total)) / 100 });
 }
 
 /** Whether **Check now** would start anything. */

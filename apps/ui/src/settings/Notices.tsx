@@ -2,9 +2,24 @@
 
 import { createResource, Show } from "solid-js";
 
-import { InlineAlert } from "../components";
+import { InlineAlert, Prose } from "../components";
 import type { Shell } from "../shell";
+import { configNotPrivate, configNotPrivateText } from "./configNotPrivate";
+import type { EngineSettingsStore } from "./engine";
 import { createLeftOver, leftOverText } from "./leftOver";
+
+/** While the engine reads a settings file others may read and couldn't make private (P-139): no action, no toast, no notification. */
+export function ConfigNotPrivateNotice(props: { engine: EngineSettingsStore }) {
+  return (
+    <Show when={configNotPrivate(props.engine.view())}>
+      {(warning) => (
+        <InlineAlert severity="warning">
+          <Prose text={configNotPrivateText(warning())} />
+        </InlineAlert>
+      )}
+    </Show>
+  );
+}
 
 /** A `config.toml` in the data folder, which the engine no longer reads. */
 export function LeftOverNotice(props: { shell: Shell }) {

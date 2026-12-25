@@ -1,5 +1,6 @@
 //! The job record an add makes of one input, before its name is settled.
 
+use bw_core::api::ErrorField;
 use bw_core::api::add::AddStart;
 use bw_core::ids::JobId;
 use bw_core::job::{PauseReason, State};
@@ -11,7 +12,7 @@ use bw_core::text_bounds::{self, JobText};
 
 use super::{AddJob, NewJob};
 use crate::edit::valid_name;
-use crate::engine::absolute;
+use crate::engine::{absolute, unicode};
 use crate::request::check_connections;
 use crate::torrent::{TorrentRow, magnet_row};
 use crate::untouched::untouched;
@@ -55,7 +56,7 @@ impl Engine {
         };
         category::assign(&mut record, &settings.categories, None);
         category::place_or_keep(&mut record, &settings);
-        check_path(&record)?;
+        check_path(&record, is_placed)?;
         Ok((record, name.map(|_| id)))
     }
 
@@ -90,14 +91,23 @@ impl Engine {
 /// Refuses a job whose file's path, its folder and name together, would
 /// pass a job's folder bound, in a folder given or kept, not its
 /// category's: no other folder can hold it, so it never keeps a folder in
-/// place of this one (P-40).
-fn check_path(record: &JobRecord) -> Result<(), AppError> {
+/// place of this one (P-40). A folder that is not valid Unicode is refused
+/// by the field it came from: the download folder's, when the add `is_placed`
+/// with none of its own or its queue's (#598).
+fn check_path(record: &JobRecord, is_placed: bool) -> Result<(), AppError> {
+    let field = match is_placed {
+        true => ErrorField::StorageDefaultDir,
+        false => ErrorField::Directory,
+    };
+    if let Some(folder) = &record.directory {
+        unicode(folder, field)?;
+    }
     let is_sorted = record.is_folder_by_category && record.folder_kept.is_none();
     let Some(folder) = record.directory.as_ref().filter(|_| !is_sorted) else {
         return Ok(());
     };
-    let path = folder.join(&record.name).display().to_string();
-    text_bounds::check(JobText::Directory, &path)
+    let path = folder.join(&record.name);
+    text_bounds::check(JobText::Directory, unicode(&path, field)?)
         .map_err(|refusal| AppError::PathTooLong { refusal, row: None })
 }
 

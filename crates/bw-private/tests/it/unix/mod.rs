@@ -15,7 +15,11 @@ use std::sync::{Mutex, MutexGuard};
 use bw_private::{Ensured, Folder, Refusal, create_file_private, ensure_dir_private};
 use rustix::fs::Mode;
 
+mod checked;
 mod others;
+mod root_owned;
+mod trusted;
+mod volume;
 
 static UMASK: Mutex<()> = Mutex::new(());
 

@@ -9,31 +9,68 @@
 //! nothing is ever loosened; and what is made or repaired is read back and
 //! refused when the system did not keep it private.
 
+#[cfg(unix)]
+mod above;
+mod accept;
+mod acl;
+#[cfg(target_os = "linux")]
+#[path = "acl_linux.rs"]
+mod acl_native;
+#[cfg(target_os = "macos")]
+#[path = "acl_macos.rs"]
+mod acl_native;
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+#[path = "acl_none.rs"]
+mod acl_native;
 mod check;
+mod checked;
+mod client;
+mod config;
 mod entries;
 mod long_path;
+mod maker;
+#[cfg(unix)]
+#[path = "file_unix.rs"]
+mod native_file;
+#[cfg(unix)]
+mod reported;
 #[cfg(unix)]
 mod unix;
+mod walk;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+use windows::file as native_file;
 
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use accept::{Accepted, accept};
+pub use acl::{
+    AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
+    list_lets_others_write, parse_acl_text, posix_base_mode,
+};
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
-    is_owner_only_mode, is_private_group, is_safe_above, lets_others_write_list, lets_others_write_unix,
-    trusted_sids,
+    is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
+    lets_others_write_list, lets_others_write_own, lets_others_write_unix, trusted_sids,
 };
+pub use checked::CheckedFolder;
+pub use client::{FileRefusal, FileStat, decide_file, read_private};
+pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
+use maker::Maker;
+#[cfg(all(unix, feature = "test-support"))]
+pub use reported::test_support;
 #[cfg(unix)]
 use unix::Native;
+use walk::{is_safe_from, walk_after, walk_before};
 #[cfg(windows)]
 use windows::Native;
 #[cfg(windows)]
-pub use windows::{SecurityAttributes, current_user_sid, pipe_security};
+pub use windows::{SecurityAttributes, current_user_sid, pipe_security, process_user_sid};
 
 /// What [`ensure_dir_private`] found and did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +99,11 @@ pub enum Refusal {
     /// It, or the link its path ends in, belongs to another user: never
     /// used, never changed.
     ForeignOwner,
+    /// The link `link`, on the way to it and above it, belongs to another
+    /// user, who could re-point it (P-134). `depth` counts the parts of the
+    /// folder's absolute path, as given and before any link is resolved,
+    /// from the folder up to the link: `link` is its `depth`th ancestor.
+    ForeignLinkAbove { link: PathBuf, depth: usize },
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
     /// It, or the link its path ends in, has no owner, or read back after
@@ -77,8 +119,9 @@ pub enum Refusal {
 /// Another user's is refused; the user's that others could write in is
 /// refused, as what it holds may be theirs; the user's that others could
 /// only read is made owner-only; and one that reads back open to others
-/// once made or repaired is refused, and left where it is. A path that
-/// ends in a link of another user's is refused; any other link is resolved
+/// once made or repaired is refused, and left where it is. A path with a
+/// link of another user's on it is refused (above the folder, a link is
+/// another's unless the user's or the system's); any other link is resolved
 /// once, and the folder it names is the one checked and returned. On Unix
 /// every folder above it must be the user's or root's and closed to
 /// others' writes, unless sticky, so nobody else can replace it later; the
@@ -87,7 +130,9 @@ pub enum Refusal {
 /// made `0755` and the folder itself `0700`, whatever the umask, and each
 /// is read back: one that reads back open is refused as on a volume that
 /// keeps nothing ([`Refusal::NotKept`]). A group that may write counts as
-/// others unless it is the user's own private group ([`is_private_group`]).
+/// others unless it is the user's own private group ([`is_private_group`]);
+/// on the folder itself a list never makes it others', as it is removed
+/// ([`lets_others_write_own`]), and any repair goes to `0700` with no list.
 /// On Windows the folders above are not checked, and those missing are
 /// made as the system makes folders. Only the engine calls this: it is the
 /// one that makes the data folder.
@@ -103,80 +148,29 @@ pub fn create_file_private(path: &Path) -> io::Result<File> {
     create_file_with(&Native, path)
 }
 
-/// How one system makes a thing owner-only: the protection first, then the
-/// thing, made with it; and what a thing reads back as.
-trait Maker {
-    type Protection;
-
-    fn protection(&self, object: Object) -> io::Result<Self::Protection>;
-    fn make_dir(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Gives the folder just made at `path` its full protection, which the
-    /// system may have narrowed as it made it (the umask).
-    fn set_made(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Makes one folder missing above the data folder; false when it reads
-    /// back open to others' writes.
-    fn make_above(&self, path: &Path) -> io::Result<bool>;
-    fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
-    /// The folder at `path`, a path with no link in it.
-    fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
-    /// The owner of the link at `path` itself; none when it is no link.
-    fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
-    /// Neither the folder `path`, a path with no link in it, nor any folder
-    /// above it lets another user replace what it holds.
-    fn is_safe_from(&self, path: &Path) -> io::Result<bool>;
-    fn is_private_file(&self, file: &File, protection: &Self::Protection) -> io::Result<bool>;
-    /// Makes the user's folder owner-only, keeping its owner and taking
-    /// nothing from the user.
-    fn repair(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-}
-
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
-    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
-        is_safe_from(maker, above)?;
-    }
+    walk_before(maker, &path)?;
     let is_new = make_new_dir(maker, &path, &protection)?;
-    match maker.link_owner(&path).map_err(Refusal::NotPrivate)? {
-        None | Some(Owner::User) => {}
-        Some(Owner::Other) => return Err(Refusal::ForeignOwner),
-        Some(Owner::Missing) => return Err(Refusal::NotKept),
-    }
-    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
-    if let Some(above) = path.parent() {
-        is_safe_from(maker, above)?;
-    }
-    let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
-    let folder = match (decide(found), is_new) {
-        (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
-        (Verdict::Changeable, false) => return Err(Refusal::OthersCanChange),
-        (Verdict::Unkept | Verdict::Repair | Verdict::Changeable, true) | (Verdict::Unkept, false) => {
-            return Err(Refusal::NotKept);
-        }
-        (Verdict::Leave, true) => Folder::Made,
-        (Verdict::Leave, false) => Folder::Kept,
-        (Verdict::Repair, false) => repair_with(maker, &path, &protection)?,
+    let (path, verdict) = walk_after(maker, &path, &protection)?;
+    let folder = match accept(verdict, is_new)? {
+        Accepted::Made => Folder::Made,
+        Accepted::Kept => Folder::Kept,
+        Accepted::ToRepair => repair_with(maker, &path, &protection)?,
     };
     Ok(Ensured { folder, path })
 }
 
+/// An extended access list that cannot be removed is refused as one its
+/// volume does not let go of ([`Refusal::NotKept`], A-167).
 fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<Folder, Refusal> {
+    maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     maker.repair(path, protection).map_err(Refusal::NotPrivate)?;
     let found = maker.folder(path, protection).map_err(Refusal::NotPrivate)?;
     match decide(found) {
         Verdict::Leave => Ok(Folder::Repaired),
         Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
-    }
-}
-
-/// Refused when `folder`, or a folder above it, lets others replace what
-/// it holds; `folder` is resolved first, as the folder is.
-fn is_safe_from(maker: &impl Maker, folder: &Path) -> Result<(), Refusal> {
-    let folder = std::fs::canonicalize(folder).map_err(Refusal::NotPrivate)?;
-    if maker.is_safe_from(&folder).map_err(Refusal::NotPrivate)? {
-        Ok(())
-    } else {
-        Err(Refusal::OthersCanChange)
     }
 }
 
@@ -198,12 +192,29 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
             // Made, and read back open: its volume keeps no modes.
             return Err(Refusal::NotKept);
         }
+        is_still_own(maker, above)?;
     }
     if !is_made(maker.make_dir(path, protection), path).map_err(Refusal::NotMade)? {
         return Ok(false);
     }
+    is_still_own(maker, path)?;
     maker.set_made(path, protection).map_err(Refusal::NotMade)?;
+    // What it took from the folder above.
+    maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     Ok(true)
+}
+
+/// Refused as another user's unless the folder just made at `path` is
+/// still a folder of the user's, no link swapped in for it, and the folder
+/// above it still passes; checked before anything is written (A-160 Q5).
+fn is_still_own(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
+    if !maker.is_own_made(path).map_err(Refusal::NotPrivate)? {
+        return Err(Refusal::ForeignOwner);
+    }
+    match path.parent() {
+        Some(above) => is_safe_from(maker, above),
+        None => Ok(()),
+    }
 }
 
 /// Whether a call made the folder at `path`; false when one was there.

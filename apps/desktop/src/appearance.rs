@@ -46,7 +46,7 @@ impl FirstAppearance {
     /// For a start with these arguments, the program first, and the token it
     /// was given; `clock` times the waits before the window shows anyway.
     pub fn for_start(argv: &[String], given: Given, clock: Arc<dyn ClockPort>) -> Self {
-        let is_hidden = launch::is_hidden_start(argv);
+        let is_hidden = launch::is_hidden_first_start(argv);
         Self {
             pending: Mutex::new(Some(Pending { is_hidden, given })),
             clock,

@@ -27,6 +27,11 @@
   animation: bw-toast-in var(--motion-popover);
 }
 
+.bw-toast[data-severity="warning"] {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
 @keyframes bw-toast-in {
   from {
     opacity: 0;
@@ -42,6 +47,8 @@
 
 .bw-toast-message {
   flex: 1;
+  /* A file's name can be one long word. */
+  overflow-wrap: anywhere;
 }
 
 .bw-toast-action {

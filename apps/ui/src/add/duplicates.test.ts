@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createRoot } from "solid-js";
+
 import { fresh, existing, gatedEngine, openForm, refusal } from "../testing/duplicateEngine";
+import { createDuplicateCheck } from "./duplicates";
+import { checking } from "./model";
+import { createRowStore } from "./rows";
+import { ManualScheduler } from "../testing/manualScheduler";
 import { MAX_DUPLICATE_ROWS } from "./duplicateAsk";
 import { PROBE_DELAY_MS } from "./prober";
 
@@ -117,5 +123,21 @@ describe("the duplicate check", () => {
     await settle();
 
     expect(inputs()).toEqual([[LINK]]);
+  });
+});
+
+describe("a duplicate answer for a row that already holds a choice", () => {
+  it("keeps the choice the person made", async () => {
+    const { api, asked } = gatedEngine();
+    const rows = createRowStore();
+    rows.replace([LINK], checking);
+    rows.update(LINK, (entry) => ({ ...entry, duplicate: { of: { id: "j1", state: "paused" }, choice: "add" } }));
+    const check = createRoot(() => createDuplicateCheck({ api, rows, scheduler: new ManualScheduler() }));
+
+    check.rowsChanged();
+    asked[0]?.answer([existing("j1")]);
+    await settle();
+
+    expect(rows.row(LINK)?.duplicate?.choice).toBe("add");
   });
 });

@@ -14,6 +14,12 @@ export function wholeNumber(text: string, min: number, max: number): Checked<num
   return { value };
 }
 
+/** The number a stepper counts from: the one the field shows when it is a whole number, held within the bounds, else the one in effect. */
+export function countShown(text: string, fallback: number, min: number, max: number): number {
+  const trimmed = text.trim();
+  return /^\d+$/.test(trimmed) ? Math.min(max, Math.max(min, Number(trimmed))) : fallback;
+}
+
 export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: string }[] = [
   { value: "auto", label: "Automatic" },
   { value: "full", label: "Always" },

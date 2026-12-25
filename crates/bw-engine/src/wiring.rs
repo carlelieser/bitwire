@@ -27,7 +27,7 @@ pub async fn app(
     download_dir: PathBuf,
     read: layers::Read,
 ) -> Result<(bw_app::Engine, Subscribe, Option<Arc<Lifecycle>>), StartError> {
-    let layers::Read { layers, file } = read;
+    let layers::Read { layers, file, .. } = read;
     let clock: Arc<dyn ClockPort> = Arc::new(TokioClock);
     let http = HttpProtocol::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
     let trackers =

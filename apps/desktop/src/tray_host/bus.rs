@@ -2,23 +2,17 @@
 //! registered, and asks again at each signal [`heard`] says may change
 //! that. It decides nothing itself.
 
-use std::time::Duration;
-
 use futures_lite::{Stream, StreamExt as _};
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
-use super::{Heard, SIGNALS, heard};
+use super::{ANSWER_PATIENCE, Heard, SIGNALS, answered_in_time, heard};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const BUS: &str = "org.freedesktop.DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-
-/// How long the watcher has to answer; an answer that does not come in
-/// time counts as no host.
-const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Tells `tell` whether a host is there, first now and then at each change,
 /// for as long as the session bus answers. Its end tells nothing: the
@@ -28,10 +22,7 @@ pub(super) async fn watch(tell: UnboundedSender<bool>) {
 }
 
 async fn follow(tell: &UnboundedSender<bool>) -> zbus::Result<()> {
-    let session = zbus::connection::Builder::session()?
-        .method_timeout(ANSWER_PATIENCE)
-        .build()
-        .await?;
+    let session = session().await?;
     let mut signals = signals(&session).await?;
     // Asked once listening, so nothing between the two is missed.
     say(tell, is_registered(&session).await);
@@ -89,13 +80,29 @@ fn watcher_signal(
         .member(member)
 }
 
+/// A session-bus connection whose method calls end after
+/// [`ANSWER_PATIENCE`]: the one connection builder of the watch and of each
+/// question.
+async fn session() -> zbus::Result<Connection> {
+    zbus::connection::Builder::session()?
+        .method_timeout(ANSWER_PATIENCE)
+        .build()
+        .await
+}
+
 /// Whether a host is registered now, on a connection of its own; `false`
-/// also when the session bus can't be asked.
+/// also when the session bus can't be asked. Each call stands alone and ends
+/// within [`ANSWER_PATIENCE`] altogether (connecting included): its future is
+/// dropped then, and the connection, which lives only inside it, is closed
+/// with it, on every path.
 pub(crate) async fn is_present() -> bool {
-    match Connection::session().await {
-        Ok(session) => is_registered(&session).await,
-        Err(_) => false,
-    }
+    answered_in_time(async {
+        match session().await {
+            Ok(session) => is_registered(&session).await,
+            Err(_) => false,
+        }
+    })
+    .await
 }
 
 /// Once the send fails the app no longer listens, and nothing is left to

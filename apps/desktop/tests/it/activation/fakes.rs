@@ -7,6 +7,9 @@ use bitwire_desktop::Dock;
 use bitwire_desktop::activation::{
     ARGUMENT, Activator, Line, Observed, UrgencyHint, WindowActivator, ask_anew,
 };
+use bitwire_desktop::add::Pending;
+use bitwire_desktop::refusals::Refusals;
+use bitwire_desktop::setup_state::SetupState;
 use bitwire_desktop::tray::Tray;
 use bw_core::ports::ClockPort;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -128,10 +131,21 @@ pub(crate) fn app_without_windows(
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Dock::default());
     app.manage(Tray::default());
-    let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
+    app.manage(Pending::default());
     let clock: Arc<dyn ClockPort> = Arc::clone(clock) as _;
+    app.manage(page_told_closed(&clock));
+    app.manage(Refusals::default());
+    let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
     app.manage(Activator::new(activator, clock));
     app
+}
+
+/// The flow's state once the page has said it is not open, which is how
+/// most tests find it; a test of the state before that reloads the page.
+pub(crate) fn page_told_closed(clock: &Arc<dyn ClockPort>) -> SetupState {
+    let state = SetupState::new(Arc::clone(clock));
+    drop(state.set_open(false));
+    state
 }
 
 pub(crate) fn app(activator: &Arc<FakeActivator>) -> App<MockRuntime> {

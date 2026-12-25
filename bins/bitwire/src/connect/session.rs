@@ -5,7 +5,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bw_core::api::settings::SettingsResetParams;
+use bw_core::api::settings::{CONFIG_NOT_PRIVATE_HINT, SettingsResetParams, config_not_private_warning};
 use bw_crash::Switch;
 use bw_rpc_client::{Client, ClientError};
 use serde::de::DeserializeOwned;
@@ -19,6 +19,7 @@ pub struct Session {
     within: Duration,
     log: Option<Log>,
     crash_reports: Option<Switch>,
+    config_warning: Option<String>,
 }
 
 impl Session {
@@ -28,6 +29,7 @@ impl Session {
             within,
             log: None,
             crash_reports: None,
+            config_warning: None,
         }
     }
 
@@ -46,13 +48,23 @@ impl Session {
         }
     }
 
-    /// The settings an answer carried: the panic hook follows them. An
-    /// engine whose build has no such setting leaves the switch as it is.
-    pub fn heard(&self, view: &Value) {
+    /// The settings an answer carried: the panic hook follows them, and
+    /// the settings file's warning is kept. An engine whose build has no
+    /// such setting leaves the switch as it is.
+    pub fn heard(&mut self, view: &Value) {
         let is_on = view.get("telemetry.crash_reports").and_then(Value::as_bool);
         if let (Some(switch), Some(is_on)) = (&self.crash_reports, is_on) {
             switch.set(is_on);
         }
+        if let Some(warning) = config_not_private(view) {
+            self.config_warning = Some(warning);
+        }
+    }
+
+    /// The `warning:` and `hint:` lines for a settings file others may
+    /// read, once a settings answer said so (P-139).
+    pub fn config_warning(&self) -> Option<&str> {
+        self.config_warning.as_deref()
     }
 
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
@@ -99,10 +111,24 @@ impl Session {
     }
 
     /// The settings in `value`, which the panic hook follows.
-    fn settings_in(&self, value: Value) -> Result<Value, ClientError> {
+    fn settings_in(&mut self, value: Value) -> Result<Value, ClientError> {
         self.heard(&value);
         Ok(value)
     }
+}
+
+/// The lines for `config_not_private` among `view`'s start warnings.
+fn config_not_private(view: &Value) -> Option<String> {
+    let warnings = view.get("startWarnings")?.as_array()?;
+    let warning = warnings
+        .iter()
+        .find(|warning| warning.get("kind").and_then(Value::as_str) == Some("config_not_private"))?;
+    let path = warning.get("path")?.as_str()?;
+    let reason = warning.get("reason").and_then(Value::as_str);
+    Some(format!(
+        "warning: {}\nhint: {CONFIG_NOT_PRIVATE_HINT}",
+        config_not_private_warning(path, reason)
+    ))
 }
 
 fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, ClientError> {

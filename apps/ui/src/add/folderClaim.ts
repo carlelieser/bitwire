@@ -4,7 +4,7 @@
 
 import { engineData } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 
 const ROW = /^inputs\[(\d+)\]$/;
 
@@ -25,12 +25,12 @@ export function folderClaimOf(error: unknown): FolderClaim | undefined {
 }
 
 /** The Folder field's message, the torrent's name set apart from the words around it; "another download" when its job can't be read. */
-export function folderClaimText(name: string | undefined): string {
-  return name === undefined ? message("add-folder-inside-another") : message("add-folder-inside-torrent", { torrent: name });
+export function folderClaimText(name: string | undefined): Words {
+  return name === undefined ? message("add-folder-inside-another") : sentence("add-folder-inside-torrent", { torrent: name });
 }
 
 /** The message for `claim`, reading the torrent's name from its job; a job that can't be read is "another download", never an error. */
-export async function folderClaimWords(api: Pick<EngineApi, "jobGet">, claim: FolderClaim): Promise<string> {
+export async function folderClaimWords(api: Pick<EngineApi, "jobGet">, claim: FolderClaim): Promise<Words> {
   try {
     return folderClaimText((await api.jobGet({ id: claim.torrent })).name);
   } catch {

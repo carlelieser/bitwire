@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
+import { followHeldWhileShown } from "./notify/heldWhileShown";
 import { followShownJobs } from "./notify/shownJobs";
 import { onWindowShown } from "./notify/windowShown";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
@@ -17,6 +18,24 @@ export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | 
 
 /** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
 export type SettingsTrigger = "menu" | "shortcut";
+
+/** What a picker gave: the path, or that its name, or the name of a folder above it, isn't valid text, which the shell never rewrites to fit (#617, P-146). */
+export type Picked = { kind: "chosen"; path: string } | { kind: "not_unicode" };
+
+/** Asks for a folder, starting in `current`; `null` when cancelled. */
+export type FolderPicker = (current: string) => Promise<Picked | null>;
+
+/** Text waiting for the add dialog, one entry per line, and whether a start of the app gave any of it: another program chose that, so it always opens the dialog (FEATURES F-1.3). */
+export interface AddText {
+  text: string;
+  isFromStart: boolean;
+}
+
+/**
+ * What came of **Start with default settings**, told only to the window that pressed it (#462): started, with the name `config.toml`
+ * was given; or nothing done, as a session was already open (`connected`) or the shell's state is newer than the failed start the window showed.
+ */
+export type DefaultStart = { kind: "started"; savedAs: string } | { kind: "skipped"; reason: "connected" | "newerRefusal" };
 
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
@@ -45,10 +64,11 @@ export interface Shell {
   /** The main window refused to run the flow, as Start failed shows there; the settings window says so. */
   refuseSetup?(): void;
   onSetupRefused?(listener: () => void): () => void;
-  /** Asks for a folder, starting in `current`; `null` when cancelled. */
-  chooseFolder(current: string): Promise<string | null>;
+  /** The main window shows the welcome flow (`true`) or no longer does. While it does, the shell keeps what the tray and the menu ask for, such as Settings or the add dialog, and carries it out when the flow ends (P-103). */
+  setupState(open: boolean): void;
+  chooseFolder: FolderPicker;
   /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
-  choosePluginPackage(): Promise<string | null>;
+  choosePluginPackage(): Promise<Picked | null>;
   /** Tells every window that client settings changed. */
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
@@ -64,10 +84,18 @@ export interface Shell {
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
-  /** The text waiting for the add dialog in this window, one entry per line; nothing is waiting afterwards. */
-  takeAddText(): Promise<string>;
+  /** The text waiting for the add dialog in this window; nothing is waiting afterwards. */
+  takeAddText(): Promise<AddText>;
   /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
+  /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
+  onStartRefused(listener: (names: string[]) => void): () => void;
+  /** Lists of links with no link in them, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for, by each file's own name, taken as `onStartRefused`'s are. */
+  onStartEmpty(listener: (names: string[]) => void): () => void;
+  /** Lists of links whose every link names a file not on this computer's own drives, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for (P-149), by each file's own name, taken as `onStartRefused`'s are. */
+  onStartElsewhere(listener: (names: string[]) => void): () => void;
+  /** How many files of each start, second start or drop on the Dock icon had a path that isn't valid text, which Bitwire didn't open (P-151): one count per start or drop, never a path, taken as `onStartRefused`'s are. */
+  onStartNotUnicode(listener: (counts: number[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
@@ -90,8 +118,8 @@ export interface Shell {
   installUpdate(): Promise<void>;
   /** Shows the engine's data folder in the file manager; rejects with why it could not. */
   revealDataFolder(): Promise<void>;
-  /** Sets the refused `config.toml` aside and starts the engine without it; resolves with the file's new name, rejects with why it could not start. */
-  startWithDefaultSettings(): Promise<string>;
+  /** Sets the refused `config.toml` aside and starts the engine without it, unless the shell's state is no longer the failed start of `seenGeneration`; rejects with why it could not start. */
+  startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart>;
   /** Shows a file that `startWithDefaultSettings` set aside in the file manager. */
   revealSetAsideSettings(name: string): Promise<void>;
   /** The `config.toml` in the data folder that the engine no longer reads, if any. */
@@ -124,10 +152,11 @@ export const tauriShell: Shell = {
   onShowSection: (listener) => subscribe("show-section", listener),
   runSetupAgain: () => invoke("show_welcome"),
   onRunSetup: (listener) => subscribe("show-welcome", listener),
+  setupState: (open) => void invoke("setup_state", { open }),
   refuseSetup: () => void emit("setup-refused"),
   onSetupRefused: (listener) => subscribe("setup-refused", listener),
-  chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
-  choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
+  chooseFolder: (current) => invoke<Picked | null>("choose_folder", { current }),
+  choosePluginPackage: () => invoke<Picked | null>("choose_plugin_package"),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
   applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
@@ -136,8 +165,12 @@ export const tauriShell: Shell = {
   openWebLink: (url) => invoke("open_web_link", { url }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
-  takeAddText: () => invoke<string>("take_add_text"),
+  takeAddText: () => invoke<AddText>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
+  onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
+  onStartEmpty: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-empty", heard), take: () => invoke<string[]>("take_start_empty") }, listener),
+  onStartElsewhere: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-elsewhere", heard), take: () => invoke<string[]>("take_start_elsewhere") }, listener),
+  onStartNotUnicode: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-not-unicode", heard), take: () => invoke<number[]>("take_start_not_unicode") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
@@ -149,10 +182,7 @@ export const tauriShell: Shell = {
   checkForUpdate: () => invoke("update_check"),
   installUpdate: () => invoke("update_install"),
   revealDataFolder: () => invoke("reveal_data_folder"),
-  startWithDefaultSettings: async () => {
-    const started = await invoke<{ savedAs: string }>("engine_start_with_default_settings");
-    return started.savedAs;
-  },
+  startWithDefaultSettings: (seenGeneration) => invoke<DefaultStart>("engine_start_with_default_settings", { seenGeneration }),
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
   leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
 };

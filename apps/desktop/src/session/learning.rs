@@ -12,7 +12,7 @@ pub async fn settings_learned<R: Runtime>(app: &AppHandle<R>) -> bool {
     let connection = app.state::<Connection>();
     let learning = {
         let mut session = connection.session.lock().await;
-        session.as_mut().and_then(|open| open.learning.take())
+        session.open_mut().and_then(|open| open.learning.take())
     };
     match learning {
         Some(learning) => learning.await.is_ok(),

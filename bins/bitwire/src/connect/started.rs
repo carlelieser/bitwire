@@ -66,8 +66,12 @@ impl Failure {
             Some(refused) => refused.kind,
             None => exited.code.and_then(Refusal::of_status),
         };
-        let reason = marked.as_ref().map_or("", |refused| refused.reason.as_str());
-        if let Some(sentence) = refusal.and_then(|refusal| refusal.data_folder_sentence(data, reason)) {
+        let settings = at.config().join(bw_core::paths::CONFIG_FILE);
+        let sentence = match marked.as_ref().filter(|refused| refused.kind.is_some()) {
+            Some(refused) => refused.sentence(data, &settings),
+            None => refusal.and_then(|refusal| refusal.data_folder_sentence(data, marked.as_ref())),
+        };
+        if let Some(sentence) = sentence {
             return Self::unreachable(sentence);
         }
         let reason = match marked {
@@ -109,8 +113,10 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
         Some(
             Refusal::DataFolderForeign
+            | Refusal::ForeignLinkAbove
             | Refusal::DataFolderNotPrivate
             | Refusal::DataFolderUnkept
+            | Refusal::DataFolderPathNotUnicode
             | Refusal::OthersCanChange,
         ) => "it refused its data folder",
         Some(Refusal::Unknown) => "it refused to start",
@@ -127,8 +133,10 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
         Refusal::AlreadyRunning
         | Refusal::DataFolderForeign
+        | Refusal::ForeignLinkAbove
         | Refusal::DataFolderNotPrivate
         | Refusal::DataFolderUnkept
+        | Refusal::DataFolderPathNotUnicode
         | Refusal::OthersCanChange
         | Refusal::Unknown => None,
     }

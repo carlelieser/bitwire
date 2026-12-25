@@ -25,7 +25,7 @@ fn links_stay_links_and_a_list_is_read() {
 
     assert_eq!(
         text,
-        "https://a.example/big.iso\nhttps://a.example/one\nhttps://a.example/two\n"
+        "https://a.example/big.iso\nhttps://a.example/one\nhttps://a.example/two"
     );
 }
 
@@ -57,4 +57,75 @@ fn a_list_that_cannot_be_read_goes_in_as_its_path() {
 #[test]
 fn the_app_s_own_links_are_left_to_the_deep_link_handler() {
     assert_eq!(opened::text(&[url("bitwire://add?url=x")], |_| None), "");
+}
+
+/// A start's arguments as the system gives them, the program first.
+fn start(given: &[&str]) -> Vec<String> {
+    std::iter::once("/usr/bin/bitwire-desktop")
+        .chain(given.iter().copied())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn opened_by(given: &[String]) -> Vec<String> {
+    opened::arguments(given)
+        .iter()
+        .map(|url| url.as_str().to_owned())
+        .collect()
+}
+
+#[test]
+fn an_absolute_path_is_opened_as_its_file_and_a_link_as_it_is() {
+    let (path, url) = file("qa-notes.bin");
+    let given = start(&[
+        &path.display().to_string(),
+        "https://a.example/one.iso",
+        "magnet:?xt=urn:btih:abc",
+    ]);
+
+    assert_eq!(
+        opened_by(&given),
+        [
+            url.as_str(),
+            "https://a.example/one.iso",
+            "magnet:?xt=urn:btih:abc"
+        ]
+    );
+}
+
+#[test]
+fn the_program_flags_and_anything_else_are_not_opened() {
+    let given = start(&[
+        "--hidden",
+        "--activation-token=t",
+        "relative.txt",
+        "~/links.txt",
+        "-psn_0_1",
+    ]);
+
+    assert_eq!(opened_by(&given), Vec::<String>::new());
+}
+
+#[test]
+fn an_argument_longer_than_the_limit_is_not_opened() {
+    let at_limit = format!("https://a.example/{}", "a".repeat(opened::ARGUMENT_LIMIT - 18));
+    let over = format!("{at_limit}a");
+
+    assert_eq!(opened_by(&start(&[&at_limit, &over])), [at_limit]);
+}
+
+/// A bare `--` ends the shell's flags: it goes, and what follows is opened
+/// by the same rules.
+#[test]
+fn what_follows_a_bare_double_dash_is_opened_by_the_same_rules() {
+    let (path, url) = file("qa-notes.bin");
+    let given = start(&[
+        "--hidden",
+        "--",
+        "https://a.example/one.iso",
+        "relative.txt",
+        &path.display().to_string(),
+    ]);
+
+    assert_eq!(opened_by(&given), ["https://a.example/one.iso", url.as_str()]);
 }

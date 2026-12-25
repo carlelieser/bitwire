@@ -8,3 +8,5 @@ publish = false
 bw-app = { path = "../../crates/bw-app" }
 bw-adapter-http = { path = "../../crates/bw-adapter-http" }
 bw-integrate = { path = "../../crates/bw-integrate" }
+# An executable may use the platform layer itself (A-160 Q2): no violation.
+bw-private = { path = "../../crates/bw-private" }

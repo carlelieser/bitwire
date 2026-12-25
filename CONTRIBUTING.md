@@ -194,7 +194,10 @@ test kit server (allow-list in `xtask/src/paused_sockets.rs`). It also
 scans the library code of the test-support crates (`bw-testkit`): that code
 names no Tokio timer, sleep, or clock read, and waits on the clock a test
 injects, a gate, or an event instead. A place that reads the clock only as an origin and never waits on it can go on the
-allow-list in `xtask/src/test_time.rs`, with its reason.
+allow-list in `xtask/src/test_time.rs`, with its reason. A real-time bound
+on a wait that no clock a test owns can move, such as a real signal, is
+accepted only on its own line marked `// test-time: hang-guard (<reason>)`,
+and the workspace holds at most 3 of them.
 
 `cargo xtask check-release-features` fails when a release build would
 turn on a QA-only feature, listed with its crate in the table in
@@ -228,8 +231,9 @@ when it cannot tell where an inline `#[cfg(test)]` module ends (its
 braces do not balance on a `}` line at the `mod` line's indent), and
 when `apps/desktop/src` is missing or holds no file to read. The shell
 writes each line through
-`logged::said("fixed words")`, `logged::failed("what", Why::…)`, or, for a
-window's line the activation code builds, `logged::window_line`, so one
+`logged::said("fixed words")`, `logged::failed("what", Why::…)`,
+`logged::counted("fixed words", count)`, or, for a window's line the
+activation code builds, `logged::window_line`, so one
 sink sees them all. The check is a structural guard, not a proof: it
 cannot see a renamed import, `io::stderr` used as a value, a raw
 descriptor write, a panic's message through the default hook (#301), or
