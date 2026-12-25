@@ -1,6 +1,7 @@
 //! What the system hands the app to open, as text for the add dialog
-//! (F-1.3): links stay links, a list of links is read, and any other file
-//! goes in as its path for the engine to accept or refuse.
+//! (F-1.3), from a drop on the Dock icon or a start's arguments: links stay
+//! links, a list of links is read, and any other file goes in as its path
+//! for the engine to accept or refuse.
 
 use std::io::Read;
 use std::path::Path;
@@ -10,6 +11,35 @@ use tauri::Url;
 /// A list longer than this is not a list of links.
 const LIST_LIMIT: u64 = 1024 * 1024;
 const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
+/// An argument longer than this, in bytes, is neither a link nor a path.
+pub const ARGUMENT_LIMIT: usize = 32 * 1024;
+
+/// The shell's own arguments start with this; none is a link or a path.
+const FLAG: &str = "--";
+
+/// What a start's arguments, the program first as the system gives them,
+/// ask the app to open: an absolute path as its `file:` URL, and anything
+/// else with a scheme as it is. The program, the shell's own flags, an
+/// argument over [`ARGUMENT_LIMIT`], and anything else (a relative path,
+/// `~`, a pattern, a variable) are left out: nothing is expanded or run.
+pub fn arguments(argv: &[String]) -> Vec<Url> {
+    argv.iter()
+        .skip(1)
+        .map(String::as_str)
+        .filter_map(url_of)
+        .collect()
+}
+
+fn url_of(argument: &str) -> Option<Url> {
+    if argument.starts_with(FLAG) || argument.len() > ARGUMENT_LIMIT {
+        return None;
+    }
+    let path = Path::new(argument);
+    if path.is_absolute() {
+        return Url::from_file_path(path).ok();
+    }
+    Url::parse(argument).ok()
+}
 
 /// One entry per line. `read` gives a file's text, or `None` when it is
 /// unreadable or is not text.

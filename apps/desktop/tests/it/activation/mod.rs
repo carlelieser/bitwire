@@ -7,5 +7,6 @@
 mod fakes;
 mod hand_over;
 mod line;
+mod open_with;
 mod raise;
 mod start;

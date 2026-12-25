@@ -30,7 +30,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use launch::on_second_start;
+pub use launch::{on_first_start, on_second_start};
 pub use window::{Dock, on_window_event};
 
 use std::path::PathBuf;
@@ -147,6 +147,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            launch::on_first_start(app.handle(), &start_arguments());
             update::start(app.handle());
             notify::start(app.handle());
             clipboard::start(app.handle());
@@ -168,6 +169,14 @@ pub fn run() {
         .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// This start's arguments, the program first, as the single-instance
+/// plugin passes a second start's on.
+fn start_arguments() -> Vec<String> {
+    std::env::args_os()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// Writes this start's line when it refused its token, then hands the start

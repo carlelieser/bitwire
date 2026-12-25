@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::Dock;
 use bitwire_desktop::activation::{ARGUMENT, Activator, Observed, UrgencyHint, WindowActivator, ask_anew};
+use bitwire_desktop::add::Pending;
 use bitwire_desktop::tray::Tray;
 use bw_core::ports::ClockPort;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -114,6 +115,7 @@ pub(super) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Dock::default());
     app.manage(Tray::default());
+    app.manage(Pending::default());
     let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
     let clock: Arc<dyn ClockPort> = Arc::clone(clock) as _;
     app.manage(Activator::new(activator, clock));
