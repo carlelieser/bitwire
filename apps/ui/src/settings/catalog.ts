@@ -1,6 +1,8 @@
 // The sections of the settings window and the settings in each, which the
 // search field filters.
 
+import { message } from "../i18n";
+
 export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "categories" | "plugins" | "advanced";
 
 /** The section a name stands for, or `undefined` when it names none. */
@@ -94,13 +96,16 @@ export const SECTIONS: readonly Section[] = [
 /** Settings for macOS's menu bar and Dock, which other systems lack. */
 const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
 
-/** The sections and settings this system has; Plugins only with an engine that has plugins. */
-export function sectionsFor(platform: string, hasPlugins = false): readonly Section[] {
+/** General's last row, which only a shell that can run the welcome flow again has; read when it is asked for, as the window's language is set before the first render. */
+function withRunSetup(section: Section): Section {
+  return section.id === "general" ? { ...section, settings: { ...section.settings, runSetup: message("settings-run-setup-again") } } : section;
+}
+
+/** The sections and settings this system has; Plugins only with an engine that has plugins, Run setup again only where the shell can run the flow again. */
+export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = false): readonly Section[] {
   const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
-  if (/mac/i.test(platform)) {
-    return sections;
-  }
-  return sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+  const here = /mac/i.test(platform) ? sections : sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+  return canRunSetup ? here.map(withRunSetup) : here;
 }
 
 /** The sections with a match, each with only its matching settings; a section's own name matches all of it. */

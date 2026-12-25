@@ -31,7 +31,7 @@ export async function openFlow(steps: readonly WelcomeStepSpec[] = BUILT_STEPS, 
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
   const callbacks = { onFinish: vi.fn(), onEnding: vi.fn(), onLeave: vi.fn() };
   const isMarkFixed = () => settings.fixedBy("welcome.version") !== undefined;
-  render(() => <WelcomeFlow steps={steps} engine={settings} shell={shell} connection={CONNECTED} onRestartEngine={() => undefined} isMarkFixed={isMarkFixed} {...callbacks} />);
+  render(() => <WelcomeFlow steps={steps} engine={settings} shell={shell} connection={CONNECTED} onRestartEngine={() => undefined} isMarkFixed={isMarkFixed} isAgain={() => false} {...callbacks} />);
   const patch = vi.spyOn(engine, "settingsPatch");
   const press = async (name: string) => {
     await person().click(screen.getByRole("button", { name }));
