@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::link::{Owned, Reason};
 use bitwire_desktop::session::{self, StopEngine, Stopping};
-use bitwire_desktop::update::Kept;
+use bitwire_desktop::update::{Installation, Kept, Taken};
 use serde_json::Value;
 use tauri::test::MockRuntime;
 use tauri::{App, AppHandle, Listener};
@@ -69,8 +69,8 @@ struct FakeKept {
 impl Kept<MockRuntime> for FakeKept {
     type Package = ();
 
-    fn take(&self, _: &AppHandle<MockRuntime>, _: &Path) -> Result<Option<()>, String> {
-        Ok(Some(()))
+    fn take(&self, _: &AppHandle<MockRuntime>, _: &Path) -> Result<Taken<()>, String> {
+        Ok(Taken::Package(()))
     }
 
     fn install(&self, _: &AppHandle<MockRuntime>, (): ()) -> impl Future<Output = Result<(), String>> + Send {
@@ -82,8 +82,13 @@ impl Kept<MockRuntime> for FakeKept {
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_to_update_with_an_update_kept_and_a_stop_that_fails_leaves_a_call_out_its_real_reply() {
     let kept = FakeKept::default();
-    let (failed, reply, after) =
-        with_a_stop_that_fails(async |app| session::update_from(app.handle(), &kept).await.is_err()).await;
+    let (failed, reply, after) = with_a_stop_that_fails(async |app| {
+        matches!(
+            session::update_from(app.handle(), &kept).await,
+            Installation::Failed(_)
+        )
+    })
+    .await;
 
     assert!(failed, "the update was not reported as failed");
     assert_eq!(

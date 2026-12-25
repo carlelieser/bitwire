@@ -2637,6 +2637,13 @@ Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says
 "Bitwire {version} is ready." with **Restart to update**, which also replaces
 **Check now**. Left alone, it installs the next time Bitwire starts.
+**Restart to update** shows only while an update is ready. When an install
+fails, the kept update is gone: the status stays Failed with its own reason,
+and **Check now** returns in place of **Restart to update**. "The downloaded
+update was damaged. Check again." shows only when a kept update failed its
+check. A press that arrives with nothing kept (a second press, or a race)
+shows no sentence and keeps the status, never Idle over Failed; the button
+gives way to **Check now**.
 
 | Result under **Check now** | Text |
 | --- | --- |
