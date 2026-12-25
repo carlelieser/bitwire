@@ -61,6 +61,11 @@ pub fn said(what: &'static str) {
     write(&line(what, None));
 }
 
+/// Writes `what` with a count, the only value it carries.
+pub fn counted(what: &'static str, count: usize) {
+    write(&format!("bitwire: {what}: {count}"));
+}
+
 fn write(line: &str) {
     let mut written_to = WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner);
     match written_to.as_mut() {

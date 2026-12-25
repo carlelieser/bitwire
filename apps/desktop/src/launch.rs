@@ -4,7 +4,7 @@
 //! dialog as a drop on the Dock icon does, except that it always opens,
 //! since another program chose them (FEATURES F-1.3).
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, Url};
 
 use crate::add::{self, Destination, Offer, Pending};
 use crate::{activation, logged, opened, window};
@@ -12,7 +12,7 @@ use crate::{activation, logged, opened, window};
 /// A first start: what its arguments open waits for the main window's add
 /// dialog, which takes it as its page starts. The window shows by itself.
 pub fn on_first_start<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
-    let text = opened::text(&opened::arguments(argv), opened::read_list);
+    let text = read(&opened::arguments(argv));
     app.state::<Pending>()
         .push(Destination::Sheet, &Offer::by_start(&text));
 }
@@ -26,9 +26,18 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     if urls.is_empty() {
         return window::show(app, &start.activation);
     }
-    let text = opened::text(&urls, opened::read_list);
+    let text = read(&urls);
     if add::open(app, &Offer::by_start(&text), &start.activation).is_err() {
         logged::said("can't open the add dialog");
     }
 }
 
+/// The text the arguments give, saying how many past the bound were left
+/// out, and nothing of what they hold.
+fn read(urls: &[Url]) -> String {
+    let read = opened::start_text(urls, opened::read_list);
+    if read.ignored > 0 {
+        logged::counted("ignored the start's arguments past 1 MiB", read.ignored);
+    }
+    read.text
+}

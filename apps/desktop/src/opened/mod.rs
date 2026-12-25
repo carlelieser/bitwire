@@ -17,6 +17,8 @@ pub use arguments::{ARGUMENT_LIMIT, arguments};
 
 /// A list longer than this is not a list of links.
 const LIST_LIMIT: u64 = 1024 * 1024;
+/// The most text one start's arguments give, in bytes.
+pub const START_LIMIT: usize = 1024 * 1024;
 const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
 
 /// One entry per line. `read` gives a file's text, or `None` when it is
@@ -24,6 +26,44 @@ const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
 pub fn text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> String {
     let entries: Vec<String> = urls.iter().filter_map(|url| entry(url, &read)).collect();
     entries.join("\n")
+}
+
+/// What a start's arguments give the dialog.
+#[derive(Debug, PartialEq, Eq)]
+pub struct StartText {
+    /// One entry per line, [`START_LIMIT`] bytes at most.
+    pub text: String,
+    /// How many arguments were left out once that was reached; none of them
+    /// is read.
+    pub ignored: usize,
+}
+
+/// The text a start's arguments give, as [`text`] reads it, up to
+/// [`START_LIMIT`] in all: the entry that would pass it, and every one
+/// after, is ignored.
+pub fn start_text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> StartText {
+    let mut entries: Vec<String> = Vec::new();
+    let (mut size, mut ignored) = (0, 0);
+    for url in urls {
+        if ignored > 0 {
+            ignored += 1;
+            continue;
+        }
+        let Some(entry) = entry(url, &read) else {
+            continue;
+        };
+        let grown = size + entry.len() + usize::from(!entries.is_empty());
+        if grown > START_LIMIT {
+            ignored = 1;
+            continue;
+        }
+        size = grown;
+        entries.push(entry);
+    }
+    StartText {
+        text: entries.join("\n"),
+        ignored,
+    }
 }
 
 fn entry(url: &Url, read: &impl Fn(&Path) -> Option<String>) -> Option<String> {
