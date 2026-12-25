@@ -1,5 +1,3 @@
-//! `job.previewNames`: what `job.add` would do to each row's name.
-
 use bw_app::{AddJob, AppError, Engine, NewJob, PreviewRow, RowAnswer};
 use bw_core::api::names::{
     MAX_PREVIEW_ROWS, NamePreview, PreviewInput, PreviewNamesParams, PreviewNamesResult, RowPreview,
@@ -36,8 +34,7 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
     reply(&PreviewNamesResult { names })
 }
 
-/// The rows the engine previews, each refused at its place in the params
-/// as `job.add` refuses it before the engine sees it.
+/// Rows are refused as `job.add` refuses them, before the engine sees them.
 fn rows(engine: &Engine, params: &PreviewNamesParams) -> Result<Vec<PreviewRow>, RpcError> {
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
@@ -66,8 +63,6 @@ fn rows(engine: &Engine, params: &PreviewNamesParams) -> Result<Vec<PreviewRow>,
     Ok(rows)
 }
 
-/// The wire answer for the row at `index`: its name, or the refusal the
-/// add would give it, at the row's place in the add's params.
 fn row_preview((index, answer): (usize, RowAnswer)) -> RowPreview {
     match answer.name {
         Ok(name) => RowPreview {
@@ -81,14 +76,11 @@ fn row_preview((index, answer): (usize, RowAnswer)) -> RowPreview {
     }
 }
 
-/// The refusal `job.add` gives a shared folder longer than a job's may be,
-/// at the folder's place in the options.
 fn folder_too_long(folder: Option<&str>) -> Option<RpcError> {
     let refusal = text_bounds::check(JobText::Directory, folder?).err()?;
     Some(too_long(refusal, &format!("{OPTIONS}.directory")))
 }
 
-/// Every row answered with the refusal the add would give them all.
 fn every_row_refused(params: &PreviewNamesParams, refusal: RpcError) -> PreviewNamesResult {
     let refused = || RowPreview {
         error: Some(refusal.clone()),
@@ -99,7 +91,6 @@ fn every_row_refused(params: &PreviewNamesParams, refusal: RpcError) -> PreviewN
     }
 }
 
-/// The refusal `job.add` gives the row at `index` for `error`.
 fn row_refused(error: AppError, index: usize) -> RpcError {
     match error {
         AppError::PathTooLong { refusal, .. } => too_long(refusal, &format!("inputs[{index}]")),
@@ -107,8 +98,6 @@ fn row_refused(error: AppError, index: usize) -> RpcError {
     }
 }
 
-/// Refuses `overwrite` for a row without its own name, as `job.add` does,
-/// at the path where the `overwrite` is.
 fn check_overwrite(
     input: &PreviewInput,
     conflict: Option<ConflictPolicy>,
@@ -125,7 +114,6 @@ fn check_overwrite(
     }))
 }
 
-/// The refusal of a question with more rows than one call takes.
 pub(crate) fn too_many_rows(max: usize) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::InvalidParams);
     data.max_rows = Some(max as u64);

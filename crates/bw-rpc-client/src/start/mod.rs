@@ -1,7 +1,6 @@
-//! Starting the engine for a client (ARCHITECTURE §2). An engine a client
-//! started that ends with 3 found the data folder held, by an engine still
-//! starting or by one on its way out, and only a new start tells which, so
-//! the client starts it again after a pause until it holds the lock.
+//! Starting the engine for a client (ARCHITECTURE §2). Exit 3 means the data
+//! folder is held by an engine starting or leaving; only a new start tells
+//! which, so the client starts again after a pause.
 
 #[cfg_attr(
     not(windows),
@@ -46,19 +45,14 @@ use bw_core::exit::Refusal;
 pub use error::StartError;
 pub use wait::{Pace, Turn, Wait};
 
-/// How long a client waits before it starts the engine again.
 pub const RESTART_PAUSE: Duration = Duration::from_millis(500);
-/// What a client keeps of what the engine says on stderr; the rest is
-/// read and dropped, so a chatty engine never blocks on a full pipe.
+/// The rest of stderr is read and dropped, so a chatty engine never blocks on a full pipe.
 pub const KEPT: u64 = 8 * 1024;
 
-/// Whether an engine that ended with `code` before it listened is started
-/// again: another engine held its data folder.
 pub fn is_started_again(code: Option<i32>) -> bool {
     code.and_then(Refusal::of_status) == Some(Refusal::AlreadyRunning)
 }
 
-/// Starts `program` as the engine of the `data` and `config` folders.
 #[derive(Clone, Copy, Debug)]
 pub struct Launcher<'a> {
     pub program: &'a Path,
@@ -67,18 +61,11 @@ pub struct Launcher<'a> {
 }
 
 impl Launcher<'_> {
-    /// Starts the engine, which makes and checks the data folder: the
-    /// client makes no folder, as only the engine makes the data folder
-    /// (ARCHITECTURE §9.1). The engine works in a folder that is always
-    /// there and never the client's, so it never holds the client's working
-    /// folder, such as one on a removable drive: the root folder on Unix,
-    /// the user's temporary folder on Windows. Nothing on its stdin and
-    /// stdout, its stderr kept for the client to read why it did not start,
-    /// and nothing else of this process's open files or pipes. Detached
-    /// from the client whatever started it, so a terminal's hang-up,
-    /// `Ctrl-C`, or closed console does not end it: in a session of its
-    /// own on Unix, with no console and out of the client's job where the
-    /// job allows it on Windows (ARCHITECTURE §2).
+    /// Only the engine makes the data folder (ARCHITECTURE §9.1). It runs in a
+    /// folder that is always there (root on Unix, the system folder on Windows,
+    /// #519) so it never holds the client's working folder. Detached
+    /// so a terminal's hang-up, `Ctrl-C` or closed console does not end it
+    /// (ARCHITECTURE §2).
     pub fn spawn(&self) -> Result<Started, StartError> {
         let spawned = process::spawn(self);
         let (process, stderr) =
@@ -102,7 +89,6 @@ impl Launcher<'_> {
     }
 }
 
-/// An engine process a client started.
 pub struct Started {
     process: process::Process,
     said: Option<JoinHandle<io::Result<String>>>,
@@ -115,7 +101,6 @@ impl Started {
         self.process.id()
     }
 
-    /// How it ended, once it has; `None` while it runs.
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.process.try_wait()
     }
@@ -124,14 +109,11 @@ impl Started {
         self.process.wait()
     }
 
-    /// Ends it and collects its exit.
     pub fn kill(&mut self) -> io::Result<()> {
         self.process.kill()
     }
 
-    /// Leaves it to end on its own, and collects its exit once it has: at
-    /// once when it already ended, else on a thread of its own. It is never
-    /// ended here, so an engine that outlives its client runs on (#443).
+    /// Never ends the engine, so one that outlives its client runs on (#443).
     pub fn reap(mut self) {
         if let Ok(Some(_)) = self.try_wait() {
             self.tell_collected();
@@ -146,8 +128,7 @@ impl Started {
         });
     }
 
-    /// Test hook: told once [`Started::reap`] has collected the exit; closed
-    /// unsent if it could not.
+    /// Test hook: closed unsent if [`Started::reap`] could not collect the exit.
     #[cfg(any(test, feature = "test-hooks"))]
     pub fn collected(&mut self) -> std::sync::mpsc::Receiver<()> {
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -163,8 +144,7 @@ impl Started {
         }
     }
 
-    /// The first [`KEPT`] bytes it said on stderr, waiting until it closed
-    /// it; empty when they could not be read, and after the first call.
+    /// Waits until stderr closes; empty when unreadable, and after the first call.
     pub fn said(&mut self) -> String {
         let said = self.said.take().and_then(|said| said.join().ok()?.ok());
         said.unwrap_or_default()

@@ -1,5 +1,4 @@
-//! One `events.subscribe` subscription: domain events turned into
-//! notifications, with progress coalesced per tick (ARCHITECTURE §9.4).
+//! Progress is coalesced per tick (ARCHITECTURE §9.4).
 
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
@@ -24,12 +23,11 @@ use crate::queues;
 
 pub const PROGRESS_TICK: Duration = Duration::from_millis(250);
 
-/// The connection hung up; the subscription ends.
 struct Closed;
 
 pub struct Feed {
     pub engine: Engine,
-    /// Event names to deliver; every one when `None`.
+    /// Every kind when `None`.
     pub kinds: Option<HashSet<String>>,
     pub outbound: mpsc::Sender<Vec<u8>>,
     /// A notification past it is sent as `events.resync`.
@@ -115,14 +113,12 @@ impl Delivery {
             .await
     }
 
-    /// The engine's limits in effect when the event is sent.
     async fn send_limits(&mut self) -> Result<(), Closed> {
         let download = self.feed.engine.download_limit();
         self.send("engine.limits", |seq| LimitsEvent { seq, download })
             .await
     }
 
-    /// The queue as it is now, or none once it is removed.
     async fn send_queue(&mut self, id: QueueId, is_present: bool) -> Result<(), Closed> {
         let engine = &self.feed.engine;
         let queue = if is_present {
@@ -138,8 +134,6 @@ impl Delivery {
             .await
     }
 
-    /// The change as it happened, with the job as it is now (none once it
-    /// is gone).
     async fn send_state(&mut self, change: DomainEvent) -> Result<(), Closed> {
         let DomainEvent::JobState {
             job,
@@ -186,7 +180,6 @@ impl Delivery {
         self.send("job.updated", event).await
     }
 
-    /// The job as it is now; `None` once it is gone.
     async fn view(&self, job: JobId) -> Option<JobView> {
         let record = self.feed.engine.job(job).await.ok()?;
         Some(crate::jobs::job_view(&self.feed.engine, &record))
@@ -205,7 +198,7 @@ impl Delivery {
         self.send("events.resync", |seq| ResyncEvent { seq }).await
     }
 
-    /// Sends one notification; `seq` counts only those this subscriber receives.
+    /// `seq` counts only the notifications this subscriber receives.
     async fn send<T: Serialize>(&mut self, method: &str, event: impl FnOnce(u64) -> T) -> Result<(), Closed> {
         let is_wanted = method == "events.resync"
             || self
@@ -228,7 +221,6 @@ impl Delivery {
     }
 }
 
-/// One notification as a message.
 fn notification(method: &str, params: serde_json::Value) -> Result<Vec<u8>, Closed> {
     let notification = Request {
         jsonrpc: "2.0".to_owned(),

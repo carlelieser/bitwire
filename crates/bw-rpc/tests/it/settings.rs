@@ -170,7 +170,6 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
 }
 
-/// A policy that sets `connections.per_job` and names a key the engine lacks.
 async fn peer_under_policy() -> Peer {
     let Value::Object(values) = json!({ "connections.per_job": 6, "remote.enabled": false }) else {
         unreachable!("an object");

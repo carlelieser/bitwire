@@ -1,5 +1,4 @@
-//! An engine a client leaves is collected once it ends, and never ended by
-//! the client (#443).
+//! A left engine is collected once it ends, never ended by the client (#443).
 #![cfg(unix)]
 
 use std::path::Path;
@@ -27,8 +26,7 @@ fn start(dir: &Path, script: &str) -> (Started, u32) {
     (started, pid)
 }
 
-/// The process's `ps` state, such as `Z` for one ended and not collected;
-/// `None` once it is gone.
+/// `Z` is ended and not collected; `None` once gone.
 fn state(pid: u32) -> Option<String> {
     let listed = std::process::Command::new("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
@@ -46,7 +44,6 @@ fn process(pid: u32) -> Pid {
     Pid::from_raw(i32::try_from(pid).expect("a pid")).expect("a process")
 }
 
-/// Blocks until `pid` has ended, leaving its exit to be collected.
 fn ended(pid: u32) {
     let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
     waitid(WaitId::Pid(process(pid)), exited).expect("wait for the stand-in to end");

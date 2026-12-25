@@ -1,5 +1,3 @@
-//! A named pipe that only the user and SYSTEM may open, that refuses
-//! remote clients, and whose clients are checked to run as the user.
 #![allow(
     unsafe_code,
     reason = "a pipe's security attributes and its client's process id have no safe wrapper"
@@ -25,7 +23,6 @@ pub struct Inner {
     next: NamedPipeServer,
 }
 
-/// An instance of the pipe, owner-only from the call that makes it.
 fn create(name: &str, first: bool) -> io::Result<NamedPipeServer> {
     let mut security = bw_private::pipe_security()?;
     let mut options = ServerOptions::new();
@@ -49,8 +46,7 @@ pub fn bind(endpoint: &Endpoint) -> io::Result<Inner> {
     })
 }
 
-/// Accepts the next client running as the same user as the engine; any
-/// other is dropped before a byte is read.
+/// Another user's client is dropped before a byte is read.
 pub async fn accept(inner: &mut Inner) -> io::Result<Box<dyn Connection>> {
     loop {
         inner.next.connect().await?;

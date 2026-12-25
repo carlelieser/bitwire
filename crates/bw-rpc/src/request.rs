@@ -1,6 +1,3 @@
-//! A job's request options from the wire: what `job.add` and `job.probe`
-//! send with their requests, and what `job.update` changes of them.
-
 use bw_app::{AppError, RequestChange};
 use bw_core::api::request::{OptionsChange, RequestHeader, RequestParams};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
@@ -10,7 +7,6 @@ use bw_core::request_rules::{self, RequestRefusal};
 
 use crate::errors::{app_error, too_long};
 
-/// The request context `params` give; the engine checks the rest of it.
 pub fn request_context(params: &RequestParams) -> Result<RequestContext, RequestRefusal> {
     let referrer = params
         .referrer
@@ -26,8 +22,6 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, Request
     })
 }
 
-/// What `options` change of a job's request options: the stored ones for
-/// `job.update`, the shared ones for a `job.add` entry.
 pub fn request_change(options: &OptionsChange) -> Result<RequestChange, RequestRefusal> {
     let referrer = options.referrer.as_ref().map(|referrer| {
         referrer
@@ -58,7 +52,6 @@ pub fn refused(refusal: RequestRefusal) -> RpcError {
     app_error(AppError::RequestOption(refusal))
 }
 
-/// A refused job download limit, with `path`, where it is in the params.
 pub fn limit_refused(refusal: LimitRefusal, path: String) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::InvalidInput);
     data.field = Some(refusal.field.into());
@@ -67,9 +60,7 @@ pub fn limit_refused(refusal: LimitRefusal, path: String) -> RpcError {
     RpcError::with_data(data, refusal.to_string())
 }
 
-/// `error`, with a refused option's, category's, or download limit's path
-/// placed under `prefix`, where its options object is in the params; `""`
-/// when the options are the params.
+/// `prefix` is where the options object is in the params; `""` when the options are the params.
 pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
     match error {
         AppError::RequestOption(refusal) if prefix.is_empty() => refused(refusal),
@@ -85,7 +76,6 @@ pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
     }
 }
 
-/// `field`'s path under `prefix`.
 pub fn within(prefix: &str, field: &str) -> String {
     if prefix.is_empty() {
         return field.to_owned();

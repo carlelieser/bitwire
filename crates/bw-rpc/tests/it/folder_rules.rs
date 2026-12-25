@@ -1,15 +1,11 @@
-//! A refused folder names the rule it broke in `data.rule` (ARCHITECTURE
-//! §9.3, #400), wherever a folder is refused: the download folder, a
-//! category's, a queue's, and a job's. A client words the refusal from the
-//! rule, never from the engine's text.
+//! A refused folder names the rule it broke in `data.rule` (ARCHITECTURE §9.3, #400).
 
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
 
 use crate::support::{HANGING, Peer, URL, folder};
 
-/// A full path on no system but the other one: `/x` is not one on Windows,
-/// and `C:\x` is not one anywhere else.
+/// `/x` is not a full path on Windows, and `C:\x` is not one elsewhere.
 fn full_on_the_other_system() -> &'static str {
     if cfg!(windows) { "/x" } else { r"C:\x" }
 }
@@ -30,8 +26,6 @@ fn missing() -> std::path::PathBuf {
     folder().join("missing")
 }
 
-/// A peer whose disk holds the download folder, a read-only folder in it, and
-/// a file in it.
 async fn peer() -> Peer {
     let storage = MemoryStorage::default()
         .with_folder(folder())
@@ -40,7 +34,6 @@ async fn peer() -> Peer {
     Peer::ready_on(storage).await
 }
 
-/// The folders the engine finds unusable, and the rule each breaks.
 fn unusable() -> Vec<(String, &'static str)> {
     let text = |path: std::path::PathBuf| path.display().to_string();
     vec![
@@ -50,7 +43,6 @@ fn unusable() -> Vec<(String, &'static str)> {
     ]
 }
 
-/// The folders that are no full path, and the rule they break.
 fn not_full() -> Vec<(String, &'static str)> {
     vec![
         ("downloads".to_owned(), "notAbsolute"),

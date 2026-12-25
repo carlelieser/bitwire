@@ -1,6 +1,3 @@
-//! Every method the server answers after `api.hello`, with the scope it
-//! needs and the schemas the OpenRPC document is built from.
-
 mod api_methods;
 mod methods;
 mod plugin_methods;
@@ -23,7 +20,6 @@ pub struct Method {
     pub scope: Scope,
     /// Also callable with the `capture` scope (ARCHITECTURE §9.1).
     pub is_capture: bool,
-    /// `None` for methods without params.
     pub params: Option<SchemaFn>,
     pub result: SchemaFn,
 }
@@ -47,7 +43,6 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-/// Every method, in the order the OpenRPC document lists them.
 pub fn all() -> impl Iterator<Item = &'static Method> {
     API_METHODS
         .iter()
@@ -59,8 +54,7 @@ pub fn find(name: &str) -> Option<&'static Method> {
     all().find(|method| method.name == name)
 }
 
-/// Whether a connection granted `granted` may call `method`. Each scope is
-/// its own set of methods (ARCHITECTURE §9.1); none is ranked above another.
+/// Each scope is its own set of methods (ARCHITECTURE §9.1); none is ranked above another.
 pub fn allows(granted: Scope, method: &Method) -> bool {
     match granted {
         Scope::Admin => true,
@@ -70,8 +64,6 @@ pub fn allows(granted: Scope, method: &Method) -> bool {
     }
 }
 
-/// The names of the methods a connection granted `granted` may call, sorted:
-/// what `api.hello` lists.
 pub fn served(granted: Scope) -> Vec<String> {
     let mut names: Vec<String> = all()
         .filter(|method| allows(granted, method))

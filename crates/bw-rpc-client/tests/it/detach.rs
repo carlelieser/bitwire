@@ -1,6 +1,5 @@
-//! An engine a client starts is in a session and a process group of its
-//! own, so the hang-up a closing terminal sends to the client's group does
-//! not reach it (ARCHITECTURE §2).
+//! A started engine leads its own session and group, so a terminal's hang-up
+//! does not reach it (ARCHITECTURE §2).
 #![cfg(unix)]
 
 use std::io::{BufRead, BufReader};
@@ -13,12 +12,9 @@ use bw_rpc_client::start::{Launcher, Started};
 use rustix::process::{Pid, Signal, getpgid, getpgrp, getsid, kill_process, kill_process_group};
 use tokio::signal::unix::{SignalKind, signal};
 
-/// How long the test waits for its own hang-up to reach it.
 const DEADLINE: Duration = Duration::from_secs(5);
 const SIGKILL: i32 = 9;
 
-/// A started stand-in engine, killed by its recorded pid if a test ends
-/// before it collects the engine's exit.
 struct Engine {
     pid: Pid,
     started: Option<Started>,
@@ -42,7 +38,6 @@ impl Engine {
         }
     }
 
-    /// Kills it by its pid and says how it ended.
     fn kill(mut self) -> ExitStatus {
         kill_process(self.pid, Signal::KILL).expect("kill the stand-in");
         let mut started = self.started.take().expect("not yet collected");
@@ -59,8 +54,7 @@ impl Drop for Engine {
     }
 }
 
-/// Written by a child process, so no fork elsewhere holds it open for
-/// writing when it runs (ETXTBSY).
+/// Written by a child process, so no fork elsewhere holds it open for writing (ETXTBSY).
 fn write_executable(path: &Path, text: &str) {
     let status = std::process::Command::new("sh")
         .arg("-c")
@@ -91,13 +85,9 @@ fn the_started_engine_leads_a_session_and_a_group_of_its_own() {
     assert_eq!((session, group), (pid, pid), "it leads both");
 }
 
-/// Names the environment variable that makes `client` act as the client.
 const CLIENT_DIR: &str = "BW_DETACH_CLIENT_DIR";
 
-/// The client the hang-up test starts as a child process in a group of its
-/// own: it starts the stand-in engine, tells the test it is ready, waits
-/// for the hang-up, then kills the engine and says how it ended. Without
-/// the variable set it is not a test and passes at once.
+/// Run as a child by the hang-up test; without the variable set it passes at once.
 #[tokio::test]
 async fn client() {
     let Some(dir) = std::env::var_os(CLIENT_DIR) else {

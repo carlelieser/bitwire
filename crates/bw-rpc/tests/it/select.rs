@@ -11,7 +11,6 @@ async fn add(peer: &mut Peer, input: &str, queue: Option<&Value>) -> Value {
     peer.ok("job.add", params).await["jobs"][0]["id"].clone()
 }
 
-/// Adds a job that ends in `state`.
 async fn settled(peer: &mut Peer, input: &str, state: &str) -> Value {
     let id = add(peer, input, None).await;
     loop {

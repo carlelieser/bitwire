@@ -1,5 +1,4 @@
-//! A connection that has not completed `api.hello` within 10 s is closed
-//! by the server (#288); one that has is served as before.
+//! A connection that has not completed `api.hello` within 10 s is closed (#288).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,11 +11,9 @@ use tokio::io::{AsyncReadExt, DuplexStream};
 use tokio::time::{Instant, advance, timeout};
 
 const HELLO_DEADLINE: Duration = Duration::from_secs(10);
-/// Longer than any wait here, on paused time, which moves only once every
-/// task waits.
+/// Paused time moves only once every task waits.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// A client connected to a fresh server, which has sent nothing yet.
 async fn connected() -> DuplexStream {
     let config = server(Arc::default(), Arc::default()).await;
     let (client, engine_end) = tokio::io::duplex(64 * 1024);
@@ -24,7 +21,6 @@ async fn connected() -> DuplexStream {
     client
 }
 
-/// When the server closes the connection, after skipping what it sent.
 async fn closed_at(client: &mut DuplexStream) -> Instant {
     let drained = async {
         let mut sent = Vec::new();

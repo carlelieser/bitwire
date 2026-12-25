@@ -1,13 +1,10 @@
-//! `job.add`'s `options.start`: `paused` adds every job paused in the add's
-//! own write, so its view, its `job.added`, and the job stay paused while
-//! the queue starts the jobs added without it (ARCHITECTURE §9.2).
+//! `options.start: paused` is applied in the add's own write (ARCHITECTURE §9.2), so the view and `job.added` show it too.
 
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
 const OTHER: &str = "https://example.com/other.bin";
 
-/// Every `job.state` and `job.added` until `id` reaches `state`, by method.
 async fn until_state(peer: &mut Peer, id: &Value, state: &str) -> Vec<(String, Value)> {
     let mut heard = Vec::new();
     loop {
@@ -93,9 +90,7 @@ async fn an_option_this_engine_does_not_know_is_refused_where_it_was_given() {
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
 
-/// Unknown fields inside nested options, where a parser other than the
-/// schema's could take them: an internally tagged enum and an entry's own
-/// options. Each is refused at its path.
+/// Nested options where a parser other than the schema's could take unknown fields: an internally tagged enum and an entry's own options.
 #[tokio::test(start_paused = true)]
 async fn an_unknown_field_inside_credentials_or_an_entrys_options_is_refused_where_it_is() {
     let mut peer = Peer::ready().await;
@@ -119,8 +114,7 @@ async fn an_unknown_field_inside_credentials_or_an_entrys_options_is_refused_whe
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
 
-/// A paused add that replaces an existing job stores the replacing job
-/// paused: the one path where a record is made after a removal.
+/// The one path where a record is made after a removal.
 #[tokio::test(start_paused = true)]
 async fn a_paused_add_that_replaces_a_job_stores_the_new_one_paused() {
     let mut peer = Peer::ready().await;

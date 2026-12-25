@@ -1,5 +1,3 @@
-//! `api.hello`, the call every connection opens with, listed first.
-
 use super::{Method, inline, method, reference};
 use bw_core::api::{HelloParams, HelloResult, Scope};
 

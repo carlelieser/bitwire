@@ -1,6 +1,3 @@
-//! What `job.add` answers: counts and ids of every job, and views of the
-//! first, so the answer fits one message however many jobs it added.
-
 use bw_app::{Added, Engine};
 use bw_core::api::add::{AddResult, NotAdded, NotAddedReason, SameAdd};
 use bw_core::api::listing::Listing;
@@ -9,9 +6,8 @@ use serde_json::Value;
 use crate::listed::{count, views};
 use crate::{Outcome, reply};
 
-/// What `job.add` answers: the jobs it added and skipped, and the entries
-/// whose request options were not applied, and those it left out. The
-/// views `listing` lists go in as it encoded them, so each is encoded once.
+/// Views are encoded once, so the answer fits one message however many jobs
+/// were added.
 pub(super) fn add_result(engine: &Engine, added: &Added, listing: Listing) -> Outcome {
     let jobs = views(engine, &added.jobs, listing)?;
     let skipped = views(engine, &added.skipped, listing)?;
@@ -23,7 +19,6 @@ pub(super) fn add_result(engine: &Engine, added: &Added, listing: Listing) -> Ou
     Ok(result)
 }
 
-/// The result without its views.
 fn counted(added: &Added) -> AddResult {
     AddResult {
         jobs: Vec::new(),

@@ -1,16 +1,10 @@
-//! Why a client could not start the engine, each cause apart, so the
-//! client can say what to do about it.
-
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
 #[derive(Debug)]
 pub enum StartError {
-    /// No program at that path, or of that name on the `PATH`.
     Missing { program: PathBuf, error: io::Error },
-    /// The system refused to start the program for another reason, such
-    /// as one that may not be run.
     Refused { program: PathBuf, error: io::Error },
 }
 

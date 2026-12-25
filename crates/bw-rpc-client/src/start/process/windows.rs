@@ -1,11 +1,7 @@
-//! The engine started with `CreateProcessW` and a handle list
-//! (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`): it inherits its three standard
-//! handles and nothing else. Without the list a child inherits every
-//! inheritable handle of this process, such as a fourth pipe a parent
-//! like Node gave the client, which would then not end while the engine
-//! runs; std's `Command` sets no list. It is detached whatever started
-//! it: no console, a process group of its own, and out of the client's
-//! job object where the job allows it.
+//! A `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` limits inheritance to the three
+//! standard handles: without it the child inherits every inheritable handle
+//! (such as a pipe from a Node parent), which would not end while the engine
+//! runs. std's `Command` sets no list.
 #![allow(
     unsafe_code,
     reason = "process creation and its attribute list have no safe wrapper"
@@ -41,7 +37,6 @@ use super::breakaway::{Job, out_of_job_where_allowed};
 use super::quote::command_line;
 use super::system_folder::windows_folder;
 
-/// Said once on stderr when the client's job keeps the engine.
 const KEPT_IN_JOB: &str =
     "bitwire: this program's job object does not let the engine leave it; the engine ends when the job does";
 
@@ -50,7 +45,7 @@ pub(super) struct Process {
     id: u32,
 }
 
-/// The three handles the engine inherits, inheritable until it is started.
+/// Inheritable until the engine is started.
 struct Standard {
     input: OwnedHandle,
     output: OwnedHandle,
@@ -143,9 +138,6 @@ fn startup(handles: &[HANDLE; 3], list: &HandleList<'_>) -> STARTUPINFOEXW {
     }
 }
 
-/// No console and a process group of its own, so closing the client's
-/// console or its `Ctrl-C` does not reach it; out of the client's job when
-/// it leaves it.
 fn creation_flags(job: Job) -> u32 {
     let flags = EXTENDED_STARTUPINFO_PRESENT | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
     match job {
@@ -161,8 +153,7 @@ fn say_kept_in_job() {
     });
 }
 
-/// The program at its path, or a bare name found on the `PATH`, so the
-/// working folder of the client is never searched.
+/// A bare name is found on the `PATH`, so the client's working folder is never searched.
 fn resolved(program: &Path) -> io::Result<PathBuf> {
     if program
         .parent()
@@ -177,7 +168,6 @@ fn resolved(program: &Path) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not found on the PATH"))
 }
 
-/// The engine's stderr: the end this process reads, and the end it writes.
 fn pipe() -> io::Result<(OwnedHandle, OwnedHandle)> {
     let attributes = SECURITY_ATTRIBUTES {
         nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).expect("a small struct"),
@@ -221,8 +211,7 @@ fn nul_ended(text: &OsStr) -> io::Result<Vec<u16>> {
     Ok(wide)
 }
 
-/// An attribute list naming the only handles a child inherits; the
-/// handles must stay open while it is used.
+/// The handles must stay open while it is used.
 struct HandleList<'a> {
     /// `usize`s, so the list is aligned for the pointers it holds.
     buffer: Vec<usize>,
@@ -290,7 +279,6 @@ impl Process {
         ended.ok_or_else(|| io::Error::other("the engine still runs after an endless wait"))
     }
 
-    /// Ends it with 1, as std's `Child::kill` does, and collects its exit.
     pub(super) fn kill(&mut self) -> io::Result<()> {
         // SAFETY: the process handle is open while `self` lives.
         if unsafe { TerminateProcess(self.handle.as_raw_handle(), 1) } == 0 {

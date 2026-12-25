@@ -1,20 +1,14 @@
-//! A `job.add` that names one input on several keyed rows, sent again
-//! (ARCHITECTURE §9.2): each row gets the answer it got the first time,
-//! and `replace` never takes a job the same call added or answered as the
-//! same add.
+//! A `job.add` naming one input on several keyed rows, sent again (ARCHITECTURE §9.2).
 
 use crate::support::keyed::{KEY, OTHER_KEY, answer, job_count, keyed};
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
-/// One input on two rows, under two keys, with `on_duplicate`.
 fn one_input_twice(on_duplicate: &str) -> Value {
     let rows = [keyed(URL, KEY), keyed(URL, OTHER_KEY)];
     json!({ "inputs": rows, "onDuplicate": on_duplicate })
 }
 
-/// What an answer says of the rows past the first: the jobs it skipped
-/// for them, and the rows it answered as the same add.
 fn later_rows(answer: &Value) -> (Value, Value) {
     let same = answer.get("sameAdd").cloned().unwrap_or_else(|| json!([]));
     let later = same.as_array().map(|rows| {

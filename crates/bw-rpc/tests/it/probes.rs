@@ -1,9 +1,4 @@
-//! `job.probe` over the wire while its host is busy (ARCHITECTURE §9.2):
-//! answered apart, so later calls on the connection go first; waiting at
-//! most 5 seconds on the engine's clock, then answering `connections_in_use`
-//! with the limit still full; answering `host_busy` until the host's quiet
-//! period ends; and gone with its connection, whether the client hangs up
-//! or the engine stops.
+//! `job.probe` while its host is busy (ARCHITECTURE §9.2): answered apart, so later calls on the connection go first.
 
 use std::time::Duration;
 
@@ -17,8 +12,6 @@ use tokio::time::Instant;
 
 use crate::support::{HANGING, Peer, QUIETING, URL};
 
-/// A peer whose engine allows one connection to example.com, held by a
-/// job's probe that never returns, and that job.
 async fn busy_host() -> (Peer, JobId) {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"0123456789");
@@ -37,8 +30,7 @@ async fn busy_host() -> (Peer, JobId) {
     (peer, id)
 }
 
-/// Returns once every task waits for time or for the test: paused time
-/// moves on only then.
+/// Paused time moves on only once every task waits for time or for the test.
 async fn idle() {
     tokio::time::sleep(Duration::from_millis(1)).await;
 }

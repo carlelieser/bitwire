@@ -1,5 +1,3 @@
-//! Finding the jobs a command's `ids` or `filter` selects.
-
 use std::collections::HashSet;
 
 use bw_app::{Engine, Refused, Skip, Skipped};
@@ -22,8 +20,7 @@ pub struct Selected {
 }
 
 impl Selected {
-    /// The selected jobs. Ids are only parsed: one of no job is the
-    /// command's to skip (ARCHITECTURE §9.2).
+    /// Ids are only parsed: one of no job is the command's to skip (ARCHITECTURE §9.2).
     pub async fn find(engine: &Engine, selection: &Selection) -> Result<Self, RpcError> {
         match (&selection.ids, &selection.filter) {
             (Some(ids), None) => Ok(Self {
@@ -38,9 +35,7 @@ impl Selected {
         }
     }
 
-    /// What a result says of the jobs a command skipped: the first
-    /// [`MAX_LISTED`] and their count, or nothing for a filter, which
-    /// passes over them.
+    /// Nothing for a filter, which passes over the jobs it skips.
     pub fn skips(&self, skipped: &[Skipped]) -> Skips {
         if self.is_filtered {
             return Skips::default();
@@ -49,7 +44,6 @@ impl Selected {
     }
 }
 
-/// The first [`MAX_LISTED`] jobs a command skipped, and their count.
 pub fn skips(skipped: &[Skipped]) -> Skips {
     let listed = skipped.iter().take(MAX_LISTED).map(|skip| SkippedJob {
         id: skip.job.to_string(),
@@ -80,8 +74,7 @@ fn refused(skip: Skip) -> Option<RefusedBy> {
     }
 }
 
-/// At most [`MAX_COMMAND_IDS`] ids, all well formed, each once: a repeat
-/// is dropped where it repeats, so no job is decided twice.
+/// A repeat is dropped, so no job is decided twice.
 fn parsed(ids: &[String]) -> Result<Vec<JobId>, RpcError> {
     if ids.len() > MAX_COMMAND_IDS {
         let mut data = ErrorData::of(ErrorKind::InvalidParams);

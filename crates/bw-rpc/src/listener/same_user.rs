@@ -1,13 +1,10 @@
-//! Whether a pipe's client runs as the engine's user, decided from what
-//! the system said of the client's process. Pure, so it is tested on
-//! every system.
+//! Pure, so it is tested on every system.
 
 use std::io;
 
 use bw_private::UserSid;
 
-/// Whether a client whose process runs as `client` is `owner`'s. A client
-/// whose process or token the engine may not open is another user's.
+/// A client whose process or token the engine may not open is another user's.
 pub(super) fn is_owners(client: io::Result<UserSid>, owner: &UserSid) -> io::Result<bool> {
     match client {
         Ok(user) => Ok(user == *owner),

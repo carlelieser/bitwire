@@ -40,7 +40,6 @@ async fn the_engine_limit_is_set_and_read_back_as_its_setting() {
     assert!(settings.get("limits.download").is_none(), "absent is unlimited");
 }
 
-/// The error's `data`, and its message, which names no key.
 fn refusal(response: &bw_core::api::Response) -> (Value, String) {
     let error = response.error.as_ref().expect("refused");
     let data = error.data.clone();

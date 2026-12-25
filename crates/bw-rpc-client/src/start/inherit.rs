@@ -1,16 +1,8 @@
-//! What a started engine inherits from the client: its three standard
-//! streams only. A detached engine outlives the client, so any other pipe
-//! it held, such as the one a shell gave the client's own output, would
-//! not end when the client does.
-//!
-//! Between fork and exec the engine's process marks every descriptor above
-//! the standard three close-on-exec, calling only what is async-signal-safe
-//! and allocating nothing (ARCHITECTURE §8.2). On Linux and FreeBSD one
-//! `close_range` call does it; where that is refused (Linux before 5.11,
-//! FreeBSD before 13.1), and on other systems, it marks the descriptors
-//! listed before the fork, or, where nothing lists them, every number
-//! below the descriptor limit. They are marked, not closed, as std reports
-//! a failed exec through one of them.
+//! Only the standard streams are inherited: a detached engine outlives the
+//! client, so any other pipe it held (such as the shell's) would not end with
+//! the client. Descriptors above 2 are marked close-on-exec between fork and
+//! exec, async-signal-safe and allocation-free (ARCHITECTURE §8.2); marked,
+//! not closed, as std reports a failed exec through one of them.
 #![allow(unsafe_code, reason = "pre_exec and close_range have no safe form")]
 
 use std::io;
@@ -21,15 +13,11 @@ use std::process::Command;
 use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use rustix::process::{Resource, getrlimit};
 
-/// The most descriptor numbers marked one by one when none are listed.
 const MOST_MARKED: u64 = 1 << 20;
 
-/// Which descriptors the engine's process marks when one call cannot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Marked {
-    /// Those open in this process as the command was built.
     Listed(Vec<RawFd>),
-    /// Every number from 3 below this one.
     Below(RawFd),
 }
 
@@ -46,8 +34,7 @@ pub(super) fn standard_streams_only(command: &mut Command) {
     unsafe { command.pre_exec(close_on_exec) };
 }
 
-/// The descriptors above the standard three this process lists as open:
-/// none on FreeBSD, whose `/dev/fd` lists only 0 to 2 without fdescfs.
+/// Unsupported on FreeBSD, whose `/dev/fd` lists only 0 to 2 without fdescfs.
 fn listing() -> io::Result<Vec<RawFd>> {
     let listing = match std::env::consts::OS {
         "linux" => "/proc/self/fd",
@@ -63,7 +50,6 @@ fn listing() -> io::Result<Vec<RawFd>> {
     Ok(open)
 }
 
-/// What is listed, else every number below the descriptor limit.
 fn marked(listing: io::Result<Vec<RawFd>>) -> Marked {
     match listing {
         Ok(open) => Marked::Listed(open),
@@ -91,7 +77,6 @@ fn mark_one(fd: RawFd) -> io::Result<()> {
     }
 }
 
-/// Whether one call marked every descriptor above 2.
 #[cfg(target_os = "linux")]
 fn is_marked_at_once() -> bool {
     // SAFETY: a raw system call with plain numbers; the C library's own

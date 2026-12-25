@@ -1,5 +1,3 @@
-//! Which scopes may call `job.previewNames`, counts, duplicate checks and
-//! the plugin methods, and which may name a folder on another machine.
 //! These set each scope on the session directly; the integration tests
 //! (`capture_scope.rs`) reach scopes through `api.hello`.
 
@@ -18,12 +16,10 @@ use tokio::sync::{mpsc, watch};
 use super::Session;
 use crate::ServerConfig;
 
-/// A session granted `scope`, and what it sends apart from its replies.
 async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
     session_on(scope, Arc::new(FakeDrives::default())).await
 }
 
-/// A session granted `scope` on an engine whose drives are `drives`.
 async fn session_on(scope: Scope, drives: Arc<dyn DrivesPort>) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let ports = Ports {
         plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
@@ -116,9 +112,9 @@ async fn counts_and_duplicate_checks_are_read_methods_a_capture_connection_canno
     }
 }
 
-/// The plugin list and logs are read methods (ARCHITECTURE §9): the
-/// engine cleans every string a plugin chose in them, and neither holds a
-/// secret. Every other `plugin.*` method changes what runs, so needs admin.
+/// ARCHITECTURE §9: the engine cleans every plugin-chosen string in the list and
+/// logs, and neither holds a secret. Every other `plugin.*` method changes what
+/// runs, so needs admin.
 #[tokio::test(start_paused = true)]
 async fn the_plugin_list_and_logs_are_read_methods_and_the_rest_need_admin() {
     let reads = ["plugin.list", "plugin.logs"];
@@ -144,13 +140,11 @@ async fn the_plugin_list_and_logs_are_read_methods_and_the_rest_need_admin() {
     }
 }
 
-/// The refusal of a folder on another machine at `path`.
 fn network_folder_at(path: &str) -> serde_json::Value {
     json!({ "kind": "unsupported_locator", "path": path, "rule": { "name": "networkPath" } })
 }
 
-/// A browser's `job.add` names no folder of its own, so one on another
-/// machine is refused, in every form, before anything opens it (#511).
+/// A folder on another machine is refused, in every form, before anything opens it (#511).
 #[tokio::test(start_paused = true)]
 async fn a_capture_connection_cannot_add_into_a_folder_on_another_machine() {
     let drives = Arc::new(FakeDrives::default().with('Z', DriveKind::Remote));
@@ -172,8 +166,7 @@ async fn a_capture_connection_cannot_add_into_a_folder_on_another_machine() {
     }
 }
 
-/// Only an admin connection, the app's own window or the CLI, may choose a
-/// folder on another machine; a narrower one is refused it (#511).
+/// #511
 #[tokio::test(start_paused = true)]
 async fn a_control_connection_cannot_point_a_queue_at_a_folder_on_another_machine() {
     let (mut control, _) = session(Scope::Control).await;

@@ -24,7 +24,6 @@ mod scope_tests;
 use apart::{APART, Apart};
 use probes::{PROBE, Probes};
 
-/// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
     config: Arc<ServerConfig>,
     scope: Option<Scope>,
@@ -48,7 +47,6 @@ impl Session {
         }
     }
 
-    /// Whether `api.hello` has succeeded on this connection.
     pub fn is_authenticated(&self) -> bool {
         self.scope.is_some()
     }
@@ -57,12 +55,10 @@ impl Session {
         &self.config.bounds
     }
 
-    /// Set once the engine is asked to stop.
     pub fn shutdown(&self) -> watch::Receiver<bool> {
         self.config.shutdown.subscribe()
     }
 
-    /// The response to one message; `None` for notifications.
     pub async fn handle(&mut self, message: &[u8]) -> Option<Response> {
         let request: Request = match serde_json::from_slice(message) {
             Ok(request) => request,
@@ -84,8 +80,6 @@ impl Session {
         Some(respond(request.id?, outcome))
     }
 
-    /// Whether `request` is a call, allowed on this connection, to a method
-    /// answered apart; anything else is refused or answered in turn.
     fn is_apart(&self, request: &Request) -> bool {
         let is_call = request.id.is_some() && request.jsonrpc == "2.0";
         let is_apart = |name: &str| APART.contains(&name) || name == PROBE;
@@ -135,7 +129,6 @@ impl Session {
         self.call(method.name, request.params.clone()).await
     }
 
-    /// How much a result lists.
     fn listing(&self) -> bw_core::api::listing::Listing {
         self.config.bounds.listing
     }

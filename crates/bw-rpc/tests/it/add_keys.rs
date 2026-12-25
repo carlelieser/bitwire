@@ -1,6 +1,4 @@
-//! `job.add` rows with an add key (ARCHITECTURE §9.2): a row sent again is
-//! answered with the job it added, a key sent with another row is refused
-//! naming `key`, and a forgotten job's key adds anew.
+//! `job.add` rows with an add key (ARCHITECTURE §9.2).
 
 use crate::support::keyed::{KEY, OTHER, OTHER_KEY, answer, job_count, keyed, refusal};
 use crate::support::{Peer, URL};

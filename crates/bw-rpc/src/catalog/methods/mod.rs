@@ -1,5 +1,3 @@
-//! The methods themselves, in the order the OpenRPC document lists them.
-
 use super::{Method, method};
 use bw_core::api::Scope;
 
@@ -8,7 +6,6 @@ mod setup;
 
 pub const METHODS: [Method; 38] = concat(jobs::ENGINE_AND_JOBS, setup::SETUP);
 
-/// `first` followed by `then`, as one array of `N` methods.
 const fn concat<const A: usize, const B: usize, const N: usize>(
     first: [Method; A],
     then: [Method; B],

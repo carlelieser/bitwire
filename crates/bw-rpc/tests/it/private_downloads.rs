@@ -1,7 +1,3 @@
-//! `job.add`'s `private` (FEATURES F-7.3): shared by the call, or an
-//! entry's own in its `options`, which wins; every view of the job says
-//! `isPrivate`, absent for an ordinary one; `job.update` cannot change it.
-
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
 
@@ -10,7 +6,6 @@ use crate::support::{Peer, URL};
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, OTHER] {
@@ -93,7 +88,6 @@ async fn job_update_cannot_change_private() {
 
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 
-/// The refusal of `job.add` for `params`, which adds nothing.
 async fn refusal(params: Value) -> Value {
     let mut peer = held().await;
     let error = peer.call("job.add", params).await.error.expect("refused");
@@ -102,8 +96,7 @@ async fn refusal(params: Value) -> Value {
     error.data
 }
 
-/// A private torrent is refused at the `private` that asked for it (A11),
-/// apart from the torrent gate, whose refusal names inputs, not a path.
+/// Refused apart from the torrent gate, whose refusal names inputs, not a path.
 #[tokio::test(start_paused = true)]
 async fn a_torrent_shared_private_is_refused_at_options_private() {
     let params = json!({ "inputs": [URL, MAGNET], "options": { "private": true } });

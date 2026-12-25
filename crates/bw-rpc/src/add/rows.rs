@@ -1,7 +1,3 @@
-//! What `job.add` and `job.previewNames` refuse of their rows before
-//! anything else: links, the folder, categories, and inputs no protocol
-//! takes, each at its place in the params.
-
 use std::path::PathBuf;
 
 use bw_app::{AppError, Engine};
@@ -18,14 +14,13 @@ use crate::errors::too_long;
 use crate::jobs::{OPTIONS, locator_at};
 use crate::request::{app_error_within, refused};
 
-/// Each entry's input, in order, or the first refusal.
 pub(super) fn links(engine: &Engine, inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
     let links = inputs.iter().enumerate();
     links.map(|(index, input)| link(engine, index, input)).collect()
 }
 
-/// The entry's input, refused at its own path when the login it holds could
-/// not be sent; the engine moves that login into the credentials.
+/// The engine moves a login in the link into the credentials, so one that
+/// could not be sent is refused here.
 fn link(engine: &Engine, index: usize, input: &AddInput) -> Result<Locator, RpcError> {
     let link = locator_at(engine, input.input(), &input_path(index, input))?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
@@ -34,7 +29,6 @@ fn link(engine: &Engine, index: usize, input: &AddInput) -> Result<Locator, RpcE
     Ok(link)
 }
 
-/// The row's add key, refused at its path unless it is 32 hex digits.
 pub(super) fn row_key(index: usize, input: &AddInput) -> Result<Option<AddKey>, RpcError> {
     let AddInput::Entry(entry) = input else {
         return Ok(None);
@@ -51,12 +45,10 @@ pub(super) fn row_key(index: usize, input: &AddInput) -> Result<Option<AddKey>, 
     Ok(Some(key))
 }
 
-/// Where the row's key is in the params.
 pub(crate) fn key_path(index: usize) -> String {
     format!("inputs[{index}].key")
 }
 
-/// Where the entry's input is in the params.
 pub(super) fn input_path(index: usize, input: &AddInput) -> String {
     match input {
         AddInput::Input(_) => format!("inputs[{index}]"),
@@ -64,17 +56,14 @@ pub(super) fn input_path(index: usize, input: &AddInput) -> String {
     }
 }
 
-/// Refuses an input no protocol takes at `path`, where it is in the params,
-/// so the add dialog knows the row.
 pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<(), RpcError> {
     engine
         .check_input(input)
         .map_err(|error| unsupported_at(error, path))
 }
 
-/// The engine's refusal of an add, at the input's place in the params when
-/// it names the row of an input no protocol takes. The engine checks that
-/// row by row as it records them, so the path changes no refusal's order.
+/// The engine checks row by row as it records them, so the path changes no
+/// refusal's order.
 pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
     match error {
         AppError::Unsupported { row: Some(row), .. } => match inputs.get(row) {
@@ -89,8 +78,6 @@ pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
     }
 }
 
-/// The refusal of an input no protocol takes, or of a file on another
-/// machine, at `path`.
 pub(crate) fn unsupported_at(error: AppError, path: &str) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
     data.path = Some(path.to_owned());
@@ -100,7 +87,6 @@ pub(crate) fn unsupported_at(error: AppError, path: &str) -> RpcError {
     RpcError::with_data(data, error.to_string())
 }
 
-/// The call's folder, which must be absolute and within a job's bound.
 pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcError> {
     if let Some(text) = folder {
         let path = format!("{OPTIONS}.directory");
@@ -113,7 +99,6 @@ pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcErro
     Ok(directory)
 }
 
-/// A folder that is not a full path by the engine's own rules, at `path`.
 fn not_absolute(path: &str) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::InvalidInput);
     data.field = Some(ErrorField::Directory);
@@ -122,8 +107,6 @@ fn not_absolute(path: &str) -> RpcError {
     RpcError::with_data(data, "directory must be an absolute path")
 }
 
-/// Refuses a category that is not one, naming where it was given: the
-/// shared one under the options, each input's own under its entry.
 pub(crate) fn check_categories<'a>(
     engine: &Engine,
     shared: Option<&'a String>,

@@ -19,7 +19,6 @@ fn ids(page: &Value) -> Vec<Value> {
     jobs.iter().map(|job| job["id"].clone()).collect()
 }
 
-/// Every page of `params`, one job at a time.
 async fn paged(peer: &mut Peer, mut params: Value) -> Vec<Value> {
     params["limit"] = json!(1);
     let mut listed = Vec::new();

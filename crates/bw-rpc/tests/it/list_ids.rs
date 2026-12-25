@@ -1,6 +1,3 @@
-//! `job.list` with `fields: "ids"` and with an `ids` filter: the ids of a
-//! page in its order, paged by the same cursor, and only the jobs named.
-
 use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
@@ -23,7 +20,6 @@ fn job_ids(page: &Value) -> Vec<Value> {
     jobs.iter().map(|job| job["id"].clone()).collect()
 }
 
-/// Every page of `params`, one at a time, as `read` takes ids from each.
 async fn paged(peer: &mut Peer, mut params: Value, read: fn(&Value) -> Vec<Value>) -> Vec<Value> {
     params["limit"] = json!(1);
     let mut listed = Vec::new();

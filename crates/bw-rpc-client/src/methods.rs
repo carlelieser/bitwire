@@ -42,7 +42,6 @@ impl Client {
         self.job_get_including(&params).await
     }
 
-    /// The job with the parts `params.include` names.
     pub async fn job_get_including(&mut self, params: &GetParams) -> Result<JobView, ClientError> {
         self.request("job.get", params).await
     }
@@ -68,7 +67,6 @@ impl Client {
         self.request("job.list", params).await
     }
 
-    /// What a download would be, probed with the request options in `params`.
     pub async fn job_probe(&mut self, params: &ProbeParams) -> Result<ProbeResult, ClientError> {
         self.request("job.probe", params).await
     }
@@ -139,7 +137,7 @@ impl Client {
         self.request("settings.patch", patch).await
     }
 
-    /// Puts the given settings, or every one but the category lists and `welcome.version`, back to the defaults.
+    /// Without a selection, resets all but the category lists and `welcome.version`.
     pub async fn settings_reset(
         &mut self,
         params: &SettingsResetParams,
@@ -147,7 +145,6 @@ impl Client {
         self.request("settings.reset", params).await
     }
 
-    /// Saves the manual proxy's password, in place of any saved.
     pub async fn proxy_set_password(
         &mut self,
         params: &SetProxyPasswordParams,
@@ -155,7 +152,6 @@ impl Client {
         self.request("proxy.setPassword", params).await
     }
 
-    /// Deletes the manual proxy's saved password.
     pub async fn proxy_clear_password(&mut self) -> Result<SettingsView, ClientError> {
         self.request("proxy.clearPassword", &Value::Null).await
     }

@@ -1,12 +1,8 @@
-//! The `proxy.*` keys on the wire (F-2.5): their names, the keys left out
-//! while unset, and the refusals that name the key they are about.
-
 use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use bw_core::api::settings::KEYS_WITHOUT_DEFAULT;
 use serde_json::{Value, json};
 
-/// The refused call's `data` and message.
 async fn refused(peer: &mut Peer, patch: Value) -> (Value, String) {
     let response = peer.call("settings.patch", patch).await;
     let error = response.error.expect("refused");

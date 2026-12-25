@@ -1,6 +1,3 @@
-//! The engine's own methods and those on its jobs, in the order the
-//! OpenRPC document lists them.
-
 use crate::catalog::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};

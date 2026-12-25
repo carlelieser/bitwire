@@ -1,8 +1,4 @@
-//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog", A-97): an
-//! entry's `answers` and `stepOptions`, and the call's
-//! `options.stepOptions`, are taken, bounded, and stored sealed with each
-//! job's request context, where a resolver reads only the answers keyed by
-//! it and a step only the options keyed by it.
+//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog") are stored sealed in each job's request context.
 
 use bw_core::ids::JobId;
 use bw_core::request::{RequestContext, Secret};
@@ -15,7 +11,6 @@ const OTHER_RESOLVER: &str = "plugin:dev.example.media/clips";
 const STEP: &str = "plugin:dev.example.releases/unpack";
 const BATCH: &str = "plugin:dev.example.releases/pack";
 
-/// The sealed request context of the first job `added` lists.
 async fn context_of(peer: &Peer, added: &Value) -> RequestContext {
     let id: JobId = added["ids"][0]
         .as_str()

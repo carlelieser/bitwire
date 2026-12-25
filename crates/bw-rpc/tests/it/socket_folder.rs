@@ -1,6 +1,4 @@
-//! The socket's folder is private from the call that makes it (#310): no
-//! folder `bind` makes is ever open to others, whatever the umask, and one
-//! already there that others could write in is refused, not narrowed.
+//! The socket's folder is private from the call that makes it, whatever the umask (#310).
 #![cfg(unix)]
 
 use std::fs;

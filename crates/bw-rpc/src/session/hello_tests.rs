@@ -1,6 +1,3 @@
-//! Which grants a token's matches give, including the case `rotate` never
-//! makes: a token equal to both.
-
 use super::hello::{CAPTURE, SESSION, matched};
 
 #[test]

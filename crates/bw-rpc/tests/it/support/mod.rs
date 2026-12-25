@@ -1,5 +1,3 @@
-//! A server connection over an in-memory pipe, backed by an engine on fakes.
-
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,14 +22,10 @@ pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
 pub use messages::{hello, options_only};
 
 pub const TOKEN: &str = "0123456789abcdef";
-/// The capture token, as long as the session token.
 pub const CAPTURE_TOKEN: &str = "fedcba9876543210";
-/// The schema the server says its store is at.
 pub const SCHEMA_VERSION: u32 = 28;
 pub const URL: &str = "https://example.com/file.bin";
-/// Longer than any wait a test sets up. The tests run on paused time, which
-/// moves only once every task waits, so the bound passes only when nothing
-/// but time is left to happen, however slow the runner.
+/// Paused time moves only once every task waits, so this passes only when nothing but time is left, however slow the runner.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
 pub struct Peer {
@@ -41,12 +35,9 @@ pub struct Peer {
     pub protocol: Arc<Example>,
     pub storage: Arc<MemoryStorage>,
     pub credentials: Arc<MemoryCredentials>,
-    /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
-    /// The engine's store, for a test that puts many jobs there at once.
     pub state: Arc<MemoryState>,
     config: Arc<ServerConfig>,
-    /// The engine the server serves, to reach without a connection.
     pub engine: Engine,
 }
 
@@ -102,7 +93,6 @@ impl Peer {
         }
     }
 
-    /// Another connection to the same engine, which has said hello.
     pub async fn another(&self) -> Self {
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, Arc::clone(&self.config)));
@@ -123,7 +113,6 @@ impl Peer {
         peer
     }
 
-    /// A peer that has already said hello.
     pub async fn ready() -> Self {
         Self::ready_on(MemoryStorage::default()).await
     }
@@ -132,7 +121,6 @@ impl Peer {
         Self::ready_with(storage, Layers::default()).await
     }
 
-    /// A peer that has said hello to an engine reading `layers`.
     pub async fn ready_with(storage: MemoryStorage, layers: Layers) -> Self {
         Self::ready_in(
             storage,
@@ -144,7 +132,6 @@ impl Peer {
         .await
     }
 
-    /// A peer that has said hello to an engine started with `setup`.
     pub async fn ready_in(storage: MemoryStorage, setup: Setup) -> Self {
         let mut peer = Self::start_in(storage, setup).await;
         let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
@@ -152,7 +139,6 @@ impl Peer {
         peer
     }
 
-    /// A peer that has said hello to an engine running `plugins`.
     pub async fn ready_with_plugins(plugins: Arc<dyn PluginsPort>) -> Self {
         let setup = Setup {
             plugins: Some(plugins),
@@ -182,7 +168,7 @@ impl Peer {
         tokio::time::timeout(PATIENCE, read).await.expect("a message")
     }
 
-    /// The next response, keeping notifications that arrive first.
+    /// Keeps notifications that arrive first.
     pub async fn receive(&mut self) -> Response {
         loop {
             let message = self.receive_any().await;
@@ -203,7 +189,6 @@ impl Peer {
         self.receive().await
     }
 
-    /// The result of a call that must succeed.
     pub async fn ok(&mut self, method: &str, params: Value) -> Value {
         let response = self.call(method, params).await;
         response
@@ -219,7 +204,6 @@ impl Peer {
         serde_json::from_value(message).expect("a notification")
     }
 
-    /// Skips notifications until one named `method` arrives.
     pub async fn notification_named(&mut self, method: &str) -> Value {
         loop {
             let notification = self.notification().await;

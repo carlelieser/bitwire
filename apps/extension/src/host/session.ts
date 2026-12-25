@@ -35,7 +35,7 @@ function fail(error: HostFailure): Result<never, HostFailure> {
   return { ok: false, error };
 }
 
-/** The host answers `unreachable` when it found no engine: the download stays in the browser. */
+/** `unreachable` means the host found no engine: the download stays in the browser. */
 function settle(outcome: Outcome): Settled {
   if (outcome.type === "result") return { ok: true, value: outcome.result };
   if (outcome.error.kind === "unreachable") return fail({ kind: "engine_unreachable" });
@@ -96,11 +96,7 @@ class NativeHostSession implements HostSession {
     resolve(settle(reply.value.outcome));
   }
 
-  /**
-   * A port that closes before any reply never reached a host: the browser found none (A-102 A6).
-   * Marked for the protocol PR: a host that starts and exits looks the same here; A-127 splits
-   * missing from failed by the host's first `hello` and the browser's own error text.
-   */
+  /** Closing before any reply means no host was found; a host that starts and exits looks the same. */
   private handleDisconnect(reason: string | undefined): void {
     this.closeWith(this.hasReplied ? { kind: "disconnected", reason } : { kind: "host_missing", reason });
   }
@@ -119,7 +115,6 @@ class NativeHostSession implements HostSession {
   }
 }
 
-/** One port to the native host; the host exits when the port closes (A-102 A6). */
 export function openHostSession(api: BrowserApi): HostSession {
   return new NativeHostSession(api.connectNative(HOST_NAME));
 }

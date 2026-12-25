@@ -1,18 +1,10 @@
-//! `job.add` entries with options of their own: each replaces the shared
-//! option of the same name for its job alone, a refused one adds nothing
-//! and names where it is, and an entry left out as a duplicate is named as
-//! not applied. Which origins the shared secrets reach is in
-//! `shared_origins`.
-
 use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
 
 const BODY: &[u8] = b"twelve bytes";
 const SAME_SITE: &str = "https://example.com/other.bin";
-/// The same host on another port: another origin.
 const OTHER_SITE: &str = "https://example.com:8443/file.bin";
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, SAME_SITE, OTHER_SITE] {

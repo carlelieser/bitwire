@@ -1,8 +1,5 @@
-//! `job.list`: jobs oldest first or in a sort, a page at a time, and the
-//! ones its search and filters match, with their total on the first page
-//! (FEATURES F-3.4, §5 "Sorting and order"). A page of jobs ends early when
-//! its views would pass the listing's bytes (ARCHITECTURE §9.2), at a cursor
-//! the store gave, so the next page follows on exactly.
+//! Sorting: FEATURES §5 "Sorting and order". A page ends early when its views
+//! would pass the listing's bytes (ARCHITECTURE §9.2).
 
 use bw_app::Engine;
 use bw_core::api::job::{
@@ -53,15 +50,11 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     jobs_page(engine, query, shown).await
 }
 
-/// How a page of jobs is shown: within the listing, and with each job's
-/// `idPrefixLength` when the caller asked for it.
 struct Shown {
     listing: Listing,
     has_prefix: bool,
 }
 
-/// The views of `jobs`, each with the length of its shortest unique id
-/// prefix when `has_prefix`.
 async fn views_of(engine: &Engine, jobs: &[JobRecord], has_prefix: bool) -> Result<Vec<JobView>, RpcError> {
     let mut views: Vec<JobView> = jobs.iter().map(|job| job_view(engine, job)).collect();
     if has_prefix {
@@ -74,11 +67,10 @@ async fn views_of(engine: &Engine, jobs: &[JobRecord], has_prefix: bool) -> Resu
     Ok(views)
 }
 
-/// The page of `query` as jobs, ending before the first view past the
-/// listing. A page cut short is read again for as many jobs as fitted, so
-/// its cursor is the store's own; the jobs may have changed in between, so
-/// that page is measured again, and each read asks for fewer. A page lists
-/// at least one job, which a view's bound lets a message hold.
+/// A page cut short is read again for as many jobs as fitted, so its cursor is
+/// the store's own; the jobs may have changed in between, so it is measured
+/// again, and each read asks for fewer. A page lists at least one job, which a
+/// view's bound lets a message hold.
 async fn jobs_page(engine: &Engine, mut query: JobQuery, shown: Shown) -> Outcome {
     loop {
         let page = engine.list_jobs(&query).await.map_err(app_error)?;
@@ -114,7 +106,6 @@ fn encoding(error: serde_json::Error) -> RpcError {
     )
 }
 
-/// The page of `query` as job ids.
 async fn ids_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
     let page = engine.list_job_ids(query).await.map_err(app_error)?;
     let ids = page.items.iter().map(|cursor| cursor.id.to_string()).collect();
@@ -126,8 +117,6 @@ async fn ids_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcEr
     })
 }
 
-/// The wire cursor of the store's `next`, which holds the key the store
-/// sorted the page's last job at.
 fn next_cursor(next: Option<&JobCursor>, query: &JobQuery) -> Option<String> {
     next.map(|next| cursor::encode(next, query.order))
 }
@@ -156,8 +145,7 @@ fn page_limit(limit: Option<u32>) -> Result<usize, RpcError> {
     Ok(limit as usize)
 }
 
-/// The filters of `params`; a queue and a category must exist, as in a
-/// command's filter.
+/// A queue and a category must exist, as in a command's filter.
 async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcError> {
     if params.states.as_ref().is_some_and(Vec::is_empty) {
         return Err(invalid_params("states must name at least one state"));
@@ -196,7 +184,6 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
     })
 }
 
-/// 4 to 26 characters of a job id, in either case.
 fn id_prefix(text: &str) -> Result<IdPrefix, RpcError> {
     IdPrefix::parse(text).map_err(|refused| {
         let mut data = ErrorData::of(ErrorKind::InvalidParams);
@@ -205,7 +192,7 @@ fn id_prefix(text: &str) -> Result<IdPrefix, RpcError> {
     })
 }
 
-/// 1 to [`MAX_IDS`] job ids, so a client re-checks a few jobs at a time.
+/// Capped at [`MAX_IDS`] so a client re-checks a few jobs at a time.
 fn job_ids(texts: &[String]) -> Result<Vec<JobId>, RpcError> {
     let refused = |message: String| {
         let mut data = ErrorData::of(ErrorKind::InvalidParams);
@@ -222,8 +209,7 @@ fn job_ids(texts: &[String]) -> Result<Vec<JobId>, RpcError> {
     parsed.collect()
 }
 
-/// The query's words; a query past a limit is refused with the limit, so
-/// one search cannot hold the store for long.
+/// A query past a limit is refused, so one search cannot hold the store for long.
 fn search_text(query: &str) -> Result<SearchText, RpcError> {
     SearchText::parse(query).map_err(|limit| {
         let message = match limit {

@@ -1,10 +1,8 @@
-/** A small own wrapper over the two WebExtension namespaces; no polyfill (A-102 A1). */
-
 export interface NativePort {
   postMessage(message: unknown): void;
   disconnect(): void;
   onMessage(listener: (message: unknown) => void): void;
-  /** The reason is the browser's message, absent when the port closed cleanly. */
+  /** No reason when the port closed cleanly. */
   onDisconnect(listener: (reason: string | undefined) => void): void;
 }
 
@@ -57,7 +55,7 @@ export function createBrowserApi(namespace: RawNamespace): BrowserApi {
   };
 }
 
-/** `browser` where it exists (Firefox), else `chrome`; both give promises in MV3. */
+/** `browser` where it exists (Firefox), else `chrome`. */
 export function resolveBrowserApi(scope: RawGlobals): BrowserApi {
   const namespace = scope.browser ?? scope.chrome;
   if (namespace === undefined) throw new Error("resolve the browser API: no browser or chrome namespace");

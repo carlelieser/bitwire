@@ -1,17 +1,10 @@
-//! `job.refreshSource` keeps a job's saved cookies and headers on their
-//! origin: a link on another origin is `invalid_input` naming the saved
-//! option to clear, never a value, and changes nothing; once `job.update`
-//! clears them the link moves.
-
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
 const COOKIE: &str = "session=c00k1e-s3cret";
 const TOKEN: &str = "Bearer t0ken-s3cret";
-/// The same host on another port: another origin.
 const OTHER_SITE: &str = "https://example.com:8443/file.bin";
 
-/// Adds `URL`, never served, with `options`, and waits for it to fail.
 async fn failed_with(peer: &mut Peer, options: Value) -> Value {
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;

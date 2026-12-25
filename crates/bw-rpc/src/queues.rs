@@ -1,5 +1,3 @@
-//! `queue.*` and `job.move`, answered from the engine.
-
 use bw_app::{Engine, NewQueue, Placement, QueueChange, QueuePlacement};
 use bw_core::api::commands::Edge;
 use bw_core::api::job::MoveParams;
@@ -33,7 +31,6 @@ pub fn view(queue: &QueueRecord, default: QueueId) -> QueueView {
     }
 }
 
-/// Answers a `queue.*` method.
 pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
     match method {
         "queue.list" => list(engine).await,
@@ -55,7 +52,6 @@ async fn list(engine: &Engine) -> Outcome {
     listed(engine, &queues)
 }
 
-/// `queue.move`.
 async fn move_queue(engine: &Engine, params: Value) -> Outcome {
     let params: QueueMoveParams = parse(params)?;
     let placement = match (params.to, params.before.as_deref()) {
@@ -135,7 +131,6 @@ async fn resume(engine: &Engine, params: Value) -> Outcome {
     reply(&view(&queue, engine.default_queue()))
 }
 
-/// `job.move`.
 pub async fn move_jobs(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: MoveParams = parse(params)?;
     let selected = Selected::find(engine, &params.jobs).await?;
@@ -154,7 +149,6 @@ pub async fn move_jobs(engine: &Engine, params: Value, listing: Listing) -> Outc
     jobs_result(engine, (&moved.done, skips), listing)
 }
 
-/// Where `to` or `before` puts jobs; `None` when neither is given.
 fn placement(to: Option<Edge>, before: Option<&str>) -> Result<Option<Placement>, RpcError> {
     match (to, before) {
         (Some(_), Some(_)) => Err(invalid_params("give to or before, not both")),

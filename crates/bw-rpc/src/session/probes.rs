@@ -1,9 +1,6 @@
-//! `job.probe` calls answered on tasks of their own, so a probe that waits
-//! for a connection to a busy host holds up no later call on the
-//! connection (ARCHITECTURE §9.2). Two run at once, as many as the add
-//! dialog keeps out, and two more wait their turn behind them; a call past
-//! those is read once one is answered. Every one ends with the connection,
-//! as the client hangs up or the engine stops.
+//! Probes run on tasks of their own, so one waiting on a busy host holds up no
+//! later call (ARCHITECTURE §9.2). Two run at once, as many as the add dialog
+//! keeps out, and two more wait; a call past those is read once one is answered.
 
 use std::sync::Arc;
 
@@ -14,14 +11,11 @@ use tokio::task::JoinSet;
 use super::respond;
 use crate::{ServerConfig, jobs};
 
-/// The method answered here.
 pub(super) const PROBE: &str = "job.probe";
-/// Probes of one connection that run at once.
 const RUNNING: usize = 2;
-/// Probes of one connection running or waiting their turn.
+/// Running or waiting.
 const OUT: usize = 4;
 
-/// One connection's probes.
 pub(super) struct Probes {
     config: Arc<ServerConfig>,
     outbound: mpsc::Sender<Vec<u8>>,
@@ -42,9 +36,7 @@ impl Probes {
         }
     }
 
-    /// Answers `request` on a task of its own once the probes before it
-    /// let it run. While as many as [`OUT`] are out it waits for one to be
-    /// answered, or for the engine to stop.
+    /// While [`OUT`] are out it waits for one to be answered, or for the engine to stop.
     pub(super) async fn answer(&mut self, request: Request) {
         while self.tasks.try_join_next().is_some() {}
         let mut shutdown = self.config.shutdown.subscribe();

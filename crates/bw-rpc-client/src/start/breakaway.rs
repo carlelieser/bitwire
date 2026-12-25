@@ -1,23 +1,17 @@
-//! Starting the engine out of the client's job object on Windows where the
-//! job allows it: a job without `JOB_OBJECT_LIMIT_BREAKAWAY_OK` refuses a
-//! start that asks to break away with `ERROR_ACCESS_DENIED`, and the
-//! engine is then started again in the job, which ends it when the job
-//! ends (ARCHITECTURE §2).
+//! A job without `JOB_OBJECT_LIMIT_BREAKAWAY_OK` refuses a breakaway start, so
+//! the engine is started in the job, which ends it with the job (ARCHITECTURE §2).
 
 use std::io;
 
 /// `ERROR_ACCESS_DENIED`.
 const REFUSED: i32 = 5;
 
-/// Whether the engine was started out of the client's job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Job {
     Left,
     Kept,
 }
 
-/// Starts with `start`, asking it to break away first, and again without
-/// once that alone is refused.
 pub(super) fn out_of_job_where_allowed<T>(
     mut start: impl FnMut(Job) -> io::Result<T>,
 ) -> io::Result<(T, Job)> {

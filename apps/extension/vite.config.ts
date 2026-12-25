@@ -12,7 +12,6 @@ function readManifest(file: string): Manifest {
   return JSON.parse(readText(file)) as Manifest;
 }
 
-/** Writes the browser's `manifest.json` beside the bundle. */
 function manifest(browser: Browser): Plugin {
   return {
     name: "bitwire-manifest",

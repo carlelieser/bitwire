@@ -1,7 +1,4 @@
-//! `job.list` pages end before the view that would pass the listing's bound
-//! (ARCHITECTURE §9.2), at a cursor the store gave, so a client that pages
-//! on the cursor reads every job once, in order, by ids too. The bounds are
-//! set small, so each is reached with a few jobs.
+//! `job.list` pages end before the view that would pass the listing's bound (ARCHITECTURE §9.2).
 
 use std::sync::Arc;
 
@@ -16,8 +13,6 @@ use crate::support::{Peer, Setup};
 
 const MISSING: &str = "01JZ0000000000000000000000";
 
-/// A peer whose listings hold `max_entries` views of at most `max_bytes`,
-/// and the state it reads, which counts the reads.
 async fn bounded(max_entries: usize, max_bytes: usize) -> (Peer, Arc<MemoryState>) {
     let state = Arc::new(MemoryState::default());
     let bounds = Bounds {
@@ -36,7 +31,6 @@ async fn bounded(max_entries: usize, max_bytes: usize) -> (Peer, Arc<MemoryState
     (Peer::ready_in(MemoryStorage::default(), setup).await, state)
 }
 
-/// `count` jobs in a paused queue, so they stay as they are; their ids.
 async fn add_held(peer: &mut Peer, count: usize) -> Vec<Value> {
     let held = peer
         .ok("queue.create", json!({ "name": "Held", "maxActive": 1 }))
@@ -54,7 +48,6 @@ async fn add_held(peer: &mut Peer, count: usize) -> Vec<Value> {
     added["ids"].as_array().expect("ids").clone()
 }
 
-/// Every page of `params`, following `nextCursor`.
 async fn pages(peer: &mut Peer, params: Value) -> Vec<Value> {
     let mut pages = Vec::new();
     let mut cursor = Value::Null;
@@ -80,7 +73,6 @@ fn ids_of(pages: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// The bytes of one job's view in this test, as `job.get` gives it.
 async fn view_bytes(peer: &mut Peer, id: &Value) -> usize {
     encoded_len(&peer.ok("job.get", json!({ "id": id })).await)
 }
@@ -119,9 +111,7 @@ async fn a_page_cut_short_costs_one_more_read_and_one_whole_costs_none() {
     assert_eq!(state.job_list_reads() - after_cut, 1);
 }
 
-/// A job that grows between the read that was cut short and the read for
-/// as many as fitted is measured again, so the page stays within the
-/// bytes at one more read, each read asking for fewer.
+/// A job that grows between reads is measured again, so the page stays within the bytes.
 #[tokio::test(start_paused = true)]
 async fn a_page_whose_jobs_grow_between_reads_is_measured_again() {
     let (mut peer, state) = bounded(MAX_LISTED, 2_000).await;
@@ -144,8 +134,7 @@ async fn a_page_whose_jobs_grow_between_reads_is_measured_again() {
     assert_eq!(page["jobs"][0]["id"], ids[0]);
 }
 
-/// The cut landing on the last job ends the list there: no empty page
-/// follows it.
+/// A cut landing on the last job ends the list there, with no empty page after.
 #[tokio::test(start_paused = true)]
 async fn a_cut_on_the_last_job_leaves_no_page_after_it() {
     let (mut peer, _) = bounded(3, usize::MAX).await;

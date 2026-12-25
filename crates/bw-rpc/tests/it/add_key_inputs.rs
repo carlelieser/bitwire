@@ -1,7 +1,4 @@
-//! What tells a keyed `job.add` row sent again from another row under the
-//! same key (ARCHITECTURE §9.2): secret values count by name or presence
-//! only, header names case-folded as a sorted multiset, the key in either
-//! case; any other change of the row is refused naming `key`.
+//! What tells a keyed `job.add` row sent again from another row under the same key (ARCHITECTURE §9.2).
 
 use bw_core::ids::JobId;
 use bw_core::ports::StatePort;
@@ -10,7 +7,6 @@ use serde_json::{Value, json};
 use crate::support::keyed::{KEY, OTHER_KEY, answer, refusal, refused_key};
 use crate::support::{Peer, URL};
 
-/// A row of `URL` under `KEY` with `options` of its own and `name`.
 fn row(options: Value, name: &str) -> Value {
     json!({ "inputs": [{ "input": URL, "key": KEY, "name": name, "options": options }] })
 }
@@ -23,8 +19,6 @@ fn headers(pairs: &[(&str, &str)]) -> Value {
     json!({ "headers": headers })
 }
 
-/// Adds `first`, then sends `again`: whether it was answered as the
-/// same add of the first's job, and the refusal's data if refused.
 async fn sent_after(first: Value, again: Value) -> (bool, Option<Value>) {
     let mut peer = Peer::ready().await;
     let added = answer(&mut peer, first).await;

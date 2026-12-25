@@ -1,14 +1,9 @@
-//! A job's conflict policy over the wire: shared by a `job.add`, replaced by
-//! an entry's own options or by `job.update`, and the `file_exists` failure.
-
 use crate::support::{Peer, URL, folder};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
 
 const BODY: &[u8] = b"twelve bytes";
 
-/// Adds `entry`, as a repeat of an existing input, and waits, on a
-/// subscription opened here, for it to settle in `state`.
 async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;
@@ -23,7 +18,6 @@ async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
     }
 }
 
-/// A peer whose engine has finished `URL`'s file once.
 async fn with_a_finished_file() -> (Peer, Value) {
     let mut peer = Peer::ready().await;
     peer.serve(URL, BODY);
@@ -31,8 +25,7 @@ async fn with_a_finished_file() -> (Peer, Value) {
     (peer, first)
 }
 
-/// A peer whose folder already has a file named as `URL`'s, made by
-/// another program, and whose default queue is paused.
+/// The existing file was made by another program, not by this engine.
 async fn with_a_file_of_its_name() -> (Peer, Value) {
     let storage = MemoryStorage::default();
     storage.put_file(folder().join("file.bin"), b"theirs");
@@ -140,8 +133,7 @@ async fn an_unknown_policy_is_invalid_params_wherever_it_is_given() {
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
 }
 
-/// A setting is refused by its own rule, as every choice setting is, so
-/// the refusal names the policies it may be.
+/// Refused by the setting's own rule, as every choice setting is, so the refusal names the allowed policies.
 #[tokio::test(start_paused = true)]
 async fn an_unknown_default_policy_is_refused_with_the_policies_allowed() {
     let mut peer = Peer::ready().await;

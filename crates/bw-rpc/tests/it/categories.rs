@@ -1,14 +1,9 @@
-//! Categories on the wire: on job views, set by `job.add` (shared and per
-//! entry) and `job.update`, a `job.list` and command filter, the settings
-//! that hold them, and refusals that name the field and where it is.
-
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
 const FILM: &str = "https://example.com/film.mkv";
 const BOOK: &str = "https://example.com/book.epub";
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, FILM, BOOK] {
@@ -50,7 +45,6 @@ async fn job_add_takes_a_shared_category_and_an_entrys_own() {
     assert_eq!(categories(&by_name), vec![(json!("other"), json!(false))]);
 }
 
-/// Each call given the unknown category `films`, and where it was given.
 fn unknown_categories(id: &Value) -> [(&'static str, Value, &'static str); 7] {
     [
         (

@@ -1,13 +1,9 @@
-//! `job.previewNames` over the wire: the typed answers, the refusals it
-//! shares with `job.add`, and that it adds nothing.
-
 use crate::support::{Peer, URL, folder};
 use bw_core::api::{Id, Request};
 use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
 
-/// An input no protocol of the test engine takes, and not a torrent, which
-/// the torrent gate refuses before the engine looks (A-89).
+/// Not a torrent, which the torrent gate refuses before the engine looks.
 const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 
 #[tokio::test(start_paused = true)]

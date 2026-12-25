@@ -1,4 +1,4 @@
-//! `plugin.*` (PLUGINS §8), listed after the other methods.
+//! PLUGINS §8.
 
 use super::{Method, inline, method, reference};
 use bw_core::api::Scope;

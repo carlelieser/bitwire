@@ -1,7 +1,5 @@
-//! A relative `BITWIRE_DATA_DIR` or `--data-dir` names a folder in the
-//! working folder of the process that reads it, though the engine that
-//! process starts works elsewhere and is given only absolute folders
-//! (#519). The one test in this binary is its only reader of the
+//! A relative `BITWIRE_DATA_DIR` or `--data-dir` is read against the reader's
+//! working folder (#519). The one test here is the binary's only reader of the
 //! environment and working folder.
 #![allow(unsafe_code, reason = "this binary's one test sets its own environment")]
 

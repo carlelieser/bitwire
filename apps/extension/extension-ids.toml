@@ -1,15 +1,11 @@
-# Every id the extension is known by. The manifest script reads it now; the
-# native-messaging host's build compiles it in later (A-102 A2).
-#
-# Store ids are added when the store accounts assign them.
+# Read by the manifest script.
 
 [chromium]
-# A debug build of the host accepts this id. It is fixed by `dev_key`, the
-# public half of a key pair whose private half was discarded; the manifest
-# `key` of every build carries it until a store build exists (A-116).
+# A debug host build accepts this id, fixed by `dev_key`: the public half of a
+# key pair whose private half was discarded.
 dev = "ddidigbhgbhojngjhfgjbeamahpablfc"
 dev_key = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzTDQcjsyxBJ4qXFcAiFt2xmDxmNWear2OzS2zHAZdM+CjGniqK05p/56wQIjgiTSatunPqGJyuXV3scKyEBPTQhyizI6qufoP4fPojF3JJivuXEmg+AEGh+7JUM6MV4EeEYLww8rMAkgFYwfCtKB9svPzNrMCCSBCbsv8c6k+bCan8PJd/b0IRBuKZlAY2Dytc8FyCxBryHQ2+MY3+kVApJfOmUViLB3o5RIgizDZuFwA+hniYoT+3DNkrJ8plRfibsXhJ0gkeaQou3UV9M0naqte2oYKLVX0/I6zWENjPWUZY4JMWadvUgxeCy8j5qxHK5daqmm3CwCfiuxP1CDjwIDAQAB"
 
 [firefox]
-# Placeholder until the first signed AMO build (A-116); changing it later breaks updates.
+# Placeholder until the first signed AMO build; changing it later breaks updates.
 gecko = "bitwire@io.github.carlelieser"

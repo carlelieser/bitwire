@@ -1,7 +1,3 @@
-//! `history.retention` over the wire (FEATURES F-3.4): a refusal carries
-//! its rule and range for the client to word, and the value is shown back
-//! grammatically.
-
 use crate::support;
 
 use serde_json::{Value, json};

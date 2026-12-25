@@ -1,6 +1,4 @@
-//! The jobs a result lists, as the listing rule lists them (ARCHITECTURE
-//! §9.2): the first views, each encoded once, with the count and ids of
-//! them all beside.
+//! The listing rule: ARCHITECTURE §9.2.
 
 use bw_app::{Bulk, Engine, Restored};
 use bw_core::api::job::JobsResult;
@@ -17,19 +15,16 @@ use crate::jobs::job_view;
 use crate::select::Selected;
 use crate::{Outcome, reply};
 
-/// The views `listing` lists of `jobs`, as it encoded them.
 pub(crate) fn views(engine: &Engine, jobs: &[JobRecord], listing: Listing) -> Result<Vec<Value>, RpcError> {
     listing
         .first(jobs.iter().map(|job| job_view(engine, job)))
         .map_err(|error| RpcError::new(ErrorKind::Internal, error.to_string()))
 }
 
-/// A count as the wire carries it.
 pub(crate) fn count(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
-/// What a command that changed `jobs` and skipped `skips` answers.
 pub(crate) fn jobs_result(
     engine: &Engine,
     (jobs, skips): (&[JobRecord], Skips),
@@ -46,7 +41,6 @@ pub(crate) fn jobs_result(
     Ok(result)
 }
 
-/// What `job.restore` answers of the jobs it brought back.
 pub(crate) fn restore_result(engine: &Engine, restored: &Restored, listing: Listing) -> Outcome {
     let listed = views(engine, &restored.jobs, listing)?;
     let missing = &restored.files_not_restored;
@@ -71,8 +65,6 @@ pub(crate) fn restore_result(engine: &Engine, restored: &Restored, listing: List
     Ok(result)
 }
 
-/// How many jobs a removal took off the list, the ids of the first, and
-/// the jobs it skipped.
 pub(crate) fn removed_result(selected: &Selected, removed: &Bulk<JobId>, listing: Listing) -> RemoveResult {
     RemoveResult {
         removed_count: count(removed.done.len()),

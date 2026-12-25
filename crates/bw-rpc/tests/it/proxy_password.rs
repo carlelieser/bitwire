@@ -1,10 +1,3 @@
-//! `proxy.setPassword` and `proxy.clearPassword` on the wire (A-105): the
-//! password goes to the credential store and never comes back, in a
-//! result, `settings.get`, or `settings.changed`, which show only
-//! `proxy.manual.passwordSaved` and `proxy.passwordRemoved`; both keys are
-//! read only, a change of the proxy makes it unsaved in the event of that
-//! change, and each refusal names its parameter and rule.
-
 use crate::support::Peer;
 use bw_core::api::Response;
 use bw_testkit::fakes::TEST_INSTANCE;
@@ -18,7 +11,6 @@ fn password() -> String {
     ["TEST_ONLY", "first"].join("_")
 }
 
-/// A peer with a proxy user, subscribed to `settings.changed`.
 async fn with_user() -> Peer {
     let mut peer = Peer::ready().await;
     peer.ok("settings.patch", json!({ "proxy.manual.user": "person" }))
@@ -28,7 +20,6 @@ async fn with_user() -> Peer {
     peer
 }
 
-/// A peer whose password is saved, its event read.
 async fn with_password() -> Peer {
     let mut peer = with_user().await;
     peer.ok("proxy.setPassword", json!({ "password": password() }))
@@ -114,7 +105,6 @@ fn refusal_data(response: Response) -> (Value, String) {
     (error.data, error.message)
 }
 
-/// A patch of `key` alone.
 fn patch_of(key: &str, value: Value) -> Value {
     Value::Object([(key.to_owned(), value)].into_iter().collect())
 }

@@ -1,6 +1,4 @@
-//! A download folder on another machine (#511): the person's own window
-//! or the CLI may choose one, and `fs.freeSpace` never measures one, so
-//! nothing opens it to answer.
+//! `fs.freeSpace` never measures a download folder on another machine, so nothing opens it (#511).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,10 +9,8 @@ use serde_json::json;
 
 use crate::support::{Peer, Setup, URL};
 
-/// A share's folder, as an absolute path on every system.
 const SHARE: &str = "//nas/share/Downloads";
 
-/// Every drive local, counting each time it is asked about one.
 #[derive(Default)]
 struct CountedDrives {
     asked: AtomicUsize,

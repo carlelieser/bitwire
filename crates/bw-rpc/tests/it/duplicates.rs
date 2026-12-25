@@ -1,7 +1,3 @@
-//! `job.checkDuplicates` over the wire: the typed answer for each row,
-//! the refusals it shares with `job.add`, its bound, and that it adds
-//! nothing.
-
 use crate::support::{Peer, URL};
 use serde_json::json;
 

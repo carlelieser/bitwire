@@ -1,15 +1,10 @@
-//! The scope `api.hello` grants (ARCHITECTURE §9.1): each token carries
-//! the set of scopes it may be granted, with no order among them, and a
-//! default for a hello that asks for none. The session token may be granted
-//! `admin`, `read` or `capture` (default `admin`); the capture token
-//! `capture` alone.
+//! The scope `api.hello` grants (ARCHITECTURE §9.1): each token has a set of grantable scopes, unordered, and a default.
 
 use bw_core::api::{ErrorKind, Response};
 use serde_json::{Value, json};
 
 use crate::support::{CAPTURE_TOKEN, Peer, TOKEN, URL, hello, server};
 
-/// The methods a capture connection may call, written out.
 const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
 
 fn kind(response: &Response) -> Option<ErrorKind> {
@@ -22,7 +17,6 @@ fn asking(token: &str, scope: &str) -> Value {
     params
 }
 
-/// A connection that said hello with `params`, and what it was granted.
 async fn granted(params: Value) -> (Peer, Value) {
     let mut peer = Peer::start().await;
     let response = peer.call("api.hello", params).await;
@@ -30,7 +24,6 @@ async fn granted(params: Value) -> (Peer, Value) {
     (peer, response.result.expect("a result"))
 }
 
-/// Every method the OpenRPC document lists.
 fn table() -> Vec<String> {
     bw_rpc::openrpc_document()["methods"]
         .as_array()
@@ -56,8 +49,6 @@ async fn the_capture_token_asking_for_capture_is_granted_capture() {
     assert_eq!(result["methods"], json!(CAPTURE));
 }
 
-/// A hello `token` asking for `scope` is refused as not this token's, and
-/// opens no session.
 async fn refuses(token: &str, scope: &str) {
     let mut peer = Peer::start().await;
 

@@ -1,9 +1,6 @@
-//! Messages a test sends or reads that need no connection.
-
 use serde_json::{Value, json};
 
-/// A request view's options alone: the tests of options leave the method
-/// and the last response to their own.
+/// The options tests leave the method and the last response to their own.
 pub fn options_only(mut request: Value) -> Value {
     if let Some(fields) = request.as_object_mut() {
         fields.remove("method");

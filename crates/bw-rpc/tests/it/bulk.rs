@@ -1,5 +1,4 @@
-//! Commands on jobs named by id (ARCHITECTURE §9.2): what they skip, and
-//! the size of their calls and results at 100,000 jobs.
+//! Commands on jobs named by id (ARCHITECTURE §9.2), at 100,000 jobs.
 
 use crate::support::{HANGING, Peer, URL, folder};
 use bw_core::api::ErrorKind;
@@ -44,7 +43,6 @@ fn size(value: &Value) -> usize {
     serde_json::to_vec(value).expect("JSON").len()
 }
 
-/// How many entries `result` lists under `key`.
 fn listed(result: &Value, key: &str) -> usize {
     result[key].as_array().map_or(0, Vec::len)
 }
@@ -131,13 +129,11 @@ async fn more_ids_than_one_call_takes_change_nothing() {
     assert_eq!(error.data["field"], "ids");
 }
 
-/// `MANY` queued jobs in a paused queue, put in the store at once.
 async fn seeded(peer: &mut Peer) -> Vec<String> {
     seeded_in(peer, true).await.0
 }
 
-/// `MANY` queued jobs put in the store at once, in a queue of one slot,
-/// paused or not, behind a job added first: its id comes second.
+/// The job added first holds the one slot, so the returned id is the second job's.
 async fn seeded_in(peer: &mut Peer, is_paused: bool) -> (Vec<String>, String) {
     let queue = peer
         .ok("queue.create", json!({ "name": "Held", "maxActive": 1 }))

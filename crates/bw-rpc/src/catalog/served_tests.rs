@@ -1,12 +1,9 @@
-//! `served` lists what a scope may call, from the table itself.
-
 use bw_core::api::{MAX_HELLO_METHODS, Scope};
 
 use super::{all, served};
 
 const SCOPES: [Scope; 4] = [Scope::Capture, Scope::Read, Scope::Control, Scope::Admin];
 
-/// The methods a `capture` connection may call today, written out.
 const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
 
 #[test]

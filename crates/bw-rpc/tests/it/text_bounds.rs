@@ -1,7 +1,4 @@
-//! How long a job's link and folder may be (ARCHITECTURE §9.2): longer is
-//! refused at its place in the params before anything is stored, by every
-//! call that sets one; and a job stored before the bounds is still listed,
-//! its long text cut and named in `cut`.
+//! How long a job's link and folder may be (ARCHITECTURE §9.2).
 
 use std::sync::Arc;
 
@@ -16,13 +13,11 @@ use serde_json::{Value, json};
 
 use crate::support::{self, Peer, Setup, URL};
 
-/// A link of `len` bytes, its padding in the query.
 fn link(len: usize) -> String {
     let base = "https://example.com/file.bin?sig=";
     format!("{base}{}", "s".repeat(len - base.len()))
 }
 
-/// An absolute folder of `len` bytes.
 pub(crate) fn long_folder(len: usize) -> String {
     let root = support::folder().display().to_string();
     let separator = std::path::MAIN_SEPARATOR;
@@ -33,8 +28,6 @@ async fn job_count(peer: &mut Peer) -> Value {
     peer.ok("job.counts", json!({})).await["all"].clone()
 }
 
-/// A refusal of a text longer than its bound: of which field, where, and
-/// how long it was against how long it may be.
 struct Refusal {
     field: &'static str,
     path: &'static str,

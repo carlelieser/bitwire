@@ -1,6 +1,3 @@
-//! `engine.diagnostics`, answered from the engine with the versions the
-//! server was given.
-
 use crate::errors::app_error;
 use crate::{Outcome, ServerConfig, reply};
 
