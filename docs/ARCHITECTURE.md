@@ -4454,7 +4454,9 @@ deltas rather than full snapshots:
     fails leaves the command done (exit 0) with a line on stderr.
     A torrent gate refusal (`data.inputs`) fails those links alone.
   - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
-    `watch`, and `completions` come with those commands.
+    and `watch` come with those commands.
+  - `completions <shell>` writes its script with `clap_complete` from the
+    same clap tree that parses, at run time, and opens no connection.
 - `bitwire config` reads and changes settings through `settings.get`,
   `settings.patch`, and `settings.reset`. The CLI turns a value's text into
   JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
