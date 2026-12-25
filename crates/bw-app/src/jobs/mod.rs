@@ -12,7 +12,7 @@ use bw_core::ports::{ClockPort, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{Reading, TrustedTime};
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, broadcast, watch};
 
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
@@ -63,6 +63,9 @@ pub(crate) struct Jobs {
     pub warnings: broadcast::Sender<String>,
     /// The receiver made with `warnings`, for the first `Engine::warnings`.
     pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
+    /// Changed by each commit that marked the scrub owed, for the scrub
+    /// that runs soon after it (ARCHITECTURE §8.1).
+    pub scrub_asked: watch::Sender<()>,
     lock: Mutex<()>,
     running: Running,
     removing: removing::Removing,
@@ -81,6 +84,7 @@ impl Jobs {
             loading: Mutex::new(()),
             warnings,
             first_warnings: std::sync::Mutex::new(Some(first_warnings)),
+            scrub_asked: watch::Sender::new(()),
             lock: Mutex::new(()),
             running: Running::default(),
             removing: removing::Removing::default(),
