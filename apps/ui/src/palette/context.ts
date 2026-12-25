@@ -1,5 +1,6 @@
 // What the palette reads from the job view, gathered once.
 
+import { sentence } from "../i18n";
 import { menuGroups, queueChoices } from "../jobs/actions";
 import type { JobsData } from "../jobs/data";
 import type { SpeedLimit } from "../limits/speedLimit";
@@ -31,6 +32,7 @@ function pluginItems(plugins: Plugins | undefined): () => Item[] {
       id: `plugin:${item.pluginId}/${item.action.id}`,
       group: "Plugin actions",
       label: `${item.pluginName}: ${item.action.label}`,
+      words: sentence("plugins-palette-action", { plugin: item.pluginName, action: item.action.label }),
       run: () => void plugins.runner.run(globalCall(item)),
     }));
 }

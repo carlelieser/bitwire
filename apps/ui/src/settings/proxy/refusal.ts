@@ -6,7 +6,7 @@
 import { engineData, reasonOf, type Refusal, refusalOf } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
-import { message } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 import { withoutKeys } from "../settingKeys";
 
 /** The rows of the section a refusal can land under. */
@@ -15,13 +15,13 @@ export type ProxyField = "mode" | "type" | "host" | "port" | "remoteDns" | "bypa
 export interface ProxyRefusal extends Refusal {
   field: ProxyField;
   /** Every row the refused change was made in, each with the reason worded for it (P-165). */
-  texts: Partial<Record<ProxyField, string>>;
+  texts: Partial<Record<ProxyField, Words>>;
 }
 
 /** A refusal worded for its row, before it is typed by what failed. */
 interface Worded {
   field: ProxyField;
-  text: string;
+  text: Words;
 }
 
 /** The row each key of the section belongs to. */
@@ -57,7 +57,7 @@ function reasonWithoutKeys(error: unknown): string {
 
 function generic(error: unknown, field: ProxyField): Worded {
   const setting = message(LABEL_IDS[field]);
-  return { field, text: message("settings-save-refused", { setting, reason: reasonWithoutKeys(error) }) };
+  return { field, text: sentence("settings-save-refused", { setting, reason: reasonWithoutKeys(error) }) };
 }
 
 /** A port refusal: the engine names the port field both for a port that is missing and for one on the blocked-port list, and only a change that held a port can have the second. */
@@ -71,7 +71,7 @@ const hostRefusal = (): Worded => ({ field: "host", text: message("settings-prox
 /** Why the engine refused `changes`, worded for the row it is about, and typed by what failed. */
 export function proxyRefusal(error: unknown, changes: SettingsPatchParams): ProxyRefusal {
   const worded = wordedRefusal(error, changes);
-  const own = (row: ProxyField): [ProxyField, string] => [row, row === worded.field ? worded.text : generic(error, row).text];
+  const own = (row: ProxyField): [ProxyField, Words] => [row, row === worded.field ? worded.text : generic(error, row).text];
   const texts = Object.fromEntries(rowsOf(worded.field, changes).map(own));
   return { field: worded.field, texts, ...refusalOf(error, worded.text) };
 }

@@ -33,17 +33,39 @@ export interface StepperProps {
 export function Stepper(props: StepperProps) {
   let field: HTMLInputElement | undefined;
   /** A press keeps the focus where it is, so a step never leaves the field and commits it. */
-  const keepFocus = (event: MouseEvent) => event.preventDefault();
+  const keepFocus = (event: MouseEvent) => {
+    beginPress();
+    event.preventDefault();
+  };
   const step = (by: number) => {
     const next = Number((props.value + by * (props.step ?? 1)).toPrecision(12));
     if (next >= props.min && next <= props.max) {
       (props.isStepDeferred === true ? props.onInput : props.onCommit)(String(next));
     }
   };
+  let isTyped = false;
+  /** Whether text was typed when a press began: the field can blur before the click arrives. */
+  let pressedWhileTyped: boolean | undefined;
+  const beginPress = () => {
+    pressedWhileTyped = isTyped;
+  };
+  /** Only when the field is still focused: a blur has already committed the text. */
+  const commitTyped = () => {
+    if (isTyped && field !== undefined) {
+      isTyped = false;
+      props.onCommit(field.value);
+    }
+  };
   /** A button click is a step like an arrow key; when steps wait for Enter, it puts the focus in the field, where leaving it saves. */
   const press = (by: number) => {
-    step(by);
-    if (props.isStepDeferred === true) {
+    const wasTyped = pressedWhileTyped ?? isTyped;
+    pressedWhileTyped = undefined;
+    if (props.isStepDeferred !== true) {
+      step(by);
+    } else if (wasTyped) {
+      commitTyped();
+    } else {
+      step(by);
       field?.focus();
     }
   };
@@ -52,8 +74,10 @@ export function Stepper(props: StepperProps) {
       return;
     }
     if (event.key === "Enter") {
+      isTyped = false;
       props.onCommit(event.currentTarget.value);
     } else if (event.key === "Escape" && props.onCancel !== undefined) {
+      isTyped = false;
       props.onCancel();
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
@@ -62,7 +86,7 @@ export function Stepper(props: StepperProps) {
   };
   return (
     <div class="bw-stepper">
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Decrease ${props.label}`} disabled={props.disabled || props.value <= props.min} onMouseDown={keepFocus} onClick={() => press(-1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Decrease ${props.label}`} disabled={props.disabled || props.value <= props.min} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(-1)}>
         <Minus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
       <input
@@ -81,11 +105,17 @@ export function Stepper(props: StepperProps) {
         aria-describedby={props.describedBy}
         disabled={props.disabled}
         value={props.text}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-        onBlur={(event) => (props.onLeave ?? props.onCommit)(event.currentTarget.value)}
+        onInput={(event) => {
+          isTyped = true;
+          props.onInput(event.currentTarget.value);
+        }}
+        onBlur={(event) => {
+          isTyped = false;
+          (props.onLeave ?? props.onCommit)(event.currentTarget.value);
+        }}
         onKeyDown={onKeyDown}
       />
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onMouseDown={keepFocus} onClick={() => press(1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(1)}>
         <Plus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
     </div>

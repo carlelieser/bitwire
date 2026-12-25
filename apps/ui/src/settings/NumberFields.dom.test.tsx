@@ -80,7 +80,7 @@ describe.each(FIELDS)("the $name field", ({ name, key, stored, stepped, sent }) 
     expect(patch).not.toHaveBeenCalled();
   });
 
-  it("steps from a typed number, not the saved one, and sends nothing", async () => {
+  it("sends a typed number once on a click of +, without stepping it", async () => {
     const { user, patch, field } = await open();
     await user.clear(field(name));
     await user.type(field(name), "7");
@@ -88,8 +88,9 @@ describe.each(FIELDS)("the $name field", ({ name, key, stored, stepped, sent }) 
     await user.click(screen.getByRole("button", { name: `Increase ${name}` }));
     await flush();
 
-    expect(field(name).value).toBe("8");
-    expect(patch).not.toHaveBeenCalled();
+    expect(field(name).value).toBe("7");
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith({ [key]: sentFor(sent, 7) });
   });
 
   it("sends one change on Enter", async () => {

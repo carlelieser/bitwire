@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
+import { plain } from "../i18n";
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { SECTIONS } from "./catalog";
@@ -89,7 +90,7 @@ describe("insecure hosts", () => {
     const refusal = await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(refusal?.text).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
+    expect(plain(refusal?.text ?? "")).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
     expect(editor.problem()).toBeUndefined();
   });
 

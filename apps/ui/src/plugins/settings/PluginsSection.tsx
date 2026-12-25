@@ -4,6 +4,7 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { toasts } from "../../components";
+import type { Words } from "../../i18n";
 import { usePlugins } from "../context";
 import type { FolderPicker, Picked } from "../../shell";
 import { createToggle, PluginList } from "./PluginList";
@@ -14,7 +15,7 @@ export interface PluginsSectionProps {
   chooseFolder?: FolderPicker;
 }
 
-const toast = (message: string) => void toasts.show({ message });
+const toast = (message: Words) => void toasts.show({ message });
 
 export function PluginsSection(props: PluginsSectionProps) {
   const plugins = usePlugins();

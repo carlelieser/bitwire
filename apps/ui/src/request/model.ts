@@ -4,8 +4,9 @@
 // only while its form is open and are never read back from the engine.
 
 import type { CredentialsParams, CredentialsView, JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
-import { wholeNumber } from "../settings/values";
+import { type Checked, wholeNumber } from "../settings/values";
 import { blankSignIn, isSignInComplete, type SignInDraft, signInParams } from "./signIn";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
@@ -97,7 +98,7 @@ export function filledRows(rows: readonly HeaderRow[]): RequestHeader[] {
 }
 
 /** The number of connections typed, `undefined` for the default, or why it is not a number. */
-export function connectionsOf(text: string): { value: number | undefined } | { problem: string } {
+export function connectionsOf(text: string): Checked<number | undefined> {
   if (text.trim() === "") {
     return { value: undefined };
   }
@@ -106,7 +107,7 @@ export function connectionsOf(text: string): { value: number | undefined } | { p
 
 export function connectionsProblem(draft: RequestDraft): string | undefined {
   const checked = connectionsOf(draft.connections);
-  return "problem" in checked ? checked.problem : undefined;
+  return "problem" in checked ? plain(checked.problem) : undefined;
 }
 
 /** Why the speed limit typed is not one the engine takes; nothing while it is off or valid. */

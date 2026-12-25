@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineError, LinkError } from "../../engine/errors";
+import { plain } from "../../i18n";
 import type { ErrorData, SettingsPatchParams } from "../../engine/rpc.gen";
 import { proxyRefusal as typedRefusal } from "./refusal";
 
 /** The row and the words of the refusal, which the cases below are about. */
 const proxyRefusal = (error: unknown, changes: SettingsPatchParams) => {
   const { field, text } = typedRefusal(error, changes);
-  return { field, text };
+  return { field, text: plain(text) };
 };
 
 describe("a proxy change's refusal, typed", () => {

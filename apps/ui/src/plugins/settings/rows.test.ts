@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { plain } from "../../i18n";
 import { sectionsFor } from "../../settings/catalog";
 import type { CapabilityView, PluginView } from "../wire";
 import { capabilityRow, statusRow } from "./rows";
@@ -14,7 +15,8 @@ describe("Settings → Plugins rows", () => {
     expect(statusRow(plugin("disabled"))).toEqual({ isOn: false, isSwitchDisabled: false });
     expect(statusRow(plugin("updateNeedsApproval"))).toEqual({ note: { severity: "info", text: "Update needs approval" }, isOn: true, isSwitchDisabled: false });
     expect(statusRow(plugin("faulted"))).toEqual({ note: { severity: "danger", text: "Turned off after repeated errors" }, isOn: false, isSwitchDisabled: false });
-    expect(statusRow(plugin("blocklisted", "<b>malware</b>\u202E"))).toEqual({ note: { severity: "danger", text: "Removed by Bitwire: <b>malware</b>" }, isOn: false, isSwitchDisabled: true });
+    const removed = statusRow(plugin("blocklisted", "<b>malware</b>\u202E"));
+    expect({ ...removed, note: { ...removed.note, text: plain(removed.note?.text ?? "") } }).toEqual({ note: { severity: "danger", text: "Removed by Bitwire: <b>malware</b>" }, isOn: false, isSwitchDisabled: true });
   });
 
   it("put a capability's scope and risk in words, and the device's lack of it", () => {

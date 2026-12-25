@@ -4,7 +4,7 @@
 import { isAbsoluteFolder } from "../add/model";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
-import { sentence, type Words } from "../i18n";
+import { plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { folderWords } from "../settings/folderRefusal";
@@ -57,7 +57,7 @@ export function draftProblems(draft: QueueDraft, others: readonly QueueView[]): 
   const isFolderValid = draft.folder.trim() === "" || isAbsoluteFolder(draft.folder);
   return {
     name: nameProblem(draft.name, others),
-    concurrency: "problem" in concurrency ? concurrency.problem : undefined,
+    concurrency: "problem" in concurrency ? plain(concurrency.problem) : undefined,
     folder: isFolderValid ? undefined : "Enter a full folder path.",
     limit: limitProblem(draft.limit),
   };
@@ -108,7 +108,7 @@ export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdatePa
 }
 
 /** Where a refused save is shown: the limit field for a refused queue limit, the folder field for a refused folder, in the words of its rule, the sheet otherwise. */
-export function saveRefusal(error: unknown): { field: "limit" | "folder" | "sheet"; text: string } {
+export function saveRefusal(error: unknown): { field: "limit" | "folder" | "sheet"; text: Words } {
   const folder = folderWords(error);
   if (folder !== undefined) {
     return { field: "folder", text: folder };

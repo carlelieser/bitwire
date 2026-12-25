@@ -3,6 +3,7 @@
 // waits for a sign-in in the browser until `plugin.changed` ends it.
 
 import { endSentence, reasonOf } from "../engine/errors";
+import { sentence, type Words } from "../i18n";
 import type { PluginChangedEvent } from "./wire";
 
 export interface OpenSignIn {
@@ -33,20 +34,20 @@ export function placeOf(url: string): string {
   return address.port === "" ? address.hostname : `${address.hostname}:${address.port}`;
 }
 
-const SIGN_IN_ENDS: Readonly<Record<"failed" | "expired", (plugin: string) => string>> = {
-  failed: (plugin) => `Signing in to ${plugin} didn't finish.`,
-  expired: (plugin) => `Signing in to ${plugin} stopped after 10 minutes.`,
+const SIGN_IN_ENDS: Readonly<Record<"failed" | "expired", (plugin: string) => Words>> = {
+  failed: (plugin) => sentence("plugins-sign-in-failed", { plugin }),
+  expired: (plugin) => sentence("plugins-sign-in-expired", { plugin }),
 };
 
 /** A plugin that goes while its sign-in is asked about or open ends it. */
-const PLUGIN_GONE: Readonly<Record<"disabled" | "uninstalled", (plugin: string) => string>> = {
-  disabled: (plugin) => `Signing in to ${plugin} stopped: it was turned off.`,
-  uninstalled: (plugin) => `Signing in to ${plugin} stopped: it was uninstalled.`,
+const PLUGIN_GONE: Readonly<Record<"disabled" | "uninstalled", (plugin: string) => Words>> = {
+  disabled: (plugin) => sentence("plugins-sign-in-disabled", { plugin }),
+  uninstalled: (plugin) => sentence("plugins-sign-in-uninstalled", { plugin }),
 };
 
 export interface PluginLinksDeps {
   openWebLink: (url: string) => Promise<void>;
-  toast: (message: string) => void;
+  toast: (message: Words) => void;
   /** What the window shows changed. */
   changed: () => void;
   /** A sign-in is done: its effects are to be performed. */
@@ -143,7 +144,7 @@ export class PluginLinks {
     this.deps.toast(SIGN_IN_ENDS[outcome](signIn.pluginName));
   }
 
-  private pluginGone(pluginId: string, words: (plugin: string) => string): void {
+  private pluginGone(pluginId: string, words: (plugin: string) => Words): void {
     const isOfPlugin = (signIn: OpenSignIn | undefined) => signIn?.pluginId === pluginId;
     const ended = [...this.pending.values(), ...this.questions.map((question) => question.signIn)].filter(isOfPlugin);
     if (ended.length === 0) {

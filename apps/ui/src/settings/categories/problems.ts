@@ -7,6 +7,7 @@
 import { engineData, isOutcomeUnknown, reasonOf, unknownOutcome } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { CategorySetting } from "../../engine/rpc.gen";
+import { plain, type Words } from "../../i18n";
 import { folderUnusable, folderWords } from "../folderRefusal";
 import { MAX_EXTENSIONS, MAX_NAME_CHARS, MAX_USER_CATEGORIES } from "./rules";
 
@@ -21,7 +22,7 @@ export interface Problem {
   /** The name of the category `id` stands for, as the refused list had it. */
   name?: string;
   leaf?: Leaf;
-  text: string;
+  text: Words;
   /** The change may have been made before the connection closed (P-122): the text is P-122's, shown as a warning. */
   isUnknown?: boolean;
 }
@@ -40,7 +41,7 @@ const LEAF_TEXT: Record<Exclude<Leaf, "folder">, string> = {
 };
 
 /** The words under a category's field, which the engine refused: a folder's from its rule (P-102), the others' as the window words them. */
-function leafText(leaf: Leaf, error: unknown): string {
+function leafText(leaf: Leaf, error: unknown): Words {
   return leaf === "folder" ? (folderWords(error) ?? folderUnusable()) : LEAF_TEXT[leaf];
 }
 
@@ -87,7 +88,7 @@ export function problemOf(error: unknown, lists: Lists, change: ListKey): Proble
 
 /** What `problem` says when it is about a category other than the one being worked on: it names the category. */
 export function aboutOther(problem: Problem): string {
-  return problem.leaf === undefined || problem.name === undefined ? problem.text : LEAF_ABOUT[problem.leaf](problem.name);
+  return problem.leaf === undefined || problem.name === undefined ? plain(problem.text) : LEAF_ABOUT[problem.leaf](problem.name);
 }
 
 /** Whether `problem` is about a category, not the list or the change as a whole. */

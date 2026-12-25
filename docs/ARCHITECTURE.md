@@ -3711,8 +3711,12 @@ deltas rather than full snapshots:
   question not answered within 5 s, and the shell's watch of the bus
   ending, however it ends, each count as no host; the watch does not start
   again. Elsewhere the system tray or menu bar is always there, and never
-  counts as gone. The window coming back is the start's first showing
-  while it has not shown since a `--hidden` start, and otherwise writes
+  counts as gone. On every system, a tray icon that can't be built at
+  setup (on Linux, with no session bus) makes the whole run one with no
+  host, whatever the host answers: the shell writes one line, asks the
+  host nothing, and the start goes on. The window coming back is the
+  start's first showing while it has not shown since a `--hidden` start,
+  and otherwise writes
   `trigger=tray_lost`; either way it asks for no attention. The shell
   decides that the wait is over and brings the window back in one step on
   the main thread, so a show or hide by the person cannot come between the
@@ -4117,7 +4121,8 @@ deltas rather than full snapshots:
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use
   logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
-  ar-XB (English under right-to-left marks) are generated from en-US by the
+  ar-XB (English under a right-to-left override, with no mark of the kind
+  copied text must not carry) are generated from en-US by the
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one

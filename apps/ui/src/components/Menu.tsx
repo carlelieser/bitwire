@@ -4,6 +4,7 @@ import { Index, Show } from "solid-js";
 
 import { closeUnderCover, useCover } from "./cover";
 import { initialFocus } from "./menuFocus";
+import { PluginText } from "./PluginText";
 import "./menu.css";
 
 /** Where the menu opens: a point (a right-click) or a control's box. */
@@ -31,6 +32,8 @@ export interface MenuItemSpec {
   describedBy?: string;
   /** A line of text that is no item: it cannot be chosen or focused. */
   isNote?: boolean;
+  /** The label is a plugin's own text, set in a direction run of its own. */
+  isFromPlugin?: boolean;
 }
 
 export interface MenuProps {
@@ -141,7 +144,7 @@ function Leaf(props: { item: MenuItemSpec; onSelect: (id: string) => void }) {
       when={props.item.isChecked !== undefined}
       fallback={
         <DropdownMenu.Item class="bw-menu-item" data-menu-item={props.item.id} disabled={props.item.isDisabled} title={props.item.hint} onSelect={() => props.onSelect(props.item.id)}>
-          {props.item.label}
+          {props.item.isFromPlugin === true ? <PluginText text={props.item.label} /> : props.item.label}
         </DropdownMenu.Item>
       }
     >

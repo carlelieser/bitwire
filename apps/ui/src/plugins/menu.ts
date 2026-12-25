@@ -21,7 +21,7 @@ export function pluginMenu(items: readonly JobActionItem[]): PluginMenu {
   const group = items.map((item): MenuItemSpec => {
     const id = `${PREFIX}${item.pluginId}/${item.action.id}`;
     calls.set(id, { pluginId: item.pluginId, pluginName: item.pluginName, actionId: item.action.id, label: item.action.label, jobIds: item.jobIds });
-    return { id, label: item.action.label };
+    return { id, label: item.action.label, isFromPlugin: true };
   });
   return { group, calls };
 }
