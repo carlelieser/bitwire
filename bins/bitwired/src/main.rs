@@ -121,7 +121,7 @@ async fn serve() -> ExitCode {
     };
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
-    let reports = Reports::in_data_dir(&config.data_dir);
+    let reports = Reports::in_data_dir(config.data_dir());
     let crash_reports = bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall));
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
