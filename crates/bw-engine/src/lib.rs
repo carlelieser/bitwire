@@ -209,6 +209,12 @@ impl Engine {
         self.app.warnings()
     }
 
+    /// Whether `telemetry.crash_reports` is on, now and at each change, for
+    /// the process running the engine to keep its panic hook in step with.
+    pub fn crash_reports(&self) -> watch::Receiver<bool> {
+        self.app.crash_reports()
+    }
+
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
     }

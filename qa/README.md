@@ -45,10 +45,10 @@ arm64 builds are exercised.
 | QA-REM-01 | Remove a finished download and keep its file | C1 |
 | QA-REM-02 | Remove a finished download and send its file to the Trash | C1 |
 | QA-CAN-01 | Cancel an unfinished download | C1 |
-| QA-WEL-10 | Walk every step and keep the defaults | C1 |
-| QA-WEL-11 | Choose something on every step | C1 |
-| QA-WEL-12 | Skip setup part-way through | C2 |
-| QA-WEL-13 | Run setup again from Settings | C2 |
+| QA-WEL-10 | Walk every built step and keep the defaults | C1 |
+| QA-WEL-11 | Choose a folder and sorting in the flow, and folders it refuses | C1 |
+| QA-WEL-12 | Back and Skip setup part-way through | C2 |
+| QA-WEL-13 | Run setup again from Settings, and where the main window returns | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
 | QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |

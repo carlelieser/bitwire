@@ -160,6 +160,7 @@ bitwire/
 │   ├── bw-store-sqlite/      StatePort adapter (SQLite, WAL)
 │   ├── bw-rpc/               JSON-RPC server, method registry, schema export
 │   ├── bw-rpc-client/        typed client used by CLI, desktop, tests
+│   ├── bw-crash/             panic hook and crash-report folder of bitwired, desktop, CLI
 │   ├── bw-adapter-http/      ProtocolPort: HTTP/1.1, HTTP/2, HTTP/3 (feature, v0.4)
 │   ├── bw-adapter-ftp/       ProtocolPort: FTP, FTPS, SFTP            (v0.3)
 │   ├── bw-adapter-torrent/   ProtocolPort + SwarmPort: BitTorrent     (v0.3)
@@ -3366,6 +3367,171 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   lines reach it where `logged::write_to` sends them now. The RPC
   error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
+- Crash reports (FEATURES F-7.3) are written on this machine and sent
+  nowhere. `bitwired`, the desktop shell, and the CLI each install the
+  panic hook of `bw-crash` (a crate of the client layer, which all three
+  may depend on; it depends on no engine crate, only on std, serde, the
+  crates that read the stack and the system's version, and bw-core's plain
+  types) as they start. It writes a report only while
+  `telemetry.crash_reports` is on as that process last learned it: the
+  engine from its own settings, at start and at each change; the shell
+  from `settings.get` once connected and each `settings.changed`, an
+  answer older than a change left out; the CLI only from the settings a
+  `bitwire config` run hears, until the next slice's marker lets it read
+  the setting before it connects (A-125). Until a process has learned the
+  setting, a panic writes nothing.
+  - Every panic writes one, from any thread: a task's, which the async
+    runtime catches, a thread's, or one the shell catches in a system
+    callback (`bw_crash::caught`). Such a report has `fatal: false`, which
+    means not known to be fatal, never recovered from: the process may
+    still end after the hook has run, as when a panic cannot unwind past a
+    foreign callback or comes from a destructor during unwinding. The
+    label is not exact (A-125). `fatal: true` is a panic on the path the
+    process marked as its main one (`bw_crash::fatal_here`: `bitwired`'s
+    and the CLI's `main`, the shell's event loop), which nothing catches.
+    A report with `fatal: false` is written at most once per place in the
+    source per run of a process, so a panic caught in a loop cannot push
+    out the reports kept, and at most 10 in all per run: past them each is
+    only counted, and the count is the warning `N more not written`
+    (`bw_crash::Reports::warning`; not yet: reported by
+    engine.diagnostics, among the warnings of the summary it returns,
+    P-78, and until then nothing shows the count, which lives only in
+    that process's memory). A fatal one is written past them all the same,
+    unless its folder cannot be written.
+  - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
+    in seconds since 1970 (UTC) by the system clock, read by the hook as
+    each panic is written (the writer takes the time as an argument),
+    `<pid>` the id of the process that wrote it, and `<counter>` how many
+    names that process took before it. A report is made new under a
+    `.partial` name no file holds, then renamed to its name once it is
+    whole, after a check that no file holds that name: a name another file
+    has, left over or held open by another program, is passed over. The
+    check and the rename are two steps, and std's rename replaces a file
+    silently on unix and on Windows, so a report replaces none only while
+    no other running process has its id and writes to the same folder; two
+    containers on one data volume can, and then one's report can replace
+    the other's. A hard link that refuses to replace would close that gap,
+    but FAT and exFAT volumes have no hard links (A-125). Of two reports
+    not known to be fatal of one run in one second the first stays; a fatal
+    one is written beside any report of its second, so a later panic, such
+    as one in a destructor while the crash unwinds, never replaces it, and
+    the run's first crash is listed before the panics that followed it. The
+    threads of a process write one at a time.
+  - Each process that installs the hook holds `run-<pid>-<start>.lock` in
+    the `crashes` folder, `<start>` the second it started (UTC), with std's
+    `File::try_lock`, for as long as it runs; folder and lock are made as
+    the hook is installed, whether the setting is on or off, and the lock
+    holds nothing (A-125). A held lock, not whether a process of that id
+    runs, tells a running process, as an id is used again once its process
+    is gone. A process that cannot make or hold its lock, such as an engine
+    started before its data folder exists, writes no report in that run.
+  - The folder is pruned as each process starts, once it holds its lock
+    and whatever the setting; after each write; and as it exits cleanly,
+    once it has given its lock back (`bw_crash::end_runs`). Pruning ranks
+    every file by time, reports and half-written ones alike and whatever
+    their run, keeps the newest 10, and of the older ones removes each but
+    a running process's: the current run's, whatever the clock said when it
+    was written, and each whose process's lock is held and that is not
+    older than that lock's start second, so a report of an earlier process
+    that had the same id still goes (A-125). A running process's reports
+    thus never push out a newer one of a run that is over; they stay beyond
+    the 10 while that run lasts, and are ranked with the others once it is
+    over. A lock that pruning can take is a run that is over, and is
+    removed, once pruning has checked that its name still names the file it
+    holds (device and inode on unix; volume and file index on Windows, from
+    `GetFileInformationByHandle`, never run there): another's pruning may
+    have removed it, and its process made it again, meanwhile. A starting
+    process checks the same way that its name still names the lock it
+    holds, and tries again otherwise, as often as it tries a lock another's
+    pruning has. That check is only as good as the volume's file numbers:
+    where they follow a slot of the folder, as they may on FAT and exFAT
+    (not known), a lock made again in the slot of the one removed may pass
+    for it, and then another's pruning can remove a running process's new
+    lock, so that run's reports are pruned as a finished run's. The
+    `crashes` folder is inside the data folder, so this needs a data folder
+    on such a volume: where the engine refuses a data folder its volume
+    cannot keep private to its owner (`data_folder_unkept`), as FAT and
+    exFAT cannot, it cannot happen; wherever such a volume is not refused,
+    it is a limit. So once every process has quit cleanly, the folder holds
+    the newest 10 reports; after a crash or a kill, only from the next
+    start. While processes run, it holds the newest 10 reports, of any run,
+    and beyond them only running processes' own: per running process at
+    most 10 and the reports of its crash (one crash, its unwinding
+    included).
+  - "Newest" goes by the clock in each report's name, as it read when the
+    report was written. Reports written while the clock was set ahead are
+    kept over later ones until real time passes them; a clock set back
+    before a run's start second makes that run's new reports older than
+    its lock, and another process's pruning can then remove them while it
+    runs.
+  - A panic after `end_runs` writes no report: in `bitwired`, blocking work
+    left past its exit wait; in the CLI, a task still running as `main`
+    returns; in the shell, the moment between `Exit` and the end of the
+    process. Two clean exits skip `end_runs`: a second start of the shell on
+    macOS and Windows, which the single-instance plugin ends with
+    `exit(0)` once the hook is in, and an update's restart asked for on the
+    main thread, where Tauri restarts without the exit events. Each leaves
+    its lock file, which the next start removes; the second start wrote no
+    report.
+  - The locks have three limits. On a volume shared between machines that
+    do not honour each other's locks, such as NFS without locking, one
+    machine's pruning can remove another's running reports, and where
+    locking fails no report is written. The shell's whole first session
+    writes no report: its hook goes in before the engine has made the data
+    folder. And a process id used again within its run's start second takes
+    the ended run's lock name, so that run's reports of that second are
+    kept while the new run lasts, which errs toward keeping.
+  - The `crashes` folder is made with the owner's permissions alone (0700
+    on unix, as the data folder is) and each report and lock is 0600. On
+    Windows the folder inherits the data folder's access. A data folder that is
+    gone is not made again from inside a panic, and the report is dropped.
+  - Its fields are fixed by type: `version`; `channel`, `beta` for a
+    version with a pre-release part and `stable` for a plain one, as the
+    update feeds publish them (RELEASING; `bw_crash::Channel::of` is the
+    one function for it); `os` and `arch` as Rust names them; `osVersion`
+    from the system's own record (`ProductVersion` of macOS's
+    `SystemVersion.plist`, the Windows registry's `CurrentVersion`,
+    os-release's `ID` and `VERSION_ID`), read as the hook is installed and
+    none unless it is at most 64 letters, digits, spaces, dots, dashes, and
+    underscores; `process`; `fatal`; `location`, the panic's file and line
+    when the file is in Bitwire's source (a relative path of plain names,
+    written with `/` on every system), else none, since a dependency's or
+    the standard library's path names folders of the build machine; and
+    `backtrace`, at most 128 frames. A frame is resolved while its panic
+    holds the process's one turn at reading symbols
+    (`bw_crash::symbol_turn`): a demangled symbol name without its hash, and
+    the offset into that symbol. Otherwise it is unresolved: the module it
+    is in and the offset into that module, each none where the system does
+    not say it. A panic that comes while another holds the turn writes
+    unresolved frames, so the system's symbol reader is never entered twice
+    at once; it still waits for the first panic's symbols to be read, as the
+    stack walk takes the same lock, and elsewhere than Windows its frames
+    are empty. On Windows no symbol is read in a panic at all, since its
+    reader can fetch from a symbol server and is not safe on two threads;
+    only Windows names a frame's module without reading symbols. A module is
+    named only when it is one of Bitwire's own binaries, in the folder the
+    process runs from, or the system's, in its system folder (both read as
+    the hook is installed): by its file name, never its folder, kept only
+    when it is plain ASCII letters, digits, dots, dashes, and underscores,
+    at most 64 of them. Any other module is written `other`, as its name
+    would tell what the person has installed. The modules are named after
+    the stack is walked and its lock given back, once for each module: the
+    system call that tells a module's path can wait for the loader's lock,
+    which must not be asked for under another lock (Microsoft, "Dynamic-Link
+    Library Best Practices"). Every frame's symbol is kept, Bitwire's or
+    not; no frame holds a file path. Never the panic's message: free text
+    can hold a path, link, or file name, and no redaction by type can clean
+    it.
+  - The hook it replaced runs after it, once, so the panic still reaches
+    stderr. A report that cannot be written is dropped, as nobody can be
+    told while the process panics; the hook never panics itself. A crash
+    in native code, such as libtorrent's C++, is not a panic and writes
+    nothing.
+  - `bw-crash` lists a data folder's reports newest second first and,
+    within a second, by process and then in the order that process wrote
+    them (its `counter`), and reads one back exactly as
+    written, for the shell to offer at the next launch;
+    the shell reads them there itself, with no engine method (A-125).
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
@@ -3567,7 +3733,7 @@ is the empty list.
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
 | `welcome.version`              | `0`           | The welcome flow last finished or skipped (F-5.1) |
-| `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
+| `telemetry.crash_reports`      | `false`       | Opt-in reporting: crash reports are written locally while on; nothing is sent (no destination yet) ([§12.2](#122-observability)) |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
 | `plugins.allow_sideload`       | `true`        | Permit packages that come from no registry (a local file or URL, signed or not); `false` refuses them all and hides **Install from file…** ([PLUGINS §9.2](PLUGINS.md#92-sideloading)) |

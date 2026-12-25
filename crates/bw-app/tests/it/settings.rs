@@ -63,18 +63,18 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
 
     let view = fixture.engine.patch_settings(&change).await.expect("patch");
 
-    assert_eq!(view.connections_per_job, 4);
-    assert_eq!(view.connections_per_host, 6);
-    assert_eq!(view.connections_global, 100);
-    assert_eq!(view.min_segment, "4MiB");
-    assert_eq!(view.read_timeout, "2m");
-    assert_eq!(view.stall_after, "1m");
-    assert_eq!(view.preallocate, Preallocate::None);
-    assert_eq!(view.on_remote_change, RemoteChange::Trust);
-    assert!(!view.update_check);
-    assert_eq!(view.update_channel, UpdateChannel::Beta);
+    assert_eq!(view.connections.per_job, 4);
+    assert_eq!(view.connections.per_host, 6);
+    assert_eq!(view.connections.global, 100);
+    assert_eq!(view.connections.min_segment, "4MiB");
+    assert_eq!(view.connections.read_timeout, "2m");
+    assert_eq!(view.connections.stall_after, "1m");
+    assert_eq!(view.storage.preallocate, Preallocate::None);
+    assert_eq!(view.resume.on_remote_change, RemoteChange::Trust);
+    assert!(!view.update.check);
+    assert_eq!(view.update.channel, UpdateChannel::Beta);
     assert_eq!(
-        view.max_attempts, 10,
+        view.retry.max_attempts, 10,
         "keys the patch leaves out keep their value"
     );
     assert_eq!(fixture.engine.settings(), view);
@@ -194,14 +194,14 @@ async fn a_stored_value_this_build_refuses_falls_back_to_the_default() {
     let fixture = Fixture::start_on(state, GatedProtocol::open()).await;
 
     let view = fixture.engine.settings();
-    assert_eq!(view.connections_per_job, 8);
-    assert_eq!(view.connections_per_host, 16);
+    assert_eq!(view.connections.per_job, 8);
+    assert_eq!(view.connections.per_host, 16);
     assert_eq!(
-        view.connections_global, 100,
+        view.connections.global, 100,
         "the valid stored value still applies"
     );
-    assert_eq!(view.max_attempts, 10);
-    assert_eq!(view.retry_cap, "10m", "the valid stored value still applies");
+    assert_eq!(view.retry.max_attempts, 10);
+    assert_eq!(view.retry.cap, "10m", "the valid stored value still applies");
 }
 
 #[tokio::test(start_paused = true)]
@@ -289,7 +289,7 @@ async fn a_download_folder_that_does_not_exist_is_refused() {
     assert!(reason.contains("storage.default_dir"), "{reason}");
     assert!(reason.contains("existing folder"), "{reason}");
     assert_eq!(
-        fixture.engine.settings().default_dir,
+        fixture.engine.settings().storage.default_dir,
         folder().display().to_string()
     );
 }

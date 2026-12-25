@@ -82,6 +82,9 @@ pub struct Settings {
     /// which does the updating.
     pub update_check: bool,
     pub update_channel: UpdateChannel,
+    /// `telemetry.crash_reports`: kept here for the processes whose panic
+    /// hooks write crash reports while it is on.
+    pub crash_reports: bool,
     /// `tls.insecure_hosts`: hosts whose certificates are not checked.
     pub insecure_hosts: InsecureHosts,
     /// `proxy.*`: the proxy each new connection goes through, running
@@ -134,6 +137,7 @@ impl Settings {
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,
             update_channel: UpdateChannel::Stable,
+            crash_reports: false,
             insecure_hosts: InsecureHosts::default(),
             proxy: ProxyKeys::default(),
             download_limit: None,

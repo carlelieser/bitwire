@@ -2224,6 +2224,11 @@ export interface SettingsView {
    */
   "storage.sort_by_category": boolean;
   /**
+   * Whether a crash writes a report on this machine, kept there and
+   * sent nowhere (FEATURES F-7.3).
+   */
+  "telemetry.crash_reports": boolean;
+  /**
    * Hosts whose certificates are not checked: exact host names or IP
    * addresses in canonical form, sorted.
    */
@@ -2848,6 +2853,7 @@ export interface SettingsPatchParams {
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
   "storage.sort_by_category"?: boolean;
+  "telemetry.crash_reports"?: boolean;
   /**
    * The whole list, replacing the one in effect.
    */
