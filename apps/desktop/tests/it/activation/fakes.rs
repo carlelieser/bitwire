@@ -119,7 +119,10 @@ pub(super) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -
 }
 
 /// An app that has not opened a window yet.
-pub(super) fn app_without_windows(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
+pub(super) fn app_without_windows(
+    activator: &Arc<FakeActivator>,
+    clock: &Arc<ManualClock>,
+) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Dock::default());
     app.manage(Tray::default());

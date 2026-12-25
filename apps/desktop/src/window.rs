@@ -60,8 +60,7 @@ pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) 
 /// **Run setup again**, from the settings window.
 #[tauri::command]
 pub fn show_welcome(app: AppHandle) -> Result<(), String> {
-    run_setup_again(&app, &Activation::by(Trigger::Menu))
-        .map_err(|error| error.to_string())
+    run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
 }
 
 /// A second start of the app brings the main window forward, with the

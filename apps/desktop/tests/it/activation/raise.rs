@@ -10,7 +10,9 @@ use bitwire_desktop::{on_second_start, on_window_event, run_setup_again, setting
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use super::fakes::{FakeActivator, START, Told, app, app_on, app_without_windows, arguments, asked_anew, attention, presented};
+use super::fakes::{
+    FakeActivator, START, Told, app, app_on, app_without_windows, arguments, asked_anew, attention, presented,
+};
 use crate::clock::ManualClock;
 
 #[test]
