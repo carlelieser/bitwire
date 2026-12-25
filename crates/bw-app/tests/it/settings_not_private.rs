@@ -32,7 +32,10 @@ async fn started_with(not_private: Option<NotPrivate>) -> SettingsView {
 async fn a_settings_file_others_may_read_is_read_and_warned_of_by_its_path_and_reason() {
     let reason = Some("permission denied".to_owned());
 
-    let view = started_with(Some(NotPrivate { reason: reason.clone() })).await;
+    let view = started_with(Some(NotPrivate {
+        reason: reason.clone(),
+    }))
+    .await;
 
     assert_eq!(view.connections.per_job, 3);
     assert_eq!(

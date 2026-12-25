@@ -9,8 +9,9 @@ pub const CONFIG_NOT_PRIVATE_HINT: &str = "have its permissions set so only your
 /// The `warning:` line's text, naming `path` and ending at "private" when
 /// there is no `reason`.
 pub fn config_not_private_warning(path: impl Display, reason: Option<&str>) -> String {
-    let warning =
-        format!("other people on this computer can read bitwire's settings file, {path}, and bitwire couldn't make it private");
+    let warning = format!(
+        "other people on this computer can read bitwire's settings file, {path}, and bitwire couldn't make it private"
+    );
     match reason {
         Some(reason) => format!("{warning}: {reason}"),
         None => warning,

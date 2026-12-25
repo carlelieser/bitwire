@@ -16,7 +16,10 @@ async fn settings_warning(warning: Value) -> Value {
 
 #[tokio::test]
 async fn the_settings_file_others_may_read_is_warned_of_once_with_its_reason() {
-    let view = settings_warning(json!({ "kind": "config_not_private", "path": FILE, "reason": "permission denied" })).await;
+    let view = settings_warning(
+        json!({ "kind": "config_not_private", "path": FILE, "reason": "permission denied" }),
+    )
+    .await;
 
     let ran = run_against(answering(view), &["config", "get", "connections.per_job"]).await;
 
@@ -46,7 +49,10 @@ async fn with_no_reason_the_warning_ends_at_private() {
 
 #[tokio::test]
 async fn quiet_hides_the_warning() {
-    let view = settings_warning(json!({ "kind": "config_not_private", "path": FILE, "reason": "permission denied" })).await;
+    let view = settings_warning(
+        json!({ "kind": "config_not_private", "path": FILE, "reason": "permission denied" }),
+    )
+    .await;
 
     let ran = run_against(answering(view), &["-q", "config", "get", "connections.per_job"]).await;
 

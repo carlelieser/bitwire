@@ -55,7 +55,9 @@ mod tests {
             ..Surroundings::default()
         };
         let location = locate(&surroundings, Some("/home/me/data".as_ref())).expect("a location");
-        Roots::new(&location, Home::default()).config().join("config.toml")
+        Roots::new(&location, Home::default())
+            .config()
+            .join("config.toml")
     }
 
     fn warning(reason: Option<&str>) -> ConfigWarning {

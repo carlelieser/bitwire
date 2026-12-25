@@ -40,7 +40,9 @@ pub fn read(config: &EngineConfig) -> Result<Read, StartError> {
         }
     })?;
     let not_private = match &state {
-        ConfigState::NotPrivate { reason } => Some(NotPrivate { reason: reason.clone() }),
+        ConfigState::NotPrivate { reason } => Some(NotPrivate {
+            reason: reason.clone(),
+        }),
         ConfigState::Absent | ConfigState::Private => None,
     };
     let layers = Layers {

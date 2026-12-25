@@ -130,9 +130,7 @@ fn is_kept(
         Verdict::Refuse | Verdict::Changeable => Err(part),
         Verdict::Leave => Ok(Ok(())),
         Verdict::Unkept => Ok(Err(Unkept(None))),
-        Verdict::Repair => Ok(repair_with(maker, path, &protection)
-            .map(drop)
-            .map_err(unkept_by)),
+        Verdict::Repair => Ok(repair_with(maker, path, &protection).map(drop).map_err(unkept_by)),
     }
 }
 

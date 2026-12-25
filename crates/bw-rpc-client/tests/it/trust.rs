@@ -124,8 +124,14 @@ fn a_refused_file_has_the_engines_status_and_is_named_by_its_role_alone() {
 
     for (error, role) in [(&token, paths::TOKEN), (&endpoint, paths::ENDPOINT_RECORD)] {
         let (refusal, reason) = folder_refusal(error);
-        assert_eq!(refusal.data_folder_status(), Some(bw_core::exit::DATA_FOLDER_NOT_PRIVATE));
-        assert!(reason.starts_with(&format!("its {role} is refused: ")), "{reason}");
+        assert_eq!(
+            refusal.data_folder_status(),
+            Some(bw_core::exit::DATA_FOLDER_NOT_PRIVATE)
+        );
+        assert!(
+            reason.starts_with(&format!("its {role} is refused: ")),
+            "{reason}"
+        );
         let said = format!("{reason} {error} {}", Distrust::of(error).expect("a distrust"));
         assert!(!said.contains('/'), "a path in {said}");
     }

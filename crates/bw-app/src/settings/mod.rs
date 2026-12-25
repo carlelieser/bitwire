@@ -84,7 +84,10 @@ impl LiveSettings {
         let mut layers = Resolved::new(defaults, layers)?;
         layers.build(&Map::new())?;
         let mut stored = read_stored(jobs, &layers).await?;
-        let start_warnings = config_warning.into_iter().chain(layers.settle(&mut stored)?).collect();
+        let start_warnings = config_warning
+            .into_iter()
+            .chain(layers.settle(&mut stored)?)
+            .collect();
         let settings = Arc::new(layers.effective(&stored)?);
         let sources = layers.sources(&stored);
         let crash_reports = watch::Sender::new(settings.crash_reports);
