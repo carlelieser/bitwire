@@ -125,6 +125,16 @@ impl Started {
         self.process.kill()
     }
 
+    /// Leaves it to end on its own, and collects its exit once it has: at
+    /// once when it already ended, else on a thread of its own. It is never
+    /// ended here, so an engine that outlives its client runs on (#443).
+    pub fn reap(mut self) {
+        if let Ok(Some(_)) = self.try_wait() {
+            return;
+        }
+        std::thread::spawn(move || self.wait());
+    }
+
     /// The first [`KEPT`] bytes it said on stderr, waiting until it closed
     /// it; empty when they could not be read, and after the first call.
     pub fn said(&mut self) -> String {

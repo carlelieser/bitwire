@@ -13,7 +13,7 @@ use bw_app::LoginWarning;
 use bw_testkit::fakes::MemoryCredentials;
 use tempfile::TempDir;
 
-use super::fixture::{INTERVAL, JOB, Opened, Setup, assert_not_stored, protected, stored_before};
+use super::fixture::{INTERVAL, JOB, Opened, PATH, Setup, assert_not_stored, protected, stored_before};
 
 /// The waits before each retry of the checkpoint.
 const RETRIES: [Duration; 3] = [
@@ -60,7 +60,7 @@ fn assert_settled(opened: &Opened) {
     assert_eq!(opened.engine.login_warnings(), Vec::new());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_checkpoint_that_fails_once_is_tried_again_after_100_ms() {
     let folders = Folders::stored().await;
     let setup = folders.setup();
@@ -75,7 +75,7 @@ async fn a_checkpoint_that_fails_once_is_tried_again_after_100_ms() {
     opened.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_checkpoint_that_keeps_failing_leaves_the_scrub_owed_and_the_start_goes_on() {
     let folders = Folders::stored().await;
     let setup = folders.setup();
@@ -99,7 +99,7 @@ async fn a_checkpoint_that_keeps_failing_leaves_the_scrub_owed_and_the_start_goe
     opened.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_owed_scrub_is_settled_at_the_next_checkpoint() {
     let folders = Folders::stored().await;
     let opened = folders.owed().await;
@@ -118,7 +118,7 @@ async fn an_owed_scrub_is_settled_at_the_next_checkpoint() {
     opened.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_owed_scrub_is_settled_at_a_clean_exit() {
     let folders = Folders::stored().await;
     let opened = folders.owed().await;
@@ -131,7 +131,7 @@ async fn an_owed_scrub_is_settled_at_a_clean_exit() {
     assert_not_stored(folders.data.path());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_owed_scrub_is_settled_at_the_next_start() {
     let folders = Folders::stored().await;
     let opened = folders.owed().await;
@@ -153,7 +153,7 @@ async fn an_owed_scrub_is_settled_at_the_next_start() {
     again.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_start_whose_checkpoint_stays_busy_keeps_an_earlier_scrub_owed() {
     let folders = Folders::stored().await;
     let opened = folders.owed().await;
@@ -184,7 +184,7 @@ async fn a_start_whose_checkpoint_stays_busy_keeps_an_earlier_scrub_owed() {
     again.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_exit_forced_by_a_signal_leaves_the_scrub_owed_for_the_next_start() {
     let folders = Folders::stored().await;
     let opened = folders.owed().await;
@@ -205,7 +205,34 @@ async fn an_exit_forced_by_a_signal_leaves_the_scrub_owed_for_the_next_start() {
     again.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+/// K6: with no mark, the log holds no erased secret, so a checkpoint that
+/// cannot finish owes nothing and warns of nothing (#570).
+#[tokio::test]
+async fn a_start_whose_checkpoints_fail_with_no_scrub_owed_warns_of_nothing() {
+    let (server, _) = protected().await;
+    let data = tempfile::tempdir().expect("data");
+    stored_before(&data.path().join("bitwire.db"), &server.url(PATH), "paused:user");
+    let folders = Folders {
+        data,
+        folder: tempfile::tempdir().expect("folder"),
+        credentials: Arc::new(MemoryCredentials::default()),
+    };
+    let setup = folders.setup();
+    setup.store.fail_checkpoints(usize::MAX);
+
+    let opened = setup.open().await;
+
+    assert_eq!(opened.mark().await, None);
+    assert_settled(&opened);
+    let lines = opened.lines();
+    let is_warned = lines
+        .iter()
+        .any(|line| line.starts_with("credentials_scrub_owed"));
+    assert!(!is_warned, "{lines:?}");
+    opened.engine.stop().await;
+}
+
+#[tokio::test]
 async fn a_purge_that_fails_after_a_checkpoint_leaves_the_scrub_owed() {
     let folders = Folders::stored().await;
     let setup = folders.setup();
@@ -220,7 +247,7 @@ async fn a_purge_that_fails_after_a_checkpoint_leaves_the_scrub_owed() {
     opened.engine.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_backup_scrub_that_fails_leaves_the_scrub_owed() {
     let folders = Folders::stored().await;
     let setup = folders.setup();

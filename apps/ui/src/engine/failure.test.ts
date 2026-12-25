@@ -38,7 +38,7 @@ describe("failureOf", () => {
   });
 
   it("shows the engine's message on the failed connection", async () => {
-    const refusing = { connect: () => Promise.reject({ cause: CAUSE, reason: "invalidConfiguration" }) } as unknown as EngineTransport;
+    const refusing = { connect: () => Promise.reject({ cause: CAUSE, reason: "invalidConfiguration" }), generation: () => 0 } as unknown as EngineTransport;
     const seen: unknown[] = [];
 
     await connect(refusing, () => 0, (connection) => seen.push(connection));

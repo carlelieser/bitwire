@@ -1,6 +1,7 @@
 // A restart whose stop failed (A-5, P1): the engine still runs and its
 // session is kept, so the window stays as it was and says so where Restart
-// was pressed; any other failed restart is still Start failed.
+// was pressed; any other failed restart is Start failed, which the shell
+// tells every window (#433).
 
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
@@ -36,9 +37,9 @@ describe("a restart that failed", () => {
     expect(refused).toEqual({ kind: "connected", toasts: ["Bitwire couldn't restart the engine: The engine didn't stop in time. It's still running."] });
   });
 
-  it("for any other reason is Start failed, with no toast", async () => {
-    const refused = await restartRefusedWith({ cause: "The engine couldn't start.", reason: "other" });
+  it("for any other reason leaves Start failed to the shell, with no toast", async () => {
+    const refused = await restartRefusedWith({ kind: "failed", cause: "The engine couldn't start.", reason: "other", generation: 1 });
 
-    expect(refused).toEqual({ kind: "failed", toasts: [] });
+    expect(refused).toEqual({ kind: "connected", toasts: [] });
   });
 });

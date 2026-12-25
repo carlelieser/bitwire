@@ -1529,7 +1529,7 @@ The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5
 
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
-It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. Run setup again opens the flow in the main window; Settings stays open behind it and shows what the flow saved. However a re-run ends, the main window returns to the view, selection, and search it had. Pressed before the main window knows whether a first run is due, Run setup again waits; if a first run is due, it runs instead. While the main window is at Start failed, Run setup again opens nothing and shows "Restart the engine first, then run setup again." under it. If the flow can't be opened, "Bitwire couldn't open setup: {reason}." shows under it. Until #433, the line stays until Run setup again is pressed again. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
+It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. Run setup again opens the flow in the main window; Settings stays open behind it and shows what the flow saved. However a re-run ends, the main window returns to the view, selection, and search it had. Pressed before the main window knows whether a first run is due, Run setup again waits; if a first run is due, it runs instead. While the main window is at Start failed, Run setup again opens nothing and shows "Restart the engine first, then run setup again." under it. If the flow can't be opened, "Bitwire couldn't open setup: {reason}." shows under it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
 | ---- | ------------------------------------------------------------------------ | ---------------------------- |
@@ -2487,8 +2487,10 @@ torrents).
 
 | Platform | Click | Right-click |
 | --- | --- | --- |
-| macOS | Opens the menu | Opens the menu |
-| Windows, Linux | Shows or hides the main window | Opens the menu |
+| macOS, Linux | Opens the menu | Opens the menu |
+| Windows | Shows or hides the main window | Opens the menu |
+
+On Linux a double click opens the menu too, and never shows or hides the window; **Open Bitwire** in the menu shows it.
 
 **Icon states:**
 
@@ -2584,8 +2586,7 @@ list it was sent in: the window numbers each list it sends from its
 generation, which grows with every one, and runs only a token of the latest
 list that the shell answered it had kept. A token of an earlier list, one
 the shell dropped, and one the window never sent show the toast "That
-Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same
-code as the macOS one; only the click on the icon differs (above).
+Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same code as the macOS one; only a click on the Windows icon differs (above).
 
 **Dock and taskbar:**
 

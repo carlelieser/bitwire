@@ -19,6 +19,7 @@ mod distrust;
 mod failure;
 mod folders;
 mod holder;
+mod kept;
 mod reach;
 mod stop;
 
@@ -27,6 +28,7 @@ pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
+pub use kept::kept;
 pub use reach::{Connect, Installed, Launch, Recorded, Spawn};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
@@ -246,6 +248,9 @@ async fn start<S: Spawn + ?Sized>(
             Ok(client) => return Ok((client, process.and_then(|running| still_running(running.process)))),
             Err(error) => distrust::distrusted(&error, &folders.data).map_or(Ok(()), Err)?,
         }
+    }
+    if let Some(running) = process {
+        running.process.reap();
     }
     Err("The engine didn't start listening in time.".to_owned().into())
 }

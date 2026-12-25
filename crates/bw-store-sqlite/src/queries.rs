@@ -8,12 +8,23 @@ use crate::codec::{
     Column, corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile,
     encode_queue_policy, encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log, responses, torrents, wal};
+use crate::{checksums, jobs, log, responses, scrub_mark, torrents, wal};
 
-/// Applies `writes` in one transaction. One that deletes a sealed request
-/// context, alone, with its job, or to put another in its place, also
-/// empties the WAL, whose older frames still hold it.
+/// Applies `writes` in one transaction and returns its result. One that
+/// deletes a sealed request context, alone, with its job, or to put
+/// another in its place, also marks the scrub owed in that transaction and
+/// then empties the WAL, whose older frames still hold it; a checkpoint
+/// that cannot finish leaves the scrub owed and fails no commit (#570).
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+    commit_then(connection, writes, wal::truncate_wal)
+}
+
+/// As [`commit`], emptying the WAL with `checkpoint`.
+pub fn commit_then(
+    connection: &mut Connection,
+    writes: Vec<StateWrite>,
+    checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
@@ -25,9 +36,10 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
         }
         apply(&transaction, write)?;
     }
+    let is_own_mark = erased > 0 && scrub_mark::set(&transaction)?;
     transaction.commit()?;
     if erased > 0 {
-        wal::truncate_wal(connection)?;
+        scrub_mark::settle(connection, checkpoint(connection), is_own_mark);
     }
     Ok(())
 }

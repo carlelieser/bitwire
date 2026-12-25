@@ -28,16 +28,19 @@ impl StopEngine for LinkStop {
     }
 }
 
-/// Stops the engine, and waits for the process this shell started, if any;
-/// a stop that fails keeps that process, so its exit is still collected.
+/// Stops the engine, and waits for the process this shell started, if any,
+/// collecting its exit once it ends; a stop that fails keeps that process.
 pub(super) async fn stop_engine<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let data_dir = connection.folders()?.data;
     let mut engine = connection.engine.lock().await.take();
     let owned = engine.as_mut().map(|engine| engine as &mut dyn link::Owned);
     let stopped = connection.stopper.stop(&data_dir, owned).await;
-    if stopped.is_err() {
-        *connection.engine.lock().await = engine;
+    match (&stopped, engine) {
+        (Err(_), engine) => *connection.engine.lock().await = engine,
+        // One still running holds no lock: it is not this folder's engine.
+        (Ok(()), Some(engine)) => engine.reap(),
+        (Ok(()), None) => {}
     }
     stopped
 }

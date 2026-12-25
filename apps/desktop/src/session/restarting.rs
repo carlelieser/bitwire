@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::change::{Change, SessionInfo, announce};
 use super::slot::Held;
 use super::stopping::stop_engine;
-use super::{Connection, Session, close, joined, open};
+use super::{Connection, Session, close, joined, numbered, open};
 use crate::link::{Failure, Reason};
 use crate::update::{self, Kept, KeptPackage};
 
@@ -56,12 +56,7 @@ pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Fail
     drop(session.take());
     let restarted = open(app, &mut session).await;
     if let Err(failure) = &restarted {
-        announce(
-            app,
-            Change::Failed {
-                failure: failure.clone(),
-            },
-        );
+        announce(app, Change::Failed(numbered(&connection, failure.clone())));
     }
     restarted
 }
@@ -90,7 +85,7 @@ pub async fn update_from<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) ->
     drop(session.take());
     let installed = kept.install(app, package).await;
     if let Err(failure) = open(app, &mut session).await {
-        announce(app, Change::Failed { failure });
+        announce(app, Change::Failed(numbered(&connection, failure)));
     }
     installed
 }
