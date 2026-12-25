@@ -9,6 +9,7 @@ import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { proxyScenarios } from "./proxyScenarios";
@@ -152,6 +153,11 @@ export const SCENARIOS = {
     description: "The Categories section with Anime's folder on a drive that is not mounted: the engine refuses every change to the person's list and names Anime, which is invisible behind another category's open sheet unless the sheet says so.",
     jobs: categoryJobs,
     settings: withUnmountedFolder,
+  },
+  "system-folder-unreadable": {
+    ...EVERYTHING,
+    description: "The system's download folder has a name that is not valid text, so no download folder is set: Settings → General says so under the download folder, and the add dialog with no folder chosen says so under its Folder field.",
+    settings: () => withUnusableSystemFolder(sampleSettings()),
   },
   "policy-locked": {
     ...EVERYTHING,
