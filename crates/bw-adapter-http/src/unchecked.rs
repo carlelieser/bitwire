@@ -44,13 +44,10 @@ impl ServerCertVerifier for UncheckedChain {
         now: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
         ParsedCertificate::try_from(end_entity)?;
-        match self.platform.verify_server_cert(
-            end_entity,
-            intermediates,
-            server_name,
-            ocsp_response,
-            now,
-        ) {
+        match self
+            .platform
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        {
             Err(error) if failure::is_revoked(&error) => Err(error),
             _ => Ok(ServerCertVerified::assertion()),
         }

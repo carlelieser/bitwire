@@ -78,7 +78,11 @@ fn windows_s_revocations_are_withdrawn() {
     for code in [0x8009_2010, 0x800B_010C] {
         let error = windows_refusal(code);
         let detail = detail_of(error.clone());
-        assert_eq!(detail, Some(FailureDetail::RevokedCertificate), "{code:#x}: {error}");
+        assert_eq!(
+            detail,
+            Some(FailureDetail::RevokedCertificate),
+            "{code:#x}: {error}"
+        );
     }
 }
 
