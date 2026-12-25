@@ -97,6 +97,8 @@ export class FakeTransport implements EngineTransport {
     this.isUp = false;
     this.announce({ kind: "restarting" });
     this.attempts = 0;
+    // The shell's start takes time: the windows see Restarting engine… before it answers.
+    await Promise.resolve();
     const info = this.start(this.plan.kind === "up" ? this.plan.restartRefused : undefined);
     this.announce({ kind: "connected", info });
     return info;
