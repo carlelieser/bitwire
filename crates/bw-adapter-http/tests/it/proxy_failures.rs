@@ -4,6 +4,8 @@
 //! header's bound, is `network` with `proxy_refused`, retried unless its
 //! policy forbids the target; TLS with an `https` proxy is `tls` with
 //! `proxy`, its certificate always checked; a sign-in is `auth_required`.
+//! An HTTP proxy's `403` to a request in absolute form reads as the
+//! target's.
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
@@ -110,6 +112,19 @@ async fn a_refusal_by_the_proxys_policy_is_not_retried() {
 
     assert_refused(&forbidden, Retry::Fatal, "it answered 403");
     assert_refused(&not_allowed, Retry::Fatal, "connection not allowed by ruleset");
+}
+
+#[tokio::test]
+async fn an_http_proxys_403_to_a_request_in_absolute_form_is_the_targets() {
+    let forbidden = failing(
+        Setup::new(ProxyProtocol::Http, ProxyAnswer::Status(403)),
+        ProxyKind::Http,
+    )
+    .await;
+
+    assert_eq!(forbidden.kind, JobErrorKind::LinkExpired);
+    assert_eq!(forbidden.retry, Retry::Fatal);
+    assert_eq!(forbidden.detail, None);
 }
 
 #[tokio::test]

@@ -151,10 +151,16 @@ fn a_link_shows_without_its_login() {
 
 #[test]
 fn an_unspecified_address_names_no_host_in_any_form() {
+    // The URL parser turns every spelling into `0.0.0.0` or `::` first.
     let named = [
         "http://0.0.0.0/",
         "http://[::]:8080/file",
         "https://[::ffff:0.0.0.0]/",
+        "http://0/",
+        "http://0x0/",
+        "http://0.0/",
+        "http://[::0]/",
+        "http://[0:0:0:0:0:0:0:0]/",
     ];
     let hosts = [
         "http://127.0.0.1/",
@@ -170,7 +176,7 @@ fn an_unspecified_address_names_no_host_in_any_form() {
             .collect()
     };
 
-    assert_eq!(unspecified(&named), [true, true, true]);
+    assert_eq!(unspecified(&named), [true; 8]);
     assert_eq!(unspecified(&hosts), [false, false, false, false]);
 }
 

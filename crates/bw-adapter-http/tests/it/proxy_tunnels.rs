@@ -1,7 +1,8 @@
 //! Tunnels through a manual proxy (F-2.5) to targets named by an IPv6
 //! address, a SOCKS5 reply that names the address it bound, and
-//! `tls.insecure_hosts` matched on the target, never the proxy; and a
-//! request in absolute form, which never names a user name or password.
+//! `tls.insecure_hosts` matched on the target, never the proxy; a request
+//! in absolute form, which never names a user name or password; and a
+//! redirect to an unspecified address, which never reaches the proxy.
 
 use std::net::{Ipv6Addr, SocketAddr};
 
@@ -117,4 +118,29 @@ async fn a_request_in_absolute_form_never_holds_a_login() {
         through.proxy.asked(),
         [Asked::Absolute(moved.to_string()), Asked::Absolute(bare)]
     );
+}
+
+#[tokio::test]
+async fn a_redirect_to_an_unspecified_address_never_reaches_the_proxy() {
+    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
+    let port = through.target().port().expect("port");
+    let path = through.target().path().to_owned();
+    through
+        .server
+        .redirect("/moved", Redirect::new(302, format!("http://[::]:{port}{path}")));
+    let moved = through.target().join("/moved").expect("URL");
+
+    let body = through
+        .download(moved.clone(), through.manual(ProxyKind::Http))
+        .await;
+
+    let failure = body.expect_err("the redirect is refused");
+    assert_eq!(failure.kind, JobErrorKind::Network);
+    assert_eq!(failure.retry, Retry::Fatal);
+    assert!(
+        failure.message.contains("is an unspecified address"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(through.proxy.asked(), [Asked::Absolute(moved.to_string())]);
 }

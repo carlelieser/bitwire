@@ -193,10 +193,12 @@ fn every_localhost_name_goes_direct() {
     for target in ["a.localhost", "b.a.localhost", "localhost."] {
         assert_eq!(proxy.route_for(&host(target)), Route::Direct, "{target}");
     }
-    assert!(matches!(
-        proxy.route_for(&host("localhost.example")),
-        Route::Through(_)
-    ));
+    for target in ["localhost.example", "notlocalhost", "foo.notlocalhost"] {
+        assert!(
+            matches!(proxy.route_for(&host(target)), Route::Through(_)),
+            "{target}"
+        );
+    }
 }
 
 #[test]
