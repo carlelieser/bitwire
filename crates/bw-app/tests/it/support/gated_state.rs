@@ -1,7 +1,8 @@
 //! A state store over [`MemoryState`] that can hold one read of a job, of
 //! the queues, of the jobs with some inputs, or of a setting, after it read the records, so a test can land a change
 //! between a read and what the reader does with it, can refuse the
-//! batches a test picks, and can fail reads of the queues.
+//! batches a test picks, and can fail reads of the queues; and can hold,
+//! fail, or bound the reads a list view makes.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ use tokio::sync::watch;
 
 use super::within;
 
+mod lists;
 mod port;
 
 type Refusal = Box<dyn Fn(&StateWrite) -> bool + Send + Sync>;
@@ -38,6 +40,7 @@ pub struct GatedState {
     failing_queues_reads: AtomicUsize,
     /// Reads of jobs and what belongs to them, each counted once.
     job_reads: AtomicUsize,
+    lists: lists::Lists,
 }
 
 impl GatedState {
@@ -57,6 +60,7 @@ impl GatedState {
             refused: Mutex::new(None),
             failing_queues_reads: AtomicUsize::new(0),
             job_reads: AtomicUsize::new(0),
+            lists: lists::Lists::default(),
         }
     }
 
