@@ -36,6 +36,7 @@ export function startFailedScenarios(base: Scenario) {
         kind: "refused",
         cause:
           "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+        reason: "other",
       },
     },
     "start-failed-after-use": {

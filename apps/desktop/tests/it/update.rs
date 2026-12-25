@@ -155,7 +155,7 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let first = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
+    let folder = crate::support::data_folder();
 
     let package = downloaded(&first).await.expect("download");
     package.save(folder.path()).expect("save");
@@ -175,7 +175,7 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
+    let folder = crate::support::data_folder();
     let data = folder.path().join("data");
     let package = downloaded(&app).await.expect("download");
 
@@ -195,7 +195,7 @@ async fn a_package_is_not_kept_in_a_data_folder_others_can_write_in() {
     use std::os::unix::fs::PermissionsExt;
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o777)).expect("open it");
     let package = downloaded(&app(server.config())).await.expect("download");
 
@@ -210,7 +210,7 @@ async fn a_kept_package_that_changed_on_disk_is_not_used() {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
-    let folder = tempfile::tempdir().expect("folder");
+    let folder = crate::support::data_folder();
     let package = downloaded(&app).await.expect("download");
     package.save(folder.path()).expect("save");
 

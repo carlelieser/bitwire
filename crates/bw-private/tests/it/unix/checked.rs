@@ -5,9 +5,10 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
+use bw_private::test_support::report_owner;
 use bw_private::{CheckedFolder, Refusal};
 use tempfile::TempDir;
 
@@ -15,11 +16,22 @@ use super::{mode, usual_umask};
 
 /// A data folder of the user's, owner-only, checked; and a folder
 /// elsewhere that planted links point into.
+/// The uid of `nobody`, another user on every Unix.
+const NOBODY: u32 = 65_534;
+
 fn planted() -> (TempDir, CheckedFolder, TempDir) {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = owner_only();
     let checked = CheckedFolder::open(data.path()).expect("an owner-only folder passes");
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     (data, checked, elsewhere)
+}
+
+/// A folder as the engine's start leaves the data folder: owner-only, so
+/// a client writes in it (#553).
+fn owner_only() -> TempDir {
+    let mut builder = tempfile::Builder::new();
+    builder.permissions(fs::Permissions::from_mode(0o700));
+    builder.tempdir().expect("data folder")
 }
 
 fn text_of(path: &Path) -> String {
@@ -114,7 +126,6 @@ fn a_folder_is_never_made_or_opened_through_a_link() {
 
 #[test]
 fn a_folder_others_can_write_in_is_never_opened() {
-    use std::os::unix::fs::PermissionsExt;
     let data = tempfile::tempdir().expect("data folder");
     fs::set_permissions(data.path(), fs::Permissions::from_mode(0o777)).expect("open it");
 
@@ -154,7 +165,6 @@ fn a_name_that_leaves_the_folder_is_refused() {
 
 #[test]
 fn a_folder_in_it_others_may_write_in_is_refused_by_its_path_in_full() {
-    use std::os::unix::fs::PermissionsExt;
     let (data, checked, _elsewhere) = planted();
     let crashes = data.path().join("crashes");
     fs::create_dir(&crashes).expect("a folder");
@@ -214,10 +224,11 @@ fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
 }
 
 /// Only root can give a file in the folder to another user, so this runs
-/// with `--ignored` as root; the rule itself is the crate's
-/// `only_the_users_own_thing_of_the_kind_asked_for_is_theirs`.
+/// with `--ignored` as root, on QA's guest; without root,
+/// `a_file_reported_as_another_users_is_neither_read_nor_removed` holds the
+/// rule through the reported owner.
 #[test]
-#[ignore = "needs root, to give a file to another user"]
+#[ignore = "root: QA guest"]
 fn another_users_file_is_refused_and_not_read_as_root() {
     let (data, checked, _elsewhere) = planted();
     let file = data.path().join("release.json");
@@ -227,6 +238,36 @@ fn another_users_file_is_refused_and_not_read_as_root() {
     let read = checked.read("release.json");
 
     assert!(read.is_err(), "{read:?}");
+}
+
+/// The owners as reported in place of the system's, as root's `chown`
+/// would make them (#553).
+#[test]
+fn a_file_reported_as_another_users_is_neither_read_nor_removed() {
+    let (data, checked, _elsewhere) = planted();
+    let file = data.path().join("release.json");
+    fs::write(&file, "theirs").expect("a file");
+    report_owner(&file, NOBODY);
+
+    let read = checked.read("release.json");
+    let removed = checked.remove_file("release.json");
+
+    assert!(read.is_err() && removed.is_err(), "{read:?} {removed:?}");
+    assert_eq!(text_of(&file), "theirs");
+}
+
+#[test]
+fn a_folder_in_it_reported_as_another_users_is_neither_opened_nor_removed() {
+    let (data, checked, _elsewhere) = planted();
+    let updates = data.path().join("updates");
+    fs::create_dir(&updates).expect("a folder");
+    report_owner(&updates, NOBODY);
+
+    let opened = checked.open_folder("updates").map(drop);
+    let removed = checked.remove_dir("updates");
+
+    assert!(opened.is_err() && removed.is_err(), "{opened:?} {removed:?}");
+    assert!(updates.is_dir());
 }
 
 #[test]

@@ -48,6 +48,11 @@ pub(crate) struct Handle {
 }
 
 impl Handle {
+    /// The path it was checked by.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let access = READ_CONTROL | FILE_READ_ATTRIBUTES;
         let folder = open(path, access, Disposition::Held)?;

@@ -92,17 +92,18 @@ fn the_check_refuses_a_folder_others_can_write_in() {
     assert!(matches!(checked, Err(Refusal::OthersCanChange)), "{checked:?}");
 }
 
-/// Nobody else can put anything in it, which is what writing there needs;
-/// making it owner-only is the engine's start's to do.
+/// Nobody else can put anything in it, so it may be read; making it
+/// owner-only is the engine's start's to do, and until then nothing is
+/// written in it (#553).
 #[test]
-fn the_check_passes_a_folder_others_can_only_read_and_repairs_nothing() {
+fn the_check_passes_a_folder_others_can_only_read_to_be_read_and_repairs_nothing() {
     let (_dir, path) = existing();
     let fake = Fake::with(0o755);
 
     let checked = check_dir_with(&fake, &path);
 
     let resolved = std::fs::canonicalize(&path).expect("the real path");
-    assert_eq!(checked.ok(), Some(resolved));
+    assert_eq!(checked.ok(), Some((resolved, Accepted::ToRepair)));
     assert_eq!(fake.repairs.get(), 0, "the check repaired the folder");
 }
 
@@ -146,5 +147,5 @@ fn the_check_passes_an_owner_only_folder_by_its_resolved_path() {
     let checked = check_dir_with(&Fake::with(0o700), &path);
 
     let resolved = std::fs::canonicalize(&path).expect("the real path");
-    assert_eq!(checked.ok(), Some(resolved));
+    assert_eq!(checked.ok(), Some((resolved, Accepted::Kept)));
 }

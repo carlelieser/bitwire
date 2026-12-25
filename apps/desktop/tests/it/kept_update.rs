@@ -35,7 +35,7 @@ fn checked(data: &Path) -> CheckedFolder {
 
 #[tokio::test]
 async fn a_good_kept_update_is_read_and_removed_through_the_checked_folder() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let (_server, app) = kept_in(data.path()).await;
     let data_folder = checked(data.path());
 
@@ -51,13 +51,18 @@ async fn a_good_kept_update_is_read_and_removed_through_the_checked_folder() {
 mod planted {
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     use super::*;
+
+    /// Far longer than a refused open takes.
+    const BOUND: Duration = Duration::from_secs(10);
 
     /// Followed, the link would give the good release back.
     #[tokio::test]
     async fn a_link_at_the_kept_release_is_never_followed_nor_removed_through() {
-        let data = tempfile::tempdir().expect("data folder");
+        let data = crate::support::data_folder();
         let elsewhere = tempfile::tempdir().expect("elsewhere");
         let (_server, app) = kept_in(data.path()).await;
         let kept = data.path().join("updates/release.json");
@@ -74,24 +79,49 @@ mod planted {
         assert!(fs::symlink_metadata(&kept).is_ok() && moved.is_file());
     }
 
-    /// Read, a pipe would wait for a writer that never comes.
+    /// Read, a pipe would wait for a writer that never comes. The restore
+    /// runs on a thread of its own: one still waiting once the bound passes
+    /// fails the test rather than hanging it.
     #[tokio::test]
     async fn a_pipe_at_the_kept_release_is_never_read() {
-        let data = tempfile::tempdir().expect("data folder");
+        let data = crate::support::data_folder();
         let (_server, app) = kept_in(data.path()).await;
         let kept = data.path().join("updates/release.json");
         fs::remove_file(&kept).expect("taken away");
         let made = std::process::Command::new("mkfifo").arg(&kept).status();
         assert!(made.expect("mkfifo runs").success(), "a pipe made");
+        let (handle, data_folder) = (app.handle().clone(), checked(data.path()));
+        let (sent, restored) = mpsc::channel();
 
-        let restored = Package::restore(app.handle(), &checked(data.path()));
+        std::thread::spawn(move || {
+            let is_refused = Package::restore(&handle, &data_folder).is_err();
+            sent.send(is_refused).expect("the test waits for it");
+        });
 
-        assert!(restored.is_err());
+        let is_refused = restored
+            .recv_timeout(BOUND)
+            .expect("the restore waited on the pipe");
+        assert!(is_refused);
+    }
+
+    /// The engine's start would still make it owner-only: until then the
+    /// shell reads and removes nothing there (#553).
+    #[tokio::test]
+    async fn in_a_data_folder_others_may_read_nothing_is_read_or_removed() {
+        let data = crate::support::data_folder();
+        let (_server, app) = kept_in(data.path()).await;
+        fs::set_permissions(data.path(), fs::Permissions::from_mode(0o755)).expect("others may read it");
+
+        let installed = update::install_kept(app.handle(), data.path(), &update::KeptPackage).await;
+
+        assert_eq!(installed, Ok(()));
+        assert!(data.path().join("updates/release.json").is_file(), "removed");
+        assert!(data.path().join("updates/package").is_file(), "removed");
     }
 
     #[tokio::test]
     async fn in_a_data_folder_that_fails_the_check_nothing_is_read_or_removed() {
-        let data = tempfile::tempdir().expect("data folder");
+        let data = crate::support::data_folder();
         let updates = data.path().join("updates");
         fs::create_dir(&updates).expect("a kept update");
         fs::write(updates.join("release.json"), "{}").expect("its release");

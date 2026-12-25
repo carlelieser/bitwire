@@ -23,7 +23,7 @@ fn set_aside_in(dir: &Path) -> Result<settings_file::SetAside, String> {
 
 #[test]
 fn a_file_set_aside_before_is_never_replaced() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     std::fs::write(dir.path().join("config.toml.broken-2026-12-21"), "first").expect("write");
     write_config(dir.path(), "second");
 
@@ -36,7 +36,7 @@ fn a_file_set_aside_before_is_never_replaced() {
 
 #[test]
 fn a_file_put_back_has_its_name_and_its_text() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let path = write_config(dir.path(), BAD_FILE);
 
     set_aside_in(dir.path())
@@ -49,7 +49,7 @@ fn a_file_put_back_has_its_name_and_its_text() {
 
 #[test]
 fn a_config_folder_of_its_own_is_set_aside_in_by_its_path() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let config = dir.path().join("config");
     write_config(&config, BAD_FILE);
 
@@ -61,7 +61,7 @@ fn a_config_folder_of_its_own_is_set_aside_in_by_its_path() {
 
 #[test]
 fn without_a_file_there_is_nothing_to_set_aside() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
 
     let error = set_aside_in(dir.path()).expect_err("no file");
 
@@ -74,7 +74,7 @@ fn without_a_file_there_is_nothing_to_set_aside() {
 #[test]
 fn nothing_is_renamed_in_a_data_folder_that_fails_the_check() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let path = write_config(dir.path(), BAD_FILE);
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o777)).expect("open it");
 
