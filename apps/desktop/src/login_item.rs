@@ -1,14 +1,42 @@
 //! Launch at login (FEATURES F-5.1 *Startup*, ARCHITECTURE §10.1): the
-//! system's login item, which the windows read each time they show it and
-//! set through these commands. The item is the truth; nothing keeps a copy.
+//! system's login item. The Settings view reads it through the
+//! `system_view` command each time the view is built; nothing keeps a copy.
 
-use bw_integrate::login_item::{LoginItemError, LoginItemPort, LoginItemState};
+use bw_integrate::login_item::{LoginItemError, LoginItemPort, LoginItemState, Refreshed};
+use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-/// Whether the system starts Bitwire at login.
+/// The Settings view's `system` part: what the system itself holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemView {
+    pub launch_at_login: LaunchAtLogin,
+}
+
+/// The login item's state, `{ state }`, or why it could not be read,
+/// `{ kind, … }`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum LaunchAtLogin {
+    Read { state: LoginItemState },
+    Refused(LoginItemError),
+}
+
+impl SystemView {
+    /// Builds the view from the system's item, read now.
+    pub fn read(item: &dyn LoginItemPort) -> Self {
+        let launch_at_login = match item.status() {
+            Ok(state) => LaunchAtLogin::Read { state },
+            Err(error) => LaunchAtLogin::Refused(error),
+        };
+        Self { launch_at_login }
+    }
+}
+
+/// The Settings view's `system` part, read from the system each time.
 #[tauri::command(async)]
-pub fn launch_at_login(app: AppHandle) -> Result<LoginItemState, LoginItemError> {
-    system(&app).state()
+pub fn system_view(app: AppHandle) -> SystemView {
+    SystemView::read(&system(&app))
 }
 
 /// Writes or removes the login item, then reads it back. A refusal, such as
@@ -18,8 +46,49 @@ pub fn set_launch_at_login(app: AppHandle, is_on: bool) -> Result<LoginItemState
     system(&app).set(is_on)
 }
 
+/// Opens the system's Login Items settings: macOS only, and not before the
+/// launch agent's binding lands.
+#[tauri::command(async)]
+pub fn open_login_items(app: AppHandle) -> Result<(), LoginItemError> {
+    system(&app).open_settings()
+}
+
+/// At start, rewrites an item that is on only when the program it names is
+/// gone. Its line names no path.
+pub fn refresh_at_start<R: Runtime>(app: &AppHandle<R>) {
+    let item = system(app);
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(line) = refresh_line(&item.refresh(&|program| program.exists())) {
+            eprintln!("bitwire: {line}");
+        }
+    });
+}
+
+/// The line a start's refresh writes, when there is something to say.
+pub fn refresh_line(refreshed: &Result<Refreshed, LoginItemError>) -> Option<String> {
+    match refreshed {
+        Ok(Refreshed::Kept) | Err(LoginItemError::Unavailable) => None,
+        Ok(Refreshed::Rewritten) => Some("info login_item.refresh outcome=rewritten".to_owned()),
+        Ok(Refreshed::OtherCopy) => Some("info login_item.refresh outcome=other_copy".to_owned()),
+        Err(error) => Some(format!(
+            "warn login_item.refresh outcome=failed kind={}",
+            kind(error)
+        )),
+    }
+}
+
+fn kind(error: &LoginItemError) -> &'static str {
+    match error {
+        LoginItemError::AppImageUnknown => "app_image_unknown",
+        LoginItemError::UnwritablePath => "unwritable_path",
+        LoginItemError::Unavailable => "unavailable",
+        LoginItemError::KeptOff => "kept_off",
+        LoginItemError::Failed { .. } => "failed",
+    }
+}
+
 #[cfg(target_os = "linux")]
-fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort {
+fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort + 'static {
     use bw_integrate::login_item::{SystemFiles, XdgAutostart, autostart_folder};
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let folder = autostart_folder(std::env::var_os("XDG_CONFIG_HOME"), home);
@@ -27,15 +96,15 @@ fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort {
 }
 
 #[cfg(windows)]
-fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort {
+fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort + 'static {
     use bw_integrate::login_item::{RunKey, SystemRunValues};
     RunKey::new(SystemRunValues, app_of(app))
 }
 
-/// Not yet: `SMAppService.mainApp`'s binding waits on its lock entry, so
-/// this build reads and writes no item, and says so.
+/// Not yet: the launch agent's binding waits on its lock entries (a later
+/// change), so this build reads and writes no item, and says so.
 #[cfg(target_os = "macos")]
-fn system<R: Runtime>(_app: &AppHandle<R>) -> impl LoginItemPort {
+fn system<R: Runtime>(_app: &AppHandle<R>) -> impl LoginItemPort + 'static {
     NoItem
 }
 
@@ -44,47 +113,49 @@ struct NoItem;
 
 #[cfg(target_os = "macos")]
 impl LoginItemPort for NoItem {
-    fn state(&self) -> Result<LoginItemState, LoginItemError> {
+    fn status(&self) -> Result<LoginItemState, LoginItemError> {
         Err(LoginItemError::Unavailable)
     }
 
     fn set(&self, _is_on: bool) -> Result<LoginItemState, LoginItemError> {
         Err(LoginItemError::Unavailable)
     }
+
+    fn refresh(&self, _exists: &dyn Fn(&std::path::Path) -> bool) -> Result<Refreshed, LoginItemError> {
+        Err(LoginItemError::Unavailable)
+    }
+
+    fn open_settings(&self) -> Result<(), LoginItemError> {
+        Err(LoginItemError::Unavailable)
+    }
 }
 
+/// A debug build goes by its own names, so it never takes over the
+/// installed app's item.
 #[cfg(not(target_os = "macos"))]
 fn app_of<R: Runtime>(app: &AppHandle<R>) -> bw_integrate::login_item::App {
-    bw_integrate::login_item::App {
-        name: app.package_info().name.clone(),
-        program: bw_integrate::login_item::program(running()),
+    use bw_integrate::login_item::{App, Names, Running, program};
+    let executable = std::env::current_exe().map_err(|error| error.to_string());
+    let running = Running {
+        is_packaged_appimage: is_packaged_appimage(),
+        appimage: std::env::var_os("APPIMAGE"),
+        temp: std::env::temp_dir(),
+        executable,
+    };
+    App {
+        names: Names::of(&app.package_info().name, cfg!(debug_assertions)),
+        program: program(running),
     }
 }
 
-/// Whether this is an AppImage: its package says so, or the program lies in
-/// an AppImage's mount. `$APPIMAGE` alone decides nothing, since a program an
-/// AppImage started inherits it.
+/// The bundler's mark on an AppImage build.
 #[cfg(target_os = "linux")]
-fn running() -> bw_integrate::login_item::Running {
-    use bw_integrate::login_item::{Running, in_appimage_mount};
+fn is_packaged_appimage() -> bool {
     use tauri::utils::{config::BundleType, platform::bundle_type};
-    let executable = std::env::current_exe();
-    let is_packaged = bundle_type() == Some(BundleType::AppImage);
-    let is_mounted = executable
-        .as_deref()
-        .is_ok_and(|executable| in_appimage_mount(executable, &std::env::temp_dir()));
-    Running {
-        is_appimage: is_packaged || is_mounted,
-        appimage: std::env::var_os("APPIMAGE"),
-        executable: executable.map_err(|error| error.to_string()),
-    }
+    bundle_type() == Some(BundleType::AppImage)
 }
 
 #[cfg(windows)]
-fn running() -> bw_integrate::login_item::Running {
-    bw_integrate::login_item::Running {
-        is_appimage: false,
-        appimage: None,
-        executable: std::env::current_exe().map_err(|error| error.to_string()),
-    }
+fn is_packaged_appimage() -> bool {
+    false
 }

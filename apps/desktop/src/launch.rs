@@ -1,8 +1,9 @@
 //! How a start of the app asks to open, and whether the main window first
 //! shows (ARCHITECTURE §10.1). Pure, so it is tested on every platform.
 
-/// Starts the app with no window, to the tray, as a login item does.
-pub const HIDDEN: &str = "--hidden";
+/// Starts the app with no window, to the tray, as a login item does: the
+/// login item's own argument, defined once.
+pub use bw_integrate::login_item::HIDDEN;
 
 /// What the main window does when its page has first loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

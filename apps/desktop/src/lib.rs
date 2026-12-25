@@ -110,8 +110,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
-        login_item::launch_at_login,
+        login_item::system_view,
         login_item::set_launch_at_login,
+        login_item::open_login_items,
         tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
@@ -156,6 +157,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             window::before_first_appearance(app.handle(), is_hidden);
+            login_item::refresh_at_start(app.handle());
             update::start(app.handle());
             notify::start(app.handle());
             clipboard::start(app.handle());
