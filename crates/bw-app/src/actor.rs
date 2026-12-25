@@ -10,12 +10,11 @@ use bw_core::log::{LogEvent, LoggedMessage};
 use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
-use crate::disk_full;
 use crate::engine::Shared;
-use crate::jobs::Change;
-use crate::log;
+use crate::jobs::{Change, Jobs};
 use crate::retry::{Backoff, is_offline, wall_after};
 use crate::transfer::{Attempt, stopped};
+use crate::{AppError, disk_full, log, network_input};
 
 /// How often a job that waits for the network checks whether it is back.
 const NETWORK_POLL: Duration = Duration::from_secs(2);
@@ -53,6 +52,9 @@ impl From<AdapterFailure> for Halt {
 }
 
 pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Option<Stop>>) {
+    if let Some(failure) = network_input::refusal_of(shared, id).await {
+        return fail(shared, id, failure).await;
+    }
     let mut attempt = Attempt::new(shared, id, &mut stop);
     let mut attempts = 0;
     loop {
@@ -95,9 +97,19 @@ async fn settle(shared: &Shared, id: JobId, event: Event) {
     drop(outcome);
 }
 
+/// Fails the job with `failure`; refusal means a command already moved
+/// the job on, and that command's state stands.
+async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
+    drop(record_failure(&shared.jobs, id, failure).await);
+}
+
 /// Fails the job with `failure`, keeping its message and detail for the
 /// detail pane.
-async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
+pub(crate) async fn record_failure(
+    jobs: &Jobs,
+    id: JobId,
+    failure: AdapterFailure,
+) -> Result<JobRecord, AppError> {
     let failed = log::failed(&failure);
     let change = Change {
         event: Event::Fatal(failure.kind),
@@ -110,7 +122,7 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
         extra: Vec::new(),
         notes: vec![failed],
     };
-    drop(shared.jobs.apply_change(id, change).await);
+    jobs.apply_change(id, change).await
 }
 
 /// Spends the time the network is down in `Waiting`, with no retry time

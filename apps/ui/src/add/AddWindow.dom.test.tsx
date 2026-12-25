@@ -47,7 +47,7 @@ describe("the standalone add window", () => {
   it("tells a start's files that aren't on this computer where the person is looking", async () => {
     await open(KNOWN, ["links.txt"]);
 
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["\u2068links.txt\u2069 isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it."]);
-    expect(screen.getByText(/isn't on a drive of this computer/)).toBeTruthy();
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["\u2068links.txt\u2069 isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it."]);
+    expect(screen.getByText(/isn't on one of this computer's own drives/)).toBeTruthy();
   });
 });
