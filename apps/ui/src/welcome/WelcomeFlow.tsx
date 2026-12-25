@@ -7,6 +7,7 @@ import { Button, InlineAlert } from "../components";
 import type { Connection } from "../engine/connection";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { endSentence } from "../engine/errors";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "../settings/engine";
 import type { Shell } from "../shell";
 import { createWelcome, type Welcome } from "./createWelcome";
@@ -51,10 +52,10 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell })
   return (
     <section class="welcome-step" aria-labelledby="welcome-title">
       <h1 id="welcome-title" class="welcome-title" tabindex="-1" aria-describedby="welcome-progress" ref={title}>
-        {props.step.title}
+        {props.step.title()}
       </h1>
       <p id="welcome-progress" class="welcome-progress">
-        Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.flow.total()}</span>
+        {message("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })}
       </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
       <Show when={props.flow.error() !== undefined}>
@@ -72,17 +73,17 @@ function Refused(props: { flow: Welcome }) {
       <Show when={props.flow.error()} keyed>
         {(refusal) => (
           <InlineAlert severity="danger">
-            <p>Bitwire couldn't save your setup: {endSentence(refusal.text)}</p>
-            <p>Setup will show again the next time Bitwire starts.</p>
+            <p>{message("welcome-save-refused", { reason: endSentence(refusal.text) })}</p>
+            <p>{message("welcome-setup-returns")}</p>
           </InlineAlert>
         )}
       </Show>
       <div class="welcome-actions-end">
         <Button isBusy={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>
-          Try again
+          {message("welcome-try-again")}
         </Button>
         <Button disabled={props.flow.isBusy()} onClick={props.flow.openAnyway}>
-          Open Bitwire anyway
+          {message("welcome-open-anyway")}
         </Button>
       </div>
     </div>
@@ -90,21 +91,21 @@ function Refused(props: { flow: Welcome }) {
 }
 
 function Buttons(props: { step: WelcomeStepSpec; flow: Welcome }) {
-  const forward = () => (props.flow.isLast() ? "Done" : (props.step.forwardLabel ?? "Continue"));
+  const forward = () => (props.flow.isLast() ? message("welcome-done") : (props.step.forwardLabel?.() ?? message("welcome-continue")));
   return (
     <div class="welcome-actions">
       <Show when={!props.flow.isFirst()}>
         <Button disabled={props.flow.isBusy()} onClick={props.flow.back}>
-          Back
+          {message("welcome-back")}
         </Button>
       </Show>
       <div class="welcome-actions-end">
         <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.skipSetup()}>
-          Skip setup
+          {message("welcome-skip-setup")}
         </Button>
         <Show when={props.step.hasSkip}>
           <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.skip()}>
-            Skip
+            {message("welcome-skip")}
           </Button>
         </Show>
         <Button variant="primary" disabled={props.flow.isHeld()} isBusy={props.flow.isBusy()} onClick={() => void props.flow.next()}>

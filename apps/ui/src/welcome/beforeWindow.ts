@@ -4,12 +4,12 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { toasts } from "../components";
+import { message } from "../i18n";
 import type { SidebarState } from "../sidebar/state";
 import type { View } from "../sidebar/views";
 import type { Shell } from "../shell";
 import type { WelcomeGate, WelcomeGateStore } from "./gate";
 
-export const SET_UP_ELSEWHERE = "Bitwire was set up from another window, so setup closed.";
 
 /** What `source` says before the main window shows is kept, the latest of it, and said again to the first listener once it does. */
 function replaying<Value>(gate: Accessor<WelcomeGate>, source: (listener: (value: Value) => void) => () => void): (listener: (value: Value) => void) => () => void {
@@ -60,7 +60,7 @@ export function followFlowEnd(welcome: WelcomeGateStore): Accessor<boolean> {
       if (before === "flow" && now === "window") {
         setHasFollowedFlow(true);
         if (!welcome.isEnding()) {
-          toasts.show({ message: SET_UP_ELSEWHERE });
+          toasts.show({ message: message("welcome-set-up-elsewhere") });
         }
       }
     }),

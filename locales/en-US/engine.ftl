@@ -13,3 +13,10 @@ engine-restart-to-update = Restart to update
 # $file (file name) What the refused config.toml was renamed to.
 engine-started-with-default-settings = Started with default settings. Your previous settings were saved as { $file }.
 engine-reveal = Reveal
+
+## The status bar's words for the connection.
+
+engine-status-connecting = Connecting…
+engine-status-not-connected = Not connected
+# $engine (engine name) The engine's name. $api (version) The engine's API version.
+engine-status-connected = Connected · engine { $engine }, API { $api }

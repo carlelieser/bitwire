@@ -1,11 +1,12 @@
 // The steps of the welcome flow that are built (FEATURES F-5.1). The frame
 // takes the list, so a step added here needs no change to it.
 
+import { message } from "../i18n";
 import { FolderStep } from "./FolderStep";
 import { IntroStep } from "./IntroStep";
 import type { WelcomeStepSpec } from "./step";
 
 export const BUILT_STEPS: readonly WelcomeStepSpec[] = [
-  { id: "welcome", title: "Welcome to Bitwire", Content: IntroStep, forwardLabel: "Get started", hasSkip: false },
-  { id: "folder", title: "Where should downloads go?", Content: FolderStep, hasSkip: true },
+  { id: "welcome", title: () => message("welcome-intro-title"), Content: IntroStep, forwardLabel: () => message("welcome-get-started"), hasSkip: false },
+  { id: "folder", title: () => message("welcome-folder-title"), Content: FolderStep, hasSkip: true },
 ];

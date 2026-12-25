@@ -9,7 +9,7 @@ import { firstRunSettings } from "../preview/welcomeSettings";
 import { mountMainWindow, mountMainWindowConnecting } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 import { MISSING_MARK_WARNING } from "./gate";
-import { SET_UP_ELSEWHERE } from "./beforeWindow";
+import { message } from "../i18n";
 
 const welcome = () => screen.queryByRole("heading", { name: "Welcome to Bitwire" });
 const isWindowShown = () => document.querySelector(".window:not([aria-busy])") !== null;
@@ -180,7 +180,7 @@ describe("leaving the flow", () => {
 
     expect(welcome()).toBeNull();
     expect(isWindowShown()).toBe(true);
-    expect(screen.getByText(SET_UP_ELSEWHERE)).toBeTruthy();
+    expect(screen.getByText(message("welcome-set-up-elsewhere"))).toBeTruthy();
     expect((await engine.settingsGet())["storage.default_dir"]).toBe("/Users/preview/Downloads");
     expect(document.activeElement).toBe(document.querySelector("main.content"));
   });
@@ -191,7 +191,7 @@ describe("leaving the flow", () => {
     await person().click(screen.getByRole("button", { name: "Skip setup" }));
     await settleReads();
 
-    expect(screen.queryByText(SET_UP_ELSEWHERE)).toBeNull();
+    expect(screen.queryByText(message("welcome-set-up-elsewhere"))).toBeNull();
   });
 
   it("shows no such toast when the flow itself finishes with Done", async () => {
@@ -202,7 +202,7 @@ describe("leaving the flow", () => {
     await settleReads();
 
     expect(welcome()).toBeNull();
-    expect(screen.queryByText(SET_UP_ELSEWHERE)).toBeNull();
+    expect(screen.queryByText(message("welcome-set-up-elsewhere"))).toBeNull();
   });
 
   it("still closes with the toast when another client sets the mark after this flow's own write was refused", async () => {
@@ -220,7 +220,7 @@ describe("leaving the flow", () => {
     await settleReads();
 
     expect(welcome()).toBeNull();
-    expect(screen.getByText(SET_UP_ELSEWHERE)).toBeTruthy();
+    expect(screen.getByText(message("welcome-set-up-elsewhere"))).toBeTruthy();
   });
 });
 

@@ -6,6 +6,7 @@ import { isAbsoluteFolder } from "../add/model";
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { SettingsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
 import { Row } from "./Row";
@@ -88,7 +89,7 @@ export interface FolderSettingProps {
 export function FolderSetting(props: FolderSettingProps) {
   const draft = createDraft({
     current: () => props.engine.view()?.["storage.default_dir"] ?? "",
-    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: "Enter a full folder path." }),
+    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: message("settings-folder-not-full") }),
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));

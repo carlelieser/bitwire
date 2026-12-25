@@ -22,10 +22,11 @@ export interface StepProps {
 
 export interface WelcomeStepSpec {
   id: string;
-  title: string;
+  /** Read when the step draws, since the window's language is set just before the first render. */
+  title: () => string;
   Content: Component<StepProps>;
   /** The word on the forward button where it is not **Continue**; **Done** replaces it on the last step. */
-  forwardLabel?: string;
+  forwardLabel?: () => string;
   /** Whether the step has a **Skip**; the first step has **Skip setup** beside its forward button instead. */
   hasSkip: boolean;
 }

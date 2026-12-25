@@ -2,8 +2,10 @@
 // never from the engine's message, which starts with the setting's key.
 
 import { endSentence, engineData, reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 
-export const FOLDER_UNUSABLE = "Choose a folder that exists and that Bitwire can save to.";
+/** Read when a refusal is worded, since the window's language is set just before the first render. */
+export const folderUnusable = () => message("settings-folder-unusable");
 
 /** The wording for a refused change that included the download folder; `undefined` when `error` is not an engine refusal this words, so the caller shows its reason as before. */
 export function folderRefusal(error: unknown): string | undefined {
@@ -14,7 +16,7 @@ export function folderRefusal(error: unknown): string | undefined {
   if (data.kind === "invalid_input") {
     const isNamed = data.rule !== undefined || data.field !== undefined;
     const isStructured = isNamed || data.allowed !== undefined || data.path !== undefined;
-    return isStructured ? undefined : FOLDER_UNUSABLE;
+    return isStructured ? undefined : folderUnusable();
   }
-  return `Bitwire couldn't use that folder: ${endSentence(reasonOf(error))}`;
+  return message("settings-folder-refused", { reason: endSentence(reasonOf(error)) });
 }
