@@ -128,10 +128,11 @@ fn a_debug_of_a_location_names_no_folder() {
 fn a_debug_of_the_surroundings_names_no_folder() {
     let surroundings = Surroundings {
         moved: Some("/home/S3NT1NEL/moved".into()),
+        data_base: Some("/home/S3NT1NEL/.local/share".into()),
+        config_base: Some("/home/S3NT1NEL/.config".into()),
         runtime_dir: Some("/run/user/S3NT1NEL".into()),
         config_dir: Some("/home/S3NT1NEL/settings".into()),
         listening: Some(Endpoint::Pipe(r"\\.\pipe\bitwire-S3NT1NEL".to_owned())),
-        ..per_user()
     };
 
     let debugged = format!("{surroundings:?}");
