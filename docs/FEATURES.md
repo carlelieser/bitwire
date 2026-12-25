@@ -1678,6 +1678,8 @@ bar and, when blocking, as a banner above the job list:
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
+A reconnect to the engine keeps everything the person was doing: what they typed or chose in a dialog, window or Settings, the list's scroll, sort, filter, search and selection, and an open detail pane; what the engine said is asked again.
+
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
 more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume

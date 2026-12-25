@@ -110,7 +110,7 @@ export class JobSearch {
     this.schedule();
   }
 
-  /** While the engine is away nothing is read; coming back reads again. */
+  /** While the engine is away nothing is read; coming back starts a new answer, which lists nothing until its first page, since the window that reconnected keeps its view (FEATURES §5 "Search", #441). */
   setConnected(isConnected: boolean): void {
     if (isConnected === this.isConnected) {
       return;
@@ -120,8 +120,9 @@ export class JobSearch {
     if (!isConnected) {
       this.leave();
     } else if (this.isReadable()) {
+      this.answer.clear();
       this.work.readAll();
-      this.set({ ...this.state, isReading: true });
+      this.set({ ...this.state, result: null, isReading: true, failure: null });
       this.schedule();
     }
   }
