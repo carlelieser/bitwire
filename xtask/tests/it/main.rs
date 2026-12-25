@@ -6,6 +6,7 @@ mod bundled_binaries;
 mod check_layers;
 mod check_test_time;
 mod feed;
+mod fuzz_lock;
 mod msi;
 mod own_paths;
 mod release_features;
