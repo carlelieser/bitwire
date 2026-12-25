@@ -11,7 +11,7 @@ use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, mkdirat, openat, ren
 use rustix::io::Errno;
 
 use crate::unix::{base_folder, effective_uid, unix_folder};
-use crate::{Native, lets_others_write_own, lets_others_write_unix};
+use crate::{Native, lets_others_write_own, lets_others_write_unix, reported};
 
 const FOLDER: Mode = Mode::RWXU;
 const FILE: Mode = Mode::from_raw_mode(0o600);
@@ -42,6 +42,11 @@ enum Scope {
 }
 
 impl Handle {
+    /// The path it was checked by.
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         let opened = openat(CWD, path, OPEN_FOLDER, Mode::empty())?;
         own_folder(opened, path.to_owned(), Scope::DataFolder)
@@ -122,10 +127,11 @@ impl Handle {
     fn refuse_unless(&self, name: &str, kind: FileType) -> io::Result<()> {
         let stat = statat(&self.folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
         let is_kind = FileType::from_raw_mode(stat.st_mode) == kind;
-        if is_users(is_kind, stat.st_uid, effective_uid()) {
+        let path = self.path.join(name);
+        if is_users(is_kind, reported::uid(&path, stat.st_uid), effective_uid()) {
             Ok(())
         } else {
-            Err(not_own(&self.path.join(name)))
+            Err(not_own(&path))
         }
     }
 
@@ -151,7 +157,7 @@ fn own_folder(opened: OwnedFd, path: PathBuf, scope: Scope) -> io::Result<Handle
 /// write in, as `scope` reads it.
 fn is_own_folder(folder: &File, path: &Path, scope: Scope) -> io::Result<()> {
     let metadata = folder.metadata()?;
-    let is_own = metadata.is_dir() && metadata.uid() == effective_uid();
+    let is_own = metadata.is_dir() && reported::uid(path, metadata.uid()) == effective_uid();
     if !is_own || lets_others_write(path, &metadata, scope)? {
         return Err(not_own(path));
     }
@@ -170,7 +176,7 @@ fn lets_others_write(path: &Path, metadata: &Metadata, scope: Scope) -> io::Resu
 fn own_file(opened: OwnedFd, path: &Path) -> io::Result<File> {
     let file = File::from(opened);
     let metadata = file.metadata()?;
-    if is_users(metadata.is_file(), metadata.uid(), effective_uid()) {
+    if is_users(metadata.is_file(), reported::uid(path, metadata.uid()), effective_uid()) {
         Ok(file)
     } else {
         Err(not_own(path))

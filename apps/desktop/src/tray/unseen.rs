@@ -54,11 +54,11 @@ type Found = (HashSet<String>, Option<io::ErrorKind>, Option<io::ErrorKind>);
 
 impl Store {
     /// The store of `data_dir`. A data folder that does not pass the check
-    /// yet, or a missing file, starts empty; an unusable file starts empty
-    /// and is written again, so the next start does not meet it a second
-    /// time.
+    /// yet, or that the engine's start would still repair (#553), or a
+    /// missing file, starts empty; an unusable file starts empty and is
+    /// written again, so the next start does not meet it a second time.
     pub fn open_in(data_dir: &Path) -> Opened {
-        let folder = CheckedFolder::open(data_dir).ok();
+        let folder = writable(data_dir);
         let (ids, problem, unwritten) = folder.as_ref().map_or_else(Found::default, found_in);
         let store = Self {
             data_dir: data_dir.to_owned(),
@@ -74,15 +74,15 @@ impl Store {
     }
 
     /// Writes `ids` when they differ from what was last written or read,
-    /// and the data folder passes the check: until the engine has made it
-    /// they are kept to write later. A failed write is not repeated until
+    /// and the data folder passes the check: until the engine has made it,
+    /// or made it private, they are kept to write later. A failed write is not repeated until
     /// the set changes again.
     pub fn save_if_changed(&mut self, ids: &HashSet<String>) -> io::Result<bool> {
         if *ids == self.saved {
             return Ok(false);
         }
         if self.folder.is_none() {
-            self.folder = CheckedFolder::open(&self.data_dir).ok();
+            self.folder = writable(&self.data_dir);
         }
         let Some(folder) = &self.folder else {
             return Ok(false);
@@ -91,6 +91,12 @@ impl Store {
         write(folder, ids)?;
         Ok(true)
     }
+}
+
+/// The data folder, once it passes the check and the engine's start keeps
+/// it as it is: only then is anything written there.
+fn writable(data_dir: &Path) -> Option<CheckedFolder> {
+    CheckedFolder::open(data_dir).ok().filter(CheckedFolder::can_write)
 }
 
 fn found_in(folder: &CheckedFolder) -> Found {

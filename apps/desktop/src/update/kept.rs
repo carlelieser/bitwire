@@ -99,10 +99,11 @@ pub async fn install_kept<R: Runtime>(
 /// Takes the update kept from an earlier check beside the engine's data in
 /// `data_dir` out of its folder, telling an update that was kept and failed
 /// its check from none kept. Nothing is stopped. In a data folder that is
-/// not there yet, or does not pass the shell's own check, nothing is read
-/// or removed (A-160 S-1).
+/// not there yet, or does not pass the shell's own check, or that the
+/// engine's start would still repair, nothing is read or removed (A-160
+/// S-1, #553).
 pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
-    let Ok(data) = CheckedFolder::open(data_dir) else {
+    let Some(data) = CheckedFolder::open(data_dir).ok().filter(CheckedFolder::can_write) else {
         return Ok(Taken::Nothing);
     };
     let is_kept = release::is_kept(&data);

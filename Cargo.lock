@@ -972,6 +972,7 @@ dependencies = [
 name = "bw-private"
 version = "0.1.0-dev"
 dependencies = [
+ "bw-private",
  "libc",
  "nix",
  "rustix",

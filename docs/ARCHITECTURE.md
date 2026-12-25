@@ -1969,7 +1969,12 @@ No process writes in the data folder before it has checked the folder itself
 hook) runs the walk below with nothing made or repaired
 (`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
 is one others may only read, which the engine's next start repairs; any other
-refusal leaves the folder untouched. The CLI's and the shell's hooks are
+refusal leaves the folder untouched. A client reads a folder others may only
+read, but makes, changes or removes nothing in it: it writes only in a folder
+the engine's start keeps as it is, by the same rule `bitwired` runs
+(`bw_private::accept`, #553), and never repairs one. A crash in a folder not
+yet accepted waits in memory as before the check passes; it is written nowhere
+else, as `bw_crash` writes to one root, the data folder. The CLI's and the shell's hooks are
 installed at once and check as they are, and again once the engine is reached;
 until a check passes, a report waits in memory, under the run's cap (§12.2),
 and a clean exit drops it. The shell's unseen-failures file and its kept update
@@ -2213,11 +2218,10 @@ Known limits:
   folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
   folder itself cannot be renamed or removed while it is held. Opens relative
   to the handle are #520.
-- A client accepts a data folder of the user's that others may only read, as
-  the engine repairs it. On a volume that keeps no modes, that folder reads
-  `0755` and the engine refuses it (82) once it fails to repair it, but a
-  client's hook may already have left an empty `crashes` folder and run lock
-  there.
+- On a volume that keeps no modes, the data folder reads `0755` and the
+  engine refuses it (82) once it fails to repair it. A client writes nothing
+  there (#553), but an empty `crashes` folder and run lock an older build's
+  hook left there are left as they are.
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.

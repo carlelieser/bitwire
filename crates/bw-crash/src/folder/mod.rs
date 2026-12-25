@@ -57,7 +57,9 @@ impl Reports {
     }
 
     /// Checks the data folder as the engine's start does, with nothing
-    /// made or repaired (ARCHITECTURE §9.1), then holds this run's lock in
+    /// made or repaired (ARCHITECTURE §9.1), and goes on only when the
+    /// engine's start would keep it as it is: in one it would still repair,
+    /// or refuses, nothing is made (#553). It then holds this run's lock in
     /// the folder, `run-<pid>-<start>.lock`, for as long as the process
     /// runs, making the folder the owner's alone when it is missing. The
     /// reports kept before are written then, and the folder is pruned as
@@ -247,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_report_kept_while_its_thread_writes_one_is_refused_not_waited_for() {
-        let dir = tempfile::tempdir().expect("temp dir");
+        let dir = owner_only_dir();
         let reports = Reports::in_data_dir(dir.path());
         reports.hold_run(Timestamp(0)).expect("the run's lock");
         let _here = WritingHere::enter().expect("no report being written");
@@ -256,5 +258,13 @@ mod tests {
 
         assert!(kept.is_err());
         assert_eq!(reports.list().expect("list"), []);
+    }
+
+    /// A data folder as the engine's start leaves it, owner-only (#553).
+    fn owner_only_dir() -> tempfile::TempDir {
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        builder.tempdir().expect("temp dir")
     }
 }

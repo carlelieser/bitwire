@@ -9,6 +9,7 @@
 //! nothing is ever loosened; and what is made or repaired is read back and
 //! refused when the system did not keep it private.
 
+mod accept;
 #[cfg(unix)]
 mod above;
 mod acl;
@@ -28,6 +29,8 @@ mod config;
 mod entries;
 mod long_path;
 #[cfg(unix)]
+mod reported;
+#[cfg(unix)]
 #[path = "file_unix.rs"]
 mod native_file;
 #[cfg(unix)]
@@ -41,6 +44,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use accept::{Accepted, accept};
 pub use acl::{
     AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
     list_lets_others_write, parse_acl_text, posix_base_mode,
@@ -55,6 +59,8 @@ pub use client::{FileRefusal, FileStat, decide_file, read_private};
 pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
+#[cfg(all(unix, feature = "test-support"))]
+pub use reported::test_support;
 #[cfg(unix)]
 use unix::Native;
 #[cfg(windows)]
@@ -182,15 +188,10 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
     walk_before(maker, &path)?;
     let is_new = make_new_dir(maker, &path, &protection)?;
     let (path, verdict) = walk_after(maker, &path, &protection)?;
-    let folder = match (verdict, is_new) {
-        (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
-        (Verdict::Changeable, false) => return Err(Refusal::OthersCanChange),
-        (Verdict::Unkept | Verdict::Repair | Verdict::Changeable, true) | (Verdict::Unkept, false) => {
-            return Err(Refusal::NotKept);
-        }
-        (Verdict::Leave, true) => Folder::Made,
-        (Verdict::Leave, false) => Folder::Kept,
-        (Verdict::Repair, false) => repair_with(maker, &path, &protection)?,
+    let folder = match accept(verdict, is_new)? {
+        Accepted::Made => Folder::Made,
+        Accepted::Kept => Folder::Kept,
+        Accepted::ToRepair => repair_with(maker, &path, &protection)?,
     };
     Ok(Ensured { folder, path })
 }

@@ -29,10 +29,11 @@ pub fn support_manifest(manifest: &str) -> String {
 
 /// The crates whose `test-support` no release may turn on, in the table's
 /// order.
-pub const SUPPORTED: [&str; 3] = [
+pub const SUPPORTED: [&str; 4] = [
     "crates/bw-engine/Cargo.toml",
     "crates/bw-adapter-http/Cargo.toml",
     "crates/bw-adapter-torrent/Cargo.toml",
+    "crates/bw-private/Cargo.toml",
 ];
 
 /// A tree with the manifests, the shell's Tauri configs and a release

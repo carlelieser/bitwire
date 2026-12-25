@@ -13,7 +13,7 @@ use std::path::Path;
 use nix::unistd::{Gid, Uid, User};
 
 use crate::above::above_folder;
-use crate::{
+use crate::{reported, 
     Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
     is_safe_above, is_trusted_owner, lets_others_write_own,
 };
@@ -62,19 +62,22 @@ impl Maker for Native {
 
     fn is_own_made(&self, path: &Path) -> io::Result<bool> {
         let metadata = fs::symlink_metadata(path)?;
-        Ok(metadata.is_dir() && metadata.uid() == effective_uid())
+        Ok(metadata.is_dir() && reported::uid(path, metadata.uid()) == effective_uid())
     }
 
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         let metadata = fs::symlink_metadata(path)?;
-        Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))
+        Ok(metadata
+            .file_type()
+            .is_symlink()
+            .then(|| owner(reported::uid(path, metadata.uid()))))
     }
 
     fn is_trusted_link(&self, path: &Path) -> io::Result<bool> {
         match fs::symlink_metadata(path) {
             Ok(metadata) => {
                 let is_link = metadata.file_type().is_symlink();
-                Ok(!is_link || is_trusted_owner(metadata.uid(), effective_uid()))
+                Ok(!is_link || is_trusted_owner(reported::uid(path, metadata.uid()), effective_uid()))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
             Err(error) => Err(error),
@@ -139,7 +142,7 @@ pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> i
     let metadata = fs::metadata(path)?;
     let folder = base_folder(path, &metadata)?;
     Ok(Found {
-        owner: owner(metadata.uid()),
+        owner: owner(folder.uid),
         is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, mode),
         others_can_write: lets_others_write_own(folder, effective_uid(), accounts),
     })
@@ -149,7 +152,7 @@ pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> i
 /// group's own entry gives them, not the mask a list shows there.
 pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
     Ok(UnixFolder {
-        mode: acl_native::base_mode(path, metadata.mode())?,
+        mode: reported::mode(path, acl_native::base_mode(path, metadata.mode())?),
         ..unix_folder(path, metadata)?
     })
 }
@@ -158,9 +161,9 @@ pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<Un
 /// extended access list, read by its path.
 pub(crate) fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
     Ok(UnixFolder {
-        uid: metadata.uid(),
+        uid: reported::uid(path, metadata.uid()),
         gid: metadata.gid(),
-        mode: metadata.mode(),
+        mode: reported::mode(path, metadata.mode()),
         has_extended_acl: acl_native::has_extended(path)?,
     })
 }
