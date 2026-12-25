@@ -14,6 +14,7 @@ import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
+import { startFailedScenarios } from "./startFailedScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -216,35 +217,7 @@ export const SCENARIOS = {
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
   ...proxyRefusalScenarios(EVERYTHING),
-  "start-failed-newer": {
-    ...EVERYTHING,
-    description: "The data is newer than this version; checking for updates finds one.",
-    connection: { kind: "refused", cause: "This version is older than your data. Update Bitwire.", reason: "newerData" },
-    updateResult: { kind: "ready", version: "0.2.0" },
-  },
-  "start-failed-config": {
-    ...EVERYTHING,
-    description: "The engine refuses an invalid config.toml.",
-    connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
-  },
-  "start-failed-policy": {
-    ...EVERYTHING,
-    description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
-    connection: {
-      kind: "refused",
-      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
-      reason: "invalidPolicy",
-    },
-  },
-  "start-failed-foreign-link": {
-    ...EVERYTHING,
-    description: "A link on the way to the data folder belongs to another user, so the engine does not start (exit 80): the cause names the data folder and the link, both in full, and Restart engine is offered as for any start that failed (P-134).",
-    connection: {
-      kind: "refused",
-      cause:
-        "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
-    },
-  },
+  ...startFailedScenarios(EVERYTHING),
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,
