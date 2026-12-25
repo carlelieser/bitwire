@@ -20,8 +20,8 @@ const FAILED: State = State::Failed(Failure {
 
 /// What a job refused for its link says.
 fn refused(job: &JobRecord) -> (State, Option<FailureDetail>, Option<String>) {
-    let message = job.error_message.as_ref().map(ToString::to_string);
-    (job.state, job.error_detail, message)
+    let message = job.failure_message().map(ToString::to_string);
+    (job.state, job.failure_detail(), message)
 }
 
 #[tokio::test(start_paused = true)]

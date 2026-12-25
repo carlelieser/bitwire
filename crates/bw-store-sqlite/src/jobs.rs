@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use bw_core::bounded::Message;
 use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
@@ -77,7 +78,7 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.completed_at.map(|at| at.0),
         encode_options(job)?,
         job.position,
-        job.error_message.as_deref(),
+        job.failure_message().map(Message::as_str),
         job.mime.as_deref(),
         job.has_ranges,
         job.started_at.map(|at| at.0),
@@ -88,12 +89,12 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.mismatch_restarts,
         job.ignores_content_digest,
         job.has_seen_content_digest,
-        job.error_detail.map(FailureDetail::name),
+        job.failure_detail().map(FailureDetail::name),
         job.context_revision,
         job.category,
         job.is_category_chosen,
         job.is_folder_by_category,
-        job.error_challenge.as_ref().map(encode_challenge),
+        job.failure_challenge().map(encode_challenge),
         job.completion.map(to_sql_int),
         job.ages_from.map(|at| at.0),
         job.ageing_at.map(|at| at.0),

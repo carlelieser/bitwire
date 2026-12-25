@@ -1,0 +1,85 @@
+//! A job's recorded failure is stored and read as one group, present
+//! exactly when `error_message` is (#680): the other failure columns
+//! travel with it.
+
+use bw_core::bounded::{Message, OriginText};
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::{Failure, JobErrorKind, State};
+use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, JobRecord, RecordedFailure, StatePort};
+use bw_store_sqlite::SqliteStore;
+use rusqlite::Connection;
+
+use crate::support;
+
+const QUEUE: QueueId = QueueId::from_parts(1, 1);
+const JOB: JobId = JobId::from_parts(1, 1);
+
+/// `failure` stored on a failed job, read back after the store reopens.
+async fn round_trip(failure: Option<RecordedFailure>) -> Option<RecordedFailure> {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    let failed = JobRecord {
+        state: State::Failed(Failure {
+            kind: JobErrorKind::AuthRequired,
+            failed_step: None,
+        }),
+        failure,
+        ..support::job(JOB, QUEUE)
+    };
+    support::filled(&store, &[QUEUE], &[failed]).await;
+    drop(store);
+    let reopened = SqliteStore::open(&path).expect("reopen");
+    reopened
+        .job(JOB)
+        .await
+        .expect("readable")
+        .expect("present")
+        .failure
+}
+
+#[tokio::test]
+async fn no_recorded_failure_reads_back_as_none() {
+    assert_eq!(round_trip(None).await, None);
+}
+
+#[tokio::test]
+async fn a_recorded_failure_reads_back_whole() {
+    let failure = RecordedFailure {
+        message: Message::cut("example.com asked for a sign-in"),
+        detail: Some(FailureDetail::SignInNeeded),
+        challenge: Some(AuthChallenge {
+            origin: OriginText::cut("https://example.com"),
+            schemes: vec![AuthScheme::Basic],
+            realm: Some("files".to_owned()),
+        }),
+    };
+
+    assert_eq!(round_trip(Some(failure.clone())).await, Some(failure));
+}
+
+#[tokio::test]
+async fn a_row_with_no_message_but_a_stray_detail_reads_with_no_failure() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    let failed = JobRecord {
+        failure: Some(RecordedFailure {
+            detail: Some(FailureDetail::CredentialsUnavailable),
+            ..RecordedFailure::said(Message::cut("the credential store could not be reached"))
+        }),
+        ..support::job(JOB, QUEUE)
+    };
+    support::filled(&store, &[QUEUE], &[failed]).await;
+    let connection = Connection::open(&path).expect("raw open");
+    connection
+        .execute(
+            "UPDATE jobs SET error_message = NULL WHERE id = ?1",
+            [JOB.to_string()],
+        )
+        .expect("leave the detail stray");
+
+    let read = store.job(JOB).await.expect("readable").expect("present");
+
+    assert_eq!(read.failure, None);
+}

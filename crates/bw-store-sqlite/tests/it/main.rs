@@ -23,6 +23,7 @@ mod lossy_paths;
 mod plugin_migration;
 mod plugins;
 mod purge;
+mod recorded_failure;
 mod schema_history;
 mod scrub_mark;
 mod search_agreement;

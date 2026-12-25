@@ -85,7 +85,7 @@ fn unreadable(job: &JobRecord) -> bool {
             ..
         })
     );
-    is_storage && job.error_detail == Some(FailureDetail::CredentialsUnreadable)
+    is_storage && job.failure_detail() == Some(FailureDetail::CredentialsUnreadable)
 }
 
 /// The data folder's only key and its id, read from the keychain as a
@@ -136,7 +136,7 @@ async fn a_row_copied_onto_another_job_does_not_open_there() {
 
     assert!(unreadable(&job), "{job:?}");
     let first = fixture.wait_for_state(first, State::Active).await;
-    assert_eq!(first.error_detail, None, "its own row still opens");
+    assert_eq!(first.failure_detail(), None, "its own row still opens");
 }
 
 #[tokio::test(start_paused = true)]
@@ -183,7 +183,7 @@ async fn a_row_in_a_newer_format_says_so() {
     let (_, job) = run_after_restart(fixture, id).await;
 
     assert!(unreadable(&job), "{job:?}");
-    let message = job.error_message.expect("a message");
+    let message = job.failure.expect("a failure").message;
     assert!(message.contains("a newer Bitwire saved it"), "{message}");
 }
 
@@ -246,7 +246,7 @@ async fn a_row_opens_only_under_the_revision_its_job_stores() {
     let (fixture, job) = run_after_restart(fixture, stale).await;
     assert!(unreadable(&job), "{job:?}");
     let job = fixture.wait_for_state(resealed, State::Active).await;
-    assert_eq!(job.error_detail, None);
+    assert_eq!(job.failure_detail(), None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -262,7 +262,7 @@ async fn a_pause_ends_an_attempt_that_waits_on_the_keychain() {
     let paused = fixture
         .wait_for(id, |job| matches!(job.state, State::Paused { .. }))
         .await;
-    assert_eq!(paused.error_detail, None);
+    assert_eq!(paused.failure_detail(), None);
     let stopped = within(fixture.engine.stop()).await;
     assert!(stopped.is_some(), "the attempt still waits on the keychain");
     assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");

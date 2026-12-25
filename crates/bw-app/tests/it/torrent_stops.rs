@@ -288,7 +288,7 @@ async fn a_selected_file_with_no_place_fails_the_job_and_writes_nowhere() {
     fixture.engine.resume_queue(queue).await.expect("queue runs");
     let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
 
-    let message = failed.error_message.unwrap_or_default();
+    let message = failed.failure_message().cloned().unwrap_or_default();
     assert!(message.contains("file 1 has no place"), "{message}");
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
 }

@@ -3,11 +3,10 @@
 
 use std::time::Duration;
 
-use bw_core::bounded::Message;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
 use bw_core::log::{LogEvent, LoggedMessage};
-use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
+use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort, RecordedFailure};
 use tokio::sync::watch;
 
 use crate::engine::Shared;
@@ -114,11 +113,7 @@ pub(crate) async fn record_failure(
     let change = Change {
         event: Event::Fatal(failure.kind),
         command: "job actor",
-        edit: |job: &mut JobRecord| {
-            job.error_message = Some(Message::cut(failure.message));
-            job.error_detail = failure.detail;
-            job.error_challenge = failure.challenge.map(|challenge| *challenge);
-        },
+        edit: |job: &mut JobRecord| job.failure = Some(RecordedFailure::of(failure)),
         extra: Vec::new(),
         notes: vec![failed],
     };

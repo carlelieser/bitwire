@@ -72,11 +72,10 @@ impl JobErrorView {
         Some(Self {
             kind: kind.name().to_owned(),
             message: job
-                .error_message
-                .as_ref()
+                .failure_message()
                 .map(|message| shown.given(JobText::ErrorMessage, message)),
-            detail: job.error_detail,
-            challenge: job.error_challenge.clone().inspect(|challenge| {
+            detail: job.failure_detail(),
+            challenge: job.failure_challenge().cloned().inspect(|challenge| {
                 shown.given(JobText::Origin, &challenge.origin);
             }),
         })
