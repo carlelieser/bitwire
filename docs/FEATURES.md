@@ -4128,7 +4128,8 @@ CLI never has a list of limits of its own.
   `"sources"`, and `"policy"` when the machine has one; no `limits.download`
   when there is no speed limit), and `reset` the `SettingsView` that
   `settings.reset` returns; both validate against those methods' result
-  schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
+  schemas in `api/bitwire-rpc.json`. Against an engine from an earlier
+  build, the document is that engine's reply as sent. No RPC result holds one setting, so
   `get` and `set` print the CLI's own document, `{"key", "value",
   "source"}`: `value` as the key's value in `SettingsView`, `null` for no
   speed limit, and `source` a `SettingSource` (`api/cli/config-entry.json`).
