@@ -11,6 +11,7 @@ import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
+import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
@@ -204,6 +205,7 @@ export const SCENARIOS = {
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
+  ...proxyRefusalScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

@@ -20,6 +20,8 @@ export interface Problem {
 export interface ProblemFacts {
   /** The managed policy sets `proxy.mode`. */
   isProxyModeByPolicy?: boolean;
+  /** `proxy.mode` is manual now. */
+  isProxyManual?: boolean | undefined;
 }
 
 const RETRY = { label: "Retry", does: "retry" } as const;
@@ -127,6 +129,12 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
+/** A 403 on an `http` link while the proxy mode is manual (P-107): Bitwire can't yet tell the proxy's refusal from the site's (#390). The engine's message names the status. */
+function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView, "input">>, facts: ProblemFacts): boolean {
+  const isForbidden = job.error?.kind === "link_expired" && /\banswered 403\b/.test(job.error.message ?? "");
+  return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
+}
+
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
 export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
@@ -150,6 +158,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
     return proxyNotSet(facts);
   }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
+  if (worded !== undefined && isProxyRefusalLikely(job, facts)) {
+    return { ...worded, text: `${worded.text} ${message("detail-proxy-may-refuse")}` };
+  }
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
 

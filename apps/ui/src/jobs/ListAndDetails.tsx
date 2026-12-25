@@ -3,7 +3,7 @@ import { type Accessor, createComputed, createEffect, createSignal, type JSX, on
 import { DetailPane } from "../detail/DetailPane";
 import { type ColumnState, createColumnState } from "./columnState";
 import { createLayout } from "../detail/layout";
-import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineApi, ProxyMode } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
 import { type JobAction, menuGroups, openOnEnter, queueChoices, sizeLimit } from "./actions";
 import { showOverCap } from "./byId";
@@ -33,6 +33,7 @@ interface ListAndDetailsProps {
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   /** Opens the settings window at `section`. */
   onOpenSettings?: (section: string) => void;
+  proxyMode?: Accessor<ProxyMode | undefined> | undefined;
   reorder: RowMoves;
   chosen: SelectedJobs;
   /** The query whose results the list shows, empty for the whole list; a new one starts with nothing selected and the list at its top. */
@@ -92,6 +93,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           sizeBase={props.sizeBase}
           onAction={props.onAction}
           onOpenSettings={props.onOpenSettings}
+          proxyMode={props.proxyMode}
           onMenu={state.openMenu}
           hasMenu={state.hasMenu()}
           isDimmed={props.isDimmed()}

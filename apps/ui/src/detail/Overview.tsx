@@ -1,9 +1,9 @@
 // The Overview tab: what's wrong, how far it is, and where it goes.
 
-import { createEffect, createResource, createSignal, onCleanup, Show } from "solid-js";
+import { type Accessor, createEffect, createResource, createSignal, onCleanup, Show } from "solid-js";
 
 import { InlineAlert, ProgressBar } from "../components";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi, JobView, ProxyMode } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
 import { shownProgress } from "../jobs/progress";
@@ -34,6 +34,8 @@ export interface OverviewProps {
   onReveal: () => void;
   /** Opens the settings window at `section`. */
   onOpenSettings?: (section: string) => void;
+  /** The engine's `proxy.mode` now; `undefined` until it is read. */
+  proxyMode?: Accessor<ProxyMode | undefined> | undefined;
 }
 
 export function Overview(props: OverviewProps) {
@@ -43,7 +45,7 @@ export function Overview(props: OverviewProps) {
       <PluginPauseAlert
         job={job()}
         isDisabled={props.isDisabled}
-        fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} onOpenSettings={props.onOpenSettings} />}
+        fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} onOpenSettings={props.onOpenSettings} proxyMode={props.proxyMode} />}
       />
       <Show when={isReplacing(job())}>
         <InlineAlert severity="info">{REPLACES}</InlineAlert>
@@ -68,6 +70,7 @@ interface ProblemAlertProps {
   isDisabled: boolean;
   onCommand: (command: Command) => void;
   onOpenSettings?: (section: string) => void;
+  proxyMode?: Accessor<ProxyMode | undefined> | undefined;
 }
 
 /** Whether the policy sets `proxy.mode`, read for a job that would use a manual proxy with no host or port (P-130); a failed read is taken as no. */
@@ -84,7 +87,7 @@ function ProblemAlert(props: ProblemAlertProps) {
   const [savedFor, setSavedFor] = createSignal<string>();
   createEffect(() => props.job.state !== "failed" && setSavedFor(undefined));
   const isProxyModeByPolicy = createProxyModeByPolicy(props);
-  const shown = () => (savedFor() === props.job.id ? SIGN_IN_SAVED : problem(props.job, props.sizeBase, { isProxyModeByPolicy: isProxyModeByPolicy() }));
+  const shown = () => (savedFor() === props.job.id ? SIGN_IN_SAVED : problem(props.job, props.sizeBase, { isProxyModeByPolicy: isProxyModeByPolicy(), isProxyManual: props.proxyMode?.() === "manual" }));
   const closeSignIn = (isSaved: boolean) => {
     setSigningIn(false);
     setSavedFor(isSaved ? props.job.id : undefined);

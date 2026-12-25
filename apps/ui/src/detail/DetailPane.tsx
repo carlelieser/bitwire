@@ -6,7 +6,7 @@ import { type Accessor, Match, Show, Switch } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import { InlineAlert, type MenuAnchor, Tabs } from "../components";
-import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineApi, ProxyMode } from "../engine/rpc.gen";
 import { type JobAction, queueChoices } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
 import { type SizeBase, splitName, viewState } from "../jobs/format";
@@ -39,6 +39,7 @@ export interface DetailPaneProps {
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   /** Opens the settings window at `section`. */
   onOpenSettings?: (section: string) => void;
+  proxyMode?: Accessor<ProxyMode | undefined> | undefined;
   /** The engine is away: engine actions show disabled. */
   isDimmed: boolean;
   /** Whether the ⋯ menu has anything to list. */
@@ -90,6 +91,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
       onCommand={run}
       onReveal={() => props.pane.onAction("reveal", [job().id])}
       onOpenSettings={props.pane.onOpenSettings}
+      proxyMode={props.pane.proxyMode}
     />
   );
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
