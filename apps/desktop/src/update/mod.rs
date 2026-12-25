@@ -5,11 +5,12 @@
 pub mod progress;
 pub mod release;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bw_core::api::settings::UpdateChannel;
+use bw_private::CheckedFolder;
 use progress::Progress;
 use release::Package;
 use serde::Serialize;
@@ -126,12 +127,16 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 /// in `data_dir`, then starts the app again. Returns when there was none,
 /// or it failed. The engine must have no session with this app; it is
 /// stopped first, so its files can change and its jobs resume from their
-/// checkpoints.
+/// checkpoints. In a data folder that is not there yet, or does not pass
+/// the shell's own check, nothing is read or removed (A-160 S-1).
 pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
-    let folder = folder_in(data_dir);
-    let package = Package::restore(app, &folder);
+    let Ok(data) = CheckedFolder::open(data_dir) else {
+        return Ok(());
+    };
+    let package = Package::restore(app, &data);
     // One try only: a package that fails must not do so on every start.
-    release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+    release::discard(&data).map_err(|error| cannot_keep(&error))?;
+    drop(data);
     let Some(package) = package else { return Ok(()) };
     let installed = install(package, data_dir).await;
     if let Err(cause) = installed {
@@ -176,16 +181,19 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
 /// returns its version.
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
     let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
-    let folder = folder_in(&data_dir);
+    // Nothing is read or removed in a data folder that does not pass the
+    // shell's own check (A-160 S-1).
+    let data = CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
     let Some(update) = release::find(app, channel).await? else {
         // A kept one was withdrawn, or is from the other channel.
-        release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+        release::discard(&data).map_err(|error| cannot_keep(&error))?;
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &folder).is_some_and(|kept| kept.version() == version) {
+    if Package::restore(app, &data).is_some_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
+    drop(data);
     downloading(
         app,
         &version,
@@ -210,10 +218,6 @@ fn downloading(app: &AppHandle, version: &str, progress: Progress) {
             total,
         },
     );
-}
-
-fn folder_in(data_dir: &Path) -> PathBuf {
-    data_dir.join(release::FOLDER)
 }
 
 fn cannot_keep(error: &std::io::Error) -> String {

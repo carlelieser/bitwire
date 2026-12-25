@@ -5,10 +5,11 @@ use bitwire_desktop::update::progress::Progress;
 use bitwire_desktop::update::release::{self, Package};
 use bitwire_desktop::update::{Check, is_due};
 use bw_core::api::settings::UpdateChannel::{self, Beta, Stable};
+use bw_private::CheckedFolder;
 use tauri::App;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
-fn app(updater: serde_json::Value) -> App<MockRuntime> {
+pub(crate) fn app(updater: serde_json::Value) -> App<MockRuntime> {
     app_at("1.0.0", updater)
 }
 
@@ -22,7 +23,7 @@ fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
         .expect("app")
 }
 
-fn signed(version: &str) -> Release<'_> {
+pub(crate) fn signed(version: &str) -> Release<'_> {
     Release {
         version,
         signed_as: Some(version),
@@ -35,7 +36,7 @@ async fn offered(app: &App<MockRuntime>, channel: UpdateChannel) -> Option<Strin
     update.map(|update| update.version)
 }
 
-async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
+pub(crate) async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
     let update = release::find(app.handle(), Stable).await.expect("check");
     release::download(update.expect("an update"), |_| ()).await
 }
@@ -155,12 +156,12 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     server.publish("stable", &signed("1.1.0"));
     let first = app(server.config());
     let folder = tempfile::tempdir().expect("folder");
-    let kept = folder.path().join("updates");
 
     let package = downloaded(&first).await.expect("download");
     package.save(folder.path()).expect("save");
 
     let next = app(server.config());
+    let kept = CheckedFolder::open(folder.path()).expect("a checked data folder");
     let restored = Package::restore(next.handle(), &kept).expect("restore");
     assert_eq!(restored.version(), "1.1.0");
     let updated = app_at("1.1.0", server.config());
@@ -210,12 +211,12 @@ async fn a_kept_package_that_changed_on_disk_is_not_used() {
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
     let folder = tempfile::tempdir().expect("folder");
-    let kept = folder.path().join("updates");
     let package = downloaded(&app).await.expect("download");
     package.save(folder.path()).expect("save");
 
-    std::fs::write(kept.join("package"), b"something else").expect("tamper");
+    std::fs::write(folder.path().join("updates/package"), b"something else").expect("tamper");
 
+    let kept = CheckedFolder::open(folder.path()).expect("a checked data folder");
     assert!(Package::restore(app.handle(), &kept).is_none());
 }
 

@@ -2,7 +2,7 @@
 //! keeping it until it is installed. Every package must carry a signature by
 //! the project's key that names its version (ARCHITECTURE §15 "Updates").
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::time::Duration;
 
@@ -74,18 +74,22 @@ impl Package {
     /// yet, or does not pass, nothing is kept.
     pub fn save(&self, data_dir: &Path) -> std::io::Result<()> {
         let data = CheckedFolder::open(data_dir)?;
-        discard(&data_dir.join(FOLDER))?;
+        discard(&data)?;
         let folder = data.folder(FOLDER)?;
         write_new(&folder, PACKAGE_FILE, &self.bytes)?;
         write_new(&folder, RELEASE_FILE, self.update.raw_json.to_string().as_bytes())
     }
 
-    /// The package kept in `folder`; `None` when there is none, or it is
-    /// damaged, or it is no newer than this app.
-    pub fn restore<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> Option<Self> {
-        let release = std::fs::read(folder.join(RELEASE_FILE)).ok()?;
+    /// The package kept in [`FOLDER`] of the data folder the shell checked,
+    /// `data`, read only through it: `None` when there is none, or it is
+    /// damaged, or no newer than this app, or a file in it is not a file of
+    /// the user's, a link, a pipe or a device included, which is never
+    /// read (A-160 S-1).
+    pub fn restore<R: Runtime>(app: &AppHandle<R>, data: &CheckedFolder) -> Option<Self> {
+        let folder = data.open_folder(FOLDER).ok()?;
+        let release = folder.read(RELEASE_FILE).ok()?;
         let release = serde_json::from_slice(&release).ok()?;
-        let bytes = std::fs::read(folder.join(PACKAGE_FILE)).ok()?;
+        let bytes = folder.read(PACKAGE_FILE).ok()?;
         // Any channel will do: a kept release is not looked up again.
         let updater = updater(app, UpdateChannel::Stable).ok()?;
         let update = updater.restore_update(release).ok()??;
@@ -106,12 +110,24 @@ fn write_new(folder: &CheckedFolder, name: &str, bytes: &[u8]) -> std::io::Resul
     folder.create_new(name)?.write_all(bytes)
 }
 
-/// Removes the package kept in `folder`, if any.
-pub fn discard(folder: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+/// Removes the package kept in the data folder the shell checked, `data`,
+/// if any, only through it: its two files, then [`FOLDER`] itself. Nothing
+/// but a file or folder of the user's is removed, and no link is followed;
+/// anything else there is refused and left (A-160 S-1).
+pub fn discard(data: &CheckedFolder) -> std::io::Result<()> {
+    let folder = match data.open_folder(FOLDER) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        opened => opened?,
+    };
+    for name in [RELEASE_FILE, PACKAGE_FILE] {
+        match folder.remove_file(name) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
+    // Let go first: on Windows the folder is held so nobody removes it.
+    drop(folder);
+    data.remove_dir(FOLDER)
 }
 
 fn config<R: Runtime>(app: &AppHandle<R>) -> &Value {
