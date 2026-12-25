@@ -9,6 +9,7 @@ mod clipboard;
 #[path = "../stop/clock.rs"]
 mod clock;
 mod crash_keeping;
+mod hidden_start;
 mod invalid_settings;
 mod job_file;
 mod job_inputs;
@@ -16,6 +17,7 @@ mod left_over;
 mod link;
 mod link_pace;
 mod link_start;
+mod login_item;
 mod notify;
 mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]

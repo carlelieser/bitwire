@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Removes the login item the shell writes when the person turns it on
+  (ARCHITECTURE §10.1): the current user's Run value, named for the product.
+  An upgrade removes the old version first and keeps it. The key and name
+  must match bw-integrate's RUN_KEY and productName, which
+  tests/it/login_item.rs checks.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="BitwireLocalData">
+      <Component Id="LoginItemCleanup" Guid="{D12A9748-7D2B-4BA9-9F4B-F5EAEA87AB65}">
+        <RegistryValue Root="HKCU" Key="Software\carlelieser\Bitwire" Name="LoginItemCleanup" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <SetProperty Id="RemoveLoginItem" Sequence="execute" Before="RemoveLoginItem" Value="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;Bitwire&quot; /f" />
+    <!-- As the user, for the user's HKCU; a value already gone fails reg.exe and is ignored. -->
+    <CustomAction Id="RemoveLoginItem" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveLoginItem" Before="RemoveRegistryValues">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

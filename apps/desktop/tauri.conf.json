@@ -18,6 +18,7 @@
         "height": 760,
         "minWidth": 800,
         "minHeight": 500,
+        "visible": false,
         "dragDropEnabled": false
       }
     ],
@@ -50,8 +51,8 @@
     "windows": {
       "nsis": { "installerHooks": "windows/hooks.nsh" },
       "wix": {
-        "fragmentPaths": ["windows/notifications.wxs"],
-        "componentRefs": ["NotificationRegistration"]
+        "fragmentPaths": ["windows/notifications.wxs", "windows/login_item.wxs"],
+        "componentRefs": ["NotificationRegistration", "LoginItemCleanup"]
       }
     }
   }
