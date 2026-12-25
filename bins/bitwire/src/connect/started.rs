@@ -75,7 +75,11 @@ impl Failure {
             return Self::unreachable(sentence);
         }
         let reason = match marked {
-            Some(refused) => format!("{}: {}", meaning(refusal), in_full(&refused.reason, data, at.config())),
+            Some(refused) => format!(
+                "{}: {}",
+                meaning(refusal),
+                in_full(&refused.reason, data, at.config())
+            ),
             None => format!("{} ({})", meaning(refusal), status(exited.code)),
         };
         let failure = Self::unreachable(format!("the engine didn't start: {reason}"));

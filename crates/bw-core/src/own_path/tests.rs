@@ -248,7 +248,10 @@ fn a_line_with_no_path_names_each_folder_by_its_role_and_a_client_fills_it_in() 
     assert_eq!(full(&lines[1]), data.join("bitwire.db").display().to_string());
     assert_eq!(
         full(&format!("invalid settings: {}: line 2", lines[2])),
-        format!("invalid settings: {}: line 2", config.join("config.toml").display())
+        format!(
+            "invalid settings: {}: line 2",
+            config.join("config.toml").display()
+        )
     );
     assert_eq!(
         full(&lines[3]),
@@ -260,7 +263,11 @@ fn a_line_with_no_path_names_each_folder_by_its_role_and_a_client_fills_it_in() 
 fn a_config_folder_that_is_the_data_folder_is_named_as_the_data_folder() {
     let (_home, roots) = in_temp_home();
 
-    let unnamed = roots.config().join(paths::CONFIG_FILE).shown(Form::Unnamed).to_string();
+    let unnamed = roots
+        .config()
+        .join(paths::CONFIG_FILE)
+        .shown(Form::Unnamed)
+        .to_string();
 
     assert_eq!(unnamed, "config.toml in the data folder");
 }

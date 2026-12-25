@@ -159,7 +159,10 @@ async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted
     }
     let marked = refused.line();
     assert!(!marked.contains(SENTINEL), "the file is quoted: {marked}");
-    assert!(marked.contains(&format!("{BY_FOLDER}: line 2, column ")), "{marked}");
+    assert!(
+        marked.contains(&format!("{BY_FOLDER}: line 2, column ")),
+        "{marked}"
+    );
     assert_eq!(refused.kind, Some(Refusal::InvalidConfigFile));
 }
 

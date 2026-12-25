@@ -198,7 +198,8 @@ mod tests {
     /// file in the folder this shell asked for.
     #[test]
     fn a_config_file_named_by_its_folder_is_named_in_the_folder_this_shell_asked_for() {
-        let written = "config.toml in the config folder: line 2, column 1: connections.per_job must be at most 16";
+        let written =
+            "config.toml in the config folder: line 2, column 1: connections.per_job must be at most 16";
 
         let failure = refusal(&refused(Refusal::InvalidConfigFile, written), &folders());
 
@@ -206,7 +207,9 @@ mod tests {
             failure.cause,
             format!(
                 "Your settings are invalid: {}: line 2, column 1: connections.per_job must be at most 16",
-                PathBuf::from("/home/me/.config/bitwire").join("config.toml").display()
+                PathBuf::from("/home/me/.config/bitwire")
+                    .join("config.toml")
+                    .display()
             )
         );
     }

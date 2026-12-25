@@ -83,7 +83,10 @@ fn the_user_is_trusted_as_the_system_writes_them() {
         !lets_others_write_list(built, &trusted),
         "the built-in Administrator's own entry, written `LA`"
     );
-    assert!(lets_others_write_list("D:P(A;OICI;FA;;;LG)", &trusted), "the guest");
+    assert!(
+        lets_others_write_list("D:P(A;OICI;FA;;;LG)", &trusted),
+        "the guest"
+    );
     assert!(
         !lets_others_write_list(&format!("D:P(A;OICI;FA;;;{ADMINISTRATOR})"), &trusted),
         "the user by SID"

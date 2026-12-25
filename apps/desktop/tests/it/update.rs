@@ -180,7 +180,10 @@ async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made()
 
     let saved = package.save(&data.join("updates"));
 
-    assert_eq!(saved.map_err(|error| error.kind()), Err(std::io::ErrorKind::NotFound));
+    assert_eq!(
+        saved.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::NotFound)
+    );
     assert!(!data.exists(), "the shell made the data folder");
 }
 

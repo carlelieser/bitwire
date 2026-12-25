@@ -78,7 +78,10 @@ fn the_users_own_private_group_is_no_one_else() {
     assert!(is_private_group(mine, ME, &private()));
     assert!(!lets_others_write_unix(mine, ME, &private()));
     assert!(is_safe_above(mine, ME, &private()), "kept above the data folder");
-    assert!(is_private_group(mine, ME, &as_member), "the user listed as its member");
+    assert!(
+        is_private_group(mine, ME, &as_member),
+        "the user listed as its member"
+    );
 }
 
 #[test]
@@ -141,8 +144,16 @@ fn a_lookup_that_fails_counts_as_another_group() {
 
 #[test]
 fn a_folder_anyone_may_write_in_lets_others_write_even_of_the_users_group() {
-    assert!(lets_others_write_unix(folder(ME, MY_GROUP, 0o40_777), ME, &private()));
-    assert!(lets_others_write_unix(folder(ME, MY_GROUP, 0o40_757), ME, &private()));
+    assert!(lets_others_write_unix(
+        folder(ME, MY_GROUP, 0o40_777),
+        ME,
+        &private()
+    ));
+    assert!(lets_others_write_unix(
+        folder(ME, MY_GROUP, 0o40_757),
+        ME,
+        &private()
+    ));
 }
 
 #[test]
@@ -163,8 +174,14 @@ fn a_group_writable_folder_above_is_refused() {
 #[test]
 fn a_sticky_folder_above_like_tmp_passes() {
     assert!(is_safe_above(folder(ROOT, 0, 0o41_777), ME, &private()));
-    assert!(is_safe_above(folder(ROOT, 0, 0o40_755), ME, &private()), "root's, closed");
-    assert!(is_safe_above(folder(ME, STAFF, 0o40_755), ME, &private()), "the user's, closed");
+    assert!(
+        is_safe_above(folder(ROOT, 0, 0o40_755), ME, &private()),
+        "root's, closed"
+    );
+    assert!(
+        is_safe_above(folder(ME, STAFF, 0o40_755), ME, &private()),
+        "the user's, closed"
+    );
     assert!(is_safe_above(folder(ME, STAFF, 0o40_700), ME, &private()));
 }
 

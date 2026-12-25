@@ -186,7 +186,14 @@ mod tests {
         let group = Native.group(root.gid).expect("its primary group");
 
         assert_eq!((root.name.as_str(), root.gid), ("root", 0));
-        assert_eq!(group.name, if cfg!(target_os = "macos") { "wheel" } else { "root" });
+        assert_eq!(
+            group.name,
+            if cfg!(target_os = "macos") {
+                "wheel"
+            } else {
+                "root"
+            }
+        );
     }
 
     #[test]
