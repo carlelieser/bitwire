@@ -208,7 +208,8 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if let Err(error) = add::open(app, &dropped, activation::Trigger::Dock) {
+            let dock = activation::Activation::by(activation::Trigger::Dock);
+            if let Err(error) = add::open(app, &dropped, &dock) {
                 eprintln!("bitwire: can't open the add dialog: {error}");
             }
         }

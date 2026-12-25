@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, Web
 use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
 use super::route::{Destination, MainWindow, Pending, destination};
-use crate::activation::{Activation, Trigger, bring_forward};
+use crate::activation::{Activation, bring_forward};
 use crate::window as main_window;
 
 /// The front end shows the add dialog in the window with this label.
@@ -23,28 +23,32 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
 }
 
 /// Opens the add dialog with `text` in it, where the main window's state says.
-pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
+pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, activation: &Activation) -> tauri::Result<()> {
     match destination(main_state(app)) {
-        Destination::Sheet => open_in_main(app, text, trigger),
+        Destination::Sheet => open_in_main(app, text, activation),
         Destination::Standalone => {
             app.state::<Pending>().push(Destination::Standalone, text);
-            open_standalone(app, trigger)
+            open_standalone(app, activation)
         }
     }
 }
 
 /// Brings the main window forward and gives the text to its dialog, whatever
 /// state the window was in.
-pub fn open_in_main<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
+pub fn open_in_main<R: Runtime>(
+    app: &AppHandle<R>,
+    text: &str,
+    activation: &Activation,
+) -> tauri::Result<()> {
     app.state::<Pending>().push(Destination::Sheet, text);
-    main_window::show(app, &Activation::by(trigger));
+    main_window::show(app, activation);
     app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
-fn open_standalone<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) -> tauri::Result<()> {
+fn open_standalone<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
-        bring_forward(&window, &Activation::by(trigger))?;
+        bring_forward(&window, activation)?;
         return app.emit_to(LABEL, ADD_DOWNLOAD, ());
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
