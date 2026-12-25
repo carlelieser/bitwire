@@ -1,7 +1,5 @@
-//! The WASI a plugin sees (PLUGINS §5 "WASI base"): no arguments, no
-//! environment, no stdin, no preopened directories, and no sockets or
-//! name lookups. Clocks read the engine's injected clock; stdout and
-//! stderr go to the plugin log through a bounded buffer.
+//! Nothing ambient: no arguments, environment, stdin, preopens, sockets or
+//! name lookups.
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -13,17 +11,13 @@ use tokio::io::AsyncWrite;
 use wasmtime_wasi::cli::AsyncStdoutStream;
 use wasmtime_wasi::{HostMonotonicClock, HostWallClock, WasiCtx, WasiCtxBuilder};
 
-/// Bytes of stdout and stderr kept between drains; more is dropped.
 pub const OUTPUT_BYTES: usize = 16 * 1024;
-/// The most bytes one `get-random-bytes` call may ask for; more traps.
 pub const MAX_RANDOM_BYTES: u64 = 64 * 1024;
 
-/// What the guest wrote to stdout and stderr since the last drain.
 #[derive(Clone, Debug, Default)]
 pub struct Output(Arc<Mutex<Vec<u8>>>);
 
 impl Output {
-    /// Takes what was written, leaving the buffer empty.
     pub fn drain(&self) -> Vec<u8> {
         std::mem::take(&mut *self.0.lock().expect("plugin output lock"))
     }
@@ -74,7 +68,6 @@ impl HostMonotonicClock for Monotonic {
     }
 }
 
-/// A WASI context with nothing ambient in it; `output` receives stdout and stderr.
 pub fn context(clock: &Arc<dyn ClockPort>, output: &Output) -> WasiCtx {
     let mut builder = WasiCtxBuilder::new();
     builder

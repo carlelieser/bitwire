@@ -1,7 +1,3 @@
-//! What a plugin's import calls cost the host (PLUGINS §5): the bytes one
-//! call may lift out of the guest, the bytes its host work handles, and
-//! the handles the component model holds for it, each bounded.
-
 use crate::support::guest::{DATA, Guest, RESULT, SCRATCH};
 use crate::support::host::{Harness, NOW, id, request};
 use crate::support::timing::backstop;
@@ -17,7 +13,6 @@ const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
 /// so valid UTF-8 however long the argument.
 const ZEROS: usize = 65_536;
 
-/// `resolve` growing its memory to three pages, then running `call`.
 fn calling(guest: Guest, call: &str) -> Guest {
     let body = format!("(drop (memory.grow (i32.const 2)))\n {call}\n i32.const {RESULT}");
     guest.body(RESOLVE, &body)
@@ -35,8 +30,6 @@ fn log_write(len: usize) -> Guest {
     calling(guest, &call)
 }
 
-/// `credentials.set` of a one-byte key and a value of `len` bytes, an
-/// import this host does not provide.
 fn credentials_set(len: usize) -> Guest {
     let guest = Guest::new();
     let set = guest.import("bitwire:plugin/credentials", "set");
@@ -66,7 +59,6 @@ async fn an_argument_past_the_bound_traps_before_the_host_copies_it() {
     assert!(is_lifting_refused(&long_secret), "{long_secret}");
 }
 
-/// Stores an empty value under each of `names`.
 async fn fill(harness: &Harness, names: impl IntoIterator<Item = String>) {
     for name in names {
         let entry = KvEntry {
@@ -82,8 +74,6 @@ async fn fill(harness: &Harness, names: impl IntoIterator<Item = String>) {
     }
 }
 
-/// `list-keys` of the empty prefix after the key at `after` (`None`
-/// when `after` is 0), `limit` keys at most, its answer at `SCRATCH`.
 fn list_keys(list: u32, after: u32, limit: u32) -> String {
     let is_after = u32::from(after != 0);
     format!(
@@ -142,8 +132,6 @@ async fn a_listing_pages_after_its_key_and_refuses_a_limit_of_none() {
     assert!(answer.is_ok(), "{:?}", answer.err());
 }
 
-/// A component whose own core module, as it starts, makes `count` handles
-/// of a resource the component defines.
 fn making_handles(count: usize) -> Vec<u8> {
     let base = Guest::new().build();
     let items = format!(

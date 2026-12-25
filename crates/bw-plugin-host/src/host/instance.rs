@@ -1,6 +1,3 @@
-//! A running instance of a resolver plugin: its own store, started with
-//! `lifecycle.init`, called through the guards of [`super::call`].
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,22 +13,16 @@ use super::state::{HostPorts, HostState, MAX_IMPORT_ARGUMENT_BYTES, MAX_RESOURCE
 use super::{Compiled, PluginHost, timeout};
 use crate::broker::{Broker, Grants};
 
-/// Lifecycle calls (PLUGINS §3.2): 10 s, at most 60 s.
 const LIFECYCLE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
-/// `lifecycle.shutdown` on disable or exit (PLUGINS §8).
 pub(crate) const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
-/// `lifecycle.on-uninstall` (PLUGINS §8).
 const UNINSTALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// `resolve` (PLUGINS §3.2): 10 s, at most 60 s.
 const RESOLVE_TIMEOUT: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(60));
 
-/// Who the instance runs as: the plugin, the user's grants, its settings.
 #[derive(Clone, Debug)]
 pub struct PluginSetup {
     pub id: PluginId,
     /// Shared with the plugin's other instances; a revoke reaches them all.
     pub grants: Grants,
-    /// The settings object passed to `lifecycle.init`, as JSON.
     pub settings: String,
 }
 
@@ -44,8 +35,6 @@ pub struct ResolverInstance {
 }
 
 impl ResolverInstance {
-    /// Instantiates the component and runs `lifecycle.init`; any fault or
-    /// refusal leaves no instance behind.
     pub async fn start(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Result<Self, Fault> {
         let store = Self::store(host, Self::sandbox(host, compiled, setup), host.ports().clone())?;
         let mut instance = Self::instantiate(host, compiled, store).await?;
@@ -53,13 +42,8 @@ impl ResolverInstance {
         Ok(instance)
     }
 
-    /// Instantiates the component as plugin `id` under every guard, calls
-    /// none of its exports, and drops it. Wasmtime checks the types of a
-    /// component's exports only when it is instantiated, so installing
-    /// checks a package this way before anything is stored. Instantiating
-    /// runs the core modules' start functions, so they run with nothing
-    /// granted, and what they log or count goes to a log and counters of
-    /// the check's own.
+    /// Wasmtime checks export types only at instantiation, so installing checks
+    /// a package this way, with nothing granted.
     pub async fn check(host: &PluginHost, compiled: &Compiled, id: &PluginId) -> Result<(), Fault> {
         let setup = PluginSetup {
             id: id.clone(),
@@ -75,7 +59,6 @@ impl ResolverInstance {
         Self::instantiate(host, compiled, store).await.map(drop)
     }
 
-    /// Instantiates the component into `store` under every guard.
     async fn instantiate(
         host: &PluginHost,
         compiled: &Compiled,
@@ -97,7 +80,6 @@ impl ResolverInstance {
         })
     }
 
-    /// Who an instance of `compiled` runs as under `setup`.
     fn sandbox(host: &PluginHost, compiled: &Compiled, setup: &PluginSetup) -> Sandbox {
         let manifest = compiled.manifest();
         Sandbox {
@@ -108,8 +90,6 @@ impl ResolverInstance {
         }
     }
 
-    /// A store for one instance on `ports`, with its limits and guards in
-    /// place.
     fn store(host: &PluginHost, sandbox: Sandbox, ports: HostPorts) -> Result<Store<HostState>, Fault> {
         let mut store = Store::new(host.engine(), HostState::new(sandbox, ports));
         store.limiter(|state| &mut state.limiter);
@@ -123,7 +103,6 @@ impl ResolverInstance {
         Ok(store)
     }
 
-    /// A trap while instantiating is the component's start failing.
     fn not_started(fault: Fault) -> Fault {
         match fault.kind {
             FaultKind::Trap => Fault::new(FaultKind::Instantiate, fault.message),
@@ -147,8 +126,6 @@ impl ResolverInstance {
         })
     }
 
-    /// Calls `resolver.resolve`. A plugin error is the plugin's answer; a
-    /// fault discards the instance.
     pub async fn resolve(
         &mut self,
         request: &ResolveRequest,
@@ -162,7 +139,6 @@ impl ResolverInstance {
         call::settle(&mut self.slot, outcome)
     }
 
-    /// Calls `lifecycle.shutdown` and drops the instance; 5 s, best effort.
     pub async fn shutdown(mut self) -> Result<(), Fault> {
         let store = call::prepare(&mut self.slot, "lifecycle", self.fuel)?;
         let call = self.bindings.bitwire_plugin_lifecycle().call_shutdown(store);
@@ -170,8 +146,7 @@ impl ResolverInstance {
         call::settle(&mut self.slot, outcome)
     }
 
-    /// Calls `lifecycle.on-uninstall`, grants still in force, and drops the
-    /// instance; 10 s, best effort.
+    /// Runs with the grants still in force.
     pub async fn uninstall(mut self) -> Result<(), Fault> {
         let store = call::prepare(&mut self.slot, "lifecycle", self.fuel)?;
         let call = self.bindings.bitwire_plugin_lifecycle().call_on_uninstall(store);
@@ -179,8 +154,6 @@ impl ResolverInstance {
         call::settle(&mut self.slot, outcome)
     }
 
-    /// Whether a fault, or a call dropped before it settled, discarded
-    /// the instance.
     pub fn is_discarded(&self) -> bool {
         !call::is_runnable(&self.slot)
     }

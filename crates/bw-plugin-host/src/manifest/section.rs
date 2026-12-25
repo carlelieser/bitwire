@@ -1,5 +1,5 @@
-//! Reads one TOML table key by key, remembering which keys were read, so
-//! a key the format does not define is refused by name.
+//! Remembers which keys were read, so a key the format does not define is
+//! refused by name.
 
 use std::cell::RefCell;
 
@@ -7,9 +7,7 @@ use toml::{Table, Value};
 
 use super::error::{ManifestError, ManifestErrorKind};
 
-/// The longest string value the manifest may hold.
 pub const MAX_STRING_BYTES: usize = 1024;
-/// The most items any list in the manifest may hold.
 pub const MAX_ITEMS: usize = 64;
 
 pub(crate) struct Section<'a> {
@@ -27,7 +25,6 @@ impl<'a> Section<'a> {
         }
     }
 
-    /// The path of `key` in this table, as errors name it.
     pub(crate) fn path_of(&self, key: &str) -> String {
         if self.path.is_empty() {
             return key.to_owned();
@@ -86,7 +83,6 @@ impl<'a> Section<'a> {
             .ok_or_else(|| self.error(ManifestErrorKind::WrongType, key, "must be an integer"))
     }
 
-    /// A list of strings, each checked for length; absent reads as empty.
     pub(crate) fn strings(&self, key: &str) -> Result<Vec<&'a str>, ManifestError> {
         let Some(value) = self.value(key) else {
             return Ok(Vec::new());
@@ -118,7 +114,6 @@ impl<'a> Section<'a> {
         Ok(Some(Section::new(self.path_of(key), table)))
     }
 
-    /// Refuses the first key that was never read.
     pub(crate) fn finish(self) -> Result<(), ManifestError> {
         let read = self.read.borrow();
         match self.table.keys().find(|key| !read.contains(&key.as_str())) {

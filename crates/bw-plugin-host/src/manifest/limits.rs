@@ -1,6 +1,3 @@
-//! The optional `[limits]` table: a plugin may lower or raise its limits,
-//! never past the host maximums (PLUGINS §3.2).
-
 use std::time::Duration;
 
 use bw_core::units::{parse_duration, parse_size};
@@ -8,17 +5,13 @@ use bw_core::units::{parse_duration, parse_size};
 use super::error::{ManifestError, ManifestErrorKind};
 use super::section::Section;
 
-/// Memory per instance when the manifest names none.
 pub const DEFAULT_MEMORY: u64 = 64 << 20;
-/// The most memory an instance may have.
 pub const MAX_MEMORY: u64 = 256 << 20;
-/// The longest any call may run: `post-processor.run`'s host maximum. Each
-/// call kind caps the manifest's timeout at its own maximum.
+/// Each call kind caps the manifest's timeout at its own maximum.
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Bytes of linear memory per instance.
     pub memory: u64,
     /// The timeout of every call, each capped at its kind's maximum; `None`
     /// uses each kind's default.

@@ -1,6 +1,3 @@
-//! How faults count against a plugin and turn it off, and what survives
-//! a damaged store (PLUGINS §5 "Faults", §8).
-
 use std::time::Duration;
 
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};
@@ -13,7 +10,6 @@ use bw_plugin_host::host::FaultKind;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
-/// Faults in 10 minutes that turn a plugin off (PLUGINS §5 "Faults").
 const CRASH_LOOP_FAULTS: usize = 5;
 
 async fn disabled(plugins: &Plugins) -> Option<DisabledReason> {
@@ -35,8 +31,6 @@ fn said(plugins: &Plugins, plugin: &PluginId) -> Vec<String> {
         .collect()
 }
 
-/// Installs a plugin whose `init` traps, then enables it until it has
-/// faulted `times` times in all, `gap` apart on the test's clock.
 async fn faulting(times: usize, gap: Duration) -> Plugins {
     let plugins = Plugins::new();
     let trapping = Guest::new().body(INIT, "unreachable").build();

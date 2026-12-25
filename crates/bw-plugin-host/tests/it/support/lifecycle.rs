@@ -1,6 +1,3 @@
-//! A plugin lifecycle over the testkit's fakes, installing packages from
-//! a temporary folder.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -31,13 +28,10 @@ impl Plugins {
         Self::over(Arc::new(MemoryState::default()))
     }
 
-    /// A lifecycle on `state`, as an engine restarting on the same store.
     pub fn over(state: Arc<MemoryState>) -> Self {
         Self::reading(state.clone(), state)
     }
 
-    /// A lifecycle reading its plugins through `port`, which `state`
-    /// stands behind.
     pub fn reading(port: Arc<dyn PluginStatePort>, state: Arc<MemoryState>) -> Self {
         let logs = Arc::new(PluginLogs::default());
         let clock = Arc::new(ManualClock::new(NOW));
@@ -59,7 +53,6 @@ impl Plugins {
         }
     }
 
-    /// Writes a package of `component` under `manifest` and answers its path.
     pub fn write(&self, manifest: &str, component: &[u8]) -> PathBuf {
         let archive = bwx(&[
             ("bitwire-plugin.toml", manifest.as_bytes()),
@@ -70,8 +63,6 @@ impl Plugins {
         path
     }
 
-    /// Inspects and installs `component` under the resolver manifest plus
-    /// `tail`, as a client does after the person approved the review.
     pub async fn install(
         &self,
         component: &[u8],
@@ -87,8 +78,6 @@ impl Plugins {
         self.lifecycle.install(install).await
     }
 
-    /// Stores `component` as plugin `id`, on, with the resolver manifest,
-    /// as an earlier engine left it: nothing runs until resumed.
     pub async fn stored(&self, id: &str, component: &[u8]) -> PluginRecord {
         let manifest = RESOLVER_MANIFEST.replace("dev.example.releases", id);
         let archive = bwx(&[
@@ -115,7 +104,6 @@ impl Plugins {
         record
     }
 
-    /// Stores `record` over the one of its id, its package kept.
     pub async fn restored(&self, record: PluginRecord) {
         self.state.put_plugin(record, None).await.expect("plugin stored");
     }

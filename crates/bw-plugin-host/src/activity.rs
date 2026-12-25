@@ -1,34 +1,24 @@
-//! What each plugin did since the engine started, for `plugin.logs`:
-//! calls, recent faults, and the most memory it held.
-
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use bw_core::plugin::PluginId;
 
-/// Faults count for this long (PLUGINS §7.5).
 pub const FAULT_WINDOW: Duration = Duration::from_secs(10 * 60);
-/// This many faults within [`FAULT_WINDOW`] turn a plugin off (PLUGINS §5
-/// "Faults"); no call reaches it again until it is enabled.
+/// No call reaches a plugin turned off this way until it is enabled.
 pub const CRASH_LOOP_FAULTS: u64 = 5;
-/// Fault times kept per plugin; older ones are forgotten.
 const FAULTS_KEPT: usize = 64;
 
-/// One finished call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallRecord {
     pub at: Instant,
-    /// Bytes of linear memory the instance holds.
     pub memory: u64,
     pub is_fault: bool,
 }
 
-/// A plugin's counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
     pub calls: u64,
-    /// Faults within [`FAULT_WINDOW`].
     pub faults: u64,
     pub peak_memory_bytes: u64,
 }
@@ -65,20 +55,15 @@ impl Activities {
         }
     }
 
-    /// Counts a fault at `at` of a call already counted, such as an `init`
-    /// that returned its refusal.
     pub fn fault(&self, plugin: &PluginId, at: Instant) {
         let mut by_plugin = self.by_plugin.lock().expect("plugin activity lock");
         by_plugin.entry(plugin.clone()).or_default().fault(at);
     }
 
-    /// Whether `plugin` faulted [`CRASH_LOOP_FAULTS`] times within
-    /// [`FAULT_WINDOW`] of `now`.
     pub fn is_crash_looping(&self, plugin: &PluginId, now: Instant) -> bool {
         self.summary(plugin, now).faults >= CRASH_LOOP_FAULTS
     }
 
-    /// Forgets `plugin`'s faults, as enabling it again does.
     pub fn forgive(&self, plugin: &PluginId) {
         let mut by_plugin = self.by_plugin.lock().expect("plugin activity lock");
         if let Some(activity) = by_plugin.get_mut(plugin) {

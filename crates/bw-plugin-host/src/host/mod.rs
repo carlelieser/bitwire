@@ -1,7 +1,3 @@
-//! The Wasmtime sandbox plugins run in (PLUGINS §5): one engine, a
-//! linker offering WASI and the `bitwire:plugin` imports, and a store per
-//! instance with its own limits.
-
 pub mod bindings;
 mod call;
 mod engine;
@@ -37,13 +33,12 @@ use crate::manifest::Manifest;
 use crate::package::Package;
 use crate::package::code::CodeSize;
 
-/// Fuel one call may burn, about a few seconds of CPU on a desktop core.
+/// About a few seconds of CPU on a desktop core.
 pub const DEFAULT_FUEL: u64 = 5_000_000_000;
-/// Fuel between the guest's yields to the engine besides its epoch
-/// yields, so a guest busy on fuel shares its thread fairly.
+/// Yields besides the epoch ones, so a guest busy on fuel shares its thread
+/// fairly.
 pub const DEFAULT_YIELD_INTERVAL: u64 = 100_000;
 
-/// What every call of every plugin is held to on the host's side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostConfig {
     pub fuel_per_call: u64,
@@ -59,13 +54,9 @@ impl Default for HostConfig {
     }
 }
 
-/// A package the host cannot run.
 #[derive(Debug)]
 pub enum LoadError {
-    /// The component does not compile for this engine.
     Compile(String),
-    /// It imports something the host does not offer, or exports too little
-    /// for its world.
     Link(String),
 }
 
@@ -80,7 +71,6 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// A component compiled and linked, ready to instantiate.
 #[derive(Clone)]
 pub struct Compiled {
     pre: ResolverPluginPre<HostState>,
@@ -115,16 +105,12 @@ impl PluginHost {
         })
     }
 
-    /// Whether the epoch ticker runs, which it does only while a call is
-    /// in flight.
     pub fn is_ticking(&self) -> bool {
         self.ticker.is_running()
     }
 
-    /// Compiles and links a package's component; slow, so callers run it
-    /// off the async threads. The component must target the resolver world.
-    /// Its code is held to the package's code limits here as well, so no
-    /// component reaches Cranelift past them however its package was made.
+    /// Slow, so callers run it off the async threads. The code limits are
+    /// checked here too, however the package was made.
     pub fn compile(&self, package: &Package) -> Result<Compiled, LoadError> {
         let size = CodeSize::of(&package.component).map_err(|error| LoadError::Compile(error.to_string()))?;
         size.check().map_err(|error| LoadError::Compile(error.reason))?;
@@ -159,15 +145,11 @@ impl PluginHost {
 }
 
 impl Drop for PluginHost {
-    /// Closes the epoch ticker: a later call is refused, and a call still
-    /// in flight on an instance of this host keeps its ticks until it ends.
     fn drop(&mut self) {
         self.ticker.close();
     }
 }
 
-/// The timeout of a call: the manifest's `[limits] timeout`, or the
-/// kind's default, capped at the kind's maximum (PLUGINS §3.2).
 pub fn timeout(manifest: &Manifest, default: Duration, maximum: Duration) -> Duration {
     manifest.limits.timeout.unwrap_or(default).min(maximum)
 }

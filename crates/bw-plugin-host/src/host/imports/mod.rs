@@ -1,7 +1,3 @@
-//! The host side of every `bitwire:plugin` import, and the linker that
-//! offers them with WASI. A component importing anything else does not
-//! instantiate.
-
 mod basic;
 mod kv;
 mod refused;
@@ -17,7 +13,6 @@ use super::bindings::bitwire::plugin::{
 use super::state::HostState;
 use crate::broker::{Denial, DenialKind};
 
-/// The WIT error for a refusal, naming the capability.
 fn denied(denial: Denial) -> HostError {
     let name = denial.capability.name().to_owned();
     match denial.kind {
@@ -30,7 +25,6 @@ fn this(state: &mut HostState) -> &mut HostState {
     state
 }
 
-/// A linker with WASI and every `bitwire:plugin` import.
 pub fn linker(engine: &wasmtime::Engine) -> wasmtime::Result<Linker<HostState>> {
     let mut linker = Linker::new(engine);
     wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;

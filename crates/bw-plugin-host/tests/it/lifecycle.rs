@@ -1,5 +1,3 @@
-//! Inspecting and installing sideloaded packages (PLUGINS §8, §9.2).
-
 use crate::support;
 
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};

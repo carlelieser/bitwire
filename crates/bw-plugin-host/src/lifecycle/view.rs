@@ -1,5 +1,4 @@
-//! What a client is shown of a plugin, every string the plugin chose
-//! bounded (PLUGINS §3.2, §7.5).
+//! Every string the plugin chose is bounded.
 
 use bw_core::api::plugin::text::{self, MAX_NAME_CHARS, MAX_SHORT_TEXT_CHARS, MAX_URL_CHARS};
 use bw_core::api::plugin::{
@@ -12,7 +11,6 @@ use bw_core::ports::PluginRecord;
 use crate::broker::PROVIDED;
 use crate::manifest::{EngineAccess, ExtensionSettings, Hosts, Manifest, Request, Scope};
 
-/// `manifest` as shown, its capabilities in `grants` granted.
 pub fn plugin(manifest: &Manifest, grants: &[Capability], status: PluginStatus) -> PluginView {
     let info = &manifest.plugin;
     PluginView {
@@ -46,8 +44,6 @@ pub fn plugin(manifest: &Manifest, grants: &[Capability], status: PluginStatus) 
     }
 }
 
-/// A stored plugin whose manifest no longer reads: faulted, named by its
-/// id, and described by why.
 pub fn unreadable(record: &PluginRecord, reason: &str) -> PluginView {
     PluginView {
         id: record.id.to_string(),
@@ -64,7 +60,6 @@ pub fn unreadable(record: &PluginRecord, reason: &str) -> PluginView {
     }
 }
 
-/// The package's extensions, by kind and name.
 pub fn extensions(manifest: &Manifest) -> Vec<ExtensionView> {
     manifest
         .extensions
@@ -97,7 +92,6 @@ fn capability(request: &Request, grants: &[Capability]) -> CapabilityView {
     }
 }
 
-/// The capability's risk, raised for its widest scopes (PLUGINS §4).
 pub(super) fn risk(request: &Request) -> Risk {
     match &request.scope {
         Scope::Network {

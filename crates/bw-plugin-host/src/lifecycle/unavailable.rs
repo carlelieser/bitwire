@@ -1,6 +1,5 @@
-//! The plugins of an engine whose plugin host could not be created: the
-//! engine still runs, with no plugin installed and none installable
-//! (ADR-0005: a plugin fault never takes the engine down).
+//! A plugin fault never takes the engine down, so an engine without a
+//! plugin host still runs.
 
 use std::path::PathBuf;
 
@@ -9,7 +8,6 @@ use bw_core::api::plugin::{PluginInspectResult, PluginLogsResult, PluginView};
 use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 
-/// Lists nothing and refuses every other call with why the host is missing.
 pub struct Unavailable {
     reason: String,
 }

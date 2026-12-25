@@ -1,5 +1,5 @@
-//! The zip forms of PLUGINS §3: one end record, the archive's last 22
-//! bytes, describing the one central directory the zip library reads too.
+//! A package has one end record, the archive's last 22 bytes, describing
+//! the one central directory the zip library reads too.
 
 use std::io::{Cursor, Write};
 
@@ -15,8 +15,6 @@ fn refusal(archive: &[u8]) -> PackageErrorKind {
     crate::support::read(archive).expect_err("refused").kind
 }
 
-/// A resolver package written by `write`, which may set comments or
-/// options on the writer before the files go in.
 fn written(write: impl FnOnce(&mut ZipWriter<Cursor<Vec<u8>>>), options: SimpleFileOptions) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     write(&mut zip);
@@ -106,7 +104,6 @@ fn zip64_sizes_on_an_entry_are_read() {
     crate::support::read(&large).expect("an entry's zip64 extra field is accepted");
 }
 
-/// The central record of `name` declaring `size` unpacked bytes.
 fn declare_size(mut archive: Vec<u8>, name: &[u8], size: u32) -> Vec<u8> {
     let at = (0..archive.len() - 46)
         .find(|at| archive[*at..].starts_with(b"PK\x01\x02") && archive[at + 46..].starts_with(name))

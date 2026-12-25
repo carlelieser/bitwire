@@ -1,12 +1,7 @@
-//! The Wasmtime configuration every plugin runs under (PLUGINS §5): each
-//! WebAssembly feature is set here on purpose, not left to the release's
-//! defaults. Threads, GC, exceptions and the component-model async
-//! features are not built into this crate's Wasmtime (its cargo
-//! features), so a module using them never compiles.
+//! Every feature is set explicitly, not left to the release's defaults.
 
 use wasmtime::Config;
 
-/// The largest native stack a guest may use; deeper recursion traps.
 pub const MAX_WASM_STACK: usize = 512 << 10;
 
 pub fn config() -> Config {
@@ -19,15 +14,11 @@ pub fn config() -> Config {
     config
 }
 
-/// What SDK-built components use.
 fn enabled(config: &mut Config) {
-    // Plugins are components.
     config.wasm_component_model(true);
-    // Rust and C toolchains emit these by default.
     config.wasm_multi_value(true);
     config.wasm_bulk_memory(true);
     config.wasm_extended_const(true);
-    // Vector code is common in hashing and parsing.
     config.wasm_simd(true);
     // Allowed with one result on every host, so a plugin cannot tell hosts apart.
     config.wasm_relaxed_simd(true);
@@ -49,7 +40,6 @@ fn disabled(config: &mut Config) {
     config.wasm_stack_switching(false);
     config.wasm_gc(false);
     config.wasm_shared_everything_threads(false);
-    // Component-model extensions beyond WASI 0.2's.
     config.wasm_component_model_error_context(false);
     config.wasm_component_model_gc(false);
     config.wasm_component_model_map(false);

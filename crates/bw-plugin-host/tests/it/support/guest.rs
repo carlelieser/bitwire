@@ -18,7 +18,6 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// Every export traps; `init` succeeds and allocation works.
     pub fn new() -> Self {
         let text = dummy_text(WORLD).replace("(memory (;0;) 0)", "(memory (;0;) 1)");
         let guest = Self {
@@ -37,7 +36,6 @@ impl Guest {
             .body("lifecycle@1.0.0-rc.1|init", &format!("i32.const {RESULT}"))
     }
 
-    /// The export whose name ends in `export` runs `body` in place of what it ran.
     pub fn body(mut self, export: &str, body: &str) -> Self {
         let index = self.export_index(export);
         let header = format!("(func (;{index};) ");
@@ -48,19 +46,16 @@ impl Guest {
         self
     }
 
-    /// `bytes` placed at `at`.
     pub fn data(mut self, at: u32, bytes: &str) -> Self {
         self.data.push((at, bytes.to_owned()));
         self
     }
 
-    /// `field` (a table, a memory, a function) added to the module.
     pub fn field(mut self, field: &str) -> Self {
         self.fields.push(field.to_owned());
         self
     }
 
-    /// The function index of the import `name` of `interface`.
     pub fn import(&self, interface: &str, name: &str) -> u32 {
         let pattern = format!("{interface}@");
         let line = self
@@ -110,12 +105,10 @@ fn index_in(line: &str, marker: &str) -> u32 {
     digits.parse().expect("function index")
 }
 
-/// A body that stores `value` as a byte at `at`.
 pub fn byte(at: u32, value: u32) -> String {
     format!("i32.const {at}\n i32.const {value}\n i32.store8\n")
 }
 
-/// A body that stores `value` as a 32-bit word at `at`.
 pub fn word(at: u32, value: u32) -> String {
     format!("i32.const {at}\n i32.const {value}\n i32.store\n")
 }

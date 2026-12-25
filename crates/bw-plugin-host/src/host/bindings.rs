@@ -1,6 +1,4 @@
-//! Host bindings generated from the checked-in `wit/` package, the one
-//! copy of the WIT; WASI comes from `wasmtime-wasi`, built from the same
-//! release.
+//! The checked-in `wit/` is the one copy of the WIT.
 
 wasmtime::component::bindgen!({
     path: "../../wit",

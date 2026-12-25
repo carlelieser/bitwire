@@ -1,7 +1,5 @@
-//! `bitwire:plugin/kv`: the plugin's own store, under `storage` (PLUGINS
-//! §3.2, §4). Keys, values and listings are checked against their limits
-//! before anything reaches the store; a listing is charged for each key at
-//! what its row counts against the quota.
+//! A listing is charged for each key at what its row counts against the
+//! quota.
 
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvEntry, KvKey, KvLimit, KvListing, KvSet, KvWrite, kv_row_bytes};

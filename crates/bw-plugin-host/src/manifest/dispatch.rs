@@ -1,7 +1,3 @@
-//! What a resolver is offered: URLs by `match`, probed MIME types by
-//! `mime`, local files and URL paths by `extensions`, magnet links by
-//! `magnet` (PLUGINS §3.1, ARCHITECTURE §6.6).
-
 use bw_core::locator::{Handles, Locator};
 use mime::Mime;
 
@@ -9,26 +5,21 @@ use super::error::{ManifestError, ManifestErrorKind};
 use super::glob::UrlGlob;
 use super::section::Section;
 
-/// The deepest nested resolution a resolver may ask for (PLUGINS §5.2).
 pub const MAX_RESOLVE_AGAIN_DEPTH: u8 = 3;
-/// The longest file extension, dot included.
 const MAX_FILE_EXTENSION_BYTES: usize = 17;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolverDispatch {
     pub matches: Vec<UrlGlob>,
     pub mimes: Vec<Mime>,
-    /// Lowercase, each with its leading dot, such as `.nzb`.
     pub file_extensions: Vec<String>,
     pub is_magnet: bool,
     pub resolve_again_depth: u8,
 }
 
 impl ResolverDispatch {
-    /// How strongly the resolver claims `locator`: `match` globs for a URL,
-    /// and `extensions` on its path; `extensions` for a local file;
-    /// `magnet = true` for a magnet link. Every claim but a glob that names
-    /// a host is `Scheme`, so a built-in for the same input wins.
+    /// Every claim but a glob that names a host is `Scheme`, so a built-in
+    /// for the same input wins.
     pub fn handles(&self, locator: &Locator) -> Handles {
         match locator {
             Locator::Url(url) => {

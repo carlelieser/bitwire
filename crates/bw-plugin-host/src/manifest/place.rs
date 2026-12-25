@@ -1,25 +1,17 @@
-//! The place a `url` settings field adds to a `network` or `sockets` grant,
-//! and whether a capability's scope already reaches it (PLUGINS §4
-//! "User-chosen hosts"; `grants` in `api/plugin-ui-cases.json`).
-
 use bw_core::plugin::Capability;
 use url::Url;
 
 use super::capability::{Hosts, Scope};
 use super::host::Host;
 
-/// A host, and for `sockets` the port, that a grant reaches.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub capability: Capability,
     pub host: Host,
-    /// `sockets` only: the address's port, or its scheme's.
     pub port: Option<u16>,
 }
 
 impl Place {
-    /// The place `address` adds to `capability`; `None` when it is no
-    /// address, has no host, names port 0, or for `sockets` has no port.
     pub fn of_address(capability: Capability, address: &str) -> Option<Self> {
         let url = Url::parse(address).ok()?;
         let host = Host::of_url(&url)?;
@@ -39,7 +31,6 @@ impl Place {
     }
 }
 
-/// The schemes that have a port without naming one.
 fn default_port(scheme: &str) -> Option<u16> {
     match scheme {
         "http" | "ws" => Some(80),
@@ -49,8 +40,7 @@ fn default_port(scheme: &str) -> Option<u16> {
 }
 
 impl Scope {
-    /// Whether the scope's own hosts reach `place`: `network = "*"` reaches
-    /// every network place, never a socket one.
+    /// `network = "*"` reaches every network place, never a socket one.
     pub fn reaches(&self, place: &Place) -> bool {
         match (self, place.capability) {
             (Self::Network { hosts, .. }, Capability::Network) => match hosts {

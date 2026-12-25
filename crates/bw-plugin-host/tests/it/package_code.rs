@@ -1,9 +1,5 @@
-//! The code limits a component is read against before it is validated or
-//! compiled (PLUGINS §3): each refuses with `code-too-large`, a component
-//! at every limit passes them, and the check comes before validation, so
-//! an oversized component costs no validator time. What is counted is
-//! measured on real component text: every core module's code, nested or
-//! not, its imports, and the component's canonical functions.
+//! The check comes before validation, so an oversized component costs no
+//! validator time. Counts are measured on real component text.
 
 use bw_plugin_host::package::code::{
     CodeSize, LOWER_WEIGHT, MAX_CODE_BYTES, MAX_FUNCTION_BYTES, MAX_FUNCTIONS, MAX_LOCALS, MAX_TOTAL_LOCALS,
@@ -59,8 +55,6 @@ fn code_at_every_limit_passes_and_one_past_any_is_refused() {
     }
 }
 
-/// A component whose one core module defines `functions` functions, the
-/// last of which declares `locals` locals.
 fn component(functions: u32, locals: u32) -> Vec<u8> {
     let mut module = String::from("(component (core module");
     for _ in 1..functions {
@@ -77,7 +71,6 @@ fn a_component_s_functions_and_locals_are_counted() {
     assert_eq!((size.functions, size.most_locals), (3, 5));
 }
 
-/// What reading `text` as a package refuses it with.
 fn read_refused(text: &str) -> PackageError {
     let wasm = wat::parse_str(text).expect("component text parses");
     let archive = bwx(&[
@@ -133,7 +126,6 @@ fn a_function_body_past_its_limit_is_refused() {
 
 #[test]
 fn core_imports_and_canonical_functions_count_as_functions() {
-    // Two core imports, one `canon lower` and one `canon resource.new`.
     let text = "(component (import \"f\" (func $f)) (type $r (resource (rep i32)))\n \
                 (core func $lowered (canon lower (func $f)))\n \
                 (core func $new (canon resource.new $r))\n \
@@ -147,7 +139,6 @@ fn core_imports_and_canonical_functions_count_as_functions() {
     assert_eq!(size.functions, 2 + LOWER_WEIGHT + 1);
 }
 
-/// A component of no core code that lowers one import `count` times.
 fn lowering(count: u32) -> String {
     let lowers = "(core func (canon lower (func $f))) ".repeat(count as usize);
     format!("(component (import \"f\" (func $f)) {lowers})")

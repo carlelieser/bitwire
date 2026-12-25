@@ -1,6 +1,3 @@
-//! Checks a package passes as it is read: who may claim an id, and the
-//! limits of single files (PLUGINS §3, §3.1).
-
 use bw_plugin_host::manifest::ManifestErrorKind;
 use bw_plugin_host::package::{MAX_ICON_BYTES, Origin, Package, PackageErrorKind, Target};
 

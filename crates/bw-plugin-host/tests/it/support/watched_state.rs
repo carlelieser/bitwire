@@ -1,10 +1,3 @@
-//! A plugin store over the testkit's memory store that a test can stop
-//! or damage: every `kv_get` held at a gate until the test opens it, one
-//! plugin's package held until the test lets it be read, or every
-//! package lost, as a damaged database would. It counts the packages it
-//! is asked for, and can hide a stored plugin from one lookup, as if that
-//! lookup ran before the plugin was stored.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -15,17 +8,12 @@ use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::{Notify, Semaphore};
 
-/// What the store stops or loses.
 #[derive(Clone, Debug, Default)]
 pub enum Hold {
-    /// Nothing: every call goes straight through.
     #[default]
     Nothing,
-    /// Every `kv_get` waits at the gate.
     KvReads,
-    /// The reading of this plugin's package waits.
     Package(PluginId),
-    /// No package is found.
     LostPackages,
 }
 
@@ -50,22 +38,18 @@ impl WatchedState {
         }
     }
 
-    /// Waits until a call is held.
     pub async fn reached(&self) {
         self.reached.notified().await;
     }
 
-    /// Lets one held call through.
     pub fn open(&self) {
         self.open.add_permits(1);
     }
 
-    /// How often `id`'s package has been asked for.
     pub fn reads(&self, id: &PluginId) -> usize {
         self.reads.lock().expect("reads").get(id).copied().unwrap_or(0)
     }
 
-    /// The next lookup of `id` finds nothing.
     pub fn hide_once(&self, id: PluginId) {
         *self.hidden.lock().expect("hidden") = Some(id);
     }

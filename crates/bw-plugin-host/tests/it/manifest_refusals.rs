@@ -1,5 +1,3 @@
-//! The typed refusal for each manifest defect (PLUGINS §3.1).
-
 use crate::support;
 
 use bw_plugin_host::manifest::{Manifest, ManifestErrorKind};
@@ -9,7 +7,6 @@ fn refusal(text: &str) -> (ManifestErrorKind, String) {
     (error.kind, error.path)
 }
 
-/// How a refusal case changes the plugin table.
 enum Edit {
     Whole(&'static str),
     Replace(&'static str, &'static str),

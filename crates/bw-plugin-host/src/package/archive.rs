@@ -1,7 +1,5 @@
-//! Unpacks a `.bwx` zip into memory, refusing anything outside the package
-//! layout (PLUGINS §3). Each entry's metadata is checked before it is
-//! inflated, and sizes are checked on the bytes actually inflated, never on
-//! what the archive claims.
+//! Each entry's metadata is checked before it is inflated, and sizes are
+//! checked on the bytes actually inflated, never on what the archive claims.
 
 use std::io::{Cursor, Read};
 
@@ -14,7 +12,6 @@ use super::error::{PackageError, PackageErrorKind};
 use super::{MAX_ICON_BYTES, MAX_UNPACKED_BYTES};
 use crate::manifest::MAX_MANIFEST_BYTES;
 
-/// Files a package may hold besides `locales/<lang>.ftl`.
 const FIXED_FILES: [&str; 6] = [
     super::MANIFEST,
     super::COMPONENT,
@@ -25,7 +22,6 @@ const FIXED_FILES: [&str; 6] = [
 ];
 /// The longest locale tag, as BCP 47 bounds a language tag.
 const MAX_LOCALE_BYTES: usize = 35;
-/// Files with a limit of their own, inflated no further than it.
 const FILE_LIMITS: [(&str, usize); 2] = [
     (super::MANIFEST, MAX_MANIFEST_BYTES),
     (super::ICON, MAX_ICON_BYTES),
@@ -33,7 +29,6 @@ const FILE_LIMITS: [(&str, usize); 2] = [
 
 type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
-/// One file of the package, by its path in the archive.
 pub(crate) struct Entry {
     pub path: String,
     pub bytes: Vec<u8>,
@@ -60,8 +55,7 @@ fn not_zip(error: ZipError) -> PackageError {
     PackageError::new(PackageErrorKind::NotZip, error.to_string())
 }
 
-/// The entry's path when it is a file of the layout; `None` for the
-/// `locales/` folder entry.
+/// `None` for the `locales/` folder entry.
 fn checked_path(zip: &mut Zip<'_>, index: usize) -> Result<Option<String>, PackageError> {
     let file = zip.by_index_raw(index).map_err(not_zip)?;
     let name = file.name().map_err(not_zip)?.into_owned();
@@ -91,7 +85,6 @@ fn checked_path(zip: &mut Zip<'_>, index: usize) -> Result<Option<String>, Packa
     Ok(Some(name))
 }
 
-/// Relative, with `/` separators and no empty, `.`, or `..` component.
 fn is_plain_path(name: &str) -> bool {
     let is_separated = !name.contains('\\') && !name.starts_with('/');
     let components = name.trim_end_matches('/').split('/');
@@ -114,8 +107,7 @@ fn is_locale(path: &str) -> bool {
     is_charset && (1..=MAX_LOCALE_BYTES).contains(&tag.len())
 }
 
-/// Reads at most the file's own limit, or `budget` when that is less, and
-/// one byte more to tell an overrun.
+/// Reads one byte past the limit to tell an overrun.
 fn inflate(file: ZipFile<'_, Cursor<&[u8]>>, path: &str, budget: usize) -> Result<Vec<u8>, PackageError> {
     let own = FILE_LIMITS
         .iter()

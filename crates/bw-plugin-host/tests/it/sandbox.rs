@@ -1,7 +1,5 @@
-//! The sandbox's limits (PLUGINS §3.2, §5): each fixture breaks one and
-//! the call ends in that fault, with the instance discarded. Timeouts run
-//! on a manual clock the test moves, and fuel is the host's own count, so
-//! nothing here waits on real time.
+//! Timeouts run on a manual clock the test moves, and fuel is the host's own
+//! count, so nothing here waits on real time.
 
 use std::time::Duration;
 
@@ -141,7 +139,6 @@ async fn a_call_out_of_fuel_faults() {
     assert_eq!(fault.kind, FaultKind::OutOfFuel);
 }
 
-/// A resolver that grows its memory by `pages` of 64 KiB once.
 fn growing(pages: u32) -> Vec<u8> {
     let grow = format!("(drop (memory.grow (i32.const {pages})))\n i32.const {RESULT}");
     Guest::new().body("resolver@1.0.0-rc.1|resolve", &grow).build()

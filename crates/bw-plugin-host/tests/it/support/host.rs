@@ -1,5 +1,3 @@
-//! A plugin host over the testkit's fakes, with a clock the test moves.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,11 +24,8 @@ pub struct Harness {
     pub clock: Arc<ManualClock>,
     pub state: Arc<MemoryState>,
     pub logs: Arc<PluginLogs>,
-    /// The store's gate, which every `kv.get` waits at.
     pub gate: Arc<WatchedState>,
-    /// The host's epoch ticker, moved only by the test.
     pub ticks: ManualTicker,
-    /// The host's record of each plugin's calls and faults.
     pub activity: Arc<Activities>,
 }
 
@@ -43,7 +38,6 @@ impl Harness {
         Self::built(config, false)
     }
 
-    /// A harness whose plugins' `kv.get` waits at [`Harness::gate`].
     pub fn gated() -> Self {
         Self::built(HostConfig::default(), true)
     }
@@ -76,7 +70,6 @@ impl Harness {
         }
     }
 
-    /// Whether `component` reads as a package and compiles, or why not.
     pub fn compile(&self, component: &[u8]) -> Result<(), String> {
         let archive = bwx(&[
             ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
@@ -89,8 +82,6 @@ impl Harness {
             .map_err(|error| error.to_string())
     }
 
-    /// Starts `component` under the resolver manifest plus `manifest_tail`,
-    /// with `grants`; the plugin is stored first, as installing does.
     pub async fn start(
         &self,
         component: &[u8],
@@ -101,7 +92,6 @@ impl Harness {
             .await
     }
 
-    /// [`Harness::start`] with grants the test keeps, to revoke one.
     pub async fn start_granted(
         &self,
         component: &[u8],

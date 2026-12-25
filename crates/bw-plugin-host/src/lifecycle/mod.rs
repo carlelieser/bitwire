@@ -1,8 +1,3 @@
-//! The plugins this engine runs (PLUGINS §8): sideloaded packages read,
-//! installed, started with `lifecycle.init`, stopped, regranted, and
-//! removed. Everything is stored through the [`PluginStatePort`]; running
-//! instances live here.
-
 mod change;
 mod read;
 mod running;
@@ -42,15 +37,12 @@ pub struct Lifecycle {
     /// Held by every call that changes a plugin, so two never interleave;
     /// never held while a package compiles.
     changing: Mutex<()>,
-    /// One package compiles at a time, whatever asked for it; the turn
-    /// is held by the compile itself, so dropping its caller frees it
-    /// only once the compile ends.
+    /// Held by the compile itself, so dropping its caller frees it only once
+    /// the compile ends.
     compiling: Arc<Semaphore>,
 }
 
 impl Lifecycle {
-    /// `engine` is this engine's version, which a package's `min-engine`
-    /// is checked against.
     pub fn new(host: PluginHost, engine: Version) -> Self {
         Self {
             host: Arc::new(host),
@@ -61,11 +53,8 @@ impl Lifecycle {
         }
     }
 
-    /// Starts every stored plugin that is on, as the engine does once it
-    /// serves. One that does not start (its package missing, its `init`
-    /// failing or running past its timeout) stays off with the reason in
-    /// its log and is listed as faulted; the rest still start. Only a
-    /// store that cannot list plugins is refused.
+    /// A plugin that fails to start stays off and is listed as faulted, so
+    /// the rest still start.
     pub async fn resume(&self) -> Result<Vec<PluginId>, PluginRefusal> {
         let mut started = Vec::new();
         for record in self.state().plugins().await.map_err(store)? {
@@ -82,9 +71,6 @@ impl Lifecycle {
         Ok(started)
     }
 
-    /// Calls every running plugin's `shutdown` at once and drops them all,
-    /// as the engine does when it exits: the calls together take at most
-    /// [`SHUTDOWN_TIMEOUT`] on the engine's clock (PLUGINS §8.1).
     pub async fn shutdown(&self) {
         let running = std::mem::take(&mut *self.running.lock().await);
         let stops = running.into_iter().map(|(id, running)| async move {
@@ -99,9 +85,6 @@ impl Lifecycle {
         }
     }
 
-    /// Starts a stored plugin at resume, compiling it before the change
-    /// lock is taken; one that something else changed meanwhile is left
-    /// as it now is.
     async fn resume_one(&self, record: PluginRecord) -> Result<PluginChange, PluginRefusal> {
         let loaded = self.load(&record).await?;
         let _changing = self.changing.lock().await;
@@ -189,10 +172,6 @@ impl PluginsPort for Lifecycle {
         Ok(())
     }
 
-    /// A running plugin restarts under its new grants: it is compiled
-    /// first, outside the change lock, and compiled again should it have
-    /// started meanwhile. A grant that will be refused is refused before
-    /// anything compiles, and checked again under the lock.
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal> {
         change::check_grantable(id, &self.record(id).await?, grant)?;
         loop {
@@ -235,7 +214,6 @@ impl PluginsPort for Lifecycle {
     }
 }
 
-/// Runs `stops` together until every one is done.
 async fn all<F: Future<Output = ()>>(stops: Vec<F>) {
     let mut stops: Vec<Pin<Box<F>>> = stops.into_iter().map(Box::pin).collect();
     std::future::poll_fn(|context| {
@@ -253,7 +231,6 @@ fn store(error: StateError) -> PluginRefusal {
     PluginRefusal::new(PluginRefusalKind::Store, error.to_string())
 }
 
-/// The manifest stored at install, which was valid then.
 fn stored_manifest(record: &PluginRecord) -> Result<Manifest, PluginRefusal> {
     Manifest::parse(&record.manifest).map_err(|error| {
         let reason = format!("the stored manifest no longer reads: {error}");

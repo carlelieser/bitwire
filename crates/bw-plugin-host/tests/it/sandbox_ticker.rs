@@ -1,7 +1,5 @@
-//! The host's epoch ticker (ADR-0005): a call it cannot guard is not made
-//! and keeps its instance, and once the host drops it ticks only until the
-//! last call in flight ends. The ticker is
-//! the test's own (`ManualTicker`), so nothing here waits on a thread.
+//! The ticker is the test's own (`ManualTicker`), so nothing here waits on a
+//! thread.
 
 use std::task::Poll;
 

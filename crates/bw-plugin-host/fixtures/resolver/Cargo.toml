@@ -1,5 +1,4 @@
-# A resolver plugin built by a real toolchain, for the plugin host's tests
-# (PLUGINS §12). Built for wasm32-wasip2 by the tests that need it, into
+# Built for wasm32-wasip2 by the tests that need it, into
 # target/plugin-fixture; kept out of the workspace, so the normal build
 # never compiles it.
 

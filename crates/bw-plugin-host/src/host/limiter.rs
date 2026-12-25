@@ -1,18 +1,15 @@
-//! Per-store resource limits (PLUGINS §3.2). A growth past a limit traps
-//! the guest at once and is remembered, so the fault names the limit.
+//! A growth past a limit traps the guest at once and is remembered, so the
+//! fault names the limit.
 
 use wasmtime::ResourceLimiter;
 
-/// Tables, instances, and memories a plugin component may create; a
-/// component built by the SDKs needs a handful of each.
+/// A component built by the SDKs needs a handful of each.
 const MAX_INSTANCES: usize = 64;
 const MAX_TABLES: usize = 64;
 const MAX_MEMORIES: usize = 16;
-/// Elements per table.
 const MAX_TABLE_ELEMENTS: usize = 1 << 20;
-/// Bytes one table element takes in Wasmtime 51: a function reference is
-/// a pointer (`vm::table`'s `Option<SendSyncPtr<VMFuncRef>>`), the widest
-/// kind this host's features allow.
+/// A function reference is a pointer in Wasmtime 51, the widest element
+/// this host's features allow.
 pub const TABLE_ELEMENT_BYTES: usize = size_of::<usize>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +18,6 @@ pub enum LimitKind {
     Table,
 }
 
-/// A guest grew past its limit; the call traps with this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitExceeded(pub LimitKind);
 
@@ -55,13 +51,11 @@ impl Limiter {
         }
     }
 
-    /// Bytes of linear memory the store holds; memory never shrinks, so
-    /// this is also the most it held.
+    /// Memory never shrinks, so this is also the most it held.
     pub fn used(&self) -> u64 {
         u64::try_from(self.memories).unwrap_or(u64::MAX)
     }
 
-    /// The limit a guest hit, if any.
     pub fn hit(&self) -> Option<LimitKind> {
         self.hit
     }

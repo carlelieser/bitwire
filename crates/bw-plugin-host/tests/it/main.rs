@@ -1,6 +1,3 @@
-//! The integration tests: one test binary for the crate, one module per
-//! file (CONTRIBUTING.md, "Tests").
-
 mod broker;
 mod fixture_plugin;
 mod fuzz_smoke;

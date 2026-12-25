@@ -1,9 +1,3 @@
-//! The fixture plugin, built by a real toolchain (`support::fixture`),
-//! under the same guards as the hand-built guests: at debug and release it
-//! compiles and starts within the host's instance, memory, resource and
-//! stack caps, reaches its imports, and is stopped at its timeout and at
-//! its memory limit.
-
 use bw_core::plugin::Capability;
 use bw_core::ports::{KvKey, PluginStatePort};
 use bw_plugin_host::host::{FaultKind, ResolverInstance};

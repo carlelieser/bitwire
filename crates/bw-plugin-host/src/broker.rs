@@ -1,6 +1,5 @@
-//! The capability broker (PLUGINS §4): every host import asks it first.
 //! A capability is usable only when the manifest requests it, the user
-//! granted it, and this host provides it; anything else is denied.
+//! granted it, and this host provides it.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -10,19 +9,15 @@ use bw_core::plugin::Capability;
 
 use crate::manifest::{DEFAULT_KV_QUOTA, Manifest, Scope};
 
-/// The capabilities this build of the host can provide. Calls to others
-/// are refused as `unsupported` even when granted.
+/// Calls to others are refused as `unsupported` even when granted.
 pub const PROVIDED: [Capability; 1] = [Capability::Storage];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DenialKind {
-    /// Not requested by the manifest, or not granted by the user.
     Denied,
-    /// Granted, but this host does not provide it.
     Unsupported,
 }
 
-/// Why an import was refused; `capability_denied` to the job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Denial {
     pub kind: DenialKind,
@@ -41,9 +36,7 @@ impl fmt::Display for Denial {
 
 impl std::error::Error for Denial {}
 
-/// The capabilities the user granted one plugin, shared by its running
-/// instances: a revoke is seen by the next import, even one made by a
-/// call already in flight.
+/// Shared, so a revoke reaches a call already in flight.
 #[derive(Clone, Debug, Default)]
 pub struct Grants(Arc<RwLock<BTreeSet<Capability>>>);
 
@@ -70,8 +63,6 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// The broker for one plugin: `grants` the user gave, which count only
-    /// where the manifest requests them.
     pub fn new(manifest: &Manifest, grants: &Grants) -> Self {
         let requested = Capability::ALL
             .into_iter()
@@ -92,7 +83,6 @@ impl Broker {
         }
     }
 
-    /// Refuses `capability` unless it is granted and provided.
     pub fn check(&self, capability: Capability) -> Result<(), Denial> {
         if !self.is_granted(capability) {
             return Err(Denial {
@@ -109,10 +99,7 @@ impl Broker {
         Ok(())
     }
 
-    /// Passes when any of `capabilities` is provided and granted, as `net`
-    /// needs `network` or `sockets`. Refuses as unsupported when this host
-    /// provides none of them, granted or not, and otherwise as denied with
-    /// the first it provides.
+    /// Unsupported when this host provides none of them, otherwise denied.
     pub fn check_any(&self, capabilities: &[Capability]) -> Result<(), Denial> {
         let mut provided = capabilities
             .iter()
@@ -140,7 +127,6 @@ impl Broker {
         self.requested.contains(&capability) && self.grants.contains(capability)
     }
 
-    /// The most bytes the plugin's kv store may hold.
     pub fn kv_quota(&self) -> u64 {
         self.kv_quota
     }

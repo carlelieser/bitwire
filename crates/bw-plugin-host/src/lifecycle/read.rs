@@ -1,6 +1,3 @@
-//! Reading a sideloaded package from disk and refusing what this engine
-//! will not install.
-
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -13,13 +10,11 @@ use semver::Version;
 use crate::manifest::Manifest;
 use crate::package::{MAX_ARCHIVE_BYTES, Origin, Package, PackageError, Target};
 
-/// Extension kinds this engine runs; a package declaring another is
-/// refused rather than installed half working.
+/// A package declaring another kind is refused rather than installed half
+/// working.
 const RUNNABLE: [ExtensionKind; 1] = [ExtensionKind::Resolver];
-/// The longest refusal message a package's defect produces.
 const MAX_REASON_CHARS: usize = 512;
 
-/// The archive at `path`, read on a blocking thread.
 pub async fn archive(path: PathBuf) -> Result<Vec<u8>, PluginRefusal> {
     tokio::task::spawn_blocking(move || read(&path))
         .await
@@ -58,8 +53,7 @@ fn read(path: &Path) -> Result<Vec<u8>, PluginRefusal> {
 #[cfg(unix)]
 const OPEN_FLAGS: i32 = libc::O_NONBLOCK | libc::O_NOCTTY;
 
-/// Opens without waiting ([`OPEN_FLAGS`]), and the open handle, not the
-/// path, is then checked to be a regular file.
+/// The open handle, not the path, is checked to be a regular file.
 #[cfg(unix)]
 fn open(path: &Path) -> std::io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -79,9 +73,6 @@ fn open(path: &Path) -> std::io::Result<File> {
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
 
-/// Whether `path`, read as a Windows path, is a network share or a device
-/// (`\\server\share`, `\\?\…`, `\\.\…`, or a name such as `NUL.bwx` or
-/// `COM1`), which a package is never read from. Checked on Windows only.
 pub fn is_device_or_share(path: &str) -> bool {
     if path.starts_with(r"\\") || path.starts_with("//") {
         return true;
@@ -100,7 +91,6 @@ pub fn is_device_or_share(path: &str) -> bool {
     DEVICES.contains(&stem.as_str()) || is_numbered
 }
 
-/// The package in `archive`, if this engine can install it.
 pub fn package(archive: &[u8], engine: &Version) -> Result<Package, PluginRefusal> {
     let target = Target {
         engine: engine.clone(),
