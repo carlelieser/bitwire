@@ -64,7 +64,7 @@ fn unfinished(job: &JobView) -> Failure {
 /// they did name.
 fn ask(console: &mut Console<'_>, named: &Named, is_trash: bool) -> Result<bool, Failure> {
     for failure in &named.failures {
-        console.error(&failure.message);
+        console.failure(failure);
     }
     confirm::proceed(console, false, &question(named, is_trash))
 }

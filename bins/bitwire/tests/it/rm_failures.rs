@@ -216,3 +216,18 @@ async fn a_job_the_engine_no_longer_has_or_that_changed_state_is_told() {
     assert_eq!((changed.code, changed.out.as_str()), (1, ""));
     assert_eq!(changed.err, "error: 01J30000 changed state, so it stays\n");
 }
+
+#[tokio::test]
+async fn a_reference_told_before_the_question_keeps_its_hint() {
+    let held = held();
+
+    let ran = held.bitwire_asked(&["rm", "01J2", "ILOU"], "n\n").await;
+
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""));
+    assert_eq!(
+        ran.err,
+        "error: 'ILOU' is not a download's id\n\
+         hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.\n\
+         Remove 1 download: keep finished files? [y/N] Nothing removed.\n"
+    );
+}
