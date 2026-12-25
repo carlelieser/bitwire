@@ -3527,7 +3527,7 @@ file to the Trash.", "Canceled 1 download."
 | Property | Value |
 | --- | --- |
 | Opened by | `⌘/Ctrl+K` |
-| Form | Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 visible result rows |
+| Form | Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 whole result rows, group headings not counted, then the list scrolls, ending on a whole row with a shadow at its lower edge when there is more; in a window too short for 8, as many whole rows as fit |
 | Placeholder | "Type a command or search downloads" |
 | Row | Icon, label, shortcut hint right-aligned |
 | Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes. After each change of the query the first row that can be chosen is highlighted, also when a group arrives later and is placed above; once the person moves the highlight, results that arrive keep it on their row. |
