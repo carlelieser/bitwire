@@ -49,6 +49,24 @@ fn a_hidden_first_start_with_only_a_file_on_another_host_stays_hidden_and_keeps_
     assert_eq!(started.app.state::<Refusals>().take(), ["links.txt"]);
 }
 
+/// Whatever the file's type: a torrent, a list, or a file directly under the
+/// host, as the person's own shell may write it (#541).
+#[test]
+fn a_hidden_first_start_keeps_the_name_of_each_kind_of_file_on_another_host() {
+    for (given, name) in [
+        ("file://otherhost/x.torrent", "x.torrent"),
+        ("file://otherhost/tmp/qa-start/links.txt", "links.txt"),
+    ] {
+        let given = [START, HIDDEN, given];
+        let started = hidden();
+
+        on_first_start(started.app.handle(), &arguments(&given));
+
+        assert!(first_start(&given).is_hidden_pending(), "{given:?}");
+        assert_eq!(started.app.state::<Refusals>().take(), [name], "{given:?}");
+    }
+}
+
 #[test]
 fn a_later_starts_names_go_to_the_main_window_before_it_first_shows() {
     let started = start_before_its_windows(true);
