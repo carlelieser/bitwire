@@ -86,7 +86,7 @@ impl LocalEngine {
         let Ok(at) = self.location() else {
             return self;
         };
-        let reports = Reports::in_data_dir(&at.data);
+        let reports = Reports::in_data_dir(at.data());
         let wall = Arc::new(bw_crash::system_wall);
         self.following(bw_crash::install(reports, bw_crash::Process::Cli, wall))
     }
