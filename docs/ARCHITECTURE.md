@@ -1933,9 +1933,11 @@ client (P-136): the token is not sent, and the CLI ends with 3.
 | `engine_not_yours` | the app | "Bitwire didn't connect to its engine because the program answering at {address} belongs to another user of this computer, so Bitwire sent it nothing. If another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer." |
 | `engine_not_yours` | the CLI | `error: the program answering at {address} belongs to another user of this computer, so bitwire sent it nothing` / `hint: if another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer.` |
 
-**No relative folder (#519).** The engine refuses a data, config or download
-folder that is not an absolute path (78, `invalid_settings`, "{role} is not an
-absolute path"); `bitwired` passes its flags as given, and a client reads a
+**No relative folder (#519).** The engine refuses a data or config folder
+that is not an absolute path before it touches anything (78,
+`invalid_settings`, "{role} is not an absolute path"), and a download folder
+so by its key, `storage.default_dir`, as any relative folder setting;
+`bitwired` passes its flags as given, and a client reads a
 relative `--data-dir` or `BITWIRE_DATA_DIR` against its own working folder
 before it starts the engine. An engine a client starts on Windows works in
 the system's Windows folder (`GetSystemWindowsDirectoryW`), never the

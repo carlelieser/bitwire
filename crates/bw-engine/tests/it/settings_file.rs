@@ -77,14 +77,13 @@ async fn a_settings_file_others_may_read_is_made_private_and_its_shared_folder_l
 async fn no_folder_of_the_engine_is_taken_relative_to_its_working_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let absolute = dir.path().join("data");
-    let mut downloads = config(&absolute, &absolute);
-    downloads.download_dir = PathBuf::from("downloads");
+    // A relative download folder is refused by its key, as
+    // `start_failures` shows.
     let relative = [
         config(Path::new("data"), Path::new("data")),
         config(&absolute, Path::new("settings")),
-        downloads,
     ];
-    let roles = ["the data folder", "the config folder", "the download folder"];
+    let roles = ["the data folder", "the config folder"];
 
     for (config, role) in relative.into_iter().zip(roles) {
         let started = Engine::start(config).await;

@@ -136,12 +136,13 @@ pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), St
 /// The engine uses no relative path: the folder it is relative to is its
 /// working folder, never the client's (#519). Each is refused by its role,
 /// as a relative setting is, with no path; a client makes its own
-/// absolute before it starts the engine.
+/// absolute before it starts the engine. A relative download folder is
+/// refused already, by its key, `storage.default_dir`, once the settings
+/// are read.
 fn refuse_relative(config: &EngineConfig) -> Result<(), StartError> {
     let folders = [
         ("the data folder", config.data_dir()),
         ("the config folder", config.config_dir()),
-        ("the download folder", config.download_dir.as_path()),
     ];
     match folders.into_iter().find(|(_, path)| !path.is_absolute()) {
         Some((role, _)) => Err(StartError::Settings(format!("{role} is not an absolute path"))),
