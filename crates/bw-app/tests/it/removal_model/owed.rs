@@ -177,15 +177,15 @@ fn settled(op: &StorageOp, before: &Outcome) -> Outcome {
 }
 
 fn work_path(work: &FileWork) -> &Path {
-    match work {
-        FileWork::Trash(path) | FileWork::Discard(path) => path,
-    }
+    work.path()
 }
 
 fn is_op_on(work: &FileWork, op: &StorageOp) -> bool {
     match work {
         FileWork::Trash(path) => op.operation == "trash" && *path == op.path,
         FileWork::Discard(path) => matches!(op.operation, "prepare" | "discard") && *path == op.path,
+        // The model removes no torrent.
+        FileWork::Torrent { .. } => false,
     }
 }
 

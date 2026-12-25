@@ -143,9 +143,13 @@ impl Oracle {
 
     /// Whether something may have the name `wanted`, besides job `except`:
     /// a job on the list, a job Undo may hold, or a file or part on disk.
+    /// Jobs' names are compared ignoring case whatever the volume (A-59);
+    /// files on disk as the volume compares them.
     pub fn is_name_maybe_taken(&self, wanted: &Path, except: Option<JobId>, now: Duration) -> bool {
+        let claim_key = super::spec::fold(wanted, true);
+        let is_key = |path: &Path| super::spec::fold(path, true) == claim_key;
         let key = self.fold(wanted);
-        let is_key = |path: &Path| self.fold(path) == key;
+        let is_file_key = |path: &Path| self.fold(path) == key;
         let listed = self.rows.jobs.values().filter(|job| Some(job.id) != except);
         let is_listed = listed.into_iter().any(|job| {
             let part = self.rows.part(job.id).map(|part| super::spec::path_in(job, part));
@@ -162,7 +166,7 @@ impl Oracle {
             .into_iter()
             .any(|one| is_key(&one.file()) || one.part_path().is_some_and(|part| is_key(&part)));
         let on_disk = self.disk.files().into_iter().chain(self.disk.parts());
-        is_listed || is_held_name || on_disk.into_iter().any(|path| is_key(&path))
+        is_listed || is_held_name || on_disk.into_iter().any(|path| is_file_key(&path))
     }
     /// Jobs removal `undo` holds now, as far as the model knows: restorable,
     /// not back, and of the process running. A job a call adding to `undo`

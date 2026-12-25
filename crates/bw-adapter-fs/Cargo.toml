@@ -17,6 +17,8 @@ async-trait = "0.1"
 bw-core.workspace = true
 bw-runtime.workspace = true
 bytes = "1"
+cap-fs-ext = "=3.4.6"
+cap-std = "=3.4.6"
 fs4 = "1.1"
 tokio = { version = "1", features = ["rt", "sync"] }
 

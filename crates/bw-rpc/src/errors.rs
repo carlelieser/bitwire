@@ -30,6 +30,8 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Setting(_)
         | AppError::Proxy { .. }
         | AppError::NameTaken(_)
+        | AppError::NamesExhausted(_)
+        | AppError::FolderClaimed { .. }
         | AppError::Torrent(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
@@ -87,7 +89,16 @@ fn fill(data: &mut ErrorData, error: &AppError) {
     match error {
         AppError::Adapter(failure) | AppError::Credentials(failure) => data.error = Some(cause(failure)),
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
-        AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
+        AppError::NameTaken(name) | AppError::NamesExhausted(name) => data.taken_name = Some(name.clone()),
+        AppError::FolderClaimed {
+            torrent,
+            row,
+            is_by_category,
+        } => {
+            data.field = Some(ErrorField::Directory);
+            data.path = Some(folder_path(*row, *is_by_category));
+            data.job_id = Some(torrent.to_string());
+        }
         AppError::Storage(storage) => data.storage = Some(storage.kind),
         AppError::Locked { key, layer, .. } => {
             data.locked = Some(SettingLocked {
@@ -96,6 +107,15 @@ fn fill(data: &mut ErrorData, error: &AppError) {
             });
         }
         _ => refused_value(error, data),
+    }
+}
+
+/// Where a folder inside a torrent's is in `job.add`'s params: the row,
+/// as for a folder too long, when its category chose it, else the call's.
+fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
+    match row {
+        Some(row) if is_by_category => format!("inputs[{row}]"),
+        _ => "options.directory".to_owned(),
     }
 }
 
