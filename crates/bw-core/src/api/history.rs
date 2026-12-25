@@ -1,10 +1,6 @@
-//! Parameters and result of `history.countExpired`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// `history.countExpired`: a `history.retention` value to count for, as
-/// `settings.patch` takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CountExpiredParams {

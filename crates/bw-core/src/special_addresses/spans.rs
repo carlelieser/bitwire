@@ -1,12 +1,9 @@
-//! Inclusive runs of address bits within one family: merging and cutting.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Span {
     pub first: u128,
     pub last: u128,
 }
 
-/// Sorted, with overlapping and touching spans joined.
 pub(super) fn merged(mut spans: Vec<Span>) -> Vec<Span> {
     spans.sort();
     let mut joined: Vec<Span> = Vec::with_capacity(spans.len());
@@ -21,7 +18,7 @@ pub(super) fn merged(mut spans: Vec<Span>) -> Vec<Span> {
     joined
 }
 
-/// `spans` with every address in `holes` taken out; `holes` sorted.
+/// `holes` must be sorted.
 pub(super) fn without(spans: Vec<Span>, holes: &[Span]) -> Vec<Span> {
     spans.into_iter().flat_map(|span| cut(span, holes)).collect()
 }

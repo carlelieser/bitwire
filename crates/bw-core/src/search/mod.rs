@@ -1,5 +1,4 @@
-//! History search (FEATURES F-3.4): the words a job is found by and the
-//! words of a query, by one rule, so every store finds the same jobs.
+//! Jobs and queries go through one rule, so every store finds the same jobs.
 
 mod indexed;
 mod query;

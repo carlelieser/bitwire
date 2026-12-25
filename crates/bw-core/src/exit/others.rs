@@ -1,8 +1,3 @@
-//! A start refused because others could change what the engine reads: the
-//! data folder, or the settings file and Bitwire's own folder for it,
-//! marked by its target and part, with no path (A-140, A-167); and the
-//! statuses a client ends with when its own check refuses the data folder.
-
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -12,16 +7,12 @@ use super::{
     OTHERS_CAN_CHANGE, Refusal, Refused,
 };
 
-/// What a refusal others could change is of, when it is not the data
-/// folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Target {
-    /// `config.toml`, the settings file.
     Config,
 }
 
-/// Which part of the [`Target`] others could change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
@@ -30,7 +21,6 @@ pub enum Part {
 }
 
 impl Refusal {
-    /// The status a data folder refusal ends with; none for any other.
     pub fn data_folder_status(self) -> Option<u8> {
         match self {
             Self::DataFolderForeign | Self::ForeignLinkAbove => Some(DATA_FOLDER_FOREIGN),
@@ -49,8 +39,6 @@ impl Refusal {
 }
 
 impl Refused {
-    /// The refusal of a settings file, or of its folder, others could
-    /// change.
     pub fn config(part: Part, reason: impl Into<String>) -> Self {
         Self {
             target: Some(Target::Config),
@@ -59,11 +47,7 @@ impl Refused {
         }
     }
 
-    /// What a person reads for a refused data folder or settings file, in
-    /// the Product owner's words (P-83, P-114, P-136), naming what the
-    /// client asked for, which the engine's stderr does not: `data`, and
-    /// `config`, the settings file by the engine's own rule, or its folder
-    /// for the folder part. None for any other refusal.
+    /// Names what the client asked for, which the engine's stderr does not.
     pub fn sentence(&self, data: &Path, config: &Path) -> Option<String> {
         let kind = self.kind?;
         let (Some(Target::Config), Some(part)) = (self.target, self.part) else {

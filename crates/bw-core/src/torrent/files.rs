@@ -1,23 +1,16 @@
-//! The file lists of an info dictionary as sent: v1's `files` (or its
-//! single `length`) and v2's `file tree` (BEP 3, BEP 47, BEP 52).
-
 use super::bencode::{Dict, Value};
 use super::error::{MetainfoError, MetainfoErrorKind};
 use super::limits::{MAX_FILES, MAX_PATH_BYTES, MAX_PATH_COMPONENTS, MAX_PATH_DEPTH};
 
-/// What BEP 47's `attr` says about a file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Attributes {
-    /// Filler that aligns the next file to a piece; never written.
     pub is_padding: bool,
     pub is_executable: bool,
     pub is_hidden: bool,
-    /// A link to another path; never written, as no file a torrent names
-    /// may lead out of the job's folder.
+    /// Never written: no file a torrent names may lead out of the job's folder.
     pub is_symlink: bool,
 }
 
-/// One file as the torrent lists it, its path below the torrent's name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ListedFile<'a> {
     pub components: Vec<&'a [u8]>,
@@ -39,7 +32,6 @@ fn size_of(dict: &Dict<'_>, file: usize) -> Result<u64, MetainfoError> {
     Ok(size)
 }
 
-/// What the files' paths add up to so far, each file's counted whole.
 #[derive(Default)]
 struct PathBudget {
     components: usize,
@@ -67,7 +59,6 @@ fn attributes(dict: &Dict<'_>) -> Attributes {
     }
 }
 
-/// v1's files: the `files` list, or one file named by the torrent itself.
 pub(crate) fn v1_files<'a>(info: &Dict<'a>) -> Result<Option<Vec<ListedFile<'a>>>, MetainfoError> {
     if let Some(items) = info.list("files") {
         return v1_list(items).map(Some);
@@ -124,8 +115,6 @@ fn v1_file<'a>(dict: &Dict<'a>, index: usize) -> Result<ListedFile<'a>, Metainfo
     })
 }
 
-/// v2's files, in the tree's order, which BEP 52 makes the order of
-/// their keys.
 pub(crate) fn v2_files<'a>(info: &Dict<'a>) -> Result<Option<Vec<ListedFile<'a>>>, MetainfoError> {
     let Some(tree) = info.dict("file tree") else {
         return Ok(None);

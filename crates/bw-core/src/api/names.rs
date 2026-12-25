@@ -1,5 +1,3 @@
-//! Wire types of `job.previewNames`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -7,13 +5,10 @@ use crate::api::RpcError;
 use crate::category::FolderKept;
 use crate::path::ConflictPolicy;
 
-/// The most rows one `job.previewNames` takes, so one question cannot hold
-/// the volume for long (ARCHITECTURE §9.2).
+/// Bounded so one question cannot hold the volume for long.
 pub const MAX_PREVIEW_ROWS: usize = 500;
 
-/// `job.previewNames`: what `job.add` would do to each row's name now. The
-/// answer is advice: nothing is reserved or changed, and the add decides
-/// again.
+/// Advice only: nothing is reserved, and the add decides again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewNamesParams {
@@ -102,7 +97,6 @@ impl From<NamePreview> for RowPreview {
     }
 }
 
-/// What an add would do to one row's name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum NamePreview {

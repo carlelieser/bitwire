@@ -1,7 +1,3 @@
-//! Plugin vocabulary shared by the host, the store, and the API
-//! (PLUGINS.md): ids, extension kinds and names, capabilities, and the
-//! values an add sends for plugins.
-
 mod capability;
 mod change;
 mod extension;

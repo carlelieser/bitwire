@@ -1,6 +1,3 @@
-//! Categories as the settings `categories.builtin` and `categories.user`
-//! hold them (FEATURES F-3.3).
-
 use std::path::PathBuf;
 
 use schemars::JsonSchema;

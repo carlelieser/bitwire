@@ -1,6 +1,3 @@
-//! The second pass: builds each container at the size the first counted,
-//! over input the first has checked.
-
 use std::slice;
 
 use super::cursor::Cursor;
@@ -74,7 +71,6 @@ fn span(start: usize, end: usize) -> std::ops::Range<u32> {
     offset(start)..offset(end)
 }
 
-/// Whether a dictionary sent out of key order names a key twice.
 fn has_repeated_key(dict: &Dict<'_>) -> bool {
     let mut keys: Vec<&[u8]> = dict.entries.iter().map(|(key, _)| *key).collect();
     keys.sort_unstable();

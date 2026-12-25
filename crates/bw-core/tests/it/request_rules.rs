@@ -1,6 +1,3 @@
-//! What a job's request context may hold (F-2.6), and that a refusal or a
-//! printed request never shows a secret.
-
 use bw_core::api::add::AddParams;
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::{MAX_HEADERS, MAX_TOTAL_BYTES, MAX_VALUE_BYTES, RequestField, check, referrer};

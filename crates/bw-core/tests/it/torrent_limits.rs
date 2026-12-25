@@ -1,6 +1,4 @@
-//! The bounds on untrusted torrent input are libtorrent's own defaults
-//! (`load_torrent_limits`) and the decided numbers beside them, written
-//! out here so that changing one is seen as the decision it is.
+//! The bounds are written out here, so changing one is seen as the decision it is.
 
 use bw_core::torrent::limits;
 

@@ -1,14 +1,8 @@
-//! What a tracker may ask of the engine is bounded: announce intervals,
-//! how many peers are asked for and read, and the URL data a UDP
-//! announce carries (BEP 41).
-
 use std::time::Duration;
 
 use bw_core::torrent::announce::{Announce, AnnounceEvent, MAX_PEERS_PER_REPLY, TrackerErrorKind, http, udp};
 use url::Url;
 
-/// A tracker can neither make the engine announce in a loop nor silence
-/// it for good: intervals are held from five minutes to a day.
 #[test]
 fn intervals_are_held_within_bounds() {
     let cases = [
@@ -40,8 +34,6 @@ fn intervals_are_held_within_bounds() {
     assert_eq!(huge.interval, Duration::from_secs(86_400));
 }
 
-/// A tracker that says never to come back sooner than its `min interval`
-/// is announced to no sooner than that, once both are held.
 #[test]
 fn the_interval_is_never_shorter_than_the_min_interval() {
     let cases = [

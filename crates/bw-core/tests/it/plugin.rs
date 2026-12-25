@@ -1,5 +1,3 @@
-//! Plugin vocabulary: ids, extension names and kinds, capabilities.
-
 use bw_core::plugin::{Capability, ExtensionKind, ExtensionName, PluginId, Risk};
 
 #[test]

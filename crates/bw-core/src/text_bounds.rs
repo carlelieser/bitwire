@@ -1,9 +1,5 @@
-//! How long the text a job holds may be (ARCHITECTURE §9.2), so that one
-//! job's view always fits a message with room to spare. Every text is
-//! bounded where it enters the engine: [`check`] refuses a longer link,
-//! host, or folder a person or a client gave, before anything is stored;
-//! [`cut_owned`] cuts what a server or the system produced, and the cut is
-//! recorded. [`cut`] remains for a view of a job stored before the bounds.
+//! [`check`] refuses longer text a person gave; [`cut_owned`] cuts what a
+//! server produced and records the cut.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,28 +9,16 @@ use url::Url;
 use crate::filename::{MAX_NAME_BYTES, cut_to};
 use crate::locator::Locator;
 
-/// The most bytes a job's link, magnet link, or file path may hold.
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
-/// The most bytes a job's folder may hold.
 pub const MAX_DIRECTORY_BYTES: usize = 32 * 1024;
-/// The most bytes of a failed job's message a view shows: room for the
-/// link it may quote, and more.
 pub const MAX_MESSAGE_BYTES: usize = MAX_INPUT_BYTES + 8 * 1024;
-/// The most bytes of a media type, or of a full volume's name, a view shows.
 pub const MAX_LABEL_BYTES: usize = 1024;
-/// The most bytes of a host name: a longer one has no DNS name (RFC 1035
-/// §3.1: 255 octets on the wire, 253 as text), so it cannot resolve.
+/// A longer one cannot resolve (RFC 1035 §3.1).
 pub const MAX_HOST_BYTES: usize = 253;
-/// The most bytes of an origin the engine shows: `https://`, a host, and
-/// `:65535`.
 pub const MAX_ORIGIN_BYTES: usize = "https://".len() + MAX_HOST_BYTES + ":65535".len();
 
-/// The most bytes one job's view, without the parts `job.get` includes,
-/// takes as JSON. Each text above is at most six times its bytes once
-/// escaped, a control character at the worst; with the name's 255 bytes,
-/// the realm's 128 characters, and a few checksums of at most 64 bytes
-/// each, a view stays under 1,040 KiB, so a listing of 4 MiB holds at least
-/// three, and a message of 16 MiB twelve.
+/// Escaped, a view stays under 1,040 KiB, so a 4 MiB listing holds at least
+/// three.
 pub const MAX_VIEW_BYTES: usize = 1_280 * 1024;
 
 /// A text of a job that has a bound, as a view and a refusal name it.
@@ -61,7 +45,6 @@ pub enum JobText {
 }
 
 impl JobText {
-    /// Its name in params and in a view's `cut`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Input => "input",
@@ -75,7 +58,6 @@ impl JobText {
         }
     }
 
-    /// The most bytes the text may hold.
     pub fn max_bytes(self) -> usize {
         match self {
             Self::Input => MAX_INPUT_BYTES,
@@ -98,7 +80,6 @@ impl JobText {
 pub struct CutTexts(Vec<JobText>);
 
 impl CutTexts {
-    /// Names `text` when `is_cut`, unless it is named already.
     pub fn note(&mut self, text: JobText, is_cut: bool) {
         if is_cut && !self.contains(text) {
             self.0.push(text);
@@ -113,7 +94,6 @@ impl CutTexts {
         self.0.is_empty()
     }
 
-    /// The names, in the order they were noted.
     pub fn names(&self) -> &[JobText] {
         &self.0
     }
@@ -136,11 +116,9 @@ impl<'de> Deserialize<'de> for CutTexts {
     }
 }
 
-/// A text longer than its bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TooLong {
     pub text: JobText,
-    /// How many bytes it held.
     pub bytes: usize,
 }
 
@@ -177,7 +155,6 @@ impl std::fmt::Display for TooLong {
 
 impl std::error::Error for TooLong {}
 
-/// Refuses `value` when it is longer than `text` may be.
 pub fn check(text: JobText, value: &str) -> Result<(), TooLong> {
     let bytes = value.len();
     if bytes <= text.max_bytes() {
@@ -186,8 +163,6 @@ pub fn check(text: JobText, value: &str) -> Result<(), TooLong> {
     Err(TooLong { text, bytes })
 }
 
-/// Refuses a link whose text, as a view shows it, is longer than a job's
-/// may be, or whose host no name lookup can resolve.
 pub fn check_input(input: &Locator) -> Result<(), TooLong> {
     check(JobText::Input, &input.to_string())?;
     match input {
@@ -196,19 +171,15 @@ pub fn check_input(input: &Locator) -> Result<(), TooLong> {
     }
 }
 
-/// Refuses a URL whose host is longer than any name can be.
 pub fn check_host(url: &Url) -> Result<(), TooLong> {
     check(JobText::Host, url.host_str().unwrap_or_default())
 }
 
-/// `value` within its bound, cut at a character, and whether it was cut.
 pub fn cut(text: JobText, value: &str) -> (&str, bool) {
     let kept = cut_to(value, text.max_bytes());
     (kept, kept.len() < value.len())
 }
 
-/// `value` within its bound, cut at a character, and whether it was cut:
-/// what a server or the system gave, as the engine keeps it.
 pub fn cut_owned(text: JobText, mut value: String) -> (String, bool) {
     let kept = cut_to(&value, text.max_bytes()).len();
     let is_cut = kept < value.len();

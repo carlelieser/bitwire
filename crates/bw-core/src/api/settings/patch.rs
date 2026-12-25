@@ -1,5 +1,3 @@
-//! `settings.patch`: the keys a change sets.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +6,8 @@ use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 use crate::proxy::{ProxyKind, ProxyMode};
 
-/// `settings.patch`: the keys to change. Every value is checked before
-/// any is applied; one invalid value changes nothing.
+/// Every value is checked before any is applied; one invalid value changes
+/// nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsPatch {

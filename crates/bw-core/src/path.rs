@@ -1,5 +1,3 @@
-//! Paths a download is written to (ARCHITECTURE §6.1).
-
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
@@ -10,14 +8,11 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::filename::{MAX_NAME_BYTES, cut_to};
 
-/// The extension of the part file a target is written to before finalize.
 pub const PART_EXTENSION: &str = "bwpart";
 
-/// Why a path cannot be a download target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathErrorKind {
     NotAbsolute,
-    /// Contains `.` or `..`.
     NotNormal,
     NoFileName,
 }
@@ -29,7 +24,6 @@ pub struct PathError {
 }
 
 impl PathError {
-    /// What is wrong with the path, without the path.
     pub fn reason(&self) -> &'static str {
         match self.kind {
             PathErrorKind::NotAbsolute => "is not absolute",
@@ -52,9 +46,8 @@ impl fmt::Display for PathError {
 
 impl std::error::Error for PathError {}
 
-/// An absolute path, free of `.` and `..`, where a resource will be
-/// finalized. File names from servers must pass the sanitizer before they
-/// are joined into one (NFR-S5).
+/// File names from servers must pass the sanitizer before they are joined into
+/// one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TargetPath(PathBuf);
 
@@ -82,8 +75,6 @@ impl TargetPath {
         &self.0
     }
 
-    /// `<target>.bwpart`, beside the target, where its bytes are written
-    /// until finalize.
     pub fn part_path(&self) -> PathBuf {
         let mut name = self.0.file_name().unwrap_or_default().to_owned();
         name.push(".");
@@ -92,32 +83,21 @@ impl TargetPath {
     }
 }
 
-/// How a volume compares file names (ARCHITECTURE §7.5): two names are one
-/// name there when their [`NameFolding::key`]s are equal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct NameFolding {
-    /// `Report.pdf` and `report.pdf` are one name.
     pub is_case_insensitive: bool,
-    /// The composed and decomposed forms of a name, such as `é` as one code
-    /// point or as `e` and a combining accent, are one name.
     pub is_normalization_insensitive: bool,
 }
 
 impl NameFolding {
-    /// The coarsest folding, for names whose volume is not known (a
-    /// category's default folder): case and normalization both ignored, so
-    /// it joins every pair NTFS or APFS holds as one.
+    /// For a volume not known: it joins every pair NTFS or APFS holds as one.
     pub const STRICTEST: Self = Self {
         is_case_insensitive: true,
         is_normalization_insensitive: true,
     };
 
-    /// The form of `name` that every name the volume holds as the same one
-    /// shares. Ignoring case, it is at least as coarse as both NTFS, which
-    /// upper-cases each character alone (`ı` and `i` are both `I`), and
-    /// APFS, which applies full Unicode case folding (`ß` is `ss`, final
-    /// `ς` is `σ`): each character is upper-cased alone, then the whole is
-    /// folded.
+    /// At least as coarse as NTFS, which upper-cases each character alone, and
+    /// APFS, which applies full case folding.
     pub fn key(self, name: &str) -> String {
         if name.is_ascii() {
             return self.ascii_key(name);
@@ -139,8 +119,6 @@ impl NameFolding {
         }
     }
 
-    /// An ASCII name's key: it has no other Unicode form, and folding it
-    /// is lowering it.
     fn ascii_key(self, name: &str) -> String {
         if self.is_case_insensitive {
             name.to_ascii_lowercase()
@@ -149,22 +127,17 @@ impl NameFolding {
         }
     }
 
-    /// The [`NameFolding::key`] of each component of `path`, so two paths
-    /// are one where their keys are equal, and one is inside the other
-    /// where its keys begin with the other's.
     pub fn path_key(self, path: &Path) -> Vec<String> {
         let key = |component: std::path::Component<'_>| self.key(&component.as_os_str().to_string_lossy());
         path.components().map(key).collect()
     }
 
-    /// Whether `one` and `other` name the same entry of one folder.
     pub fn is_same(self, one: &Path, other: &Path) -> bool {
         let key = |path: &Path| path.file_name().map(|name| self.key(&name.to_string_lossy()));
         one.parent() == other.parent() && key(one) == key(other)
     }
 }
 
-/// `character`'s upper case when that is one character, else itself.
 fn upper_alone(character: char) -> char {
     let mut upper = character.to_uppercase();
     match (upper.next(), upper.next()) {
@@ -173,9 +146,7 @@ fn upper_alone(character: char) -> char {
     }
 }
 
-/// `character`'s full Unicode case folding. `unicase` 2.9 gives a fold of
-/// three characters in the wrong order (`ﬃ` as `iff`), and lowering the
-/// upper case gives every such fold, so those take that path.
+/// `unicase` 2.9 gives three-character folds in the wrong order (`ﬃ` as `iff`).
 fn folded(character: char) -> String {
     let mut buffer = [0; 4];
     let folded = UniCase::unicode(&*character.encode_utf8(&mut buffer)).to_folded_case();
@@ -186,8 +157,6 @@ fn folded(character: char) -> String {
     }
 }
 
-/// An open part file, issued by `StoragePort::prepare`, or a finished file
-/// opened to read by `StoragePort::open_finished`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PartHandle(u64);
 
@@ -201,7 +170,6 @@ impl PartHandle {
     }
 }
 
-/// Where a resource ended up; differs from its target under [`ConflictPolicy::Rename`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FinalPath(PathBuf);
 
@@ -233,10 +201,6 @@ pub enum ConflictPolicy {
     Fail,
 }
 
-/// The `n`th rename candidate under [`ConflictPolicy::Rename`]:
-/// `file.iso` becomes `file (n).iso`, and `archive.tar.gz` becomes
-/// `archive (n).tar.gz`. The stem gives up bytes to keep the name within
-/// the sanitizer's cap.
 pub fn numbered(target: &Path, n: u32) -> PathBuf {
     let name = target
         .file_name()

@@ -1,8 +1,3 @@
-//! The job state machine (ARCHITECTURE §5.1).
-//!
-//! [`transition`] is a pure function: it decides the next state and the
-//! [`Effect`]s the application layer must carry out, and performs no I/O.
-
 mod effect;
 mod error;
 mod event;

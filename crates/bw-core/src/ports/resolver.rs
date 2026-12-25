@@ -11,15 +11,12 @@ use crate::locator::{Handles, Locator};
 use crate::request::{RequestContext, Secret, SourceState};
 use crate::time::Timestamp;
 
-/// Turns a locator (page URL, Metalink, playlist, local file, magnet) into
-/// resources (ARCHITECTURE §6.5, PLUGINS §5.2).
 #[async_trait]
 pub trait ResolverPort: Send + Sync {
     fn id(&self) -> AdapterId;
 
     fn handles(&self, locator: &Locator) -> Handles;
 
-    /// Whether this resolver accepts a URL whose probe reported `mime`.
     fn handles_mime(&self, _mime: &Mime) -> bool {
         false
     }
@@ -31,9 +28,8 @@ pub trait ResolverPort: Send + Sync {
 pub struct ResolveRequest {
     pub input: Locator,
     pub context: RequestContext,
-    /// Set when the job returned to `Resolving` because of the probed MIME type.
     pub probed_mime: Option<Mime>,
-    /// Nesting level: 0 for the job's input, up to 3 for resolvable resources.
+    /// 0 for the job's input, up to 3 for resolvable resources.
     pub depth: u8,
 }
 
@@ -41,7 +37,7 @@ pub struct ResolveRequest {
 pub struct Resolution {
     pub title: Option<String>,
     pub resources: Vec<ResolvedResource>,
-    /// Suggested post-processing steps, appended unless a rule sets `post`.
+    /// Appended unless a rule sets `post`.
     pub post: Vec<StepRef>,
     pub meta: Vec<(String, String)>,
 }
@@ -49,7 +45,7 @@ pub struct Resolution {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedResource {
     pub name: String,
-    /// Location below the job's folder; sanitized before use.
+    /// Sanitized before use.
     pub relative_path: Option<String>,
     pub locator: Locator,
     pub size: Option<u64>,
@@ -60,13 +56,11 @@ pub struct ResolvedResource {
     pub mirrors: Vec<Locator>,
     /// Re-resolve before opening within 60 s of this instant.
     pub expires_at: Option<Timestamp>,
-    /// Pass this resource through resolver selection again.
     pub is_resolvable: bool,
     pub state: Option<SourceState>,
 }
 
 impl ResolvedResource {
-    /// A plain resource: one locator, nothing else known.
     pub fn new(name: impl Into<String>, locator: Locator) -> Self {
         Self {
             name: name.into(),
@@ -85,7 +79,6 @@ impl ResolvedResource {
     }
 }
 
-/// A post-processing step by name, such as `extract` or `plugin:<id>/<name>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StepRef {
     pub step: String,
@@ -94,10 +87,8 @@ pub struct StepRef {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolveError {
-    /// Pass the input to the next candidate resolver.
     NotApplicable,
     Failed(AdapterFailure),
-    /// The job pauses with `input_required` until the form is answered.
     NeedsInput(InputForm),
 }
 

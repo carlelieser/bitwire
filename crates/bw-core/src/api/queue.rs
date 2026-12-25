@@ -1,6 +1,3 @@
-//! Parameters and results of the `queue.*` methods and the `queue.changed`
-//! event (F-3.1).
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -34,7 +31,6 @@ pub struct QueueListResult {
     pub queues: Vec<QueueView>,
 }
 
-/// `queue.create`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueCreateParams {
@@ -50,7 +46,6 @@ pub struct QueueCreateParams {
     pub download_limit: Option<u64>,
 }
 
-/// `queue.update`: absent fields stay as they are.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueUpdateParams {
@@ -77,14 +72,11 @@ pub struct QueueUpdateParams {
     pub download_limit: Option<Option<u64>>,
 }
 
-/// `queue.remove`, `queue.pause`, `queue.resume`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueIdParams {
     pub id: String,
 }
 
-/// `queue.move`: puts a queue other than the default one first or last of
-/// the user queues, or just before another of them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueMoveParams {
     pub id: String,

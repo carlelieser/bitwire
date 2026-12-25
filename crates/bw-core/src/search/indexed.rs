@@ -1,19 +1,13 @@
-//! What search reads of a job (FEATURES F-3.4): its name and its input as
-//! a person would read it.
-
 use percent_encoding::percent_decode_str;
 use url::Url;
 
 use super::search_words;
 use crate::locator::Locator;
 
-/// The search words of a job named `name` with `input`.
 pub fn job_words(name: &str, input: &Locator) -> Vec<String> {
     search_words(&format!("{name} {}", input_text(input)))
 }
 
-/// A URL with its path and query decoded and its host in Unicode, a
-/// magnet decoded, or a file's path.
 fn input_text(input: &Locator) -> String {
     match input {
         Locator::Url(url) => url_text(url),

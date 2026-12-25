@@ -1,7 +1,3 @@
-//! Which connections go through the proxy (F-2.5, P-47): the bypass list's
-//! four forms, matched on the target before any lookup, loopback always
-//! direct, and the proxy host's own form.
-
 use std::net::Ipv4Addr;
 
 use bw_core::proxy::{

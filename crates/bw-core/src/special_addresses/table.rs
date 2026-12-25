@@ -1,14 +1,12 @@
-//! The rows of IANA's IPv4 Special-Purpose Address Registry (updated
-//! 2026-12-08) and IPv6 Special-Purpose Address Registry (updated
-//! 2025-10-09), as published at
-//! <https://www.iana.org/assignments/iana-ipv4-special-registry> and
-//! <https://www.iana.org/assignments/iana-ipv6-special-registry>. Each row
-//! keeps the registry's name and RFC column. Recheck at each release
-//! (RELEASING.md).
+//! Rows of IANA's IPv4 (updated 2026-12-08) and IPv6 (updated 2025-10-09)
+//! Special-Purpose Address Registries, with each row's name and RFC column.
+//! Recheck at each release.
+//!
+//! <https://www.iana.org/assignments/iana-ipv4-special-registry>
+//! <https://www.iana.org/assignments/iana-ipv6-special-registry>
 
 use super::prefix::{Prefix, v4, v6};
 
-/// One registry row: its address block, name, and RFC column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpecialBlock {
     pub prefix: Prefix,
@@ -24,8 +22,6 @@ const fn block(prefix: Prefix, name: &'static str, reference: &'static str) -> S
     }
 }
 
-/// Every row whose Globally Reachable is False, except `::ffff:0:0/96`,
-/// which is in [`EMBEDDING_IPV4`].
 pub const NOT_GLOBALLY_REACHABLE: &[SpecialBlock] = &[
     block(v4([0, 0, 0, 0], 8), "\"This network\"", "RFC 791, Section 3.2"),
     block(
@@ -133,8 +129,6 @@ pub const NOT_GLOBALLY_REACHABLE: &[SpecialBlock] = &[
     ),
 ];
 
-/// The rows whose Globally Reachable is True inside a row above
-/// (192.0.0.0/24's footnote 2, 2001::/23's footnote 1).
 pub const GLOBALLY_REACHABLE_INSIDE: &[SpecialBlock] = &[
     block(
         v4([192, 0, 0, 9], 32),
@@ -171,9 +165,7 @@ pub const GLOBALLY_REACHABLE_INSIDE: &[SpecialBlock] = &[
     ),
 ];
 
-/// IPv6 blocks whose last 32 bits are an IPv4 address, judged as that
-/// address (A-79). The IPv4-mapped row is Globally Reachable False in the
-/// registry; the NAT64 well-known prefix is True.
+/// Judged as the IPv4 address in their last 32 bits.
 pub const EMBEDDING_IPV4: &[SpecialBlock] = &[
     block(
         v6([0, 0, 0, 0, 0, 0xffff, 0, 0], 96),
@@ -187,10 +179,8 @@ pub const EMBEDDING_IPV4: &[SpecialBlock] = &[
     ),
 ];
 
-/// Refused though not Globally Reachable False in the special-purpose
-/// registries: 6to4, IPv4-compatible and site-local addresses are
-/// deprecated (RFC 7526, RFC 4291, RFC 3879; A-79), and multicast is never
-/// a peer or tracker (A-6).
+/// 6to4, IPv4-compatible and site-local addresses are deprecated (RFC 7526, RFC
+/// 4291, RFC 3879), and multicast is never a peer or tracker.
 pub const ALSO_REFUSED: &[SpecialBlock] = &[
     block(
         v6([0x2002, 0, 0, 0, 0, 0, 0, 0], 16),

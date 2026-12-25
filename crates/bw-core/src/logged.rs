@@ -1,6 +1,5 @@
-//! The texts of a job's log entries, each within its bound and sent and
-//! stored with whether it was cut, so an entry says so however it is read
-//! back (ARCHITECTURE §9.2).
+//! Each text is sent and stored with whether it was cut, so an entry says so
+//! however it is read back.
 
 use std::ops::Deref;
 

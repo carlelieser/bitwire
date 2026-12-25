@@ -1,11 +1,6 @@
-//! Parameters and result of `fs.freeSpace`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// `fs.freeSpace`: the room where a download added with these options would
-/// land. Absent fields resolve as `job.add` does: the queue's folder, else
-/// `storage.default_dir`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FreeSpaceParams {

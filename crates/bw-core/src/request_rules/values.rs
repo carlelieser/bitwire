@@ -1,5 +1,3 @@
-//! Checks on one option's value: its length and the characters it holds.
-
 use super::{MAX_VALUE_BYTES, RequestField, RequestRefusal};
 
 pub(super) fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {

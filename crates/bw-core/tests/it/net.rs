@@ -1,6 +1,3 @@
-//! The ports a torrent may not make the engine reach: the Fetch
-//! standard's blocked ports, and none beside them.
-
 use bw_core::net::{BLOCKED_PORTS, is_blocked_port};
 
 #[test]

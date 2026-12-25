@@ -1,8 +1,3 @@
-//! Every engine setting in effect, in groups that follow the settings
-//! catalogue's sections (ARCHITECTURE §12.4): the key `a.b` is
-//! `view.a.b`. Each group is flattened, so the payload is the one object
-//! of dotted keys it always was.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -69,7 +64,6 @@ pub struct SettingsView {
     pub default_dir_unusable: bool,
 }
 
-// `connections.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConnectionsSettings {
     #[serde(rename = "connections.per_job")]
@@ -86,7 +80,6 @@ pub struct ConnectionsSettings {
     pub stall_after: String,
 }
 
-// `retry.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RetrySettings {
     #[serde(rename = "retry.max_attempts")]
@@ -99,14 +92,12 @@ pub struct RetrySettings {
     pub max_after: String,
 }
 
-// `resume.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ResumeSettings {
     #[serde(rename = "resume.on_remote_change")]
     pub on_remote_change: RemoteChange,
 }
 
-// `storage.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StorageSettings {
     #[serde(rename = "storage.preallocate")]
@@ -122,7 +113,6 @@ pub struct StorageSettings {
     pub sort_by_category: bool,
 }
 
-// `categories.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CategoriesSettings {
     /// The built-in categories, each once, in the order they are matched.
@@ -133,7 +123,6 @@ pub struct CategoriesSettings {
     pub user: Vec<CategorySetting>,
 }
 
-// `checksum.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChecksumSettings {
     /// Whether `job.probe` looks for a checksum file published next to the URL.
@@ -141,7 +130,6 @@ pub struct ChecksumSettings {
     pub sidecar_discovery: bool,
 }
 
-// `history.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HistorySettings {
     /// How long finished downloads stay in the history: `"forever"`,
@@ -150,7 +138,6 @@ pub struct HistorySettings {
     pub retention: String,
 }
 
-// `clipboard.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClipboardSettings {
     /// Whether the desktop app watches the clipboard for links to offer.
@@ -161,7 +148,6 @@ pub struct ClipboardSettings {
     pub extensions: Vec<String>,
 }
 
-// `update.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UpdateSettings {
     /// Whether the desktop app looks for updates by itself.
@@ -171,7 +157,6 @@ pub struct UpdateSettings {
     pub channel: UpdateChannel,
 }
 
-// `telemetry.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TelemetrySettings {
     /// Whether a crash writes a report on this machine, kept there and
@@ -180,7 +165,6 @@ pub struct TelemetrySettings {
     pub crash_reports: bool,
 }
 
-// `tls.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TlsSettings {
     /// Hosts whose certificates are not checked: exact host names or IP
@@ -189,7 +173,6 @@ pub struct TlsSettings {
     pub insecure_hosts: Vec<String>,
 }
 
-// `proxy.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProxySettings {
     /// Where connections take their proxy from.
@@ -240,7 +223,6 @@ pub struct ProxySettings {
     pub bypass: Vec<String>,
 }
 
-// `limits.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LimitsSettings {
     /// The engine's download limit per second, such as `"5MB"`; absent is
@@ -252,7 +234,6 @@ pub struct LimitsSettings {
     pub presets: Vec<String>,
 }
 
-// `engine.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EngineSettings {
     /// How long the engine runs with no client and no work before it
@@ -261,7 +242,6 @@ pub struct EngineSettings {
     pub idle_exit: String,
 }
 
-// `plugins.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PluginsSettings {
     /// Whether a plugin may be installed from a file.
@@ -269,7 +249,6 @@ pub struct PluginsSettings {
     pub allow_sideload: bool,
 }
 
-// `welcome.*`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WelcomeSettings {
     /// The welcome flow last finished or skipped; 0 until one is.

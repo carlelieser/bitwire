@@ -16,8 +16,6 @@ fn rate(bytes_per_second: u64) -> Option<NonZeroU64> {
     NonZeroU64::new(bytes_per_second)
 }
 
-/// The bytes a reader that asks for the next piece as soon as one passes
-/// gets through between `start` and the end of `window`.
 fn passed_within(bucket: &mut Bucket, start: Instant, window: Duration) -> u64 {
     let (mut now, mut passed) = (start, 0);
     loop {
@@ -31,8 +29,6 @@ fn passed_within(bucket: &mut Bucket, start: Instant, window: Duration) -> u64 {
     }
 }
 
-/// Like [`passed_within`], but the reader sleeps whole milliseconds, as a
-/// timer does, and wakes `late` after that.
 fn passed_waking_on_a_timer(bucket: &mut Bucket, start: Instant, late: Duration) -> u64 {
     let (mut now, mut passed) = (start, 0);
     loop {
@@ -51,7 +47,6 @@ fn passed_waking_on_a_timer(bucket: &mut Bucket, start: Instant, late: Duration)
     }
 }
 
-/// F-2.4: within 3% of the limit over 30 s.
 fn assert_held(passed: u64, bytes_per_second: u64, window: Duration) {
     let expected = u128::from(bytes_per_second) * window.as_millis() / 1_000;
     let off = u128::from(passed).abs_diff(expected);

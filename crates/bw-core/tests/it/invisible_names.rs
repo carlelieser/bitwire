@@ -1,7 +1,5 @@
-//! The rule for invisible characters against an oracle written here from
-//! the standards it cites, reading only Unicode properties: RFC 5892
-//! Appendix A.1 and A.2, UAX #29 rule GB11, and UTS #51 ED-14a with a
-//! subdivision id (UTS #35 `unicode_subdivision_id`).
+//! The oracle reads only Unicode properties, from RFC 5892 A.1 and A.2, UAX #29 GB11, and UTS #51
+//! ED-14a.
 
 use bw_core::filename::sanitize;
 use bw_core::ports::AuthChallenge;
@@ -66,7 +64,6 @@ fn gb11(text: &[char], at: usize) -> bool {
             .is_some_and(|point| pictographic.contains(*point))
 }
 
-/// The positions of the tags of every well-formed flag tag sequence in `text`.
 fn flag_tag_positions(text: &[char]) -> Vec<usize> {
     let mut kept = Vec::new();
     for (base, character) in text.iter().enumerate() {
@@ -88,7 +85,6 @@ fn flag_tag_positions(text: &[char]) -> Vec<usize> {
     kept
 }
 
-/// `[a-z]{2}[a-z0-9]{1,4}` or `[0-9]{3}[a-z0-9]{1,4}`.
 fn is_subdivision_id(spec: &str) -> bool {
     let is_alnum = |point: char| point.is_ascii_lowercase() || point.is_ascii_digit();
     let is_suffix = |rest: &str| (1..=4).contains(&rest.len()) && rest.chars().all(is_alnum);
@@ -99,7 +95,6 @@ fn is_subdivision_id(spec: &str) -> bool {
     is_letter_region || is_digit_region
 }
 
-/// Whether the standards keep the character at `at`.
 fn oracle_keeps(text: &[char], at: usize) -> bool {
     let character = text[at];
     if !is_removed_class(character) {
@@ -113,8 +108,6 @@ fn oracle_keeps(text: &[char], at: usize) -> bool {
     }
 }
 
-/// Letters that join and that do not, viramas, marks, joiners, emoji,
-/// flags, invisible characters, separators, and dots.
 const PIECES: [&str; 39] = [
     "a",
     "b",

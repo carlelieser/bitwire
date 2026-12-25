@@ -62,8 +62,7 @@ pub enum FailureDetail {
     /// A saved link names a file on another machine, which opening would
     /// send the person's sign-in to (#511).
     NetworkPath,
-    /// A detail a newer engine sends that this version does not know.
-    /// Never written, and no stored detail has its name.
+    /// Sent by a newer engine; never written.
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -93,7 +92,6 @@ impl FailureDetail {
         Self::NetworkPath,
     ];
 
-    /// The wire name used by the RPC API.
     pub fn name(self) -> &'static str {
         match self {
             Self::UnresolvedHost => "unresolved_host",
@@ -120,7 +118,6 @@ impl FailureDetail {
         }
     }
 
-    /// The detail with this wire name.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|detail| detail.name() == name)
     }

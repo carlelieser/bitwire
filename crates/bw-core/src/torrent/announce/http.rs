@@ -1,6 +1,3 @@
-//! HTTP trackers (BEP 3, BEP 23, BEP 7): the announce URL, and the
-//! bencoded reply read within bounds.
-
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
@@ -13,7 +10,6 @@ use super::{
 };
 use crate::torrent::bencode::{self, DecodeLimits, Dict, Value};
 
-/// Everything but RFC 3986's unreserved characters is escaped.
 const QUERY: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'.')
@@ -79,7 +75,6 @@ fn event_name(event: AnnounceEvent) -> Option<&'static str> {
     }
 }
 
-/// The reply in `body`, or why there is none to use.
 pub fn read_reply(body: &[u8]) -> Result<AnnounceReply, TrackerError> {
     if body.len() > MAX_REPLY_BYTES {
         return Err(TrackerError::malformed("the reply is too large"));
@@ -123,8 +118,6 @@ fn tracker_id(raw: &[u8]) -> Option<String> {
     is_plain.then(|| String::from_utf8_lossy(raw).into_owned())
 }
 
-/// Compact IPv4 peers or a list of peer dictionaries under `peers`, and
-/// compact IPv6 peers under `peers6`.
 fn peers<'a>(reply: &'a Dict<'a>) -> impl Iterator<Item = SocketAddr> + 'a {
     let compact = reply.bytes("peers").into_iter().flat_map(compact_v4);
     let listed = reply.list("peers").into_iter().flatten().filter_map(listed_peer);
@@ -132,7 +125,6 @@ fn peers<'a>(reply: &'a Dict<'a>) -> impl Iterator<Item = SocketAddr> + 'a {
     compact.chain(listed).chain(v6)
 }
 
-/// Six bytes a peer: an IPv4 address and a port, big-endian.
 pub(crate) fn compact_v4(raw: &[u8]) -> impl Iterator<Item = SocketAddr> + '_ {
     raw.chunks_exact(6).map(|chunk| {
         let address = Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3]);
@@ -140,7 +132,6 @@ pub(crate) fn compact_v4(raw: &[u8]) -> impl Iterator<Item = SocketAddr> + '_ {
     })
 }
 
-/// Eighteen bytes a peer: an IPv6 address and a port, big-endian.
 pub(crate) fn compact_v6(raw: &[u8]) -> impl Iterator<Item = SocketAddr> + '_ {
     raw.chunks_exact(18).map(|chunk| {
         let mut octets = [0; 16];
@@ -150,7 +141,6 @@ pub(crate) fn compact_v6(raw: &[u8]) -> impl Iterator<Item = SocketAddr> + '_ {
     })
 }
 
-/// A peer dictionary whose `ip` is an address (a host name is skipped).
 fn listed_peer(value: &Value<'_>) -> Option<SocketAddr> {
     let Value::Dict(peer) = value else {
         return None;

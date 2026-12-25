@@ -1,6 +1,3 @@
-//! Where a job's credentials may go and what a link's own login becomes
-//! (FEATURES F-2.6).
-
 use bw_core::locator::Locator;
 use bw_core::request::{Credentials, Login, Secret};
 use bw_core::request_rules::{may_send_to, take_login};

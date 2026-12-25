@@ -1,8 +1,3 @@
-//! Every secret a request context holds is bound to its origin
-//! (ARCHITECTURE §9.2): credentials or a plugin's answers alone keep a
-//! job's link on its site, reach no other, and are dropped as cookies and
-//! headers are.
-
 use bw_core::locator::Locator;
 use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_core::request_rules::{RequestField, check_moved};
@@ -16,8 +11,6 @@ fn locator(input: &str) -> Locator {
     Locator::parse(input).expect("locator")
 }
 
-/// Contexts that each hold one kind of secret alone, bound to `SITE`, with
-/// the field a refusal names for it.
 fn each_secret_alone() -> [(RequestContext, RequestField); 2] {
     let credential = RequestContext {
         credentials: Some(Credentials {

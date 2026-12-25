@@ -1,7 +1,3 @@
-//! The rules a tracker's reply meets that come from elsewhere: peers are
-//! judged by the one table of special-purpose addresses and the blocked
-//! ports, and a tracker's text by the one rule for shown text.
-
 use std::net::{IpAddr, SocketAddr};
 
 use bw_core::special_addresses::is_globally_reachable;

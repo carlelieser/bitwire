@@ -1,5 +1,3 @@
-//! Info hashes: what names a torrent, read from the forms links use.
-
 use bw_core::torrent::{InfoHashes, TorrentVersion, parse_v1, parse_v2};
 
 const INFO: &[u8] = b"d4:name1:xe";

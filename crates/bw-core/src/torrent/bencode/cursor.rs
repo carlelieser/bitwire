@@ -1,5 +1,3 @@
-//! Reading one bencode token at a time, shared by both passes.
-
 use super::{DecodeError, DecodeErrorKind};
 
 pub(super) struct Cursor<'a> {
@@ -22,7 +20,6 @@ impl<'a> Cursor<'a> {
             .ok_or_else(|| self.error(DecodeErrorKind::UnexpectedEnd))
     }
 
-    /// Steps over a list's or dictionary's `l`, `d`, or `e`.
     pub(super) fn step(&mut self) {
         self.at += 1;
     }
@@ -49,8 +46,7 @@ impl<'a> Cursor<'a> {
         Ok(&self.input[start..end])
     }
 
-    /// The bytes from here to the next `stop`, at most 20, as an `i64`
-    /// has at most 19 digits and a sign.
+    /// At most 20 bytes: an `i64` has at most 19 digits and a sign.
     fn until(&self, stop: u8) -> Result<&'a [u8], DecodeError> {
         let rest = &self.input[self.at..];
         let window = &rest[..rest.len().min(21)];
@@ -62,7 +58,6 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// A decimal number with no `+`, no leading zero, and no `-0`.
 fn canonical_integer(digits: &[u8]) -> Option<i64> {
     let unsigned = digits.strip_prefix(b"-").unwrap_or(digits);
     let is_digits = !unsigned.is_empty() && unsigned.iter().all(u8::is_ascii_digit);

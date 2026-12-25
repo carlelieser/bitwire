@@ -1,6 +1,3 @@
-//! What a job's credentials may hold, where they may go, and the ones a
-//! link carries as its user name and password.
-
 use percent_encoding::percent_decode_str;
 use url::Url;
 
@@ -11,11 +8,8 @@ use crate::request::{Credentials, Login, RequestContext, Secret};
 
 const FIELD: RequestField = RequestField::Credentials;
 
-/// Refuses an empty user name or one Basic cannot carry, a user name or
-/// password with control characters, and a bearer token outside `token68`
-/// (RFC 9110 §11.2), each by its path under `credentials`. A user name
-/// may be in any script: Basic sends it in UTF-8 (RFC 7617), Digest as
-/// `username*` (RFC 7616 §3.4.4).
+/// Basic sends a user name in UTF-8 (RFC 7617) and Digest as `username*`
+/// (RFC 7616), so any script is allowed.
 pub(super) fn check(credentials: &Credentials) -> Result<(), RequestRefusal> {
     match &credentials.login {
         Login::Password { user_name, password } => {
@@ -28,7 +22,6 @@ pub(super) fn check(credentials: &Credentials) -> Result<(), RequestRefusal> {
     }
 }
 
-/// The bytes the credentials hold, toward the options' total.
 pub(super) fn length(credentials: &Credentials) -> usize {
     match &credentials.login {
         Login::Password { user_name, password } => user_name.expose().len() + password.expose().len(),
@@ -36,8 +29,6 @@ pub(super) fn length(credentials: &Credentials) -> usize {
     }
 }
 
-/// Refuses credentials bound for an `http` input unless the person allowed
-/// them to cross the network unencrypted.
 pub fn check_sent_to(context: &RequestContext, input: &Locator) -> Result<(), RequestRefusal> {
     let Some(credentials) = &context.credentials else {
         return Ok(());
@@ -52,10 +43,6 @@ pub fn check_sent_to(context: &RequestContext, input: &Locator) -> Result<(), Re
     ))
 }
 
-/// Whether credentials bound to the link `bound` may go to `hop`: its own
-/// origin, over `http` only when they may cross unencrypted; or, from an
-/// `http` link, the same host upgraded to `https`, both on their scheme's
-/// default port. No other origin gets them.
 pub fn may_send_to(credentials: &Credentials, bound: &Url, hop: &Url) -> bool {
     if hop.origin() == bound.origin() {
         return hop.scheme() == "https" || credentials.can_send_unencrypted;
@@ -69,10 +56,6 @@ fn is_upgrade(bound: &Url, hop: &Url) -> bool {
     is_secured && is_default_port && bound.host() == hop.host()
 }
 
-/// `input` without the user name and password its URL holds, and those as
-/// credentials, which may go over `http` only when the link itself is
-/// `http`. A password without a user name is dropped with it. Credentials
-/// the job could not send are refused at `input`, the link that holds them.
 pub fn take_login(input: Locator) -> Result<(Locator, Option<Credentials>), RequestRefusal> {
     let Locator::Url(url) = &input else {
         return Ok((input, None));
@@ -109,7 +92,6 @@ fn check_password(password: &str) -> Result<(), RequestRefusal> {
     check_text("the password", password)
 }
 
-/// Refuses text past the length bound or holding control characters.
 fn check_text(what: &str, text: &str) -> Result<(), RequestRefusal> {
     check_length(FIELD, what, text)?;
     if text.chars().any(char::is_control) {

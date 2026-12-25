@@ -1,6 +1,3 @@
-//! A job view always carries its category (FEATURES F-3.3), so a client
-//! never has to guess one.
-
 use crate::support::records::record;
 use bw_core::api::job::JobView;
 use bw_core::job::State;

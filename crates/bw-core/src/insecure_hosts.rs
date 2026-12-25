@@ -1,25 +1,15 @@
-//! The hosts whose certificates are not checked (`tls.insecure_hosts`,
-//! NFR-S1). An entry is one exact host name or IP address, matched without
-//! regard to case or port; it covers neither its subdomains nor any other
-//! host, and wildcards and address ranges are refused.
-
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
 use url::{Host, Url};
 
-/// Characters that make an entry more than a host: a scheme, port, path,
-/// query, fragment, or user.
 const NOT_IN_A_HOST: [char; 5] = [':', '/', '?', '#', '@'];
 
-/// Host names in their canonical form: lowercase ASCII (IDNA applied), IPv4
-/// in dotted decimal, IPv6 in brackets.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct InsecureHosts(Arc<BTreeSet<String>>);
 
-/// An entry that is not one exact host, named by its place in the list,
-/// from 1: what it holds is the person's, and the caller has it (A-123).
+/// Named by its place in the list, as what it holds is the person's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvalidHost {
     pub position: usize,
@@ -35,8 +25,6 @@ impl fmt::Display for InvalidHost {
 impl std::error::Error for InvalidHost {}
 
 impl InsecureHosts {
-    /// Every entry in canonical form, duplicates once; refuses the first
-    /// entry that is not one exact host.
     pub fn parse<'a>(entries: impl IntoIterator<Item = &'a str>) -> Result<Self, InvalidHost> {
         let names = entries
             .into_iter()
@@ -51,7 +39,6 @@ impl InsecureHosts {
         Ok(Self(Arc::new(names)))
     }
 
-    /// Whether `url`'s host is listed, by exact match.
     pub fn covers(&self, url: &Url) -> bool {
         url.host().is_some_and(|host| self.0.contains(&host.to_string()))
     }
@@ -60,7 +47,6 @@ impl InsecureHosts {
         self.0.is_empty()
     }
 
-    /// The listed hosts in canonical form, sorted.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(String::as_str)
     }
@@ -72,7 +58,7 @@ impl fmt::Debug for InsecureHosts {
     }
 }
 
-/// `entry` as `Url::host` writes it, so lookups compare equal strings.
+/// In `Url::host`'s form, so lookups compare equal strings.
 fn canonical(entry: &str) -> Result<String, &'static str> {
     if entry.is_empty() {
         return Err("is empty");
@@ -93,7 +79,6 @@ fn canonical(entry: &str) -> Result<String, &'static str> {
     Ok(host.to_string())
 }
 
-/// Dot-separated labels of letters, digits, `-`, and `_`, none empty.
 fn is_plain_domain(name: &str) -> bool {
     name.split('.').all(|label| {
         let is_plain = |character: char| character.is_ascii_alphanumeric() || matches!(character, '-' | '_');

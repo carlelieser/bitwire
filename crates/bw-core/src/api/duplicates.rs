@@ -1,16 +1,10 @@
-//! Wire types of `job.checkDuplicates`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::JobState;
 
-/// The most rows one `job.checkDuplicates` takes, as `job.previewNames`
-/// takes (ARCHITECTURE §9.2).
 pub const MAX_DUPLICATE_ROWS: usize = 500;
 
-/// `job.checkDuplicates`: which inputs an add that skips, replaces, or
-/// refuses duplicates would treat as one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CheckDuplicatesParams {

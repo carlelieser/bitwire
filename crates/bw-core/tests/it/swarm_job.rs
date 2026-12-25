@@ -1,6 +1,3 @@
-//! What a swarm job shows of itself in a log line, and the refusal of
-//! one that does not fit its torrent.
-
 use std::sync::Arc;
 
 use bw_core::ids::JobId;

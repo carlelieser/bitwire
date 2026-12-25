@@ -1,6 +1,3 @@
-//! UDP trackers (BEP 15): the connect and announce datagrams, the replies
-//! read against the transaction that asked, and how long to wait for each.
-
 use std::time::Duration;
 
 use url::Url;
@@ -24,15 +21,10 @@ const V6_PEER_BYTES: usize = 18;
 /// allows nine, which would hold an announce for over an hour.
 pub const MAX_TRIES: u32 = 4;
 
-/// How long a connection id may be used after the tracker gave it.
 pub const CONNECTION_LIFETIME: Duration = Duration::from_secs(60);
 
-/// The largest reply read: the most peers asked for, over IPv6. A longer
-/// datagram is refused, not cut.
 pub const MAX_DATAGRAM_BYTES: usize = ANNOUNCE_HEAD_BYTES + MAX_PEERS_PER_REPLY * V6_PEER_BYTES;
 
-/// How long to wait for the answer to try `n`, counted from 0: 15 s,
-/// doubling each time (BEP 15).
 pub fn timeout(n: u32) -> Duration {
     Duration::from_secs(15 << n.min(MAX_TRIES))
 }
@@ -45,7 +37,6 @@ pub fn connect_request(transaction: u32) -> [u8; 16] {
     datagram
 }
 
-/// The connection id in the answer to the connect of `transaction`.
 pub fn read_connect(datagram: &[u8], transaction: u32) -> Result<u64, TrackerError> {
     let body = answer(datagram, CONNECT, transaction)?;
     let id = body
@@ -78,9 +69,7 @@ pub fn announce_request(connection: u64, transaction: u32, announce: &Announce) 
     datagram
 }
 
-/// The options (BEP 41) that follow an announce datagram: the tracker
-/// URL's path and query as URL data in parts of at most 255 bytes, so a
-/// passkey in them reaches the tracker as over HTTP; none for a bare `/`.
+/// BEP 41 URL data, so a passkey in the path reaches the tracker as it would over HTTP.
 pub fn url_data(tracker: &Url) -> Vec<u8> {
     let path = match tracker.query() {
         Some(query) => format!("{}?{query}", tracker.path()),
@@ -117,8 +106,6 @@ fn event_code(event: AnnounceEvent) -> u32 {
     }
 }
 
-/// The reply to the announce of `transaction`; peers are six bytes each
-/// from a tracker reached over IPv4, eighteen over IPv6.
 pub fn read_announce(datagram: &[u8], transaction: u32, is_v6: bool) -> Result<AnnounceReply, TrackerError> {
     if datagram.len() > MAX_DATAGRAM_BYTES {
         return Err(TrackerError::malformed("the reply is larger than any answer"));
@@ -144,8 +131,6 @@ pub fn read_announce(datagram: &[u8], transaction: u32, is_v6: bool) -> Result<A
     })
 }
 
-/// What follows the action and transaction of an answer to `action`; an
-/// error answer is the tracker's refusal.
 fn answer(datagram: &[u8], action: u32, transaction: u32) -> Result<&[u8], TrackerError> {
     let (head, body) = datagram
         .split_at_checked(8)

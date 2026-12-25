@@ -1,7 +1,3 @@
-//! A wall clock followed down behind the trusted time (FEATURES F-3.4) is
-//! held only once it has kept pace for an hour with nothing between: a
-//! reading ahead that begins a watch ends the following.
-
 use std::time::Duration;
 
 use bw_core::time::Timestamp;
@@ -11,7 +7,6 @@ const SEEN: i64 = 1_700_000_000;
 const HOUR: i64 = 3_600;
 const DAY: i64 = 86_400;
 
-/// The wall time `offset` seconds off the trusted line at `minute`.
 fn read(belief: &mut TrustedTime, minute: u64, offset: i64) {
     let elapsed = i64::try_from(minute * 60).expect("seconds");
     let reading = Reading {

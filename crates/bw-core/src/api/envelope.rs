@@ -4,7 +4,6 @@ use serde_json::Value;
 
 use super::{ErrorData, ErrorKind};
 
-/// A request id: a number or a string, echoed in the response.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Id {
@@ -15,7 +14,6 @@ pub enum Id {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
     pub jsonrpc: String,
-    /// Absent for notifications.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Id>,
     pub method: String,
@@ -66,13 +64,10 @@ impl RpcError {
     }
 }
 
-/// Exactly one of `result` and `error` is set.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Response {
     pub jsonrpc: String,
-    /// `null` when the request could not be read far enough to find its id.
     pub id: Option<Id>,
-    /// `Some(Value::Null)` for a method that returns nothing.
     #[serde(
         default,
         deserialize_with = "present",

@@ -1,5 +1,4 @@
-//! Ports are used as trait objects; these tests implement each one with an
-//! in-memory fake to pin down object safety and the default behaviors.
+//! Each port gets an in-memory fake, to pin down object safety and the default behaviors.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -36,7 +35,6 @@ impl ByteStream for ChunkStream {
     }
 }
 
-/// Serves a fixed body, honoring the requested range.
 struct FixedBody(&'static [u8]);
 
 #[async_trait]

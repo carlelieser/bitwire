@@ -1,7 +1,3 @@
-//! What a speed limit may be (F-2.4): a rate per second from 1 KB/s to
-//! 100 GB/s, and at most a few presets. A refusal names the value it is
-//! about and the rule it broke, so a client can word it.
-
 use std::fmt;
 
 use schemars::JsonSchema;
@@ -9,10 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::bandwidth::RATES;
 
-/// The most presets `limits.presets` keeps.
 pub const MAX_PRESETS: usize = 8;
 
-/// The value a refused limit was given as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum LimitField {
     /// `engine.setLimits`'s `download`.
@@ -69,7 +63,6 @@ impl fmt::Display for LimitRule {
     }
 }
 
-/// A refused limit: which value, and why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LimitRefusal {
     pub field: LimitField,
@@ -84,7 +77,6 @@ impl fmt::Display for LimitRefusal {
 
 impl std::error::Error for LimitRefusal {}
 
-/// `rate` in bytes per second if it is within [`RATES`].
 pub fn checked_rate(rate: u64, field: LimitField) -> Result<u64, LimitRefusal> {
     if RATES.contains(&rate) {
         return Ok(rate);
@@ -95,7 +87,6 @@ pub fn checked_rate(rate: u64, field: LimitField) -> Result<u64, LimitRefusal> {
     })
 }
 
-/// Refuses a `limit` that is not unlimited and not within [`RATES`].
 pub fn check_limit(limit: Option<u64>, field: LimitField) -> Result<(), LimitRefusal> {
     limit.map_or(Ok(()), |rate| checked_rate(rate, field).map(|_| ()))
 }

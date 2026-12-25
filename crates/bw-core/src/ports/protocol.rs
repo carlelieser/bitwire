@@ -15,16 +15,12 @@ use crate::response::ProbeResponse;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
-/// Probes sources and opens byte ranges: HTTP, FTP, and protocol plugins.
 #[async_trait]
 pub trait ProtocolPort: Send + Sync {
-    /// The registry id, such as `http`.
     fn id(&self) -> AdapterId;
 
     fn handles(&self, locator: &Locator) -> Handles;
 
-    /// The swarm this adapter joins, for a protocol of peers rather than
-    /// byte ranges (ARCHITECTURE §6.3); `None` by default.
     fn swarm(&self) -> Option<&dyn SwarmPort> {
         None
     }
@@ -38,15 +34,12 @@ pub trait ProtocolPort: Send + Sync {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError>;
 
-    /// The attempt or probe that fetched from `source` ended: forget what
-    /// was kept for its later requests, such as how its server asked for a
-    /// sign-in. Nothing by default.
+    /// Forget what was kept for the source's later requests, such as its sign-in challenge.
     fn release(&self, source: SourceId) {
         let _ = source;
     }
 }
 
-/// What a probe learned about a source.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Probe {
     pub size: Option<u64>,
@@ -54,35 +47,25 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    /// Whole-file digests: `Repr-Digest`, or the obsolete `Digest`.
+    /// `Repr-Digest`, or the obsolete `Digest`.
     pub digests: Vec<Checksum>,
     pub max_connections_hint: Option<u16>,
     pub modified: Option<Timestamp>,
-    /// Replaces the source's state for later opens.
     pub state: Option<SourceState>,
-    /// Where the source's redirects ended, when it redirected.
     pub redirected_to: Option<Locator>,
-    /// The response's status and headers, with what may be secret withheld.
     pub response: Option<ProbeResponse>,
 }
 
-/// The bytes of one opened range, pulled chunk by chunk.
 #[async_trait]
 pub trait ByteStream: Send {
-    /// The next chunk, or `None` at the end of the range.
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
 
-    /// What the response says its content hashes to (`Content-Digest`,
-    /// `Content-MD5`); `None` when it says nothing.
     fn content_digests(&self) -> Option<&ContentDigests>;
 
-    /// The URL that answered, after redirects; `None` when the adapter
-    /// cannot tell.
     fn answered_by(&self) -> Option<&Url>;
 }
 
-/// Digests of one response's content and the bytes of the file it holds.
-/// They can be checked only once every one of those bytes was read.
+/// Checked only once every byte of the file was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentDigests {
     pub covers: Range<u64>,
@@ -92,7 +75,6 @@ pub struct ContentDigests {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProtocolError {
     Failed(AdapterFailure),
-    /// The job pauses with `input_required` until the form is answered.
     NeedsInput(InputForm),
 }
 

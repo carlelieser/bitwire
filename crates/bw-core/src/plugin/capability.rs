@@ -1,7 +1,5 @@
 use std::fmt;
 
-/// A capability a plugin may be granted (PLUGINS §4). Anything not granted
-/// is denied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Capability {
     Network,
@@ -38,7 +36,6 @@ impl Capability {
         Self::Notify,
     ];
 
-    /// The name the manifest, the RPC API, and the CLI use.
     pub fn name(self) -> &'static str {
         match self {
             Self::Network => "network",
@@ -54,8 +51,7 @@ impl Capability {
         }
     }
 
-    /// What the capability lets a plugin do, in the words the desktop app
-    /// titles it with (`apps/ui/src/plugins/settings/rows.ts`), lower case.
+    /// As the desktop app titles it (`apps/ui/src/plugins/settings/rows.ts`), lower case.
     pub fn action(self) -> &'static str {
         match self {
             Self::Network => "connect to the internet",
@@ -75,8 +71,7 @@ impl Capability {
         Self::ALL.into_iter().find(|capability| capability.name() == name)
     }
 
-    /// The risk shown for the capability's narrowest scope; a wider scope,
-    /// such as `network` to every host, can raise it (PLUGINS §4).
+    /// A wider scope, such as `network` to every host, can raise it.
     pub fn risk(self) -> Risk {
         match self {
             Self::Storage | Self::FilesRead | Self::Notify => Risk::Low,

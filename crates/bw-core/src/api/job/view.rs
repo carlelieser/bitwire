@@ -1,6 +1,3 @@
-//! How a job's record becomes the view clients see: each text within its
-//! bound, and the cut ones named.
-
 use super::{ChecksumView, DiskFullView, JobErrorView, JobView, PausedReason};
 use crate::bounded::Bounded;
 use crate::checksum::Algorithm;
@@ -8,30 +5,25 @@ use crate::job::{Failure, JobErrorKind, State};
 use crate::ports::{DiskFull, JobRecord};
 use crate::text_bounds::{CutTexts, JobText, cut};
 
-/// The texts of one view, each within its bound, and which were cut.
 #[derive(Default)]
 struct Shown {
     cut: CutTexts,
 }
 
 impl Shown {
-    /// A text a person or a client gave, cut as it is shown: a job stored
-    /// before the bounds may hold one past them.
+    /// Cut, since a job stored before the bounds may hold a longer text.
     fn text(&mut self, text: JobText, value: &str) -> String {
         let (kept, is_cut) = cut(text, value);
         self.cut.note(text, is_cut);
         kept.to_owned()
     }
 
-    /// A text a server or the system gave, within its bound since it was
-    /// stored; named when it was cut.
     fn given<const MAX: usize>(&mut self, text: JobText, value: &Bounded<MAX>) -> String {
         self.cut.note(text, value.is_cut());
         value.as_str().to_owned()
     }
 }
 
-/// The parts of a view that hold text a job stored or was told.
 struct Texts {
     input: String,
     directory: Option<String>,
@@ -61,8 +53,6 @@ impl Texts {
 }
 
 impl JobErrorView {
-    /// What `job` failed with, its message within its bound; none unless
-    /// it is failed.
     pub fn of(job: &JobRecord) -> Option<Self> {
         Self::shown(job, &mut Shown::default())
     }
@@ -71,8 +61,7 @@ impl JobErrorView {
         Self::retried_shown(job, &mut Shown::default())
     }
 
-    /// A wait for the network has no `retry_at`, and a failed job's kind is
-    /// in its state, so only a wait after a failed attempt shows one.
+    /// Only a wait after a failed attempt has a `retry_at`.
     fn retried_shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
         let is_retry_wait = job.state == State::Waiting && job.retry_at.is_some();
         let kind = job.retry_kind().filter(|_| is_retry_wait)?;
@@ -100,7 +89,6 @@ impl JobErrorView {
     }
 }
 
-/// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
         State::Paused { reason, .. } => (Some(reason), None),
@@ -121,8 +109,6 @@ impl DiskFullView {
     }
 }
 
-/// The job's checksums as clients see them; one whose algorithm
-/// `is_supported` refuses shows as unsupported.
 fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
     job.checksums
         .iter()
@@ -131,8 +117,6 @@ fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) ->
 }
 
 impl JobView {
-    /// The view of `job`; a checksum whose algorithm `is_supported` refuses
-    /// shows as unsupported.
     pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
         let mut shown = Shown::default();
         let texts = Texts::of(job, &mut shown);
@@ -178,7 +162,6 @@ impl JobView {
     }
 }
 
-/// When the next attempt starts; only while the job waits for it.
 fn retry_at(job: &JobRecord) -> Option<i64> {
     job.retry_at
         .filter(|_| job.state == State::Waiting)

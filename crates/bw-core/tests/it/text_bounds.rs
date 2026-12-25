@@ -1,7 +1,3 @@
-//! A job's view within its bound: each text cut to its own, and named in
-//! `cut`, so a job stored before the bounds is still shown; and the
-//! largest view a few times smaller than a listing.
-
 use std::path::PathBuf;
 
 use bw_core::api::MAX_FRAME_LEN;
@@ -24,7 +20,6 @@ use serde_json::{Value, json};
 
 use crate::support::records::record;
 
-/// The worst text to escape: every byte a control character, six bytes as JSON.
 fn control(len: usize) -> String {
     "\u{1}".repeat(len)
 }
@@ -111,7 +106,6 @@ fn a_view_within_every_bound_names_nothing_cut() {
     assert!(wire(&record(failed())).get("cut").is_none());
 }
 
-/// A job with every text at its bound, each as hard to escape as can be.
 fn largest() -> JobRecord {
     let mut job = JobRecord {
         name: control(MAX_NAME_BYTES),

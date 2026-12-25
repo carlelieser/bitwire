@@ -1,4 +1,4 @@
-//! The part store's header (ARCHITECTURE §6.3), little-endian throughout:
+//! The part store's header, little-endian throughout:
 //! the mark `BWPS`, the version as a u16, the count of named slots as a
 //! u32, then one u32 piece index per named slot, in slot order.
 
@@ -6,19 +6,12 @@ use super::{DamagedHeader, PartStoreLayout};
 
 const MARK: [u8; 4] = *b"BWPS";
 const VERSION: u16 = 1;
-/// The mark, the version, and the count.
 pub(super) const HEADER_PREFIX: u64 = 10;
-/// Where the count sits.
 pub(super) const COUNT_AT: u64 = 6;
-/// The bytes of one entry.
 pub(super) const HEADER_ENTRY: u64 = 4;
 
-/// The pieces `head`, the store's first `min(size, room)` bytes, names,
-/// slot by slot, in a store of `size` bytes; `None` when it holds fewer
-/// bytes than the prefix, as a store whose creation was cut short. The
-/// store must hold `10 + 4 × count` bytes by its size, whatever `head`
-/// holds past them. Bytes past the counted entries are an entry not yet
-/// counted, and are not read.
+/// `None` when the store is shorter than the prefix, as one whose creation was cut short. Bytes
+/// past the counted entries are an entry not yet counted.
 pub(super) fn parse(
     layout: &PartStoreLayout,
     head: &[u8],
@@ -47,7 +40,6 @@ pub(super) fn parse(
     Ok(Some(pieces.map(u64::from).collect()))
 }
 
-/// The header that names `pieces`, slot by slot.
 pub(super) fn write(pieces: &[u64]) -> Vec<u8> {
     let entries = pieces.iter().flat_map(|piece| entry(*piece));
     let count = u32::try_from(pieces.len()).expect("fewer slots than files");
@@ -58,7 +50,6 @@ pub(super) fn write(pieces: &[u64]) -> Vec<u8> {
         .collect()
 }
 
-/// The entry naming piece `piece`.
 pub(super) fn entry(piece: u64) -> [u8; 4] {
     u32::try_from(piece)
         .expect("fewer pieces than u32::MAX")

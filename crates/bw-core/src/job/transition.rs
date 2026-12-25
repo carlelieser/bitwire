@@ -2,7 +2,6 @@ use std::fmt;
 
 use super::{Effect, Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex};
 
-/// An event that the job's current state does not accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransitionError {
     pub state: State,
@@ -21,17 +20,13 @@ impl fmt::Display for TransitionError {
 
 impl std::error::Error for TransitionError {}
 
-/// Applies `event` to a job in `state`, returning the next state and the
-/// effects to carry out. Pausing an already paused job has no effects: a pause
-/// by the user replaces any other reason, and no other reason replaces the
-/// user's; resuming a job paused during post-processing continues at
-/// the paused step.
+/// A pause by the user replaces any other reason, and no other reason replaces
+/// the user's.
 pub fn transition(state: State, event: Event) -> Result<(State, Vec<Effect>), TransitionError> {
     let next = next_state(state, event).ok_or(TransitionError { state, event })?;
     Ok((next, effects(state, event, next)))
 }
 
-/// Effects of removing a job in `state` with `job.remove`; its row is deleted afterwards.
 pub fn removal_effects(state: State) -> Vec<Effect> {
     interruption_effects(state)
 }

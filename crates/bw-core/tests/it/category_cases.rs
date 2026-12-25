@@ -1,6 +1,3 @@
-//! Which category a file is in (FEATURES F-3.3), for the cases in
-//! `api/category-cases.json`, which the UI's tests run too.
-
 use bw_core::category::{Categories, Category};
 use bw_core::filename::sanitize;
 use serde::Deserialize;

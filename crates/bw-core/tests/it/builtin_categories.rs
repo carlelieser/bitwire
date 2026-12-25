@@ -1,6 +1,3 @@
-//! The built-in categories (FEATURES F-3.3) are the table
-//! `api/builtin-categories.json` lists, which clients read too.
-
 use bw_core::category::{Categories, builtin_defaults, builtin_media_types};
 use serde::Deserialize;
 

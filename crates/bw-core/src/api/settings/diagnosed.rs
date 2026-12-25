@@ -1,23 +1,15 @@
-//! What `engine.diagnostics` shows of each setting that differs from its
-//! default (FEATURES F-7.3): a closed table, so a key it leaves out is
-//! shown only as changed, never by its value.
+//! A closed table, so a key it leaves out is shown only as changed, never
+//! by its value.
 
-/// How a changed setting is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Diagnosed {
-    /// A number, a switch, or a choice from a fixed list: its value. A
-    /// size, a duration, or a speed is a number.
     Value,
-    /// A list: how many entries it holds.
     Count,
     /// A path or free text: only that it changed.
     ChangedOnly,
-    /// A secret: not even that it changed.
     Never,
 }
 
-/// Every setting key with how it is shown, in the order `settings.get`
-/// lists them.
 pub const SETTING_DIAGNOSTICS: &[(&str, Diagnosed)] = &[
     ("connections.per_job", Diagnosed::Value),
     ("connections.per_host", Diagnosed::Value),
@@ -58,8 +50,6 @@ pub const SETTING_DIAGNOSTICS: &[(&str, Diagnosed)] = &[
     ("welcome.version", Diagnosed::Value),
 ];
 
-/// How `key` is shown: as the table says, and only as changed when the
-/// table does not name it.
 pub fn diagnosed(key: &str) -> Diagnosed {
     let entry = SETTING_DIAGNOSTICS.iter().find(|(name, _)| *name == key);
     entry.map_or(Diagnosed::ChangedOnly, |(_, shown)| *shown)

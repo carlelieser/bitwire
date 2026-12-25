@@ -1,6 +1,3 @@
-//! Which `invalid_input` refusal an error is (ARCHITECTURE §9.3,
-//! `data.detail`).
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

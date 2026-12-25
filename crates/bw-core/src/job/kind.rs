@@ -1,5 +1,3 @@
-//! A job's state without its details, as filters and the wire name it.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +20,6 @@ pub enum JobState {
 }
 
 impl JobState {
-    /// The wire name, as in `job.state`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Queued => "queued",
@@ -38,16 +35,11 @@ impl JobState {
         }
     }
 
-    /// Where the state comes in a job's life, as the job list sorts states
-    /// (FEATURES §5 "Sorting and order"): waiting to start, starting,
-    /// downloading, held, finishing, then ended. The store keeps the same
-    /// ranks in `state_rank` (schema v18).
-    /// The state of `rank`; `None` for a rank no state has.
+    /// The store keeps the same ranks in `state_rank`.
     pub fn from_rank(rank: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|state| state.rank() == rank)
     }
 
-    /// How many states there are, one rank each.
     pub const COUNT: usize = Self::ALL.len();
 
     const ALL: [Self; 10] = [

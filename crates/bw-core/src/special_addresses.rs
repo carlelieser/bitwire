@@ -1,6 +1,4 @@
-//! Addresses that are not globally reachable (ARCHITECTURE §12.3, A-79):
-//! one table, read by the torrent session's peer filter and by the tracker
-//! address check, so neither keeps its own list.
+//! One table for the peer filter and the tracker check, so neither keeps its own list.
 
 mod prefix;
 mod spans;
@@ -16,9 +14,6 @@ pub use table::{
 use prefix::like;
 use spans::Span;
 
-/// Whether `address` is a unicast address on the public internet: outside
-/// every refused block, or inside a globally reachable block within one.
-/// An IPv4 address embedded in IPv6 ([`EMBEDDING_IPV4`]) is judged as IPv4.
 pub fn is_globally_reachable(address: IpAddr) -> bool {
     let judged = judged_as(address);
     let is_refused = refused_blocks().any(|block| block.prefix.contains(judged));
@@ -28,10 +23,7 @@ pub fn is_globally_reachable(address: IpAddr) -> bool {
     !is_refused || is_reachable_inside
 }
 
-/// Every address [`is_globally_reachable`] refuses, as sorted, disjoint,
-/// inclusive ranges: IPv4 first, then IPv6 with the embedded forms of the
-/// refused IPv4 ranges. Touching ranges are joined, so the address beside
-/// each range is reachable.
+/// Touching ranges are joined, so the address beside each range is reachable.
 pub fn refused_ranges() -> Vec<AddressRange> {
     let ipv4 = refused_spans(true);
     let mut ipv6 = refused_spans(false);

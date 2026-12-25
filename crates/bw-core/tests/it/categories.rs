@@ -1,6 +1,3 @@
-//! A category's folder (FEATURES F-3.3). Which category a file is in is
-//! checked by `category_cases.rs`.
-
 use std::path::{Path, PathBuf};
 
 use bw_core::category::{Categories, Category};

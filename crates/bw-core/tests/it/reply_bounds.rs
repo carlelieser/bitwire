@@ -1,9 +1,5 @@
-//! The worst case of every field of every reply that carries job data,
-//! built from the bounds' own constants (ARCHITECTURE §9.2), each within
-//! the bound the table gives it. A job's texts that a person or a client
-//! gave are built far past their bounds, as a job stored before them may
-//! hold, so a view that forgot a cut would pass its bound. Lists are
-//! counted, not built: one entry at its worst, times the most a list holds.
+//! Given texts are built far past their bounds, as a job stored before them may hold, so a view
+//! that forgot a cut fails. Lists are counted, not built.
 
 use std::path::PathBuf;
 
@@ -34,11 +30,9 @@ use crate::support::records::record;
 
 /// The most characters of a category's id (bw-app's settings refuse more).
 const CATEGORY_ID_CHARS: usize = 64;
-/// The most connections a job holds: one per permit (`connections.per_job`).
 const MAX_CONNECTIONS: usize = MAX_CONNECTIONS_PER_JOB as usize;
 const KIB: usize = 1024;
 
-/// The worst text to escape: every byte a control character, six bytes as JSON.
 fn control(len: usize) -> String {
     "\u{1}".repeat(len)
 }
@@ -53,11 +47,9 @@ fn longest_checksum(index: usize) -> Checksum {
     Checksum::whole_file(Algorithm::Other(name), &hex, ChecksumOrigin::Header).expect("a checksum")
 }
 
-/// How far past its bound a link or folder of a job stored before the
-/// bounds is built: enough that showing it whole passes the view's bound.
+/// Enough that showing it whole passes the view's bound.
 const PAST: usize = 4;
 
-/// A challenge from the longest origin, offering every scheme.
 fn worst_challenge() -> AuthChallenge {
     AuthChallenge {
         origin: OriginText::cut(control(MAX_ORIGIN_BYTES + 1)),
@@ -66,9 +58,6 @@ fn worst_challenge() -> AuthChallenge {
     }
 }
 
-/// A job with every text past its bound, as hard to escape as can be, in
-/// `state`: the given texts cut as they were stored, the link and folder
-/// as a job stored before the bounds may hold them.
 fn worst(state: State) -> JobRecord {
     let mut job = JobRecord {
         name: control(MAX_NAME_BYTES),
@@ -115,8 +104,6 @@ fn the_largest_view_of_a_failed_or_paused_job_is_within_its_bound() {
     }
 }
 
-/// The largest answer a server's response can leave: every header at its
-/// bound, counted from one.
 fn largest_response_bytes() -> usize {
     let header = ResponseHeader {
         name: control(response::MAX_NAME_BYTES),
@@ -184,15 +171,12 @@ fn a_probes_reply_is_within_its_bound() {
     assert!(encoded_len(&reply) <= 400 * KIB);
 }
 
-/// `texts` named as cut, as a reply lists them.
 fn cut(texts: &[JobText]) -> CutTexts {
     let mut cut = CutTexts::default();
     texts.iter().for_each(|text| cut.note(*text, true));
     cut
 }
 
-/// A job's whole log, each entry a connection failure with the longest
-/// reason, as hard to escape as can be.
 fn worst_log() -> JobLog {
     let entry = |seq| LoggedEntry {
         seq,

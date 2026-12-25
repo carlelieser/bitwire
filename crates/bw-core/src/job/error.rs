@@ -52,12 +52,10 @@ impl JobErrorKind {
         Self::Internal,
     ];
 
-    /// The kind with this wire name.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
     }
 
-    /// The wire name used by the RPC API.
     pub fn name(self) -> &'static str {
         match self {
             Self::Network => "network",

@@ -1,7 +1,3 @@
-//! `plugin.*` (PLUGINS §7.5, §8): what the engine shows of installed and
-//! inspected plugins. Every string a plugin chose is cut to the bounds of
-//! [`text`] before it reaches a client.
-
 mod calls;
 pub mod text;
 

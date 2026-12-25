@@ -1,11 +1,6 @@
-//! The first pass: checks the input's form and bounds, and counts each
-//! container's members, building nothing.
-
 use super::cursor::Cursor;
 use super::{DecodeError, DecodeErrorKind, DecodeLimits};
 
-/// The member count of every list and dictionary of `input`, in the order
-/// they start.
 pub(super) fn members(input: &[u8], limits: DecodeLimits) -> Result<Vec<u32>, DecodeError> {
     let mut scan = Scan {
         cursor: Cursor { input, at: 0 },
@@ -48,7 +43,6 @@ impl Scan<'_> {
         }
     }
 
-    /// A list or a dictionary, each of whose members `member` reads.
     fn container(
         &mut self,
         depth: usize,

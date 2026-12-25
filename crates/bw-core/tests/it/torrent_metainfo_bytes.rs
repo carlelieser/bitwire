@@ -1,8 +1,3 @@
-//! What a torrent keeps of itself: the info dictionary's bytes, its piece
-//! hashes and layers, and its private flag, whether read from a file or
-//! fetched from peers, whose bytes are checked against the hashes named
-//! before they are read.
-
 use bw_core::torrent::{InfoHashes, Metainfo, MetainfoErrorKind};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
 use sha2::{Digest as _, Sha256};

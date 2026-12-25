@@ -1,10 +1,6 @@
-//! The words a log line names a store's or a disk's failure by are the
-//! ones the API uses: a storage kind's `name()` is its serde name, and a
-//! state kind's, which is never sent, is spelled by the same rule.
-
 use bw_core::ports::{StateErrorKind, StorageErrorKind};
 
-/// Every storage kind; a new one fails to compile here until it is listed.
+/// A new kind fails to compile here until it is listed.
 fn every_storage_kind() -> Vec<StorageErrorKind> {
     use StorageErrorKind::{
         AlreadyExists, Io, IsFolder, NoSpace, NotADirectory, NotEmpty, NotFound, Other, PartLinked,
@@ -32,7 +28,7 @@ fn every_storage_kind() -> Vec<StorageErrorKind> {
     every.to_vec()
 }
 
-/// Every state kind; a new one fails to compile here until it is listed.
+/// A new kind fails to compile here until it is listed.
 fn every_state_kind() -> Vec<StateErrorKind> {
     use StateErrorKind::{
         Corrupt, InvalidQuery, Io, MissingParent, NewerSchema, NoSpace, PathNotUnicode, SchemaGap, Taken,
@@ -57,7 +53,6 @@ fn every_state_kind() -> Vec<StateErrorKind> {
     every.to_vec()
 }
 
-/// `PartLinked` as `part_linked`.
 fn snake_case(name: &str) -> String {
     let mut snake = String::new();
     for (index, character) in name.chars().enumerate() {

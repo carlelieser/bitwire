@@ -1,11 +1,4 @@
-//! What a job's request context may hold (F-2.6): header names are tokens,
-//! values are printable ASCII, the headers Bitwire sets stay its own, and a
-//! referrer is a plain `http` or `https` URL. Each value holds at most
-//! [`MAX_VALUE_BYTES`], all of them together [`MAX_TOTAL_BYTES`], and there
-//! are at most [`MAX_HEADERS`] headers. A refusal names the option, and a
-//! header by its place in `headers`, never by its name or value.
-//! Credentials go only to an `https` origin unless the person allowed
-//! otherwise.
+//! A refusal names a header by its place, as its name or value may be secret.
 
 use std::fmt;
 
@@ -23,7 +16,6 @@ mod values;
 pub use self::credentials::{check_sent_to, may_send_to, take_login};
 pub use self::origins::{check_moved, check_one_origin};
 
-/// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum RequestField {
@@ -34,12 +26,10 @@ pub enum RequestField {
     MaxConnections,
     Conflict,
     Credentials,
-    /// A plugin's answers a job holds; no option sets them yet.
     Answers,
 }
 
 impl RequestField {
-    /// The option's name in the params.
     pub fn name(self) -> &'static str {
         match self {
             Self::Headers => "headers",
@@ -65,8 +55,6 @@ impl From<SecretKind> for RequestField {
     }
 }
 
-/// Why a request option was refused, and where it is: `path` starts at the
-/// options object, such as `headers[2].value`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestRefusal {
     pub field: RequestField,
@@ -83,8 +71,6 @@ impl RequestRefusal {
         }
     }
 
-    /// The same refusal with `prefix`, the path of the options object in
-    /// the params, before its path.
     #[must_use]
     pub fn within(mut self, prefix: &str) -> Self {
         self.path = format!("{prefix}.{}", self.path);
@@ -95,7 +81,6 @@ impl RequestRefusal {
         self.at(&format!("headers[{index}].{part}"))
     }
 
-    /// The same refusal at `path` in the params, such as a link's.
     #[must_use]
     pub fn at(mut self, path: &str) -> Self {
         path.clone_into(&mut self.path);
@@ -111,22 +96,16 @@ impl fmt::Display for RequestRefusal {
 
 impl std::error::Error for RequestRefusal {}
 
-/// The most bytes one header value, the cookies, the user agent, or the
-/// referrer may hold.
 pub const MAX_VALUE_BYTES: usize = 8 * 1024;
-/// The most bytes the options may hold together, header names included.
 pub const MAX_TOTAL_BYTES: usize = 64 * 1024;
-/// The most extra headers a job may send.
 pub const MAX_HEADERS: usize = 64;
 
-/// Headers that have an option of their own, by lowercase name.
 const OWN_OPTION: [(&str, &str); 3] = [
     ("cookie", "cookies"),
     ("user-agent", "userAgent"),
     ("referer", "referrer"),
 ];
 
-/// Headers Bitwire or the connection sets itself, by lowercase name.
 const SET_BY_BITWIRE: [&str; 14] = [
     "host",
     "range",
@@ -144,8 +123,6 @@ const SET_BY_BITWIRE: [&str; 14] = [
     "proxy-connection",
 ];
 
-/// Headers that make a server answer without the file, or wait before it,
-/// by lowercase name.
 const CONDITIONAL: [&str; 5] = [
     "if-none-match",
     "if-modified-since",
@@ -154,7 +131,6 @@ const CONDITIONAL: [&str; 5] = [
     "expect",
 ];
 
-/// Refuses a context the HTTP adapter could not send as given.
 pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     if context.headers.len() > MAX_HEADERS {
         let reason = format!("at most {MAX_HEADERS} headers may be given");
@@ -176,7 +152,7 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
 }
 
-/// Reads `text` as a referrer, without the fragment, which browsers never send.
+/// Browsers never send the fragment.
 pub fn referrer(text: &str) -> Result<Referrer, RequestRefusal> {
     let mut url = Url::parse(text.trim())
         .map_err(|_| RequestRefusal::new(RequestField::Referrer, "the referrer is not a URL"))?;
@@ -185,8 +161,7 @@ pub fn referrer(text: &str) -> Result<Referrer, RequestRefusal> {
     Ok(Referrer::new(url))
 }
 
-/// Refuses options that hold more than [`MAX_TOTAL_BYTES`] together; only
-/// headers can get there, as each other option holds at most two values.
+/// Only headers can get past it, as each other option holds at most two values.
 fn check_total(context: &RequestContext) -> Result<(), RequestRefusal> {
     let headers = context
         .headers
@@ -222,7 +197,6 @@ fn check_referrer(url: &Url) -> Result<(), RequestRefusal> {
     Ok(())
 }
 
-/// Refuses the header at `index`, with a path to its `name` or `value`.
 fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefusal> {
     let header = format!("headers[{index}]");
     let refuse =

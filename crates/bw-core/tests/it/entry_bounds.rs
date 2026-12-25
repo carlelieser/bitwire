@@ -1,7 +1,3 @@
-//! Texts a server or the system gives are cut as they are stored, and a
-//! view names the cut ones it shows; and a segments view stays within its
-//! count however broken the file is.
-
 use bw_core::api::job::{JobView, ProbeResult};
 use bw_core::bounded::{Label, Message};
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -19,8 +15,6 @@ fn failed() -> JobRecord {
     }))
 }
 
-/// `job` holding a reason, a media type, and a full volume's name, each
-/// past its bound as it was given.
 fn given_long(job: JobRecord) -> JobRecord {
     JobRecord {
         failure: Some(RecordedFailure::said(Message::cut("é".repeat(MAX_MESSAGE_BYTES)))),
@@ -84,7 +78,6 @@ fn a_probes_name_and_media_type_are_cut_in_its_reply_and_named() {
     assert_eq!(reply.cut.names(), [JobText::Name, JobText::Mime]);
 }
 
-/// Every other block of `blocks`, from the first.
 fn every_other(blocks: u64) -> Vec<std::ops::Range<u64>> {
     (0..blocks)
         .step_by(2)

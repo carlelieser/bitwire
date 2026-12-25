@@ -12,7 +12,6 @@ fn drives() -> FakeDrives {
         .with('Q', DriveKind::Unknown)
 }
 
-/// The inputs of `inputs` that `check_local` refuses as a network path.
 fn refused<'a>(inputs: &[&'a str]) -> Vec<&'a str> {
     let drives = drives();
     inputs

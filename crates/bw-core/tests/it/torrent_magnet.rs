@@ -1,6 +1,3 @@
-//! Magnet links: each hash form reads, conflicting or broken hashes are
-//! refused, and every list in a link is cleaned and bounded.
-
 use bw_core::torrent::{Magnet, MagnetErrorKind, TorrentVersion, limits};
 
 const HEX: &str = "c12fe1c06bba254a9dc9f519b335aa7c1367a88a";
@@ -81,7 +78,6 @@ fn keeps_only_usable_trackers_seeds_and_literal_peers() {
     assert_eq!(peers, ["10.0.0.1:6881", "[::1]:6881"]);
 }
 
-/// The ranges a link's `so` selects.
 fn selected(query: &str) -> Option<Vec<std::ops::RangeInclusive<u32>>> {
     let link = magnet(&format!("xt=urn:btih:{HEX}&{query}")).expect("parses");
     link.selected_files.map(|files| files.ranges().to_vec())

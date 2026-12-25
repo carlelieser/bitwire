@@ -1,6 +1,3 @@
-//! The rule for invisible characters, through the cases the client runs too
-//! (`invisible` in `api/plugin-ui-cases.json`), shown text, and file names.
-
 use bw_core::filename::sanitize;
 use bw_core::ports::AuthChallenge;
 use bw_core::text::{self, invisible};

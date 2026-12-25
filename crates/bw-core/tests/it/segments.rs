@@ -220,8 +220,7 @@ fn resources_beyond_the_block_index_are_refused() {
     assert_eq!(SegmentMap::new(size), Err(SegmentMapError::TooLarge { size }));
 }
 
-/// How engines from before failed blocks were kept read a map: the
-/// complete blocks, and nothing after them.
+/// How older engines read a map: the complete blocks, and nothing after them.
 fn decode_as_before(bytes: &[u8]) -> roaring::RoaringBitmap {
     roaring::RoaringBitmap::deserialize_from(bytes).expect("an older engine reads the map")
 }

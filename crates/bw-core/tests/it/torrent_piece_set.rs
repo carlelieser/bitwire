@@ -1,5 +1,3 @@
-//! Piece sets hold what they are given and read and write BEP 3 bitfields.
-
 use bw_core::torrent::PieceSet;
 use proptest::prelude::*;
 

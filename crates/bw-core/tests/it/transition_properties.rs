@@ -1,11 +1,8 @@
-//! Invariants that hold across arbitrary sequences of events.
-
 use crate::support::{LATER_STEP, REASONS, all_events, all_states};
 use bw_core::job::{Effect, Event, State, transition};
 use proptest::prelude::*;
 use proptest::sample::select;
 
-/// Events that move a job toward `Complete`.
 const FORWARD: [Event; 9] = [
     Event::SlotGranted,
     Event::ResolverNeeded,
@@ -30,7 +27,6 @@ struct Step<'a> {
     effects: &'a [Effect],
 }
 
-/// Whether the bytes on disk are verified after `step`, mirroring G3.
 fn verified_after(step: &Step<'_>, is_verified: bool) -> bool {
     let is_new_bytes = step.to == State::Active || step.effects.contains(&Effect::ResetProgress);
     let is_newly_verified = step.from == State::Verifying && matches!(step.to, State::PostProcessing { .. });

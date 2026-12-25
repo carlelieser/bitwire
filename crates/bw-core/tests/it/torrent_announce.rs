@@ -1,7 +1,3 @@
-//! Announces: the HTTP query keeps the tracker's own, replies are read
-//! within bounds and their peers filtered, UDP datagrams follow BEP 15,
-//! and peers are filtered.
-
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -185,8 +181,6 @@ fn a_udp_reply_reads_peers_by_the_trackers_family() {
     assert_eq!(udp::timeout(3), Duration::from_secs(120));
 }
 
-/// No LAN tracker is reached, so no source a torrent names may aim the
-/// engine at this computer, its network, or a service's port.
 #[test]
 fn peers_are_public_hosts_on_unprivileged_ports() {
     let usable = ["8.8.8.8:1024", "[2606:4700::1111]:51413", "[::ffff:1.1.1.1]:6881"];

@@ -1,21 +1,16 @@
-//! A line of the engine's warnings, kept typed until it is written, so
-//! each place it goes writes it its own way: the log names a host, as
-//! FEATURES F-7.3 lets it, and a diagnostics report writes `[host]`.
+//! Kept typed until written, so each destination writes it its own way.
 
 use url::Url;
 
 use crate::filename::cut_to;
 
-/// How a diagnostics report writes a host.
 const HOST_MARK: &str = "[host]";
 
-/// A link's host name alone, as a log line may name it: never its scheme,
-/// port, path, query, or sign-in.
+/// Never a scheme, port, path, query, or sign-in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogHost(String);
 
 impl LogHost {
-    /// The host of `url`; none when it has none.
     pub fn of(url: &Url) -> Option<Self> {
         url.host_str().map(|host| Self(host.to_owned()))
     }
@@ -23,12 +18,10 @@ impl LogHost {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
-    /// Text the engine wrote: ids, kinds, counts, and its own words.
     Said(String),
     Host(LogHost),
 }
 
-/// One warning, in parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Warning(Vec<Part>);
 
@@ -37,32 +30,26 @@ impl Warning {
         Self(vec![Part::Said(text.into())])
     }
 
-    /// This warning with `text` after it.
     #[must_use]
     pub fn then(mut self, text: impl Into<String>) -> Self {
         self.0.push(Part::Said(text.into()));
         self
     }
 
-    /// This warning with `host` after it.
     #[must_use]
     pub fn host(mut self, host: LogHost) -> Self {
         self.0.push(Part::Host(host));
         self
     }
 
-    /// The line as the log writes it.
     pub fn logged(&self) -> String {
         self.written(|host| &host.0)
     }
 
-    /// The line as a diagnostics report writes it: each host as `[host]`.
     pub fn diagnostic(&self) -> String {
         self.written(|_| HOST_MARK)
     }
 
-    /// This warning with no more than `bytes` bytes as the log writes it:
-    /// a text cut at a character, a host that does not fit left out.
     #[must_use]
     pub fn within(self, bytes: usize) -> Self {
         let mut left = bytes;

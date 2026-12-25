@@ -1,9 +1,5 @@
-//! How a setting is written as text, where every value is text: a
-//! variable, a `--set` flag, or the `bitwire config` command (ARCHITECTURE §12.4).
-
 use serde_json::Value;
 
-/// How a setting's value is written as text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingKind {
     Number,
@@ -11,12 +7,9 @@ pub enum SettingKind {
     Text,
     /// Comma-separated; empty text is the empty list.
     List,
-    /// A list of tables, which text can only write as JSON.
     Json,
 }
 
-/// Every setting key, in the order `settings.get` lists them, with how it
-/// is written as text.
 pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("connections.per_job", SettingKind::Number),
     ("connections.per_host", SettingKind::Number),
@@ -57,11 +50,8 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("welcome.version", SettingKind::Number),
 ];
 
-/// The key `settings.get` leaves out when there is no download limit.
 pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";
 
-/// The keys without a default: `settings.get` leaves each out while it has
-/// no value, and never writes it as `null`.
 pub const KEYS_WITHOUT_DEFAULT: [&str; 4] = [
     ABSENT_WHEN_UNLIMITED,
     "proxy.manual.host",
@@ -69,11 +59,8 @@ pub const KEYS_WITHOUT_DEFAULT: [&str; 4] = [
     "proxy.manual.user",
 ];
 
-/// Keys `settings.get` shows that are derived, not set: `settings.patch`
-/// refuses them.
 pub const READ_ONLY_KEYS: [&str; 2] = ["proxy.manual.passwordSaved", "proxy.passwordRemoved"];
 
-/// How `key` is written, or none when it is not a setting.
 pub fn kind_of(key: &str) -> Option<SettingKind> {
     SETTING_KINDS
         .iter()
@@ -89,8 +76,7 @@ pub enum KindRefusal {
 }
 
 impl SettingKind {
-    /// The value `text` writes, or why it is not of this kind. The engine
-    /// still checks the value against the setting's own rules.
+    /// The engine still checks the value against the setting's own rules.
     pub fn value_of(self, text: &str) -> Result<Value, KindRefusal> {
         match self {
             Self::Number => text
@@ -108,7 +94,6 @@ impl SettingKind {
     }
 }
 
-/// `a, b` as `["a", "b"]`; blank text is the empty list.
 fn list(text: &str) -> Value {
     if text.trim().is_empty() {
         return Value::Array(Vec::new());

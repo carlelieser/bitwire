@@ -1,6 +1,3 @@
-//! What a setting allows, sent with a refused value (`data.allowed`) so
-//! each client words the refusal itself.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,14 +16,12 @@ pub enum AllowedValues {
     Duration { min: u64, max: u64 },
 }
 
-/// A refused value of the setting `key`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingRefusal {
     pub key: String,
     pub allowed: AllowedValues,
 }
 
-/// The names an enum of plain variants is written as, in its order.
 pub fn choices<T: JsonSchema>() -> Vec<String> {
     let schema = schemars::schema_for!(T).to_value();
     if let Some(Value::Array(names)) = schema.get("enum") {

@@ -1,6 +1,3 @@
-//! An info dictionary checked and laid out: what a `.torrent` holds and
-//! what peers send for a magnet link (BEP 9).
-
 use super::bencode::Dict;
 use super::error::{MetainfoError, MetainfoErrorKind};
 use super::files::{ListedFile, v1_files, v2_files};
@@ -9,12 +6,9 @@ use super::layout::{Folders, Layout, clean_component};
 use super::limits::{MAX_PIECE_LENGTH, MAX_PIECES, MIN_PIECE_LENGTH};
 use super::metainfo::TorrentFile;
 
-/// What the info dictionary says, checked.
 pub(crate) struct Info<'a> {
     pub name: String,
-    /// `private` is 1 (BEP 27).
     pub is_private: bool,
-    /// v1's `pieces`, one SHA-1 per piece.
     pub v1_pieces: Option<&'a [u8]>,
     pub version: TorrentVersion,
     pub piece_length: u64,
@@ -23,8 +17,6 @@ pub(crate) struct Info<'a> {
     pub folders: Folders,
 }
 
-/// Where a torrent's files go below the job's folder: one file under the
-/// torrent's name, or a folder of that name holding them.
 enum Root<'a> {
     File(&'a str),
     Folder(&'a str),
@@ -69,16 +61,12 @@ pub(crate) fn parse_info<'a>(info: &Dict<'a>) -> Result<Info<'a>, MetainfoError>
     })
 }
 
-/// What joining a hybrid's two file lists needs besides them.
 #[derive(Clone, Copy)]
 struct Joining<'a> {
     piece_length: u64,
-    /// The torrent's name as sent: a single file's name in v2.
     name: &'a [u8],
 }
 
-/// The file list the torrent's pieces follow, its version, and whether it
-/// is a single file.
 fn file_lists<'a>(
     info: &Dict<'a>,
     joining: Joining<'_>,
@@ -92,7 +80,6 @@ fn file_lists<'a>(
     choose(v1, v2, joining)
 }
 
-/// How many pieces cover a piece space of `end` bytes.
 fn piece_count(end: u64, piece_length: u64) -> Result<u64, MetainfoError> {
     if end == 0 {
         return Err(error(MetainfoErrorKind::MissingFiles));
@@ -113,8 +100,6 @@ fn piece_length(info: &Dict<'_>) -> Result<u64, MetainfoError> {
     length.ok_or_else(|| error(MetainfoErrorKind::InvalidPieceLength))
 }
 
-/// The file list the torrent's pieces follow: v1's when it has one, with
-/// a hybrid's v2 roots joined to it; and whether it is a single file.
 fn choose<'a>(
     v1: Option<Vec<ListedFile<'a>>>,
     v2: Option<Vec<ListedFile<'a>>>,
@@ -138,10 +123,6 @@ fn choose<'a>(
     }
 }
 
-/// v1's files with v2's roots, when the v1 list is v2's files in order,
-/// with the same attributes, each padded to a piece as BEP 52 asks; a
-/// single-file v1 torrent's one file is v2's one file under the
-/// torrent's name.
 fn join_hybrid<'a>(
     mut v1: Vec<ListedFile<'a>>,
     v2: &[ListedFile<'a>],
@@ -171,8 +152,6 @@ fn join_hybrid<'a>(
     Ok(v1)
 }
 
-/// Where each file starts in the torrent's piece space, and where the
-/// last ends. v2 starts every file on a piece.
 fn offsets(
     listed: &[ListedFile<'_>],
     version: TorrentVersion,
@@ -223,7 +202,6 @@ fn v1_pieces<'a>(info: &Dict<'a>, piece_count: u64) -> Result<&'a [u8], Metainfo
     Ok(pieces)
 }
 
-/// Gives every file that is written a place below the job's folder.
 fn lay_out(
     mut files: Vec<TorrentFile>,
     listed: &[ListedFile<'_>],

@@ -1,5 +1,3 @@
-//! The options every input of one `job.add` shares.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -69,7 +67,6 @@ pub struct AddOptions {
 }
 
 impl AddOptions {
-    /// The request options alone.
     pub fn request(&self) -> RequestParams {
         RequestParams {
             headers: self.headers.clone(),

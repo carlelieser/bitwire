@@ -1,8 +1,4 @@
-//! `engine.diagnostics`: the engine's part of a diagnostics file
-//! (FEATURES F-7.3). Its texts are the engine's version, setting keys and
-//! the values of settings that hold no person's text, plugin ids and
-//! versions, and the engine's own warnings; never a job's link, name or
-//! file, a path, a host, or a secret (ARCHITECTURE §12.2).
+//! Holds no job link, name, file, path, host or secret.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use super::counts::StateCount;
 use crate::bounded::Bounded;
 
-/// The most bytes of one warning in the result.
 pub const MAX_WARNING_BYTES: usize = 512;
 
 /// `engine.diagnostics`'s result. Its order follows the engine's state

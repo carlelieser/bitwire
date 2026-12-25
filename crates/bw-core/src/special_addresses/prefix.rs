@@ -1,16 +1,12 @@
-//! An address block in prefix form, and the inclusive range it covers.
-
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// An address and how many of its leading bits name the block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefix {
     network: IpAddr,
     prefix_len: u8,
 }
 
-/// The first and last address of a block, both inside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddressRange {
     pub first: IpAddr,
@@ -81,7 +77,6 @@ fn bits(address: IpAddr) -> u128 {
     }
 }
 
-/// The address of `family`'s kind whose bits are `value`.
 pub(super) fn like(family: IpAddr, value: u128) -> IpAddr {
     match family {
         IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::from_bits(value as u32)),

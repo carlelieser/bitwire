@@ -1,6 +1,4 @@
-//! Replies of the commands on jobs named by id as an engine from before
-//! their counts sent them still decode (ARCHITECTURE §9: fields are only
-//! added, and a client reads a missing one as its default).
+//! Fields are only added, so an older engine's replies still decode.
 
 use bw_core::api::job::JobsResult;
 use bw_core::api::remove::{RemoveResult, RestoreResult};

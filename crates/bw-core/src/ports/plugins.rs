@@ -6,29 +6,24 @@ use async_trait::async_trait;
 use crate::api::plugin::{PluginInspectResult, PluginLogsResult, PluginView};
 use crate::plugin::{Capability, PluginChange, PluginId};
 
-/// The plugins this engine runs (PLUGINS §8): installing sideloaded
-/// packages, turning them on and off, and what they may do. The adapter
-/// keeps the running instances; the use cases publish what changed.
+/// The adapter keeps the running instances; the use cases publish what changed.
 #[async_trait]
 pub trait PluginsPort: Send + Sync {
-    /// Reads and checks a package without installing it or running any of
-    /// its code.
+    /// Runs none of the package's code.
     async fn inspect(&self, path: PathBuf) -> Result<PluginInspectResult, PluginRefusal>;
 
-    /// Installs the package at `path` if its hash is still `package_hash`,
-    /// with the capabilities it requires granted, and turns it on.
-    /// Answers `Faulted` when it was stored but its `init` failed.
+    /// Only while its hash is still `package_hash`. Answers `Faulted` when it
+    /// was stored but its `init` failed.
     async fn install(&self, install: PluginInstall) -> Result<(PluginId, PluginChange), PluginRefusal>;
 
     async fn uninstall(&self, id: &PluginId) -> Result<(), PluginRefusal>;
 
-    /// Starts it; answers `Faulted` when its `init` failed and it stays off.
+    /// Answers `Faulted` when its `init` failed and it stays off.
     async fn enable(&self, id: &PluginId) -> Result<PluginChange, PluginRefusal>;
 
     async fn disable(&self, id: &PluginId) -> Result<(), PluginRefusal>;
 
-    /// Grants or revokes one capability the manifest asks for; a running
-    /// plugin is restarted under the new grants.
+    /// A running plugin restarts under the new grants.
     async fn set_grant(&self, id: &PluginId, grant: Grant) -> Result<PluginChange, PluginRefusal>;
 
     async fn list(&self) -> Result<Vec<PluginView>, PluginRefusal>;
@@ -36,7 +31,6 @@ pub trait PluginsPort: Send + Sync {
     async fn logs(&self, id: &PluginId) -> Result<PluginLogsResult, PluginRefusal>;
 }
 
-/// `plugin.install`, with the setting that allows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginInstall {
     pub path: PathBuf,
@@ -54,24 +48,16 @@ pub struct Grant {
 pub enum PluginRefusalKind {
     UnknownPlugin,
     AlreadyInstalled,
-    /// The path is not an absolute path to a readable file.
     UnreadablePath,
-    /// The package or its component is refused; the message says why.
     InvalidPackage,
-    /// The package changed since it was inspected.
     DigestMismatch,
-    /// `plugins.allow_sideload` is off.
     SideloadingOff,
-    /// The manifest does not ask for the capability.
     NotRequested,
-    /// The manifest requires a capability this engine does not provide.
     UnsupportedCapability,
-    /// The engine's plugin host could not be created, so it runs none.
     HostUnavailable,
     Store,
 }
 
-/// Why a `plugin.*` call was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginRefusal {
     pub kind: PluginRefusalKind,

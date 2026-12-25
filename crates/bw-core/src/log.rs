@@ -1,6 +1,4 @@
-//! The job log (FEATURES F-5.1 "Detail pane", Log): what happened to a job,
-//! stored with it and bounded (ARCHITECTURE §8.1). Kinds and field names
-//! are stored and sent as they are, so they never change.
+//! Kinds and field names are stored and sent as they are, so they never change.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -12,11 +10,8 @@ use crate::job::{JobErrorKind, PauseReason};
 use crate::ports::{FailureDetail, StorageFault};
 use crate::time::Timestamp;
 
-/// The most entries kept per job; an append past it drops the job's oldest.
 pub const ENTRIES_PER_JOB: u64 = 500;
 
-/// The most entries kept in all, whatever job they belong to; an append
-/// past it drops the oldest.
 pub const ENTRIES_KEPT: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -129,7 +124,6 @@ impl LogEvent {
     }
 }
 
-/// An entry as the engine appends it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogEntry {
     pub at: Timestamp,
@@ -137,7 +131,6 @@ pub struct LogEntry {
 }
 
 impl LogEntry {
-    /// One connection's failure at `at`.
     pub fn connection_failed(at: Timestamp, error: JobErrorKind, message: String) -> Self {
         let event = LogEvent::ConnectionFailed {
             error,
@@ -148,14 +141,11 @@ impl LogEntry {
         Self { at, event }
     }
 
-    /// Whether an entry before this one may take it in ([`LogEntry::merged`]).
     pub fn can_merge(&self) -> bool {
         matches!(self.event, LogEvent::ConnectionFailed { .. })
     }
 
-    /// This entry with `next` taken in, when `next` repeats it: connection
-    /// failures of one kind in a row become one entry, so a flaky link
-    /// cannot crowd the log.
+    /// So a flaky link cannot crowd the log.
     pub fn merged(&self, next: &Self) -> Option<Self> {
         let LogEvent::ConnectionFailed {
             error,
@@ -185,24 +175,19 @@ impl LogEntry {
     }
 }
 
-/// An entry as stored: `seq` orders every job's entries and only grows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoggedEntry {
     pub seq: u64,
     pub entry: LogEntry,
 }
 
-/// A job's stored entries, oldest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobLog {
     pub entries: Vec<LoggedEntry>,
-    /// Older entries were dropped: the oldest kept is not `added`, or the
-    /// bounds left none.
     pub has_earlier: bool,
 }
 
-/// A URL as the log keeps it: its scheme, host, and port alone, since
-/// credentials, tokens, and signatures travel in the rest.
+/// Credentials, tokens, and signatures travel in the rest of the URL.
 pub fn origin(url: &Url) -> String {
     let host = url.host_str().unwrap_or_default();
     match url.port() {

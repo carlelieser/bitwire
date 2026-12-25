@@ -1,6 +1,3 @@
-//! Sizes and durations as settings write them: `"1MiB"`, `"512KiB"`,
-//! `"250ms"`, `"5m"` (ARCHITECTURE §12.4).
-
 use std::time::Duration;
 
 const SIZE_UNITS: [(&str, u64); 7] = [
@@ -15,7 +12,6 @@ const SIZE_UNITS: [(&str, u64); 7] = [
 
 const DURATION_UNITS: [(&str, u64); 4] = [("h", 3_600_000), ("m", 60_000), ("s", 1_000), ("ms", 1)];
 
-/// Bytes from a number with an optional unit; a bare number is bytes.
 pub fn parse_size(text: &str) -> Option<u64> {
     let text = text.trim();
     let (number, unit) = split_number(text);
@@ -27,7 +23,6 @@ pub fn parse_size(text: &str) -> Option<u64> {
     number.parse::<u64>().ok()?.checked_mul(multiplier)
 }
 
-/// The largest binary unit that holds `bytes` exactly.
 pub fn format_size(bytes: u64) -> String {
     let binary = SIZE_UNITS
         .iter()
@@ -35,13 +30,10 @@ pub fn format_size(bytes: u64) -> String {
     format_exact(bytes, binary)
 }
 
-/// A rate in bytes per second, written like a size in the largest unit,
-/// binary or decimal, that holds it exactly: `5MB`, `512KiB`.
 pub fn format_rate(bytes_per_second: u64) -> String {
     format_exact(bytes_per_second, SIZE_UNITS.iter())
 }
 
-/// A duration from a number and a unit: `ms`, `s`, `m`, or `h`.
 pub fn parse_duration(text: &str) -> Option<Duration> {
     let (number, unit) = split_number(text.trim());
     let multiplier = DURATION_UNITS.iter().find(|(name, _)| *name == unit)?.1;
@@ -49,7 +41,6 @@ pub fn parse_duration(text: &str) -> Option<Duration> {
     Some(Duration::from_millis(millis))
 }
 
-/// The largest unit that holds `duration` exactly, to the millisecond.
 pub fn format_duration(duration: Duration) -> String {
     let millis = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
     format_exact(millis, DURATION_UNITS.iter())

@@ -1,15 +1,12 @@
-//! The conflict policy a job keeps.
-
 use crate::path::ConflictPolicy;
 
-/// The conflict policy a job keeps from `job.add`, its own or
-/// `storage.conflict` as it was then, so a later change to the setting
-/// never changes what the job does to an existing file (ARCHITECTURE §7.5).
+/// The conflict policy a job keeps from `job.add`, so a later change to
+/// `storage.conflict` never changes what the job does to an existing file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobConflict {
     pub policy: ConflictPolicy,
-    /// A stored policy this version does not know, as stored: the job acts
-    /// under `Fail`, the safest, and saving it again keeps the value.
+    /// Unknown to this version: the job acts under `Fail`, the safest, and
+    /// saving keeps the value.
     pub unknown: Option<String>,
 }
 

@@ -1,19 +1,6 @@
-//! Bencode (BEP 3), the encoding of `.torrent` files and of what trackers
-//! and peers send. The input is untrusted: decoding is bounded in nesting
-//! and in the number of values, rejects every form that has a second
-//! spelling (a leading zero, `-0`, a repeated dictionary key), and keeps
-//! where each dictionary lies in the input so its bytes can be hashed as
-//! they were sent.
-//!
-//! A decode reads the input twice. The first pass checks it and counts
-//! each list's and dictionary's members, taking nothing but four bytes per
-//! container for the count; the second builds each container at exactly
-//! its size. A value is 32 bytes and a dictionary entry 48 (its key is a
-//! value too), and every value takes at least two input bytes, so what a
-//! decode holds is at most 36 bytes per value counted: at most 18 bytes
-//! per input byte, and never more than `max_values` times 36. A dictionary
-//! sent out of key order also holds a list of its keys, 16 bytes each,
-//! while it is checked for a repeated key.
+//! Input is untrusted: decoding is bounded, refuses every form with a second spelling, and keeps
+//! each dictionary's span so its bytes hash as sent. Two passes, so each container is built at its
+//! exact size.
 
 use std::fmt;
 use std::ops::Range;
@@ -25,16 +12,12 @@ mod scan;
 
 pub use encode::encode;
 
-/// The most a decode may build; past either, the input is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeLimits {
-    /// Lists and dictionaries inside one another.
     pub max_depth: usize,
-    /// Values of any kind, dictionary keys included.
     pub max_values: usize,
 }
 
-/// A decoded value; strings borrow from the input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value<'a> {
     Integer(i64),
@@ -43,7 +26,6 @@ pub enum Value<'a> {
     Dict(Dict<'a>),
 }
 
-/// A dictionary in the order it was sent, with no key twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dict<'a> {
     entries: Box<[(&'a [u8], Value<'a>)]>,
@@ -62,13 +44,10 @@ impl<'a> Dict<'a> {
         &self.entries
     }
 
-    /// Where the dictionary lies in the input, from its `d` to its `e`.
     pub fn span(&self) -> Range<usize> {
         self.span.start as usize..self.span.end as usize
     }
 
-    /// Whether the keys came in the order BEP 3 asks: by their bytes, each
-    /// after the one before.
     pub fn is_sorted(&self) -> bool {
         self.entries.windows(2).all(|pair| pair[0].0 < pair[1].0)
     }
@@ -102,7 +81,6 @@ impl<'a> Dict<'a> {
     }
 }
 
-/// Why an input is not bencode, and where decoding stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeError {
     pub kind: DecodeErrorKind,
@@ -113,16 +91,14 @@ pub struct DecodeError {
 pub enum DecodeErrorKind {
     UnexpectedEnd,
     UnexpectedByte,
-    /// Empty, a leading zero, `-0`, or out of range.
     InvalidInteger,
     InvalidLength,
     KeyNotBytes,
     DuplicateKey,
     TooDeep,
     TooManyValues,
-    /// Bytes after the one top-level value.
     TrailingData,
-    /// An input of 4 GiB or more, past where a span can point.
+    /// Past where a `u32` span can point.
     InputTooLong,
 }
 
@@ -138,7 +114,6 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-/// Decodes exactly one value that spans all of `input`.
 pub fn decode(input: &[u8], limits: DecodeLimits) -> Result<Value<'_>, DecodeError> {
     if u32::try_from(input.len()).is_err() {
         return Err(DecodeError {

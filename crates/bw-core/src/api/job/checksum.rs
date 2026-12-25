@@ -1,5 +1,3 @@
-//! A job's checksums as clients see them (FEATURES §5 "Integrity").
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -73,8 +71,6 @@ impl From<ChecksumOrigin> for ChecksumOriginView {
 }
 
 impl ChecksumView {
-    /// The view of `checksum` on a job that may have stopped checking
-    /// `Content-Digest`, so that its piece checksums are not enforced.
     pub fn new(
         checksum: &Checksum,
         is_supported: &impl Fn(&Algorithm) -> bool,

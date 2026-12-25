@@ -1,6 +1,3 @@
-//! Which of a torrent's files download, and how eagerly (FEATURES F-2.10,
-//! "File selection").
-
 use std::ops::RangeInclusive;
 
 use schemars::JsonSchema;
@@ -9,16 +6,11 @@ use serde::{Deserialize, Serialize};
 use super::limits::{MAX_FILES, MAX_SELECTED_RANGES};
 use super::metainfo::{Metainfo, TorrentFile};
 
-/// The files a magnet link's `so` names (BEP 53), as ranges of indices,
-/// ascending and merged: at most `MAX_SELECTED_RANGES`, whatever they
-/// cover, so reading one costs what its text is long.
+/// Bounded in ranges whatever they cover, so reading one costs what its text is long.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectedFiles(Vec<RangeInclusive<u32>>);
 
 impl SelectedFiles {
-    /// `0,2,4-6`; `None` when a part is not an index or a range, an index
-    /// is past the most files a torrent may have, or there are more than
-    /// `MAX_SELECTED_RANGES` parts.
     pub fn parse(value: &str) -> Option<Self> {
         if value.split(',').count() > MAX_SELECTED_RANGES {
             return None;
@@ -47,7 +39,6 @@ impl SelectedFiles {
     }
 }
 
-/// `4` or `4-6`, within the most files a torrent may have.
 fn range(part: &str) -> Option<RangeInclusive<u32>> {
     let limit = u32::try_from(MAX_FILES).ok()?;
     let (first, last) = part.split_once('-').unwrap_or((part, part));
@@ -56,8 +47,6 @@ fn range(part: &str) -> Option<RangeInclusive<u32>> {
     (first <= last && last < limit).then_some(first..=last)
 }
 
-/// A file's priority; `skip` leaves it out. Peers are asked for the
-/// pieces of higher files first.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
@@ -91,33 +80,24 @@ impl FilePriority {
     }
 }
 
-/// The priorities of a torrent's files, one per file in the torrent's
-/// order; files that are never written stay `skip`. A selection is made
-/// from its torrent and keeps each file's size, so it always has one
-/// priority per file of that torrent.
+/// Keeps each file's size, so it always has one priority per file of its torrent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
     priorities: Vec<FilePriority>,
-    /// Each file's size; `None` for a file that is never written.
     sizes: Box<[Option<u64>]>,
 }
 
 impl Selection {
-    /// Every written file of `torrent` at `normal`.
     pub fn all(torrent: &Metainfo) -> Self {
         Self::chosen(torrent, |_| true)
     }
 
-    /// Only the written files in `chosen`, at `normal`, as a magnet link's
-    /// `so` asks; an index past the last is ignored.
     pub fn only(torrent: &Metainfo, chosen: &SelectedFiles) -> Self {
         Self::chosen(torrent, |index| {
             u32::try_from(index).is_ok_and(|index| chosen.contains(index))
         })
     }
 
-    /// The priorities as stored, when there is one per file of `torrent`
-    /// and every file that is never written is `skip`.
     pub fn from_priorities(torrent: &Metainfo, priorities: Vec<FilePriority>) -> Option<Self> {
         let sizes = sizes_of(torrent);
         let is_valid = priorities.len() == sizes.len()
@@ -132,8 +112,6 @@ impl Selection {
         &self.priorities
     }
 
-    /// Sets file `file`'s priority; `false`, changing nothing, when the
-    /// torrent has no such file or it is never written and so stays `skip`.
     pub fn set(&mut self, file: usize, priority: FilePriority) -> bool {
         let fits = self
             .sizes
@@ -145,12 +123,10 @@ impl Selection {
         fits
     }
 
-    /// Whether at least one file downloads; a job with none is refused.
     pub fn has_any(&self) -> bool {
         self.priorities.iter().any(|priority| priority.is_selected())
     }
 
-    /// The bytes the selected files hold.
     pub fn selected_size(&self) -> u64 {
         self.priorities
             .iter()
@@ -160,7 +136,6 @@ impl Selection {
             .sum()
     }
 
-    /// Every written file whose index `is_chosen` at `normal`.
     fn chosen(torrent: &Metainfo, is_chosen: impl Fn(usize) -> bool) -> Self {
         let sizes = sizes_of(torrent);
         let priorities = sizes

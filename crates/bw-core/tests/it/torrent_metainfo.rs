@@ -1,6 +1,3 @@
-//! Torrents of each version parse to their info hashes, files, and piece
-//! layout; torrents that break BEP 3 or BEP 52 are refused with the reason.
-
 use bw_core::torrent::{FileSpan, Metainfo, MetainfoErrorKind, TorrentVersion, limits};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
 
@@ -22,7 +19,6 @@ fn refusal(torrent: &[u8]) -> MetainfoErrorKind {
     Metainfo::parse(torrent).expect_err("refused").kind
 }
 
-/// The paths of the files that are written, below the job's folder.
 fn written_paths(torrent: &Metainfo) -> Vec<String> {
     (0..torrent.files().len())
         .filter(|&file| torrent.files()[file].is_written())

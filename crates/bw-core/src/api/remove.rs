@@ -1,6 +1,3 @@
-//! `job.remove` and `job.forget`: taking jobs off the list, and
-//! `job.restore`: Undo for `job.remove` (FEATURES §5.1).
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +6,6 @@ use super::job::JobView;
 use super::select::{Selection, Skips};
 use crate::ports::StorageErrorKind;
 
-/// `job.remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveParams {
@@ -82,8 +78,6 @@ pub struct KeptData {
     pub storage: StorageErrorKind,
 }
 
-/// `job.restore`: brings back the jobs one `job.remove` took off the list,
-/// in their places, and their files from the Trash where the system allows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RestoreParams {
     /// `undo` from the `job.remove` result.

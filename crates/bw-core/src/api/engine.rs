@@ -1,5 +1,3 @@
-//! `engine.status` and `engine.setLimits`.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +15,6 @@ pub struct EngineStatus {
     pub has_had_jobs: bool,
 }
 
-/// `engine.setLimits`: absent fields stay as they are. The engine's limits
-/// are the setting `limits.download`; a queue's is set with `queue.update`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetLimitsParams {

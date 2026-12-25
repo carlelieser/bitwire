@@ -1,6 +1,4 @@
-//! Inputs that name a file on another machine, refused before anything
-//! opens them: opening one would send the person's sign-in to that
-//! machine (#464).
+//! Opening a file on another machine would send the person's sign-in to it.
 
 use percent_encoding::percent_decode_str;
 use url::Url;
@@ -8,20 +6,12 @@ use url::Url;
 use super::{LocatorError, LocatorErrorKind, without_login};
 use crate::ports::{DriveKind, DriveLetter, DrivesPort};
 
-/// Both directions a path's separators may be written in.
 const SEPARATORS: [char; 2] = ['\\', '/'];
 
-/// The one device-namespace prefix taken, on a local drive's root: the
-/// verbatim one, which Win32 passes on without normalizing.
+/// Win32 passes a verbatim path on without normalizing it.
 const VERBATIM: &str = r"\\?\";
 
-/// Refuses `input` when it names a file on another machine, or could
-/// reach one: a UNC path (`\\server\share`, in either slash), a device
-/// or NT object name other than `\\?\X:\` on a local drive (`\\.\`,
-/// `//?/`, `\??\`, `\\?\UNC\`), a verbatim path with a `.` or `..`
-/// segment, a `file:` URL with a host other than `localhost` or one that
-/// does not parse, or a path on a drive `drives` does not call local. It
-/// fails closed: a drive the system cannot place is refused.
+/// Fails closed: a drive the system cannot place is refused.
 pub fn check_local(input: &str, drives: &dyn DrivesPort) -> Result<(), LocatorError> {
     let text = input.trim();
     let is_network = match Url::parse(text) {
@@ -38,15 +28,11 @@ pub fn check_local(input: &str, drives: &dyn DrivesPort) -> Result<(), LocatorEr
     })
 }
 
-/// Whether `text` starts `file:`, as a URL whose host, port or login the
-/// parser refused does.
 fn has_file_scheme(text: &str) -> bool {
     text.get(..5)
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
 }
 
-/// A `file:` URL's path is `/` and then the path it names, so
-/// `file:///Z:/` names a drive's.
 fn is_network_file_url(url: &Url, drives: &dyn DrivesPort) -> bool {
     if !matches!(url.host_str(), None | Some("" | "localhost")) {
         return true;
@@ -69,17 +55,13 @@ fn is_network_path(text: &str, drives: &dyn DrivesPort) -> bool {
     }
 }
 
-/// Whether `text` is in the NT object namespace, `\??\`, which Win32
-/// passes on as it is, `\??\UNC\` to a share among it.
 fn is_nt_object_path(text: &str) -> bool {
     text.strip_prefix(SEPARATORS)
         .and_then(|rest| rest.strip_prefix("??"))
         .is_some_and(|rest| rest.starts_with(SEPARATORS))
 }
 
-/// Whether `text` is `\\?\X:\` on a local drive, with no `.` or `..`
-/// segment to climb out of it. Every other name after a leading `\\`,
-/// `\\.\`, `UNC` and `GLOBALROOT` among them, can reach another machine.
+/// Every other name after `\\` can reach another machine.
 fn is_local_verbatim_path(text: &str, drives: &dyn DrivesPort) -> bool {
     let Some(named) = text.strip_prefix(VERBATIM) else {
         return false;
@@ -95,8 +77,7 @@ fn is_off_machine_drive(path: &str, drives: &dyn DrivesPort) -> bool {
     drive_of(path).is_some_and(|letter| drives.kind(letter) != DriveKind::Local)
 }
 
-/// The drive a path starts with, as `X:`, or as `X|`, which a `file:`
-/// URL may spell it.
+/// `X|` is how a `file:` URL may spell `X:`.
 fn drive_of(path: &str) -> Option<DriveLetter> {
     let mut characters = path.chars();
     let letter = characters.next()?;

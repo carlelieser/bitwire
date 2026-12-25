@@ -1,9 +1,5 @@
-//! Where a torrent's files go inside the job's folder (FEATURES F-2.10,
-//! "Untrusted metadata"). A torrent's paths come from whoever made it, so
-//! each component is cleaned the way a server's file name is (NFR-S5),
-//! and the layout is made portable: no name is one another volume would
-//! read as a separator, a parent folder, a device, or a stream, and no
-//! two files share a name on a volume that ignores case or Unicode form.
+//! A torrent's paths come from whoever made it, so each is cleaned like a server's file name and
+//! made portable across volumes.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,9 +18,6 @@ const FOLDING: NameFolding = NameFolding {
     is_normalization_insensitive: true,
 };
 
-/// One path component as the torrent sent it, made safe; `None` when it
-/// names no folder or file (empty, `.`, `..`, or nothing once the file-name
-/// rule has cleaned it), so it is left out.
 pub fn clean_component(raw: &[u8]) -> Option<String> {
     let text: String = String::from_utf8_lossy(raw)
         .chars()
@@ -39,24 +32,21 @@ pub fn clean_component(raw: &[u8]) -> Option<String> {
     sanitize_named(text.trim())
 }
 
-/// A folder of a layout: its parent, by its index among the layout's
-/// folders, and its name there. Folder 0 is the job's folder itself.
+/// Folder 0 is the job's folder itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
     pub parent: u32,
     pub name: String,
 }
 
-/// Where a file goes: the folder it is in, and its name there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub folder: u32,
     pub name: String,
 }
 
-/// The folders of a layout, each named once below its parent, so a deep
-/// path costs one folder for each of its components, however many files
-/// it holds.
+/// Each folder is named once, so a deep path costs one folder per component however many
+/// files it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders(Vec<Folder>);
 
@@ -74,7 +64,6 @@ impl Folders {
         &self.0
     }
 
-    /// The components from the job's folder down to `placed`.
     pub fn path<'a>(&'a self, placed: &'a Placed) -> Vec<&'a str> {
         let mut path = vec![placed.name.as_str()];
         let mut at = placed.folder;
@@ -93,41 +82,27 @@ impl Folders {
     }
 }
 
-/// A name in a folder, as a volume that ignores case and form compares it.
 type Key = (u32, String);
 
-/// Gives each path a place no other takes, in order: a later file whose
-/// name a file or folder already has, or a folder whose name a file has,
-/// is numbered as `ConflictPolicy::Rename` numbers (`name (1).ext`).
-/// Folders whose names fold alike become one folder.
 #[derive(Default)]
 pub struct Layout {
     folders: Folders,
-    /// The folder each folder the torrent names became, by its placed
-    /// parent and its folded name as given.
     given: HashMap<Key, u32>,
-    /// Names given out in each folder: `None` for a file, else the folder.
     taken: HashMap<Key, Option<u32>>,
     /// The last number given to a name, so a thousand files of one name
     /// cost a thousand steps, not half a million.
     numbers: HashMap<Key, u32>,
-    /// The folder each folder component, as the torrent sent it, became
-    /// below its placed parent, so each is cleaned and folded once.
+    /// So each folder component is cleaned and folded once.
     listed: HashMap<(u32, Box<[u8]>), u32>,
 }
 
 impl Layout {
-    /// The place of a file whose cleaned path, from the job's folder, is
-    /// `path`; `None` for an empty path, which names no file.
     pub fn place(&mut self, path: &[String]) -> Option<Placed> {
         let (name, folders) = path.split_last()?;
         let folder = folders.iter().fold(0, |parent, given| self.folder(parent, given));
         Some(self.file(folder, name))
     }
 
-    /// The place of a file a torrent lists at `listed` below its folder
-    /// `root`, each folder component cleaned once however many files it
-    /// holds; `None` when nothing of `listed` is left once cleaned.
     pub fn place_listed(&mut self, root: &str, listed: &[&[u8]]) -> Option<Placed> {
         let (raw_name, raw_folders) = listed.split_last()?;
         let Some(name) = clean_component(raw_name) else {
@@ -192,8 +167,6 @@ impl Layout {
         placed
     }
 
-    /// `name` in the folder of `base`, numbered until no entry `clashes`
-    /// takes it.
     fn free_name(&mut self, base: Key, name: &str, clashes: impl Fn(&Option<u32>) -> bool) -> String {
         let mut number = self.numbers.get(&base).copied().unwrap_or(0);
         loop {
