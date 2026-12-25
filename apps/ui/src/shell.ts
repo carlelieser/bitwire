@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
+import { followHeldWhileShown } from "./notify/heldWhileShown";
 import { followShownJobs } from "./notify/shownJobs";
 import { onWindowShown } from "./notify/windowShown";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
@@ -74,7 +75,7 @@ export interface Shell {
   takeAddText(): Promise<AddText>;
   /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
-  /** Files a start was given on another host, which Bitwire didn't open, by each file's own name: those waiting when the window starts, then each the shell sends. */
+  /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
   onStartRefused(listener: (names: string[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
@@ -146,7 +147,7 @@ export const tauriShell: Shell = {
   onAddDownload: (listener) => subscribe("add-download", listener),
   takeAddText: () => invoke<AddText>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
-  onStartRefused: (listener) => followShownJobs({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
+  onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),

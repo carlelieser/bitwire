@@ -58,9 +58,9 @@ export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (en
   return mount({ scenario, prepare, isConnecting: false, channel });
 }
 
-/** The window as a start that was given files on another host opens it. */
-export function mountMainWindowRefusing(refusedNames: readonly string[]) {
-  return mount({ scenario: SCENARIOS.all, prepare: () => undefined, isConnecting: false, channel: CHANNEL, refusedNames });
+/** The window as a start that was given files on another host opens it, over `scenario`'s engine. */
+export function mountMainWindowRefusing(refusedNames: readonly string[], scenario: Scenario = SCENARIOS.all) {
+  return mount({ scenario, prepare: () => undefined, isConnecting: false, channel: CHANNEL, refusedNames });
 }
 
 /** The window over an engine that never answers `api.hello`. */

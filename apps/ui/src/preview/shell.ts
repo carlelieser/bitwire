@@ -72,6 +72,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const jobListeners = new Set<(id: string) => void>();
   const setupListeners = new Set<() => void>();
   let waiting = deps.addText;
+  const refused = [...(deps.refusedNames ?? [])];
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
@@ -126,9 +127,10 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       return { text, isFromStart: false };
     },
     closeAddWindow: async () => record("closeAddWindow"),
+    /** Each name is handed out once, to the first window that asks, as the shell's are. */
     onStartRefused: (listener) => {
-      const names = deps.refusedNames ?? [];
-      names.length > 0 && listener([...names]);
+      const names = refused.splice(0);
+      names.length > 0 && listener(names);
       return () => undefined;
     },
     closeLimitWindow: async () => record("closeLimitWindow"),

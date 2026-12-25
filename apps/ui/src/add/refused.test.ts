@@ -2,9 +2,9 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
-import { showStartRefusals } from "./refused";
+import { NAME_LIMIT, showStartRefusals } from "./refused";
 
-const SAID = " is on a network location, so Bitwire didn't open it. Copy it to this computer, then open it.";
+const SAID = " isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it.";
 
 /** A shell holding `waiting` when the window starts, that can send more later. */
 function shell(waiting: string[]) {
@@ -47,6 +47,13 @@ describe("files a start was given on another host", () => {
     later.send(["one.txt", "two.txt", "three.txt", "four.txt"]);
 
     expect(messages().map(([text]) => text)).toEqual(["two.txt", "three.txt", "four.txt"].map((name) => `\u2068${name}\u2069${SAID}`));
+  });
+
+  it("are named without control or direction characters, and a long name is cut with an ellipsis", () => {
+    const long = "a".repeat(NAME_LIMIT + 10);
+    const { messages } = shown(shell(["evil\u202Etxt.exe\n.iso", long]).source);
+
+    expect(messages().map(([text]) => text)).toEqual([`\u2068eviltxt.exe.iso\u2069${SAID}`, `\u2068${"a".repeat(NAME_LIMIT - 1)}…\u2069${SAID}`]);
   });
 
   it("are no longer heard once the window is gone", () => {

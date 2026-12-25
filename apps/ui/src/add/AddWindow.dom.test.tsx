@@ -1,6 +1,7 @@
 import { render, screen } from "@solidjs/testing-library";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toasts } from "../components/toasts";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
@@ -11,8 +12,8 @@ import { AddWindow } from "./AddWindow";
 const KNOWN = "https://files.example/known.iso";
 const NEW = "https://files.example/new.iso";
 
-/** The standalone add window over the fake engine, with the text the shell holds for it. */
-async function open(text: string) {
+/** The standalone add window over the fake engine, with the text the shell holds for it and a start's refused files' names. */
+async function open(text: string, refused: string[] = []) {
   const engine = new FakeEngine(SCENARIOS["request-options"], 1_800_000_000);
   await engine.jobAdd({ inputs: [KNOWN] });
   const transport = new FakeTransport(engine, SCENARIOS["request-options"].connection);
@@ -22,6 +23,7 @@ async function open(text: string) {
   const shell = {
     onAddDownload: () => () => undefined,
     takeAddText: async () => ({ text, isFromStart: false }),
+    onStartRefused: (listener: (names: string[]) => void) => (refused.length > 0 && listener(refused), () => undefined),
     closeAddWindow: vi.fn(async () => undefined),
     notifyAdded: vi.fn(),
     chooseFolder: async () => null,
@@ -31,6 +33,8 @@ async function open(text: string) {
   return calls;
 }
 
+beforeEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
+
 describe("the standalone add window", () => {
   it("finds duplicates through the engine and reads no list of jobs", async () => {
     const calls = await open(`${KNOWN}\n${NEW}`);
@@ -38,5 +42,12 @@ describe("the standalone add window", () => {
     expect(screen.getByText(/^Already in downloads \(/)).toBeTruthy();
     expect(calls).toContain("job.checkDuplicates");
     expect(calls).not.toContain("job.list");
+  });
+
+  it("tells a start's files that aren't on this computer where the person is looking", async () => {
+    await open(KNOWN, ["links.txt"]);
+
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["\u2068links.txt\u2069 isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it."]);
+    expect(screen.getByText(/isn't on a drive of this computer/)).toBeTruthy();
   });
 });

@@ -5,7 +5,6 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { createDropTarget } from "./drop";
 import { receiveAddRequests } from "./incoming";
-import { showStartRefusals } from "./refused";
 import { routeToAdd } from "./quick";
 import type { AddSession } from "./session";
 import { createAddSession } from "./session";
@@ -13,7 +12,7 @@ import { createAddTriggers } from "./triggers";
 
 export interface AddFlowDeps {
   api: EngineApi;
-  shell: Pick<Shell, "onAddDownload" | "takeAddText" | "onStartRefused">;
+  shell: Pick<Shell, "onAddDownload" | "takeAddText">;
   isMac: boolean;
   isSkipping: () => boolean;
 }
@@ -23,7 +22,6 @@ export function createAddFlow(deps: AddFlowDeps) {
   const route = routeToAdd({ api: deps.api, session, isSkipping: deps.isSkipping, storage: localStorage });
   createAddTriggers(session, deps.isMac, route);
   receiveAddRequests(deps.shell, offerOrRoute(session, route));
-  showStartRefusals(deps.shell);
   return { session, route, isDropOver: createDropTarget(route) };
 }
 

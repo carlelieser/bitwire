@@ -13,8 +13,8 @@ add-folder-inside-torrent = This folder is inside the folder of { $torrent }, wh
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
 
-## Files a start of the app was given on another host (FEATURES F-1.3, P-116).
+## Files a start of the app was given that aren't on a drive of this computer: on a network share, or a drive Windows can't tell (FEATURES F-1.3, P-116).
 
 # An info toast, one for each such file.
 # $name (file name) The file's own name, never its server, share or folder.
-add-network-file = { $name } is on a network location, so Bitwire didn't open it. Copy it to this computer, then open it.
+add-file-not-on-this-computer = { $name } isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it.

@@ -1,5 +1,6 @@
 import { type Accessor, createMemo, Match, onCleanup, Show, Switch } from "solid-js";
 
+import { showStartRefusals } from "./add/refused";
 import { ToastHost, toasts } from "./components";
 import { isListDimmed } from "./engine/connection";
 import { ConnectionBanner } from "./engine/ConnectionBanner";
@@ -63,9 +64,20 @@ export function App(props: AppProps) {
       }
     >
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
-        {(failed) => <StartFailed failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
+        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
       </Match>
     </Switch>
+  );
+}
+
+/** Start failed, with the toasts a start's refused files give, so they are told even when the engine never comes. */
+function FailedScreen(props: { failure: FailedConnection; shell: Shell; onRestart: () => void }) {
+  showStartRefusals(props.shell);
+  return (
+    <>
+      <ToastHost queue={toasts} />
+      <StartFailed failure={props.failure} shell={props.shell} onRestart={props.onRestart} />
+    </>
   );
 }
 
@@ -126,6 +138,7 @@ function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemo
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
   followTray(usePlugins(), props.shell);
+  showStartRefusals(props.shell);
   const connection = () => props.engine.connection();
   const isDimmed = () => isListDimmed(connection());
   const api = new EngineApi(props.transport);
