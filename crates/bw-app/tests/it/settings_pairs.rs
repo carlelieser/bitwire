@@ -63,7 +63,10 @@ async fn started(state: Arc<MemoryState>, layers: Layers) -> SettingsView {
         layers,
         ..Setup::default()
     };
-    Fixture::start_with(setup, GatedProtocol::open()).await.engine.settings()
+    Fixture::start_with(setup, GatedProtocol::open())
+        .await
+        .engine
+        .settings()
 }
 
 fn refused(keys: &[&str]) -> StartWarning {
@@ -168,7 +171,11 @@ async fn a_stored_category_named_as_a_renamed_built_in_one_was_outlives_a_restar
     .await;
 
     assert_eq!(view.categories.user, vec![notes]);
-    let documents = view.categories.builtin.iter().find(|category| category.id == "documents");
+    let documents = view
+        .categories
+        .builtin
+        .iter()
+        .find(|category| category.id == "documents");
     assert_eq!(documents.map(|category| category.name.as_str()), Some("Papers"));
 }
 
@@ -253,13 +260,21 @@ async fn a_patch_of_one_key_that_agrees_with_the_others_stored_value_is_taken() 
         read_timeout: Some("1m".to_owned()),
         ..SettingsPatch::default()
     };
-    fixture.engine.patch_settings(&read).await.expect("the read timeout");
+    fixture
+        .engine
+        .patch_settings(&read)
+        .await
+        .expect("the read timeout");
     let stall = SettingsPatch {
         stall_after: Some("45s".to_owned()),
         ..SettingsPatch::default()
     };
 
-    let view = fixture.engine.patch_settings(&stall).await.expect("the stall timeout");
+    let view = fixture
+        .engine
+        .patch_settings(&stall)
+        .await
+        .expect("the stall timeout");
 
     assert_eq!(view.connections.stall_after, "45s");
 }

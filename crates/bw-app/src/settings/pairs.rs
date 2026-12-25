@@ -69,7 +69,11 @@ impl Resolved {
     /// them when they break a rule `before` holds to; a rule `before`
     /// already breaks, which only a layer no change writes can do,
     /// refuses no change.
-    pub(super) fn change(&self, before: &Settings, stored: &Map<String, Value>) -> Result<Settings, AppError> {
+    pub(super) fn change(
+        &self,
+        before: &Settings,
+        stored: &Map<String, Value>,
+    ) -> Result<Settings, AppError> {
         let next = self.build(stored)?;
         let mut held = PAIRS.iter().filter(|pair| (pair.broken)(before).is_none());
         match held.find_map(|pair| (pair.broken)(&next)) {
@@ -144,9 +148,14 @@ mod tests {
 
     /// Flags, which no change writes, that make the timeouts disagree.
     fn timeouts_flagged_apart() -> Resolved {
-        let flags = [("connections.stall_after", "20s"), ("connections.read_timeout", "15s")];
+        let flags = [
+            ("connections.stall_after", "20s"),
+            ("connections.read_timeout", "15s"),
+        ];
         let layers = Layers {
-            flags: flags.map(|(key, value)| (key.to_owned(), value.to_owned())).to_vec(),
+            flags: flags
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .to_vec(),
             ..Layers::default()
         };
         Resolved::new(defaults(), layers).expect("each flag is of its kind")
@@ -172,6 +181,9 @@ mod tests {
         let Err(AppError::InvalidInput(reason)) = changed else {
             panic!("not refused as invalid input");
         };
-        assert!(reason.contains("retry.base") && reason.contains("retry.cap"), "{reason}");
+        assert!(
+            reason.contains("retry.base") && reason.contains("retry.cap"),
+            "{reason}"
+        );
     }
 }
