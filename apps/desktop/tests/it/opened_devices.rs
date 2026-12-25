@@ -150,12 +150,29 @@ fn a_file_on_another_host_is_named_by_its_last_component_only() {
     }
 }
 
+/// P-140: the last path segment, a file or a share; with no segment at all,
+/// the host.
+#[test]
+fn a_file_link_names_its_last_segment_or_else_its_host() {
+    for (argument, name) in [
+        ("file://server/share", "share"),
+        ("file://server/a/b.torrent", "b.torrent"),
+        ("file://server/", "server"),
+        ("file://server", "server"),
+    ] {
+        assert_eq!(
+            opened::network_file_name(argument, &drives()).as_deref(),
+            Some(name),
+            "{argument}"
+        );
+    }
+}
+
 #[test]
 fn a_share_a_device_or_a_local_file_names_no_file_on_another_host() {
     for argument in [
         r"\\server\share",
         r"\\server\share\",
-        "file://otherhost/",
         r"\\.\pipe\bitwire",
         r"\\?\Volume{0}\links.txt",
         r"C:\links.txt",
