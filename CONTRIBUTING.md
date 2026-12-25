@@ -278,3 +278,31 @@ cargo nextest run -p bitwire-desktop --features qa-webdriver --locked --no-fail-
 and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`; and, in
 `apps/extension`, `pnpm check`, `pnpm test`, `pnpm build`, `pnpm lint` and
 `pnpm smoke`.
+
+## Merging
+
+Pull requests land on `main` in merge trains, so that main only ever holds a
+commit a passing run of the checks above ran on:
+
+- **Intake.** A train takes up to six pull requests. Each must be open, not
+  conflicting with `main`, past its one review (or small enough to need
+  none), and have passed the checks once on its own branch. Rank 1 fixes go
+  first, then by number.
+- **Build.** A branch `train/<UTC yyyymmdd-hhmm>` is cut from the current
+  `main`, and each pull request is merged into it in order with
+  `git merge --no-ff`, never a rebase. One that conflicts with an earlier
+  one waits for the next train.
+- **Gate.** The checks run once on the train branch.
+- **Land.** On a pass, `main` is fast-forwarded to the train
+  (`git push origin train/…:main`, never forced), and each pull request
+  shows as merged. If `main` moved meanwhile, the push is refused and the
+  train is rebuilt.
+- **Fail.** On a failure the train is halved, and the checks run on the
+  first half, which lands if it passes; otherwise it is halved again. The
+  one failing pull request goes back to its author as an issue. A failure
+  that passes on a straight rerun lands the train, and the flaky test is
+  filed as a bug.
+
+While a train runs, nothing else is pushed to `main`. A pull request is not
+brought level with `main` again after its own passing run unless it
+conflicts.
