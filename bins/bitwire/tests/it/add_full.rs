@@ -16,7 +16,8 @@ fn full(volume: Option<&str>, reason: &str) -> RpcError {
 }
 
 async fn refused(refusal: RpcError) -> crate::support::Ran {
-    let first = Arc::new(move |request: &Request| (request.method == "job.add").then(|| Err(refusal.clone())));
+    let first =
+        Arc::new(move |request: &Request| (request.method == "job.add").then(|| Err(refusal.clone())));
     let held = Held::answering(jobs(), 100, first);
     held.bitwire(&["add", LINK]).await
 }

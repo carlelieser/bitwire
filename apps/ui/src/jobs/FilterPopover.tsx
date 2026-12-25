@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 
 import { Button, Popover } from "../components";
 import type { CategoryItem } from "../categories/list";
+import { message } from "../i18n";
 import { CategoryField, DateField, QueueField, SizeField, StateField } from "./FilterFields";
 import { isUnfiltered, type JobFilters, type ResolvedFilters } from "./filters";
 import "./filter.css";
@@ -45,7 +46,7 @@ export function FilterPopover(props: FilterPopoverProps) {
       trigger={
         <>
           <ListFilter size={16} stroke-width={1.75} aria-hidden={true} />
-          <span class="collapsible">{props.resolved.count === 0 ? "Filter" : "Filter · "}</span>
+          <span class="collapsible">{message("jobs-filter")}{props.resolved.count === 0 ? null : " · "}</span>
           {props.resolved.count === 0 ? null : <span class="filter-count numeric">{props.resolved.count}</span>}
         </>
       }

@@ -79,7 +79,11 @@ async fn store(shared: &Shared, synced: &[Synced]) -> Result<(), StorageError> {
         };
         (Arc::clone(&entry.progress), completed, map.into_iter().collect())
     });
-    shared.jobs.checkpoint(entries.collect()).await.map_err(stored_error)
+    shared
+        .jobs
+        .checkpoint(entries.collect())
+        .await
+        .map_err(stored_error)
 }
 
 fn stored_error(error: AppError) -> StorageError {

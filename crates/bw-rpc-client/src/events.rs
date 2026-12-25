@@ -13,7 +13,9 @@ pub enum Event {
     JobAdded(JobEvent),
     JobUpdated(JobUpdatedEvent),
     JobRemoved(JobRemovedEvent),
-    JobState(JobStateEvent),
+    /// Boxed: a job's latest view makes this variant far larger than any
+    /// other, and an enum is as wide as its widest variant.
+    JobState(Box<JobStateEvent>),
     JobProgress(ProgressEvent),
     /// Events were dropped; re-fetch with `job.list`.
     Resync(ResyncEvent),
@@ -27,7 +29,7 @@ impl Event {
             "job.added" => Self::JobAdded(decode(params)?),
             "job.updated" => Self::JobUpdated(decode(params)?),
             "job.removed" => Self::JobRemoved(decode(params)?),
-            "job.state" => Self::JobState(decode(params)?),
+            "job.state" => Self::JobState(Box::new(decode(params)?)),
             "job.progress" => Self::JobProgress(decode(params)?),
             "events.resync" => Self::Resync(decode(params)?),
             _ => return Ok(None),

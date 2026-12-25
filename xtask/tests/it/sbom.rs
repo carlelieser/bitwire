@@ -28,8 +28,17 @@ fn the_expected_files_are_four_binaries_by_six_targets() {
     let files = expected_files(root);
 
     assert_eq!(files.len(), 24);
-    assert_eq!(files[0], root.join("aarch64-apple-darwin").join("bitwired.cdx.json"));
-    assert!(files.contains(&root.join("x86_64-pc-windows-msvc").join("bitwire-desktop.cdx.json")));
+    assert_eq!(
+        files[0],
+        root.join("aarch64-apple-darwin").join("bitwired.cdx.json")
+    );
+    assert!(
+        files.contains(
+            &root
+                .join("x86_64-pc-windows-msvc")
+                .join("bitwire-desktop.cdx.json")
+        )
+    );
     for file in &files {
         assert!(file.starts_with(root), "{file:?} is not under the root");
     }
@@ -49,11 +58,14 @@ fn a_missing_file_is_found() {
     fill_all(tree.path());
     fs::remove_file(sbom_path(tree.path(), "aarch64-apple-darwin", "bitwire")).expect("removed");
 
-    assert_eq!(check(tree.path()), [Finding::Missing(sbom_path(
-        tree.path(),
-        "aarch64-apple-darwin",
-        "bitwire"
-    ))]);
+    assert_eq!(
+        check(tree.path()),
+        [Finding::Missing(sbom_path(
+            tree.path(),
+            "aarch64-apple-darwin",
+            "bitwire"
+        ))]
+    );
 }
 
 #[test]
@@ -134,7 +146,10 @@ fn the_sbom_for_a_binary_is_its_file() {
         sbom_for("bitwire-desktop", &found),
         Some(root.join("apps/desktop/bitwire-desktop_bin.cdx.json"))
     );
-    assert_eq!(sbom_for("bitwire-nmhost", &found), Some(root.join("bins/bitwire-nmhost/bitwire-nmhost_bin.cdx.json")));
+    assert_eq!(
+        sbom_for("bitwire-nmhost", &found),
+        Some(root.join("bins/bitwire-nmhost/bitwire-nmhost_bin.cdx.json"))
+    );
     // A binary the run made no SBOM for is not claimed by another's file.
     let without = vec![root.join("bins/bitwire/bitwire_bin.cdx.json")];
     assert_eq!(sbom_for("bitwire-desktop", &without), None);

@@ -9,9 +9,7 @@ use serde::Serialize;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Picked {
-    Chosen {
-        path: String,
-    },
+    Chosen { path: String },
     NotUnicode,
 }
 

@@ -10,8 +10,8 @@ use bw_core::ports::StateWrite;
 use tokio::sync::watch;
 
 use super::Jobs;
-use crate::{AppError, log};
 use crate::progress::Progress;
+use crate::{AppError, log};
 
 /// The checkpointer waits on the count, so an idle engine never wakes for it.
 pub(super) struct Running {

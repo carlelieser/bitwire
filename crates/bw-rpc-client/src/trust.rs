@@ -20,7 +20,9 @@ pub enum Distrust {
         /// None when the folder itself was refused.
         file: Option<String>,
     },
-    EngineNotYours { endpoint: Endpoint },
+    EngineNotYours {
+        endpoint: Endpoint,
+    },
 }
 
 impl Distrust {

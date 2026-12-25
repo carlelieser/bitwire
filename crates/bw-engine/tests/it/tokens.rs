@@ -104,11 +104,14 @@ async fn token_files_others_could_read_end_owner_only_with_new_tokens() {
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("mode");
     }
 
-    let tokens = one_start(&data_dir).await;
+    let engine = Engine::start(config(&data_dir)).await.expect("engine");
 
+    let tokens = files(&data_dir).map(|file| std::fs::read_to_string(file).expect("a token"));
     assert!(!tokens.contains(&"old".to_owned()), "a token was kept");
     for file in files(&data_dir) {
         let mode = std::fs::metadata(&file).expect("metadata").permissions().mode();
         assert_eq!(mode & 0o777, 0o600, "{}", file.display());
     }
+
+    engine.shutdown().await;
 }

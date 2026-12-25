@@ -117,7 +117,9 @@ pub enum AppError {
     Storage(StorageError),
     State(StateError),
     /// The store's disk is full, so nothing was changed.
-    DataFolderFull { volume: Option<Label> },
+    DataFolderFull {
+        volume: Option<Label>,
+    },
     Plugin(PluginRefusal),
     /// The engine is stopping, so the work did not begin.
     Stopping,

@@ -36,8 +36,8 @@ async fn a_pause_by_the_person_replaces_the_request_and_resume_meets_a_fresh_cha
     let paused = fixture.engine.pause(job.id).await.expect("pause");
 
     assert_eq!(paused.state, BY_THE_PERSON, "the request no longer stands");
-    assert_eq!(paused.error_message, None);
-    assert_eq!(paused.error_challenge, None);
+    assert_eq!(paused.failure_message(), None);
+    assert_eq!(paused.failure_challenge(), None);
     fixture.engine.resume(job.id).await.expect("resume");
     let asked_again = fixture.wait_for_state(job.id, ASKING).await;
     assert_eq!(
@@ -45,5 +45,5 @@ async fn a_pause_by_the_person_replaces_the_request_and_resume_meets_a_fresh_cha
         [challenge(1), challenge(2)],
         "the resumed attempt asked the source again"
     );
-    assert_eq!(asked_again.error_challenge, None);
+    assert_eq!(asked_again.failure_challenge(), None);
 }

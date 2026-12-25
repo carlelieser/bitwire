@@ -129,7 +129,18 @@ impl Engine {
             logins: Logins::new(),
         };
         let core = Arc::new(Core::new(shared, kick));
-        let warnings = crate::start_warning::lines(started.warnings, &core.shared.settings.get());
+        Self::run_at_start(core, kicks, started.warnings, default_queue).await
+    }
+
+    /// A start's tail: what it owes saying, the logins it restores, and the
+    /// loops that run beside every call after it.
+    async fn run_at_start(
+        core: Arc<Core>,
+        kicks: mpsc::UnboundedReceiver<()>,
+        warnings: Vec<String>,
+        default_queue: QueueId,
+    ) -> Result<Self, AppError> {
+        let warnings = crate::start_warning::lines(warnings, &core.shared.settings.get());
         warnings.for_each(|warning| core.warnings.send(warning));
         link_logins::at_start(&core.shared).await?;
         run_beside(&core, kicks, default_queue);

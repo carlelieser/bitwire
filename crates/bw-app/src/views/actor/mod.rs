@@ -40,10 +40,7 @@ pub enum Refused {
 pub enum ViewOutbound {
     Changed(Changed),
     Reset(Snapshot),
-    Reply {
-        request: u64,
-        reply: ViewReply,
-    },
+    Reply { request: u64, reply: ViewReply },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

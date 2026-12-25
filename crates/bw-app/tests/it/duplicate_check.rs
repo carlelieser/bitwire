@@ -31,12 +31,8 @@ struct Case {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Expected {
     Fresh,
-    Existing {
-        job: usize,
-    },
-    Repeat {
-        of: usize,
-    },
+    Existing { job: usize },
+    Repeat { of: usize },
 }
 
 fn cases() -> Vec<Case> {

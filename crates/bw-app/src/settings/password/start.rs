@@ -27,7 +27,7 @@ pub(crate) async fn settle_at_start(core: Weak<Core>) {
     if settings.settle(shared).await && is_unwarned(&shared.proxy_password) {
         let warned = |mark: &Mark, _: &ProxyKeys| Ok(mark.warned());
         if settings.commit_mark(shared, warned).await.is_ok() {
-            drop(shared.jobs.warnings.send(OWED_DELETE.to_owned()));
+            shared.jobs.warnings.send(OWED_DELETE.to_owned());
         }
     }
 }

@@ -7,15 +7,17 @@ import { person, settleReads } from "../testing/user";
 
 const rows = (name: RegExp) => screen.getAllByRole("row", { name });
 const failedRow = (name: string) => rows(new RegExp(`${name.replace(".", "\\.")}.*Failed`))[0] as HTMLElement;
+/** The State column holds the state's detail with a no-break space before its "·"; the words are what this test is about. */
+const failedWords = (name: string) => failedRow(name).textContent?.replace(/\s+/g, " ");
 
 describe("name clashes in the job list", () => {
   it("words each stopped download from its detail in the State column", async () => {
     await mountMainWindow(SCENARIOS["file-conflicts"]);
 
-    expect(failedRow("report.pdf").textContent).toContain("Failed · skipped, a file has this name");
-    expect(failedRow("budget.xlsx").textContent).toContain("Failed · stopped, a file has this name");
-    expect(failedRow("appeared-while-fetching.zip").textContent).toContain("Failed · a file has this name");
-    expect(failedRow("folder-in-the-way.zip").textContent).toContain("Failed · a folder has this name");
+    expect(failedWords("report.pdf")).toContain("Failed · skipped, a file has this name");
+    expect(failedWords("budget.xlsx")).toContain("Failed · stopped, a file has this name");
+    expect(failedWords("appeared-while-fetching.zip")).toContain("Failed · a file has this name");
+    expect(failedWords("folder-in-the-way.zip")).toContain("Failed · a folder has this name");
   });
 
   it("retries a download from its row, and it fails again while its name is held", async () => {

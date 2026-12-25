@@ -111,9 +111,8 @@ pub fn run_target(root: &Path, triple: &str, out: &Path) -> Result<Vec<PathBuf>,
     let found = sbom_files(root);
     let mut made = Vec::new();
     for binary in BINARIES {
-        let file = sbom_for(binary, &found).ok_or_else(|| {
-            format!("cargo cyclonedx for {triple} made no {OUTPUT_PATTERN} for {binary}")
-        })?;
+        let file = sbom_for(binary, &found)
+            .ok_or_else(|| format!("cargo cyclonedx for {triple} made no {OUTPUT_PATTERN} for {binary}"))?;
         let dest = sbom_path(out, triple, binary);
         fs::rename(&file, &dest)
             .map_err(|error| format!("move {} to {}: {error}", file.display(), dest.display()))?;

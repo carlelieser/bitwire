@@ -9,8 +9,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, diagnostics, duplicates, folders, fs,
-    jobs, list, parse, plugins, queues, reply, settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, diagnostics, duplicates, folders, fs, jobs, list,
+    parse, plugins, queues, reply, settings,
 };
 
 mod apart;
@@ -168,10 +168,7 @@ impl Session {
             proxy if proxy.starts_with("proxy.") => settings::proxy(engine, proxy, params).await,
             "events.subscribe" => self.subscribe(params),
             "events.unsubscribe" => self.unsubscribe(params),
-            _ => Err(RpcError::new(
-                ErrorKind::Internal,
-                format!("{method} has no handler"),
-            )),
+            _ => unhandled(method),
         }
     }
 
@@ -226,4 +223,11 @@ fn respond(id: Id, outcome: Outcome) -> Response {
         Ok(result) => Response::success(Some(id), result),
         Err(error) => Response::failure(Some(id), error),
     }
+}
+
+fn unhandled(method: &str) -> Outcome {
+    Err(RpcError::new(
+        ErrorKind::Internal,
+        format!("{method} has no handler"),
+    ))
 }

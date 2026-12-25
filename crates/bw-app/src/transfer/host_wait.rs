@@ -30,7 +30,9 @@ impl Attempt<'_> {
                     extra: Vec::new(),
                     notes: vec![busy],
                 };
-                jobs.apply_change(self.id, change).await.map_err(crate::halt::gone)?;
+                jobs.apply_change(self.id, change)
+                    .await
+                    .map_err(crate::halt::gone)?;
                 is_waiting = true;
             }
             self.until_stopped(clock.sleep(delay)).await?;

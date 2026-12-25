@@ -1,5 +1,6 @@
 import { createEffect, onCleanup } from "solid-js";
 
+import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { applyTo, type ClientSettingsStore, createClientSettings } from "./client";
 
@@ -8,7 +9,7 @@ const wired = new WeakSet<Shell>();
 /** Once per shell: a JSX prop that calls this would otherwise make a second store at every read. */
 export function createClientSettingsFor(shell: Shell): ClientSettingsStore {
   if (wired.has(shell)) {
-    throw new Error("Client settings were made twice for one shell: make the store once, then pass it on.");
+    throw new Error(message("settings-made-twice"));
   }
   wired.add(shell);
   onCleanup(() => wired.delete(shell));

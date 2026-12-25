@@ -60,7 +60,10 @@ pub enum LoginItemError {
     /// Manager's "disabled" mark for it (a policy, say), so the item stays
     /// off until the person turns it on in Task Manager.
     KeptOff,
-    Failed { operation: Operation, reason: String },
+    Failed {
+        operation: Operation,
+        reason: String,
+    },
 }
 
 impl LoginItemError {

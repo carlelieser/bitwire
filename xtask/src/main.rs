@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use xtask::vendor::{self, Origin, Outcome};
 use xtask::{
-    Failure, bridge_symbols, bundled_binaries, feed, fuzz_lock, fuzzing, msi, own_paths,
-    release_features, release_git, repo_root, sbom, shell_lines, test_time, version,
+    Failure, bridge_symbols, bundled_binaries, feed, fuzz_lock, fuzzing, msi, own_paths, release_features,
+    release_git, repo_root, sbom, shell_lines, test_time, version,
 };
 
 mod benching;
@@ -208,8 +208,7 @@ fn run_sbom() -> Result<(), Failure> {
     std::fs::create_dir_all(&out).map_err(|error| format!("sbom: create {}: {error}", out.display()))?;
     let mut kept = Vec::new();
     for triple in sbom::TARGETS {
-        let made = sbom::run_target(&root, triple, &out)
-            .map_err(|error| format!("sbom: {error}"))?;
+        let made = sbom::run_target(&root, triple, &out).map_err(|error| format!("sbom: {error}"))?;
         kept.extend(made);
     }
     // What the tool leaves beside the manifests goes, not the SBOMs.

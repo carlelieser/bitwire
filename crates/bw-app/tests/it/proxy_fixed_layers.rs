@@ -159,6 +159,7 @@ async fn a_stored_manual_proxy_outlives_a_restart() {
         .patch_settings(&manual)
         .await
         .expect("a manual proxy");
+    fixture.engine.stop().await;
     drop(fixture);
 
     let restarted = start(Layers::default(), state).await;

@@ -43,7 +43,10 @@ pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
     };
     for entry in entries {
         let entry = entry.map_err(|error| io_error("list the data folder", folder, error))?;
-        let is_copy = entry.file_name().to_str().is_some_and(|name| name.starts_with(&prefix));
+        let is_copy = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(&prefix));
         if is_copy {
             let leftover = entry.path();
             fs::remove_file(&leftover)
@@ -78,9 +81,9 @@ pub(crate) fn scrub(copy: &Path) -> Result<(), StateError> {
     };
     let removed = remove_with_side_files(copy).err();
     let also = removed.map(|failure| format!("; {failure}")).unwrap_or_default();
+    let shown = copy.to_str().unwrap_or("a path that is not valid Unicode");
     let message = format!(
-        "the backup {} could not be scrubbed of private downloads, so the database is not migrated: {error}{also}",
-        copy.display()
+        "the backup {shown} could not be scrubbed of private downloads, so the database is not migrated: {error}{also}"
     );
     Err(StateError::new(StateErrorKind::Io, message))
 }
@@ -165,7 +168,8 @@ fn remove_if_there(file: &Path) -> Result<(), StateError> {
 }
 
 fn io_error(operation: &str, path: &Path, error: io::Error) -> StateError {
-    let message = format!("could not {operation} {}: {error}", path.display());
+    let shown = path.to_str().unwrap_or("a path that is not valid Unicode");
+    let message = format!("could not {operation} {shown}: {error}");
     StateError::new(StateErrorKind::Io, message)
 }
 

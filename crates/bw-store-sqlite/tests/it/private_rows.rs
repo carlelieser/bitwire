@@ -123,7 +123,10 @@ async fn a_delete_a_reader_holds_back_leaves_the_scrub_owed_until_a_later_checkp
         .await
         .expect("delete");
     assert_eq!(committed.checkpoint, Checkpoint::Busy);
-    assert_eq!(store.setting(SCRUB_OWED).await.expect("read"), Some("1".to_owned()));
+    assert_eq!(
+        store.setting(SCRUB_OWED).await.expect("read"),
+        Some("1".to_owned())
+    );
 
     drop(reader);
     store.checkpoint().await.expect("the scrub's checkpoint");
@@ -240,5 +243,8 @@ async fn deleting_a_private_job_marks_the_scrub_owed_across_a_reopen() {
 
     let store = SqliteStore::open(&path).expect("reopen");
 
-    assert_eq!(store.setting(SCRUB_OWED).await.expect("read"), Some("1".to_owned()));
+    assert_eq!(
+        store.setting(SCRUB_OWED).await.expect("read"),
+        Some("1".to_owned())
+    );
 }

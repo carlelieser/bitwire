@@ -67,7 +67,10 @@ fn worst(state: State) -> JobRecord {
             challenge: Some(worst_challenge()),
             ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES + 1)))
         }),
-        disk_full: Some(DiskFull::on(Label::cut(control(MAX_LABEL_BYTES + 1)), Some(u64::MAX))),
+        disk_full: Some(DiskFull::on(
+            Label::cut(control(MAX_LABEL_BYTES + 1)),
+            Some(u64::MAX),
+        )),
         mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
         category: control(CATEGORY_ID_CHARS),
         ..record(state)

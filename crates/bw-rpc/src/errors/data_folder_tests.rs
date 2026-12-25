@@ -16,7 +16,10 @@ fn a_full_data_folder_is_refused_as_no_space_with_its_volume() {
         refused.data,
         json!({ "kind": "storage", "storage": "no_space", "volume": "Macintosh HD" })
     );
-    assert_eq!(refused.message, "Macintosh HD, where Bitwire keeps its data, is full");
+    assert_eq!(
+        refused.message,
+        "Macintosh HD, where Bitwire keeps its data, is full"
+    );
 }
 
 #[test]

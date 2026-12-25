@@ -42,7 +42,7 @@
 }
 
 .filter-count {
-  margin-left: calc(-1 * var(--space-1));
+  margin-inline-start: calc(-1 * var(--space-1));
 }
 
 /* In a narrow list the buttons drop their words, Filter first then Add; the name stays as tooltip and accessible name. */
@@ -56,7 +56,7 @@
   }
 
   .filter-count {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 }
 

@@ -6,13 +6,24 @@ use bw_core::api::settings::{Diagnosed, SettingSources, SettingsView, diagnosed}
 use serde_json::{Map, Value};
 
 use super::LiveSettings;
+use super::PasswordFacts;
 use super::keys::KEYS;
 use super::view::view;
 
 impl LiveSettings {
     pub fn changed(&self) -> Vec<ChangedSetting> {
-        let now = by_key(&view(&self.get(), SettingSources::new()));
-        let defaults = by_key(&view(self.layers.defaults(), SettingSources::new()));
+        // `changed` reports only the keys in `KEYS`; the read-only password keys
+        // are not among them, so the password's facts never surface.
+        let now = by_key(&view(
+            &self.get(),
+            SettingSources::new(),
+            PasswordFacts::default(),
+        ));
+        let defaults = by_key(&view(
+            self.layers.defaults(),
+            SettingSources::new(),
+            PasswordFacts::default(),
+        ));
         let changes = KEYS
             .iter()
             .filter(|key| now.get(key.name) != defaults.get(key.name));
