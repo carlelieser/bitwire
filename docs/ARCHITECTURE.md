@@ -3025,11 +3025,21 @@ deltas rather than full snapshots:
     that entered the window, and those in it before and after that
     changed, moved or not (each job once); a change that moved nothing but
     changed rows in the window is sent with no `ops`, and a change that
-    touched nothing shown is not sent.
+    touched nothing shown is not sent, except a change to the selection's
+    totals, which is sent with no rows, at most once a second when only
+    bytes changed (A-118).
   - Changes are sent at most every 100 ms on the engine clock. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
     is lost without a reset.
+  - While the connection's queue is full, the actor goes on applying
+    events and holds what it could not send; requests wait, up to 16 a
+    view (one more is `busy`), and are answered in order once it has room.
+    A read of the store that fails while applying events counts as that
+    lag; a request whose read fails is answered with the store's error.
+  - A request is answered after the events that arrived before it are
+    applied. A change it closes (`view.window`) or causes (`view.update`)
+    is sent before its reply. The view ends when its connection does.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
