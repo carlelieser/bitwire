@@ -16,15 +16,13 @@ const SOON: Duration = Duration::from_millis(1);
 const PLENTY: Duration = Duration::from_secs(30);
 
 #[test]
-fn the_socket_is_the_one_the_engine_names_once_it_listens() {
+fn the_engine_is_up_once_it_says_it_listens() {
     let (ours, mut engine) = UnixStream::pair().expect("a socket pair");
     engine
         .write_all(b"starting up\nbitwired: listening on /tmp/bw/rpc.sock\nlater lines\n")
         .expect("write");
 
-    let socket = listening(ours, PLENTY).expect("listens");
-
-    assert_eq!(socket, PathBuf::from("/tmp/bw/rpc.sock"));
+    assert_eq!(listening(ours, PLENTY), Ok(()));
 }
 
 #[test]
@@ -76,7 +74,7 @@ fn recorded_pid(folder: &Path) -> String {
         .to_owned()
 }
 
-const LISTEN: &str = r#"echo $$ > "$2/pid"; echo "bitwired: listening on /x.sock" >&2"#;
+const LISTEN: &str = r#"echo $$ > "$2/pid"; echo "socket /x.sock" > "$2/rpc.endpoint"; echo "bitwired: listening on /x.sock" >&2"#;
 
 #[test]
 fn a_running_engine_is_ended_when_it_is_dropped() {
@@ -91,6 +89,23 @@ fn a_running_engine_is_ended_when_it_is_dropped() {
     assert!(is_running(&pid));
     drop(engine);
     assert!(!is_running(&pid));
+}
+
+#[test]
+fn the_socket_is_the_one_the_endpoint_record_names_whatever_the_line_says() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let socket = folder.path().join("elsewhere.sock");
+    let body = format!(
+        "echo secret > \"$2/rpc.token\"; printf 'socket {}' > \"$2/rpc.endpoint\"; \
+         echo 'bitwired: listening on the endpoint rpc.endpoint in the data folder records' >&2; \
+         exec sleep 1000",
+        socket.display()
+    );
+    let binary = script(folder.path(), &body);
+
+    let engine = Engine::start(&binary, folder.path(), &[]).expect("starts");
+
+    assert_eq!(engine.socket, socket);
 }
 
 #[test]

@@ -6,8 +6,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-/// What `bitwired` prints once it listens, before the socket's path.
-const LISTENING: &str = "bitwired: listening on ";
+/// How `bitwired`'s line saying it listens begins; the rest of its words
+/// may change, so the socket is read from the endpoint record instead.
+const LISTENING: &str = "bitwired: listening";
+
+/// The record a running engine writes in its data folder, naming its
+/// endpoint as `socket <path>` (ARCHITECTURE §8.2; `bw_core::paths`).
+const ENDPOINT_RECORD: &str = "data/rpc.endpoint";
+const SOCKET: &str = "socket ";
 
 /// How long an engine may take to listen.
 pub const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -99,13 +105,24 @@ impl Engine {
 
     fn wait_for_listening(&mut self, launch: &Launch<'_>) -> Result<(), String> {
         let stderr = self.child.stderr.take().expect("stderr is piped");
-        self.socket = listening(stderr, launch.timeout)
-            .map_err(|error| format!("{}: {error}", launch.binary.display()))?;
-        let token_file = launch.folder.join("data/rpc.token");
-        let token = std::fs::read_to_string(&token_file)
-            .map_err(|error| format!("read {}: {error}", token_file.display()))?;
-        self.token = token.trim().to_owned();
+        listening(stderr, launch.timeout).map_err(|error| format!("{}: {error}", launch.binary.display()))?;
+        self.token = read(&launch.folder.join("data/rpc.token"))?.trim().to_owned();
+        self.socket = recorded_socket(&launch.folder.join(ENDPOINT_RECORD))?;
         Ok(())
+    }
+}
+
+fn read(file: &Path) -> Result<String, String> {
+    std::fs::read_to_string(file).map_err(|error| format!("read {}: {error}", file.display()))
+}
+
+/// The socket the endpoint record at `record` names.
+fn recorded_socket(record: &Path) -> Result<PathBuf, String> {
+    let text = read(record)?;
+    let line = text.trim_end_matches(['\r', '\n']);
+    match line.strip_prefix(SOCKET).filter(|path| !path.is_empty()) {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Err(format!("{} names no socket: {text:?}", record.display())),
     }
 }
 
@@ -117,10 +134,10 @@ impl Drop for Engine {
     }
 }
 
-/// The socket the engine names on `stderr` once it listens, within
-/// `timeout`. A thread reads the lines, so a silent engine does not hold
+/// Waits, at most `timeout`, for the engine to say on `stderr` that it
+/// listens. A thread reads the lines, so a silent engine does not hold
 /// this; what the engine says after that goes on to this process's stderr.
-pub fn listening(stderr: impl Read + Send + 'static, timeout: Duration) -> Result<PathBuf, String> {
+pub fn listening(stderr: impl Read + Send + 'static, timeout: Duration) -> Result<(), String> {
     let (lines, receiver) = mpsc::channel();
     std::thread::spawn(move || relay(stderr, &lines));
     let deadline = Instant::now() + timeout;
@@ -128,10 +145,8 @@ pub fn listening(stderr: impl Read + Send + 'static, timeout: Duration) -> Resul
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         match receiver.recv_timeout(left) {
-            Ok(line) => match line.strip_prefix(LISTENING) {
-                Some(socket) => return Ok(PathBuf::from(socket.trim_end())),
-                None => said.push_str(&line),
-            },
+            Ok(line) if line.starts_with(LISTENING) => return Ok(()),
+            Ok(line) => said.push_str(&line),
             Err(RecvTimeoutError::Timeout) => {
                 return Err(format!(
                     "did not listen within {} ms: {said}",
