@@ -3541,7 +3541,13 @@ another type), or that names a value its key refuses, refuses the start
 with the reason naming the file or key, and the exit status 79, which the
 shell tells apart from an invalid setting (78) to say that an administrator
 must act; the engine never runs without a policy that is there, since that
-would lift what it locks.
+would lift what it locks. No error ever quotes a line of a settings-bearing
+file, the managed policy included: an administrator's file can hold proxy
+credentials or hosts. The refusal of a policy file that is not TOML names
+the file's path, line, column and the kind of parse error, and nothing more:
+the parser's message, which quotes none of it, or `not UTF-8` at the first
+byte that is not. A property list that cannot be read is named by its path,
+the reader's kind of fault and its byte offset.
 
 A policy key this version has no setting for does not refuse the start: a
 fleet policy may be written for a newer version, and may name keys of the
