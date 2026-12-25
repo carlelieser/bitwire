@@ -21,6 +21,7 @@ pub fn say(console: &mut Console<'_>, warnings: &[StartWarning]) {
 fn words(warning: &StartWarning) -> Vec<Said> {
     match warning {
         StartWarning::SettingsPairRefused { keys, other } => pair(keys, other.as_ref()).into_iter().collect(),
+        StartWarning::ConfigNotPrivate { .. } => Vec::new(),
         StartWarning::BuiltinCategorySetAside { names } => names.iter().map(|name| category(name)).collect(),
     }
 }

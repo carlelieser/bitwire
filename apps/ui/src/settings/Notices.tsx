@@ -2,9 +2,10 @@
 
 import { createResource, For, Show } from "solid-js";
 
-import { InlineAlert } from "../components";
+import { InlineAlert, Prose } from "../components";
 import type { Shell } from "../shell";
 import type { SectionId } from "./catalog";
+import { configNotPrivate, configNotPrivateText } from "./configNotPrivate";
 import type { EngineSettingsStore } from "./engine";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { startAlerts } from "./pairs";
@@ -12,6 +13,19 @@ import { startAlerts } from "./pairs";
 /** What the engine's start left out of the settings that this section shows (P-159): saved settings that don't fit together, or a built-in category set aside, until a change makes them fit. */
 export function StartWarnings(props: { engine: EngineSettingsStore; section: SectionId }) {
   return <For each={startAlerts(props.engine.view()?.startWarnings, props.section)}>{(text) => <InlineAlert severity="warning">{text}</InlineAlert>}</For>;
+}
+
+/** While the engine reads a settings file others may read and couldn't make private (P-139): no action, no toast, no notification. */
+export function ConfigNotPrivateNotice(props: { engine: EngineSettingsStore }) {
+  return (
+    <Show when={configNotPrivate(props.engine.view())}>
+      {(warning) => (
+        <InlineAlert severity="warning">
+          <Prose text={configNotPrivateText(warning())} />
+        </InlineAlert>
+      )}
+    </Show>
+  );
 }
 
 /** A `config.toml` in the data folder, which the engine no longer reads. */

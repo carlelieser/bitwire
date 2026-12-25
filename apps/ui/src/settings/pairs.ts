@@ -41,6 +41,9 @@ function alertOf(warning: StartWarning, section: SectionId): string[] {
   if (warning.kind === "builtin_category_set_aside") {
     return section === "categories" ? [categoryClash(warning.names)] : [];
   }
+  if (warning.kind === "config_not_private") {
+    return [];
+  }
   return warning.keys.some((key) => sectionOf(key) === section) ? [pairLeftOut(warning.keys, warning.other)] : [];
 }
 

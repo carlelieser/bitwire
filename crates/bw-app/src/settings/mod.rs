@@ -31,7 +31,7 @@ use crate::{AppError, Engine, Settings};
 pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
-pub use layers::{ConfigFile, Layers};
+pub use layers::{ConfigFile, Layers, NotPrivate};
 use pairs::{Effect, warnings};
 pub(crate) use parse::allowed_reason;
 use stored::{Edit, Stored};
@@ -92,6 +92,8 @@ pub(crate) struct LiveSettings {
     stored: Mutex<Stored>,
     /// `telemetry.crash_reports` in effect, told to each change.
     crash_reports: watch::Sender<bool>,
+    /// `config.toml` read though others may read it, said with each view.
+    config_warning: Option<StartWarning>,
 }
 
 impl LiveSettings {
@@ -101,6 +103,7 @@ impl LiveSettings {
     /// accept is left out instead, and so are the stored values of keys
     /// that disagree once every stored value is read.
     pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
+        let config_warning = layers.file.as_ref().and_then(ConfigFile::start_warning);
         let mut layers = Resolved::new(defaults, layers)?;
         layers.build(&Map::new())?;
         let mut values = read_stored(jobs, &layers).await?;
@@ -109,6 +112,7 @@ impl LiveSettings {
         let next = Next::new(layers.effective(&stored.values)?, &stored, &layers);
         let crash_reports = watch::Sender::new(next.settings.crash_reports);
         Ok(Self {
+            config_warning,
             current: Arc::new(RwLock::new(Effective {
                 settings: Arc::new(next.settings),
                 sources: next.sources,
@@ -133,7 +137,12 @@ impl LiveSettings {
         let current = self.current.read().expect("settings lock");
         SettingsView {
             policy: self.layers.policy(),
-            start_warnings: current.start_warnings.clone(),
+            start_warnings: self
+                .config_warning
+                .iter()
+                .chain(&current.start_warnings)
+                .cloned()
+                .collect(),
             ..view(&current.settings, current.sources.clone())
         }
     }

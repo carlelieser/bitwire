@@ -18,6 +18,7 @@ use rustix::fs::Mode;
 mod checked;
 mod others;
 mod trusted;
+mod volume;
 
 static UMASK: Mutex<()> = Mutex::new(());
 

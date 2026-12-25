@@ -32,6 +32,23 @@ pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Removes the files the engine left for its clients, by name and never
+/// following a link, so a clean stop leaves nothing stale and a leaked
+/// token dies with the engine (#565). Each that stays is a line for the
+/// log, `client_file_left <name>`, with no path.
+pub fn remove_left(data_dir: &Path) -> Vec<String> {
+    let left = [
+        (paths::TOKEN, paths::token(data_dir)),
+        (paths::ENDPOINT_RECORD, paths::endpoint_record(data_dir)),
+    ];
+    left.into_iter()
+        .filter_map(|(name, path)| {
+            let error = remove_if_present(&path).err()?;
+            Some(format!("client_file_left {name}: {error}"))
+        })
+        .collect()
+}
+
 /// A new owner-only file at `path`, open for writing, in place of any file
 /// there: one this engine did not just make keeps whatever access it had.
 fn replace_private(path: &Path) -> io::Result<File> {

@@ -55,7 +55,7 @@ fn is_kept(data: &Path) -> bool {
 /// T5: told apart from one that fails its check.
 #[tokio::test]
 async fn a_kept_update_no_newer_than_the_app_is_not_restored_as_not_newer() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let server = kept_in(data.path()).await;
     let app = running_at("1.1.0", &server, data.path());
     let kept = CheckedFolder::open(data.path()).expect("a checked data folder");
@@ -68,7 +68,7 @@ async fn a_kept_update_no_newer_than_the_app_is_not_restored_as_not_newer() {
 /// T5: Restart to update.
 #[tokio::test]
 async fn restart_to_update_deletes_a_kept_update_no_newer_than_the_app_without_a_word() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let server = kept_in(data.path()).await;
     let app = running_at("1.1.0", &server, data.path());
 
@@ -82,7 +82,7 @@ async fn restart_to_update_deletes_a_kept_update_no_newer_than_the_app_without_a
 /// T5: Idle never overwrites Failed.
 #[tokio::test]
 async fn a_kept_update_no_newer_than_the_app_keeps_failed() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let server = kept_in(data.path()).await;
     let app = running_at("1.1.0", &server, data.path());
     let failed = Status::Failed {
@@ -99,7 +99,7 @@ async fn a_kept_update_no_newer_than_the_app_keeps_failed() {
 /// T5: the start, before the engine opens.
 #[tokio::test]
 async fn the_start_deletes_a_kept_update_no_newer_than_the_app_without_a_word() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let server = kept_in(data.path()).await;
     let app = running_at("1.2.0", &server, data.path());
 
@@ -113,7 +113,7 @@ async fn the_start_deletes_a_kept_update_no_newer_than_the_app_without_a_word() 
 /// T6: a newer one whose package changed on disk still fails its check.
 #[tokio::test]
 async fn a_newer_kept_update_that_fails_its_check_still_says_damaged() {
-    let data = tempfile::tempdir().expect("data folder");
+    let data = crate::support::data_folder();
     let server = kept_in(data.path()).await;
     std::fs::write(data.path().join("updates/package"), b"something else").expect("tamper");
     let app = running_at("1.0.0", &server, data.path());

@@ -11,6 +11,7 @@
 
 #[cfg(unix)]
 mod above;
+mod accept;
 mod acl;
 #[cfg(target_os = "linux")]
 #[path = "acl_linux.rs"]
@@ -27,11 +28,15 @@ mod client;
 mod config;
 mod entries;
 mod long_path;
+mod maker;
 #[cfg(unix)]
 #[path = "file_unix.rs"]
 mod native_file;
 #[cfg(unix)]
+mod reported;
+#[cfg(unix)]
 mod unix;
+mod walk;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -41,6 +46,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use accept::{Accepted, accept};
 pub use acl::{
     AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
     list_lets_others_write, parse_acl_text, posix_base_mode,
@@ -55,8 +61,12 @@ pub use client::{FileRefusal, FileStat, decide_file, read_private};
 pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
+use maker::Maker;
+#[cfg(all(unix, feature = "test-support"))]
+pub use reported::test_support;
 #[cfg(unix)]
 use unix::Native;
+use walk::{is_safe_from, walk_after, walk_before};
 #[cfg(windows)]
 use windows::Native;
 #[cfg(windows)]
@@ -138,59 +148,16 @@ pub fn create_file_private(path: &Path) -> io::Result<File> {
     create_file_with(&Native, path)
 }
 
-/// How one system makes a thing owner-only: the protection first, then the
-/// thing, made with it; and what a thing reads back as.
-trait Maker {
-    type Protection;
-
-    fn protection(&self, object: Object) -> io::Result<Self::Protection>;
-    fn make_dir(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Gives the folder just made at `path` its full protection, which the
-    /// system may have narrowed as it made it (the umask).
-    fn set_made(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Makes one folder missing above the data folder; false when it reads
-    /// back open to others' writes.
-    fn make_above(&self, path: &Path) -> io::Result<bool>;
-    /// Whether what is at `path`, read without a link followed, is a folder
-    /// of the user's: what a folder just made must still be.
-    fn is_own_made(&self, path: &Path) -> io::Result<bool>;
-    fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
-    /// The folder at `path`, a path with no link in it.
-    fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
-    /// The owner of the link at `path` itself; none when it is no link.
-    fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
-    /// Whether what is at `path`, above the data folder, keeps it from
-    /// others: no link, nothing at all, or a link the user or the system
-    /// owns ([`is_trusted_owner`], [`is_trusted_link_owner`]).
-    fn is_trusted_link(&self, path: &Path) -> io::Result<bool>;
-    /// Neither the folder `path`, a path with no link in it, nor any folder
-    /// above it lets another user replace what it holds.
-    fn is_safe_from(&self, path: &Path) -> io::Result<bool>;
-    fn is_private_file(&self, file: &File, protection: &Self::Protection) -> io::Result<bool>;
-    /// Makes the user's folder owner-only, keeping its owner and taking
-    /// nothing from the user.
-    fn repair(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Removes the whole extended access list of the user's thing at
-    /// `path`, kept beside its mode on macOS and Linux (A-167); nothing
-    /// where the protection itself is the access list.
-    fn strip_extended(&self, path: &Path) -> io::Result<()>;
-}
-
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
     walk_before(maker, &path)?;
     let is_new = make_new_dir(maker, &path, &protection)?;
     let (path, verdict) = walk_after(maker, &path, &protection)?;
-    let folder = match (verdict, is_new) {
-        (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
-        (Verdict::Changeable, false) => return Err(Refusal::OthersCanChange),
-        (Verdict::Unkept | Verdict::Repair | Verdict::Changeable, true) | (Verdict::Unkept, false) => {
-            return Err(Refusal::NotKept);
-        }
-        (Verdict::Leave, true) => Folder::Made,
-        (Verdict::Leave, false) => Folder::Kept,
-        (Verdict::Repair, false) => repair_with(maker, &path, &protection)?,
+    let folder = match accept(verdict, is_new)? {
+        Accepted::Made => Folder::Made,
+        Accepted::Kept => Folder::Kept,
+        Accepted::ToRepair => repair_with(maker, &path, &protection)?,
     };
     Ok(Ensured { folder, path })
 }
@@ -204,69 +171,6 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     match decide(found) {
         Verdict::Leave => Ok(Folder::Repaired),
         Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
-    }
-}
-
-/// The shared walk's first half, before anything is made or used (A-160):
-/// no link of another user's above `path`, and the folders already above
-/// it closed to others, so nothing is made under one others could change.
-pub(crate) fn walk_before(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
-    refuse_foreign_links_above(maker, path)?;
-    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
-        is_safe_from(maker, above)?;
-    }
-    Ok(())
-}
-
-/// The shared walk's second half, once the folder is there: the links above
-/// again (one may have been planted at a folder made meanwhile), the link
-/// `path` ends in, then the resolved folder, the folder above it, and what
-/// the folder reads as. Its resolved path, and the verdict on it.
-pub(crate) fn walk_after<M: Maker>(
-    maker: &M,
-    path: &Path,
-    protection: &M::Protection,
-) -> Result<(PathBuf, Verdict), Refusal> {
-    refuse_foreign_links_above(maker, path)?;
-    refuse_foreign_link(maker, path)?;
-    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
-    if let Some(above) = path.parent() {
-        is_safe_from(maker, above)?;
-    }
-    let found = maker.folder(&path, protection).map_err(Refusal::NotPrivate)?;
-    Ok((path, decide(found)))
-}
-
-/// Refused, naming the link, when a link on `path`, above its last part,
-/// is neither the user's nor the system's: its owner could re-point it.
-fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
-    for (depth, above) in path.ancestors().enumerate().skip(1) {
-        if !maker.is_trusted_link(above).map_err(Refusal::NotPrivate)? {
-            let link = above.to_path_buf();
-            return Err(Refusal::ForeignLinkAbove { link, depth });
-        }
-    }
-    Ok(())
-}
-
-/// Refused when `path` ends in a link of another user's, or in one with no
-/// owner; any other link, or none, passes.
-fn refuse_foreign_link(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
-    match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
-        None | Some(Owner::User) => Ok(()),
-        Some(Owner::Other) => Err(Refusal::ForeignOwner),
-        Some(Owner::Missing) => Err(Refusal::NotKept),
-    }
-}
-
-/// Refused when `folder`, or a folder above it, lets others replace what
-/// it holds; `folder` is resolved first, as the folder is.
-fn is_safe_from(maker: &impl Maker, folder: &Path) -> Result<(), Refusal> {
-    let folder = std::fs::canonicalize(folder).map_err(Refusal::NotPrivate)?;
-    if maker.is_safe_from(&folder).map_err(Refusal::NotPrivate)? {
-        Ok(())
-    } else {
-        Err(Refusal::OthersCanChange)
     }
 }
 

@@ -7,7 +7,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::{Maker, Native, Object, Verdict, decide, repair_with};
+use crate::{Maker, Native, Object, Refusal, Verdict, decide, repair_with};
 
 /// What a thing's access list says of others' writes, read for
 /// `config.toml` only: a list that lets someone not trusted change it is
@@ -52,7 +52,7 @@ pub enum ConfigPart {
 }
 
 /// What became of `config.toml`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigState {
     /// There is none: nothing is read, so nothing is checked.
     Absent,
@@ -60,8 +60,19 @@ pub enum ConfigState {
     Private,
     /// Others may read it, or its own folder, and it could not be made
     /// private. It is read all the same: what it holds is no secret, as
-    /// passwords are kept in the credential store.
-    NotPrivate,
+    /// passwords are kept in the credential store. `reason` is the
+    /// system's, when it gave one (P-139).
+    NotPrivate { reason: Option<String> },
+}
+
+/// Why a thing was left open to others' reads: the system's reason, when
+/// it gave one.
+struct Unkept(Option<String>);
+
+impl Unkept {
+    fn by(error: &io::Error) -> Self {
+        Self(Some(error.to_string()))
+    }
 }
 
 /// Checks `file`, and its folder when that is [`ConfigFolder::Own`]: one
@@ -80,40 +91,54 @@ pub(crate) fn ensure_config_with(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(ConfigState::Absent),
         _ => {}
     }
-    let is_folder_private = match (folder, file.parent()) {
+    let folder_kept = match (folder, file.parent()) {
         (ConfigFolder::Own, Some(parent)) => is_kept(maker, parent, ConfigPart::Folder)?,
-        _ => true,
+        _ => Ok(()),
     };
-    let is_file_private = is_kept(maker, file, ConfigPart::File)?;
-    Ok(if is_folder_private && is_file_private {
-        ConfigState::Private
-    } else {
-        ConfigState::NotPrivate
+    let file_kept = is_kept(maker, file, ConfigPart::File)?;
+    Ok(match folder_kept.and(file_kept) {
+        Ok(()) => ConfigState::Private,
+        Err(Unkept(reason)) => ConfigState::NotPrivate { reason },
     })
 }
 
 /// Whether the thing at `path` is private, once repaired if it was the
-/// user's and only readable by others; refused as `part` when others could
-/// change it, by its mode or its list. One that cannot be read is not private, and its read says
-/// why after.
-fn is_kept(maker: &(impl Maker + ListedWriters), path: &Path, part: ConfigPart) -> Result<bool, ConfigPart> {
+/// user's and only readable by others, and why not; refused as `part` when
+/// others could change it, by its mode or its list. One that cannot be
+/// read is not private, and its read says why after.
+fn is_kept(
+    maker: &(impl Maker + ListedWriters),
+    path: &Path,
+    part: ConfigPart,
+) -> Result<Result<(), Unkept>, ConfigPart> {
     let object = match part {
         ConfigPart::File => Object::File,
         ConfigPart::Folder => Object::Folder,
     };
-    let Ok(protection) = maker.protection(object) else {
-        return Ok(false);
+    let protection = match maker.protection(object) {
+        Ok(protection) => protection,
+        Err(error) => return Ok(Err(Unkept::by(&error))),
     };
-    let Ok(found) = maker.folder(path, &protection) else {
-        return Ok(false);
+    let found = match maker.folder(path, &protection) {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(Unkept::by(&error))),
     };
     if maker.lets_others_write_by_list(path) {
         return Err(part);
     }
     match decide(found) {
         Verdict::Refuse | Verdict::Changeable => Err(part),
-        Verdict::Leave => Ok(true),
-        Verdict::Unkept => Ok(false),
-        Verdict::Repair => Ok(repair_with(maker, path, &protection).is_ok()),
+        Verdict::Leave => Ok(Ok(())),
+        Verdict::Unkept => Ok(Err(Unkept(None))),
+        Verdict::Repair => Ok(repair_with(maker, path, &protection).map(drop).map_err(unkept_by)),
+    }
+}
+
+/// A repair that failed: the system's error, when it gave one; none when
+/// what it read back was still open, as on a drive that keeps nothing.
+fn unkept_by(refusal: Refusal) -> Unkept {
+    match refusal {
+        Refusal::NotMade(error) | Refusal::NotPrivate(error) => Unkept::by(&error),
+        _ => Unkept(None),
     }
 }

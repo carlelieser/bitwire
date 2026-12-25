@@ -17,7 +17,7 @@ import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from
 import { HistorySetting } from "./HistorySetting";
 import { InsecureHostsSetting } from "./InsecureHosts";
 import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
-import { LeftOverNotice, StartWarnings, TrayNotice } from "./Notices";
+import { ConfigNotPrivateNotice, LeftOverNotice, StartWarnings, TrayNotice } from "./Notices";
 import { ProxyRows } from "./proxy/ProxyRows";
 import { RestoreDefaults } from "./RestoreDefaults";
 import { CategoriesRows } from "./categories/CategoriesSection";
@@ -46,6 +46,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
       <StartWarnings engine={props.engine} section={props.section.id} />
       <Switch>
         <Match when={props.section.id === "general"}>
+          <ConfigNotPrivateNotice engine={props.engine} />
           <TrayNotice shell={props.shell} />
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}

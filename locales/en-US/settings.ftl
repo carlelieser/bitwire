@@ -14,6 +14,13 @@ settings-run-setup-again = Run setup again
 settings-run-setup-failed = Bitwire couldn't open setup: { $reason }.
 settings-run-setup-restart-first = Restart the engine first, then run setup again.
 
+## Settings → General, while the engine reads a settings file others may read and couldn't make private (P-139).
+
+# $path (path) The settings file, in full. $reason (the engine's reason) Without its closing period: the message ends the sentence.
+settings-config-not-private = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private: { $reason }. Have its permissions set so only your account can read it.
+# $path (path) The settings file, in full. The engine gave no reason.
+settings-config-not-private-no-reason = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private. Have its permissions set so only your account can read it.
+
 ## A change whose connection closed before the engine answered (P-122).
 
 # $setting (label) The row's label.

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::cli::ConfigCommand;
 use crate::connect::{Connect, Session};
+use crate::console::Printed;
 use crate::exit;
 use crate::failure::Failure;
 use view::Settings;
@@ -20,11 +21,13 @@ struct Reply {
     json: Value,
 }
 
+/// The reply, and on stderr, once, the warning of a settings file others
+/// may read that its settings answer carried (P-139).
 pub async fn run(
     command: &ConfigCommand,
     is_json: bool,
     connector: &impl Connect,
-) -> Result<String, Failure> {
+) -> Result<Printed, Failure> {
     for key in keys_of(command) {
         known(key)?;
     }
@@ -35,10 +38,14 @@ pub async fn run(
         ConfigCommand::Set { key, value } => set(&mut client, (key, value)).await?,
         ConfigCommand::Reset { keys } => reset(&mut client, keys).await?,
     };
-    Ok(if is_json {
+    let out = if is_json {
         reply.json.to_string()
     } else {
         reply.text
+    };
+    Ok(Printed {
+        notice: client.config_warning().map(str::to_owned),
+        ..Printed::from(out)
     })
 }
 

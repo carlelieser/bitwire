@@ -5,6 +5,8 @@
 mod file;
 mod plist;
 mod registry;
+#[cfg(any(windows, test))]
+mod wide;
 #[cfg(windows)]
 mod windows;
 
