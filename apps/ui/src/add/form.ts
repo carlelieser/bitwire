@@ -47,12 +47,6 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
       setFailure(null);
       return;
     }
-    const refusedFolder = folderWords(error instanceof AddFailure ? error.cause : error);
-    if (refusedFolder !== undefined) {
-      setFailure(null);
-      folder.refuse(refusedFolder);
-      return;
-    }
     const claim = folderClaimOf(error);
     if (claim !== undefined) {
       setFailure(null);
@@ -63,6 +57,12 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
     if (unreadable !== undefined) {
       setFailure(null);
       folder.refuse(unreadable);
+      return;
+    }
+    const refusedFolder = folderWords(error instanceof AddFailure ? error.cause : error);
+    if (refusedFolder !== undefined) {
+      setFailure(null);
+      folder.refuse(refusedFolder);
       return;
     }
     const torrents = torrentRows(error);

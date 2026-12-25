@@ -70,10 +70,21 @@ fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     }
 }
 
-/// Where a refused value is: the field and, when the call knows, the place.
-fn place(data: &mut ErrorData, field: ErrorField, path: Option<String>) {
-    data.field = Some(field);
-    data.path = path;
+/// The typed data of a refused folder: where it is, and the rule it broke.
+fn refused_folder(error: &AppError, data: &mut ErrorData) {
+    match error {
+        AppError::Category(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+            data.rule = refusal.folder.map(Into::into);
+        }
+        AppError::Folder(refusal) => {
+            data.field = Some(refusal.field);
+            data.path.clone_from(&refusal.path);
+            data.rule = Some(refusal.rule.into());
+        }
+        _ => {}
+    }
 }
 
 /// The typed data of a refused value: where it is, and the rule it broke
@@ -83,14 +94,6 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         AppError::RequestOption(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
-        }
-        AppError::Category(refusal) => {
-            place(data, refusal.field.into(), Some(refusal.path.clone()));
-            data.rule = refusal.folder.map(Into::into);
-        }
-        AppError::Folder(refusal) => {
-            place(data, refusal.field, refusal.path.clone());
-            data.rule = Some(refusal.rule.into());
         }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
@@ -119,7 +122,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         }
         AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
         AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
-        _ => {}
+        _ => refused_folder(error, data),
     }
 }
 
