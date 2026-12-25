@@ -35,10 +35,11 @@ fn every_job(by: SortBy) -> JobQuery {
 
 fn raw(path: &std::path::Path) -> Connection {
     let connection = Connection::open(path).expect("raw open");
-    // Damage that breaks a reference, such as a job's queue, is damage too.
+    // Damage that breaks a reference, such as a job's queue, or a column's
+    // check, is damage too.
     connection
-        .execute_batch("PRAGMA foreign_keys = OFF;")
-        .expect("foreign keys off");
+        .execute_batch("PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON;")
+        .expect("foreign keys and checks off");
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())
@@ -65,7 +66,14 @@ async fn damaged(dir: &std::path::Path, damage: &str) -> (SqliteStore, JobId) {
     let (store, id) = stored(&path).await;
     let sql = damage.replace("{job}", &id.to_string());
     let value = format!("{{\"{SENTINEL}\": \"{SENTINEL}");
-    raw(&path).execute(&sql, [value]).expect("damage");
+    let connection = raw(&path);
+    for statement in sql.split(";\n") {
+        if statement.contains("?1") {
+            connection.execute(statement, [&value]).expect("damage");
+        } else {
+            connection.execute(statement, []).expect("damage's setup");
+        }
+    }
     (store, id)
 }
 

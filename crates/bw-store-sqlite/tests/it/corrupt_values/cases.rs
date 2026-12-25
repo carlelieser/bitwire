@@ -37,9 +37,17 @@ macro_rules! plugin {
     };
 }
 
+/// A torrent's removal, whose file rows a read then decodes; the damage
+/// that follows it is a second statement.
+macro_rules! torrent_removal {
+    () => {
+        "INSERT INTO removal_work (job_id, kind, path) VALUES ('{job}', 'torrent', '/x');\n"
+    };
+}
+
 /// Each stored value a read decodes: the damage, as SQL taking the bad
-/// value as `?1` (`{job}` is the job's id), what reads it, and the column
-/// the error names.
+/// value as `?1` (`{job}` is the job's id; statements end in `;` and a line
+/// break), what reads it, and the column the error names.
 pub const CASES: &[(&str, Read, &str)] = &[
     ("UPDATE jobs SET state = ?1", Read::Job, "jobs.state"),
     ("UPDATE jobs SET input = ?1", Read::Job, "jobs.input"),
@@ -94,6 +102,30 @@ pub const CASES: &[(&str, Read, &str)] = &[
         "INSERT INTO removal_work (job_id, kind, path) VALUES (?1, 'trash', '/x')",
         Read::RemovalWork,
         "removal_work.job_id",
+    ),
+    (
+        concat!(
+            torrent_removal!(),
+            "INSERT INTO removal_work_files (job_id, ordinal, path, action, state) VALUES ('{job}', 0, x'753a2f78', ?1, 'pending')"
+        ),
+        Read::RemovalWork,
+        "removal_work_files.action",
+    ),
+    (
+        concat!(
+            torrent_removal!(),
+            "INSERT INTO removal_work_files (job_id, ordinal, path, action, state) VALUES ('{job}', 0, x'753a2f78', 'trash', ?1)"
+        ),
+        Read::RemovalWork,
+        "removal_work_files.state",
+    ),
+    (
+        concat!(
+            torrent_removal!(),
+            "INSERT INTO removal_work_files (job_id, ordinal, path, action, state) VALUES ('{job}', 0, CAST(?1 AS BLOB), 'trash', 'pending')"
+        ),
+        Read::RemovalWork,
+        "removal_work_files.path",
     ),
     ("UPDATE jobs SET id = ?1", Read::Jobs, "jobs.id"),
     ("UPDATE jobs SET queue_id = ?1", Read::Job, "jobs.queue_id"),
