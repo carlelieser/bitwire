@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ScenarioName } from "../preview/scenario";
 import { fakeApi } from "../request/fakeApi";
-import { settleReads } from "../testing/user";
+import { isUnavailable, settleReads } from "../testing/user";
 import { AddDialog, DUPLICATE_CHECK_REFUSED } from "./AddDialog";
 
 const LINK = "https://files.example/a.iso";
@@ -26,7 +26,7 @@ describe("the add dialog when the duplicate check is refused", () => {
     const { checks } = await open("duplicate-check-refused-always");
 
     expect(alert()?.closest("[role=status]")).not.toBeNull();
-    expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(isUnavailable(screen.getByRole("button", { name: "Download" }))).toBe(false);
     expect(checks()).toBe(1);
   });
 
