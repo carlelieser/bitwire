@@ -48,6 +48,15 @@ describe("TauriTransport.listen", () => {
     heard.get("engine-state")?.({ payload: { kind: "connected", info } });
     expect(received).toEqual(["job.added", "events.resync"]);
   });
+
+  it("numbers the resync it makes up from 0, as the new connection's changes count from 1 (#437)", () => {
+    const received: unknown[] = [];
+    new TauriTransport().listen((notification) => notification.method === "events.resync" && received.push(notification.params));
+
+    heard.get("engine-state")?.({ payload: { kind: "connected", info } });
+
+    expect(received).toEqual([{ seq: 0 }]);
+  });
 });
 
 describe("TauriTransport and the connection's generation", () => {

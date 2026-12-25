@@ -49,8 +49,9 @@ export interface EngineTransport {
 
 /**
  * The engine sends nothing to a connection it has just accepted, so a reader that kept state across a
- * reconnect is told with a synthetic `events.resync`, on the path it already has (A-130).
+ * reconnect is told with a synthetic `events.resync`, on the path it already has (A-130). It carries
+ * `seq: 0`, as the shell's after an events reopen does: the new connection's changes count from 1 (#437).
  */
 export function resyncOnReconnect(watch: EngineTransport["watch"], listener: (notification: EngineNotification) => void): () => void {
-  return watch((change) => change.kind === "connected" && listener({ method: "events.resync", params: {} }));
+  return watch((change) => change.kind === "connected" && listener({ method: "events.resync", params: { seq: 0 } }));
 }
