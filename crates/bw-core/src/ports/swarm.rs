@@ -35,6 +35,13 @@ pub trait SwarmPort: Send + Sync {
         job: SwarmJob,
         storage: Arc<dyn StoragePort>,
     ) -> Result<Box<dyn SwarmSession>, ProtocolError>;
+
+    /// The port peers reach this computer on, which the engine tells
+    /// trackers; `None` while the swarm listens on none, and then nothing
+    /// is announced. Never `Some(0)`.
+    fn listen_port(&self) -> Option<u16> {
+        None
+    }
 }
 
 /// A job's place in its swarm, from join until `leave` or drop.

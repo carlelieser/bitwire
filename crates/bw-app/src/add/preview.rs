@@ -90,7 +90,10 @@ impl Engine {
         {
             return Ok(Named::Answered(NamePreview::InvalidName.into()));
         }
-        let mut record = match self.record(row.job).await {
+        let mut job = row.job;
+        let torrent = crate::torrent::magnet_row(&mut job)?;
+        let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
+        let mut record = match self.record(job, suggested).await {
             Ok((record, _)) => record,
             Err(error @ AppError::PathTooLong { .. }) => return Ok(Named::refused(error)),
             Err(error) => return Err(error),

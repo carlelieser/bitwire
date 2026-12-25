@@ -14,6 +14,7 @@ use bw_core::ports::{DomainEvent, JobBelongings, JobRecord, StateWrite, StorageE
 use crate::bulk::{Bulk, Refused, Skip, Skipped};
 use crate::remove::{Data, Removal};
 use crate::remove_data::Work;
+use crate::remove_torrent::TorrentWork;
 use crate::undo::Removed;
 use crate::{AppError, Engine};
 
@@ -190,15 +191,28 @@ impl Engine {
             } else {
                 shared.target_of(&job, &belongings.resources)?
             };
-            let work = match (is_complete, data) {
-                (true, Data::Delete) if !job.is_file_replaced => Work::Trash(target.clone()),
-                (false, Data::KeepFinished | Data::Delete) => Work::Discard(self.part_of(&job, &belongings)?),
-                _ => Work::Nothing,
-            };
+            let work = self.work_of(&job, &belongings, data)?;
             taken.push((job.id, work));
             records.push(Removed::of(job, belongings, target));
         }
         Ok((records, taken))
+    }
+
+    /// What the job's data needs: a torrent's is its own (ARCHITECTURE §6.3).
+    fn work_of(&self, job: &JobRecord, belongings: &JobBelongings, data: Data) -> Result<Work, AppError> {
+        if let Some(torrent) = &belongings.torrent {
+            let placed = crate::torrent::data_of(&self.core.shared, job, torrent)?;
+            return Ok(Work::Torrent(TorrentWork::of(job, placed, data)));
+        }
+        let is_complete = job.state == State::Complete;
+        let work = match (is_complete, data) {
+            (true, Data::Delete) if !job.is_file_replaced => {
+                Work::Trash(self.core.shared.target(job, &job.name)?)
+            }
+            (false, Data::KeepFinished | Data::Delete) => Work::Discard(self.part_of(job, belongings)?),
+            _ => Work::Nothing,
+        };
+        Ok(work)
     }
 
     /// Where the job's part is, when it has a resource to have one for.

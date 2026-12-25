@@ -8,6 +8,15 @@ export function parseSection(name: string | null): SectionId | undefined {
   return SECTIONS.find((section) => section.id === name)?.id;
 }
 
+/** The label Settings gives a setting, so a place that shows the same setting uses the same words. */
+export function labelOf(section: SectionId, setting: string): string {
+  const label = SECTIONS.find((candidate) => candidate.id === section)?.settings[setting];
+  if (label === undefined) {
+    throw new Error(`labelOf: settings section ${section} has no setting ${setting}`);
+  }
+  return label;
+}
+
 export interface Section {
   id: SectionId;
   label: string;

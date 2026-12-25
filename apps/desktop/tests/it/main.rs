@@ -1,7 +1,9 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod activation;
 mod add_window;
+mod bundle;
 mod call_failure;
 mod clipboard;
 #[path = "../stop/clock.rs"]

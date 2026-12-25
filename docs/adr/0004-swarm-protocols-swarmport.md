@@ -36,9 +36,11 @@ independent subsystem.
   part file would keep them. A verified piece is therefore whole on disk
   and can be seeded; selecting the file later moves those bytes into it,
   and removing the job removes the store.
-- **Progress.** `PieceVerified` ranges merge into the job's `SegmentMap`.
-  The piece hashes are the resource's checksums, so `Verifying` only confirms
-  that the map is full.
+- **Progress.** `PieceVerified` sets the piece's bit in the job's bitfield
+  of verified pieces, which is a torrent's progress in place of a
+  `SegmentMap` (ARCHITECTURE §6.3). The piece hashes are the files'
+  checksums, so `Verifying` only confirms that the bitfield holds every
+  piece of the selected files.
 - **Bandwidth.** The swarm paces itself. Once per second the core recomputes
   the job's share of its download and upload buckets and applies it with
   `set_rates`.
@@ -58,8 +60,8 @@ Positive:
   criteria require the combined rate under a global cap to stay within ±5%.
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or
   seeding (G7).
-- Progress display, resume, and verification reuse the existing `SegmentMap`
-  and checksum machinery.
+- Progress display and resume read one bitfield of verified pieces per
+  torrent, the form the session itself resumes from.
 
 Negative / costs:
 

@@ -1,19 +1,54 @@
 // Whether any download was ever added: the engine's answer, or jobs seen
 // since; tells the All view's first run from a cleared history.
 
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { createBackoff } from "../detail/retry";
+import type { LoadReport } from "../engine/loadFailures";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineTransport } from "../engine/transport";
 
-/** `undefined` until the engine answers; a failure leaves it unknown. */
-export function createHistory(api: Pick<EngineApi, "engineStatus">, hasJobs: () => boolean, onFailure: (error: unknown) => void) {
+export interface HistoryEngine {
+  api: Pick<EngineApi, "engineStatus">;
+  transport: Pick<EngineTransport, "listen">;
+}
+
+/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff, and at once when the engine asks for a fresh read while it has not answered. */
+export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, report: LoadReport) {
   const [reported, setReported] = createSignal<boolean | undefined>(undefined);
   const [hasSeenJobs, setSeenJobs] = createSignal(false);
+  const nextRetry = createBackoff();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isStopped = false;
   createEffect(() => {
     if (hasJobs()) {
       setSeenJobs(true);
     }
   });
-  api.engineStatus().then((status) => setReported(status.hasHadJobs), onFailure);
+  const read = () => {
+    clearTimeout(timer);
+    engine.api.engineStatus().then(
+      (status) => {
+        if (!isStopped) {
+          clearTimeout(timer);
+          setReported(status.hasHadJobs);
+          report.recovered();
+        }
+      },
+      (error: unknown) => {
+        if (!isStopped) {
+          report.failed(error);
+          clearTimeout(timer);
+          timer = setTimeout(read, nextRetry());
+        }
+      },
+    );
+  };
+  onCleanup(engine.transport.listen((notification) => notification.method === "events.resync" && reported() === undefined && read()));
+  onCleanup(() => {
+    isStopped = true;
+    clearTimeout(timer);
+  });
+  read();
   return (): boolean | undefined => (hasSeenJobs() ? true : reported());
 }

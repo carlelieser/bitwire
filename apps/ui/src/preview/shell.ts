@@ -1,7 +1,7 @@
 // The desktop shell for the preview: every call resolves, and the ones that
 // would open something outside the page are recorded instead.
 
-import type { Shell } from "../shell";
+import type { SettingsTrigger, Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
 import type { TrayGroup } from "../plugins/tray";
@@ -15,7 +15,7 @@ export interface ShellDeps {
   leftOver: LeftOver | null;
   /** Reaches the preview's other windows. */
   channel: Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
-  openSettings: (section?: string) => void;
+  openSettings: (section?: string, trigger?: SettingsTrigger) => void;
   /** What a check for updates finds. */
   updateResult: UpdateStatus;
   /** What the system allows the clipboard monitor and the notifications, which the real shell runs itself. */
@@ -35,6 +35,9 @@ export interface FakeShell {
   shell: Shell;
   /** The tray asked for the add dialog. */
   showAdd: () => void;
+  /** The tray, or a notification, asked for a view of the sidebar, or for a job, to be shown. */
+  showView: (key: string) => void;
+  showJob: (id: string) => void;
   /** Something outside the window sent text to the add dialog, as a drop on the Dock icon does. */
   sendToAdd: (text: string) => void;
   /** The clipboard monitor and the notification center. */
@@ -59,6 +62,8 @@ function packageChooser(): () => string {
 export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const nextPackage = packageChooser();
   const addListeners = new Set<() => void>();
+  const viewListeners = new Set<(key: string) => void>();
+  const jobListeners = new Set<(id: string) => void>();
   let waiting = deps.addText;
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
@@ -80,7 +85,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const desktop = createFakeDesktop({ plan: deps.desktop, record, addInWindow: sendToAdd });
   const shell: Shell = {
     ...desktop.shell,
-    openSettings: async (section) => deps.openSettings(section),
+    openSettings: async (section, trigger) => deps.openSettings(section, trigger),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
     choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
@@ -102,8 +107,8 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     },
     closeAddWindow: async () => record("closeAddWindow"),
     closeLimitWindow: async () => record("closeLimitWindow"),
-    onShowJob: () => () => undefined,
-    onShowView: () => () => undefined,
+    onShowJob: (listener) => (jobListeners.add(listener), () => void jobListeners.delete(listener)),
+    onShowView: (listener) => (viewListeners.add(listener), () => void viewListeners.delete(listener)),
     updateStatus: async () => NOT_CHECKED,
     onUpdateStatus: (listener) => (updateListeners.add(listener), () => void updateListeners.delete(listener)),
     checkForUpdate: async () => {
@@ -125,5 +130,5 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     leftOverSettings: async () => deps.leftOver,
   };
   const showAdd = () => addListeners.forEach((listener) => listener());
-  return { shell, showAdd, sendToAdd, desktop, tray };
+  return { shell, showAdd, showView: (key) => viewListeners.forEach((listener) => listener(key)), showJob: (id) => jobListeners.forEach((listener) => listener(id)), sendToAdd, desktop, tray };
 }

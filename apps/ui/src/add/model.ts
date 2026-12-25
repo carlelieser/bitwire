@@ -34,7 +34,9 @@ export type Status =
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
   /** The engine sent no probe, as no connection came free or the server asked to wait; the row stays checked. */
-  | { kind: "busy"; why: Busy };
+  | { kind: "busy"; why: Busy }
+  /** A magnet link or a local `.torrent` file while this build has no torrents (FEATURES F-2.10): never probed, checked, or sent. */
+  | { kind: "unavailable" };
 
 /** Why the engine sent no probe: every connection `limit` allows was in use by other downloads, or the server asked to wait until `retryAt` (Unix seconds). */
 export type Busy = { kind: "connections"; limit: ConnectionLimit } | { kind: "quiet"; retryAt: number };
@@ -91,12 +93,28 @@ export function checking(input: string): Entry {
   if (isLinkTooLong(input)) {
     return { input, status: { kind: "checking" }, isChecked: false, sizeRefusal: LINK_TOO_LONG, request: blankDraft(), refusals: {} };
   }
-  return { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
+  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
+  return isTorrentInput(input) ? unavailable(entry) : entry;
+}
+
+/** Whether the input is a magnet link or a local `.torrent` file, which this build does not add; a web link to a torrent downloads as a file. */
+export function isTorrentInput(input: string): boolean {
+  return /^magnet:/i.test(input) || (ABSOLUTE_PATH.test(input) && /\.torrent$/i.test(input));
+}
+
+/** The row marked as a torrent this build does not add: unchecked for good, and never probed. */
+export function unavailable(entry: Entry): Entry {
+  return { ...entry, status: { kind: "unavailable" }, isChecked: false, isHeldBack: false };
 }
 
 /** Whether the row is checked and adds something; a skipped duplicate adds nothing. */
 export function isToAdd(entry: Entry): boolean {
   return entry.isChecked && entry.duplicate?.choice !== "skip";
+}
+
+/** Whether the row can be downloaded as it is: no state the person can change by ticking it (a torrent this build does not add, a failed probe, a link the engine can't take) makes it addable. */
+export function canBeDownloaded(entry: Entry): boolean {
+  return entry.status.kind !== "unavailable" && entry.status.kind !== "failed" && entry.sizeRefusal === undefined;
 }
 
 /** The checked rows that add something. */

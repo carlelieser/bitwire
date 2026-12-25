@@ -30,6 +30,7 @@ arm64 builds are exercised.
 | QA-ADD-01 | Add one link and get the right file | C1 |
 | QA-ADD-02 | Add several links at once, with bad lines | C1 |
 | QA-ADD-03 | Adding a link that is already in the list | C1 |
+| QA-ADD-20 | One link given twice in an add, and duplicate answers that come late (Linux) | C2 |
 | QA-CTL-01 | Pause and resume a download | C1 |
 | QA-RES-01 | Quit the app mid-download and start it again | C1 |
 | QA-RES-02 | The engine dies mid-download | C1 |
@@ -49,6 +50,7 @@ arm64 builds are exercised.
 | QA-WEL-13 | Run setup again from Settings | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
+| QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
@@ -59,6 +61,7 @@ arm64 builds are exercised.
 | QA-SET-42 | Settings while the engine is stopped | C2 |
 | QA-SET-43 | Settings comes forward after work in the main window | C2 |
 | QA-SET-44 | Keep only the last downloads in history | C2 |
+| QA-SET-45 | Keep history: when the number is saved, and the question while a change is under way | C2 |
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
@@ -77,7 +80,9 @@ arm64 builds are exercised.
 | QA-APP-17 | Launcher-started app, second launcher start: the token arrives (Linux) | C3 |
 | QA-APP-18 | Shell-started app, second launcher start: the token arrives (Linux) | C3 |
 | QA-APP-19 | Launcher-started app whose entry name has no space, second launcher start: the token arrives (Linux) | C3 |
-| QA-APP-20 | A handed-over token's shape: a control character is refused, a space and é are not (Linux) | C3 |
+| QA-APP-20 | A token's shape: a control character is refused by the process that reads it, a space and é are not (Linux) | C3 |
+| QA-APP-21 | A first start from the launcher comes in front of an open window and takes the keyboard (Linux) | C3 |
+| QA-APP-22 | The Start failed screen for three causes, in English (Linux) | C2 |
 | QA-PAL-01 | Open, read, move, and close the palette | C2 |
 | QA-PAL-02 | Run commands from the palette | C2 |
 | QA-PAL-03 | Find a download, add a link, and search from the palette | C2 |

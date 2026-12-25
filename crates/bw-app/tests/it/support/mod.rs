@@ -1,5 +1,6 @@
 //! An engine on paused time, wired to fakes and the gated protocol.
 
+pub mod announcing;
 mod breaking;
 mod counting;
 pub mod faulty_state;
@@ -13,6 +14,7 @@ pub mod held_reads;
 pub mod history;
 pub mod hosted;
 pub mod idle;
+pub mod journal;
 pub mod limited;
 pub mod names;
 pub mod owed;
@@ -24,6 +26,7 @@ mod served_faults;
 mod served_stream;
 pub mod splitting;
 mod streams;
+pub mod swarm;
 pub mod undo;
 pub mod verifying;
 pub mod view_jobs;
@@ -197,6 +200,7 @@ impl Fixture {
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: credentials.clone(),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -239,6 +243,7 @@ impl Fixture {
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials.clone(),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

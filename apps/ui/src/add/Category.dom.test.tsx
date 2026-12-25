@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "../request/fakeApi";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const FILM = "https://files.example/film.mkv";
@@ -138,14 +138,14 @@ describe("the Category field of several rows", () => {
     expect(added(calls)?.inputs).toEqual([FILM, { input: REPORT, category: "retired" }]);
     expect(screen.getAllByText("Category refused")).toHaveLength(1);
     expect(screen.getByText("This category no longer exists. Choose another, or Automatic.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Download" }).hasAttribute("disabled")).toBe(true);
+    expect(isUnavailable(screen.getByRole("button", { name: "Download" }))).toBe(true);
     await user.click(screen.getByText("film.mkv"));
     expect(screen.queryByText("This category no longer exists. Choose another, or Automatic.")).toBeNull();
 
     await user.click(screen.getByText("report.pdf"));
     await choose(user, "Documents");
     expect(screen.queryByText("Category refused")).toBeNull();
-    expect(screen.getByRole("button", { name: "Download" }).hasAttribute("disabled")).toBe(false);
+    expect(isUnavailable(screen.getByRole("button", { name: "Download" }))).toBe(false);
   });
 });
 

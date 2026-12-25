@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { JobView } from "../engine/rpc.gen";
 import { FakeEngine } from "./engine";
+import { isStillBlocked } from "./fakeConflicts";
 import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
@@ -63,5 +65,11 @@ describe("retrying a download a name clash stopped", () => {
 
     expect((await fake.jobRetry({ ids: [id] })).jobs[0]?.state).toBe("failed");
     expect((await fake.jobRetry({ ids: [id] })).jobs[0]?.error?.detail).toBe("folder_in_the_way");
+  });
+
+  it("fails again for a file at a torrent's folder name, which nothing frees", () => {
+    const blocked = { name: "album", error: { kind: "file_exists", message: "", detail: "file_in_the_way" } } as JobView;
+
+    expect(isStillBlocked([], blocked)).toBe(true);
   });
 });

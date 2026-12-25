@@ -7,6 +7,7 @@ import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-
 
 import type { CountsResult, EngineApi } from "../engine/rpc.gen";
 import { LinkError } from "../engine/errors";
+import type { LoadReport } from "../engine/loadFailures";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import { changesCounts } from "./countEvents";
@@ -136,14 +137,8 @@ class CountsReads {
   }
 }
 
-/** What the window is told of the reads: one failed, and the next one answered. */
-export interface CountsReport {
-  failed: (error: unknown) => void;
-  recovered: () => void;
-}
-
 /** `null` until the engine's first answer; a failed read leaves the last numbers and is reported. */
-export function createLiveCounts(api: Pick<EngineApi, "jobCounts">, transport: EngineTransport, link: CountsLink, report: CountsReport): Accessor<Counts | null> {
+export function createLiveCounts(api: Pick<EngineApi, "jobCounts">, transport: EngineTransport, link: CountsLink, report: LoadReport): Accessor<Counts | null> {
   const [counts, setCounts] = createSignal<Counts | null>(null, {
     equals: (left, right) => left === right || (left !== null && right !== null && sameCounts(left, right)),
   });

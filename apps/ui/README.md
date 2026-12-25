@@ -35,6 +35,7 @@ with these query parameters:
 | `add` | `1` opens the add dialog | off |
 | `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
+| `locale` | `en-US`, or a test locale: `en-XA` (accented, 40% longer, bracketed) or `ar-XB` (right to left) | `en-US` |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
 
@@ -83,7 +84,11 @@ Scenarios (`src/preview/scenario.ts`):
 | `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
 | `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
 | `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
-| `empty` | First run: no downloads, none ever added |
+| `empty` | No downloads, none ever added |
+| `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
+| `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
+| `welcome-policy` | First run with the managed policy fixing the download folder and sorting by category, so step 2's controls are disabled with the policy's note |
+| `welcome-fixed` | First run with the managed policy fixing the welcome mark at 0: Done, Skip and Skip setup close the flow for the run without writing it |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `many-links` | The add dialog (`window=add`, or `window=main&add=1`) starts with 10,000 links of each size the fake knows, some failing; the engine takes 5 ms to answer each probe, so rows are seen checked two at a time. For the list's window, its keys, and its long tasks |
@@ -96,6 +101,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `counts-retry` | The first three reads of the sidebar's counts fail: no numbers show at first, and they arrive at the third retry, 7 s in (retries at 1, 2 and 4 s) |
+| `load-retry` | The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s). A failure count is used up by any call of the same engine method, such as the Settings window's `settings.get`, so it holds for the main window opened alone |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
@@ -181,6 +187,93 @@ in `docs/TODO.md`. The figures are not a CI gate.
 The refresh that runs four times a second used to redraw every visible row; it
 cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
 job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.
+
+## Strings and the catalogue
+
+Every string the person reads is to be a Fluent message in `locales/en-US/` at
+the repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
+`src/engine`), each id starting with that folder's name. A screen calls
+`message(id, args)` from `src/i18n`; never at a module's top level, since the
+window's language is set just before the first render. A value put on screen
+on its own (a name, path, host, or the engine's reason) goes through `Value`
+from the component layer; a value placed in a sentence is an argument, which
+Fluent sets apart as its own direction run. Numbers and dates passed as
+arguments format in the system's region; counts use the message's plural
+forms. Dates show in the runtime's time zone: `DATETIME()` ignores `timeZone`,
+as Fluent's does, and no message uses it today. In development and tests a
+missing message or argument throws; a release build falls back to en-US, then
+shows the message's id.
+
+### What the checks see
+
+`pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
+(81 files, 348 strings when it started) and
+`src/i18n/physicalCss.allowlist.json` (13 files, 39 declarations):
+
+- In a screen's `.tsx`: JSX text with a letter; a string or plain template
+  between braces among an element's children; a string or plain template given
+  to an attribute or prop named in `PERSON_FACING` (`src/i18n/literals.ts`:
+  `title`, `aria-label`, `aria-description`, `placeholder`, `alt`, `label`,
+  `keep`, `confirm`, `body`, `legend`, `hint`, `description`, `message`); each
+  also as a branch of `?:`, `&&`, `||` or `??`.
+- In a stylesheet: a property naming left or right (margins, paddings,
+  borders, radii, insets, `left`, `right`); `float`, `clear` or `text-align`
+  set to left or right; a four-value `margin`, `padding` or `inset` whose right
+  and left differ; a `translateX` by anything but zero (allowlisted where the
+  motion is meant to be physical). It does not see `translate()`,
+  `translate3d()`, the `translate:` property, or four-value `border-width`,
+  `border-style`, `border-color` and `border-radius`; none is used today.
+
+A count may only fall: a file with fewer than its count fails until the count
+is lowered, and a file with none leaves the list. A count is not a list of
+strings, so a file that extracts one string and writes a new one stays within
+its count; review catches that, not the test.
+
+The literal check reads each file with TypeScript 7's compiler API
+(`typescript/unstable/sync`). `typescript` is pinned exactly, so an upgrade is
+a pull request of its own, and the test fails if a screen file on disk comes
+back unparsed or not as TSX, or if a canary file holding every failing form
+passes.
+
+What the literal check does not see yet, for the next pull request, before
+any extraction: strings in `.ts` modules (table labels, refusals, toasts,
+menus; about 674 when the scaffold landed), templates with substitutions
+(about 104 more in `.tsx`), strings in a `.tsx` outside JSX (constants, helper
+returns, ternaries in plain code; about 20), string values of object
+properties such as `label:`, and props not on the list. The next pull
+request's check covers all of these, in every non-test `.ts` and `.tsx`, by two
+rules. By position: a string that is the value of a property on the shared
+list, or an argument of a function that shows UI text. By prose, the
+catch-all: a string or template whose static text holds words of two or more
+letters separated by a space, or one capitalised word with lowercase letters.
+So an empty allowlist does not by itself finish the work. Issue #321 is done
+when all three hold: the literal allowlist is empty; QA's en-XA pass over
+every screen and state shows no text outside the brackets, apart from the
+values P-80 never translates (names, links,
+hosts, paths, keys, ids, versions, log lines); and every count in that pass
+uses the catalogue's plural form, with no "(s)". The right-to-left half of
+NFR-C4 stays with the mirroring work. Screenshot tests of the test locales are
+issue #394; until they land, that pass is done by eye in the preview.
+
+To extract a screen (the Start failed screen, `src/engine/`, is the example to
+copy):
+
+1. Move each string into its folder's `.ftl`, with a comment naming each
+   argument and what it holds. Counts become plural forms, never code branches.
+2. Replace it with `message(id, args)`; a label in a table becomes a function
+   that calls `message` when the screen draws.
+3. Show values with `Value`, `kind="link"` for hosts and links.
+4. Turn the screen's physical sides into logical ones (`margin-inline-start`,
+   `inset-inline-end`, `text-align: start`).
+5. Lower or remove the files' entries in both allowlists, and move the
+   folder's `.ts` strings too, though no check counts them yet.
+6. Open the screen in the preview with `&locale=en-XA` and `&locale=ar-XB`, in
+   light and dark: in en-XA every word but the values is bracketed and
+   accented and nothing clips; in ar-XB the layout mirrors.
+
+The test locales are generated from en-US by the catalogue plugin in
+`vite.config.ts` for the dev server and the tests only. `vite build` leaves
+them out and fails if their bracket reaches `dist/`.
 
 ## Testing components
 

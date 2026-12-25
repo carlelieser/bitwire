@@ -54,6 +54,7 @@ const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<Settin
     "storage.default_dir": "/Users/preview/Stored",
     "tls.insecure_hosts": ["192.168.1.20", "nas.local"],
     "update.channel": "beta",
+    "welcome.version": 1,
   },
   sources: {
     "connections.per_job": { layer: "file", origin: "config.toml" },
@@ -64,6 +65,7 @@ const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<Settin
     "storage.default_dir": { layer: "stored" },
     "tls.insecure_hosts": { layer: "stored" },
     "update.channel": { layer: "environment", origin: "BITWIRE_UPDATE_CHANNEL" },
+    "welcome.version": { layer: "stored" },
   },
 };
 

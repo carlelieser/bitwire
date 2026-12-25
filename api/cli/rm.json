@@ -1,0 +1,30 @@
+{
+  "title": "bitwire rm --json: what job.remove did, as one result",
+  "description": "A job.remove result that sums the two calls rm makes, one for finished downloads and one for the others: counts are added, lists follow in call order, and undo is the last call's that has one, as each call joins the one before.",
+  "type": "object",
+  "required": ["removedCount", "ids", "trashedCount", "skippedCount"],
+  "properties": {
+    "removedCount": { "type": "integer", "minimum": 0 },
+    "ids": { "type": "array", "items": { "type": "string" } },
+    "trashedCount": { "type": "integer", "minimum": 0 },
+    "skippedCount": { "type": "integer", "minimum": 0 },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "reason"],
+        "properties": {
+          "id": { "type": "string" },
+          "reason": { "enum": ["gone", "not_allowed", "state_changed", "failed"] },
+          "refused": { "enum": ["store", "disk", "engine", null] }
+        }
+      }
+    },
+    "dataKeptCount": { "type": "integer", "minimum": 0 },
+    "dataKept": {
+      "type": "array",
+      "items": { "type": "object", "required": ["id", "storage"], "properties": { "id": { "type": "string" } } }
+    },
+    "undo": { "type": ["string", "null"] }
+  }
+}
