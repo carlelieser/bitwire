@@ -7,7 +7,7 @@ import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
 import { canRestore, type Stores } from "./actions";
-import { ClearCompleted, DataFolder, ResetAll, RestartEngine } from "./ActionFields";
+import { ClearCompleted, DataFolder, ResetAll, RestartEngine, RunSetup } from "./ActionFields";
 import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
 import { ConflictSetting } from "./ConflictSetting";
@@ -55,6 +55,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
           {row("alwaysInDock", (label) => <SwitchSetting client={props.client} label={label} setting="alwaysInDock" />)}
+          {row("runSetup", (label) => <RunSetup shell={props.shell} connection={props.connection} label={label} />)}
         </Match>
         <Match when={props.section.id === "appearance"}>
           {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}

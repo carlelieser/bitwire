@@ -15,6 +15,7 @@ import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { rerunScenarios } from "./rerunScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
 import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
@@ -278,6 +279,7 @@ export const SCENARIOS = {
     settings: withLimits("5MB", ["500KB", "5MB"], { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
   ...duplicateScenarios(EVERYTHING),
+  ...rerunScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,

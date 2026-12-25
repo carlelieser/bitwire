@@ -1,66 +1,79 @@
-// Finds text a person reads that a screen writes in its code instead of
-// taking from the catalogue (A-150 addendum, Q3). It reads each file with the
-// TypeScript compiler's own parser, as TSX. It sees JSX text, a string between
-// braces among an element's children, and a string given to an attribute or
-// prop on PERSON_FACING, each also as a branch of `?:`, `&&`, `||` or `??`.
-// It does not see `.ts` modules or templates with substitutions.
+// Finds text a person reads that the code writes instead of taking from the
+// catalogue (A-150 addendum, P-80). It reads each `.ts` and `.tsx` file with
+// the TypeScript compiler's own parser, JSX text and everything outside JSX
+// alike, and decides each string or template by the two rules in
+// `literalRules.ts`: where it sits (a property or prop on PERSON_FACING, an
+// argument of a call that shows text) and what it reads as (words).
 
 import { createVirtualFileSystem } from "typescript/unstable/fs";
-import { type Node, ScriptKind, type SourceFile, SyntaxKind } from "typescript/unstable/ast";
-import { isBinaryExpression, isConditionalExpression, isIdentifier, isJsxAttribute, isJsxElement, isJsxExpression, isJsxFragment, isJsxText, isNoSubstitutionTemplateLiteral, isParenthesizedExpression, isStringLiteral } from "typescript/unstable/ast/is";
+import { type Node, ScriptKind, type SourceFile } from "typescript/unstable/ast";
+import { isJsxText, isTemplateExpression } from "typescript/unstable/ast/is";
 import { API } from "typescript/unstable/sync";
 
-/** The attribute and prop names whose value a person reads or hears: the one list both use. */
-export const PERSON_FACING: ReadonlySet<string> = new Set(["title", "aria-label", "aria-description", "placeholder", "alt", "label", "keep", "confirm", "body", "legend", "hint", "description", "message"]);
-
-/** Operators whose either side may be what is shown. */
-const CHOOSING: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
+import { hasProse, hasWord, isNotText, isPersonFacingPosition, isWording, staticText } from "./literalRules";
 
 /** Where the parser is told the files are. */
 const ROOT = "/scan/";
 
+/** Which rule found it: JSX text, the position rule, or the prose rule. */
+export type Rule = "jsx" | "position" | "prose";
+
 export interface Literal {
   line: number;
   text: string;
+  rule: Rule;
 }
 
 export interface Scan {
-  /** The files the compiler returned, each read as TSX. */
+  /** The files the compiler returned, each read as the kind its extension names. */
   parsed: string[];
   literals: Record<string, Literal[]>;
 }
 
 /** The literals in each file, by path. */
 export function findLiterals(files: Readonly<Record<string, string>>): Scan {
+  const read = readSources(files, literalsIn);
+  return { parsed: Object.keys(read), literals: read };
+}
+
+/** Parses each file as the kind its extension names and gives `read` the parsed file, while the parser is open; the result by path. */
+export function readSources<T>(files: Readonly<Record<string, string>>, read: (file: SourceFile) => T): Record<string, T> {
   const paths = Object.keys(files);
   const api = new API({ cwd: ROOT, fs: createVirtualFileSystem(Object.fromEntries(paths.map((path) => [ROOT + path, files[path] ?? ""]))) });
   try {
     const snapshot = api.updateSnapshot({ openFiles: paths.map((path) => ROOT + path) });
     const sources = paths.flatMap((path) => {
       const file = snapshot.getDefaultProjectForFile(ROOT + path)?.program.getSourceFile(ROOT + path);
-      return file === undefined ? [] : [[path, asTsx(file, path)] as const];
+      return file === undefined ? [] : [[path, read(checkedKind(file, path))] as const];
     });
-    return { parsed: sources.map(([path]) => path), literals: Object.fromEntries(sources.map(([path, file]) => [path, literalsIn(file)])) };
+    return Object.fromEntries(sources);
   } finally {
     api.close();
   }
 }
 
-function asTsx(file: SourceFile, path: string): SourceFile {
-  if (file.scriptKind !== ScriptKind.TSX) {
-    throw new Error(`Reading ${path} as TSX: the compiler returned script kind ${file.scriptKind}`);
-  }
+function checkedKind(file: SourceFile, path: string): SourceFile {
+  checkKind(path, file.scriptKind);
   return file;
+}
+
+/** A `.tsx` file must come back as TSX and a `.ts` file as TS; any other file is not read. */
+export function checkKind(path: string, kind: ScriptKind): void {
+  const expected = path.endsWith(".tsx") ? ScriptKind.TSX : path.endsWith(".ts") ? ScriptKind.TS : undefined;
+  if (expected === undefined) {
+    throw new Error(`Reading ${path}: only .ts and .tsx files are read`);
+  }
+  if (kind !== expected) {
+    throw new Error(`Reading ${path} as ${ScriptKind[expected]}: the compiler returned script kind ${kind}`);
+  }
 }
 
 function literalsIn(file: SourceFile): Literal[] {
   const found: Literal[] = [];
   const visit = (node: Node): undefined => {
-    for (const shown of shownLiterals(node)) {
-      const text = isJsxText(shown) ? wording(shown.text) : stringText(shown);
-      if (text !== undefined) {
-        found.push({ line: lineOf(file, shown), text });
-      }
+    const shown = isJsxText(node) ? wordingOf(node.text) : shownText(node);
+    if (shown !== undefined) {
+      found.push({ line: lineOf(file, node), ...shown });
     }
     return node.forEachChild(visit);
   };
@@ -68,37 +81,22 @@ function literalsIn(file: SourceFile): Literal[] {
   return found;
 }
 
-/** The nodes under `node` whose text, if written there, is put on screen. */
-function shownLiterals(node: Node): Node[] {
-  if (isJsxElement(node) || isJsxFragment(node)) {
-    return node.children.flatMap((child) => (isJsxExpression(child) ? choices(child) : [child]));
-  }
-  const isPersonFacing = isJsxAttribute(node) && isIdentifier(node.name) && PERSON_FACING.has(node.name.text);
-  return isPersonFacing && node.initializer !== undefined ? choices(node.initializer) : [];
-}
-
-/** What an expression may show: itself, or each branch it chooses between. */
-function choices(node: Node): Node[] {
-  if (isJsxExpression(node) || isParenthesizedExpression(node)) {
-    return node.expression === undefined ? [] : choices(node.expression);
-  }
-  if (isConditionalExpression(node)) {
-    return [...choices(node.whenTrue), ...choices(node.whenFalse)];
-  }
-  const isChoosing = isBinaryExpression(node) && CHOOSING.has(node.operatorToken.kind);
-  return isChoosing ? [...choices(node.left), ...choices(node.right)] : [node];
-}
-
-/** A string literal's or plain template's text, when it holds words. */
-function stringText(node: Node): string | undefined {
-  return isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node) ? wording(node.text) : undefined;
-}
-
-/** Text with a letter in it, unless it is a link. */
-function wording(text: string): string | undefined {
+function wordingOf(text: string): Omit<Literal, "line"> | undefined {
   const trimmed = text.trim();
-  const isLink = /^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(trimmed);
-  return /\p{L}/u.test(trimmed) && !isLink ? trimmed : undefined;
+  return isWording(trimmed) ? { text: trimmed, rule: "jsx" } : undefined;
+}
+
+/** The text of a string or template that a person reads, by position or by prose; else undefined. */
+function shownText(node: Node): Omit<Literal, "line"> | undefined {
+  const text = staticText(node)?.trim();
+  if (text === undefined) {
+    return undefined;
+  }
+  if (isPersonFacingPosition(node)) {
+    const isTemplate = isTemplateExpression(node);
+    return isWording(text) && (!isTemplate || hasWord(text)) ? { text, rule: "position" } : undefined;
+  }
+  return hasProse(text) && !isNotText(node, text) ? { text, rule: "prose" } : undefined;
 }
 
 function lineOf(file: SourceFile, node: Node): number {

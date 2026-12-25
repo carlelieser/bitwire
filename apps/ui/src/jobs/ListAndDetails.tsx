@@ -21,6 +21,8 @@ interface ListAndDetailsProps {
   api: EngineApi;
   table: JobTable;
   refresh: ReturnType<typeof createRefresh>;
+  /** The first list has come in, so a job missing from the table is gone and not yet unknown. */
+  isLoaded: Accessor<boolean>;
   queueNames: Accessor<ReadonlyMap<string, string>>;
   reveal: Accessor<readonly string[]>;
   sizeBase: SizeBase;
@@ -60,9 +62,9 @@ function createListState(props: ListAndDetailsProps) {
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
   /** A removed job leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
-  createEffect(on(props.refresh.revision, () => {
+  createEffect(on([props.refresh.revision, props.isLoaded], () => {
     const pruned = prune(selection(), (id) => props.table.row(id) !== undefined);
-    return pruned.selected.size < selection().selected.size && setSelection(pruned);
+    return props.isLoaded() && pruned.selected.size < selection().selected.size && setSelection(pruned);
   }));
   const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);

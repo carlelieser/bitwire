@@ -59,7 +59,7 @@ function SettingsContent(props: SettingsWindowProps & { connection: EngineConnec
     return current.kind === "connected" ? current.info.dataDir : previous;
   });
   const plugins = usePlugins();
-  const sections = createMemo(() => sectionsFor(navigator.platform, plugins?.gateway.isAvailable === true));
+  const sections = createMemo(() => sectionsFor(navigator.platform, plugins?.gateway.isAvailable === true, props.shell.runSetupAgain !== undefined));
   const known = (name: string | null) => sections().find((section) => section.id === parseSection(name))?.id;
   const [query, setQuery] = createSignal("");
   const [chosen, setChosen] = createSignal<SectionId>(known(new URLSearchParams(location.search).get("section")) ?? "general");
