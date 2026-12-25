@@ -5,7 +5,6 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use bw_core::ports::ClockPort;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
