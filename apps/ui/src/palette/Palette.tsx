@@ -5,7 +5,7 @@ import { Dynamic } from "solid-js/web";
 import { CommandSurface } from "../components";
 import { isComposingKey } from "../components/composition";
 import { createDownloads } from "./downloads";
-import { fitList, hasMoreBelow } from "./fit";
+import { fitList } from "./fit";
 import { createHighlight } from "./highlight";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
@@ -75,11 +75,9 @@ function PaletteBody(props: PaletteProps) {
   let root: HTMLDivElement | undefined;
   let list: HTMLUListElement | undefined;
   const [listHeight, setListHeight] = createSignal<number>();
-  const [hasMore, setHasMore] = createSignal(false);
   const refit = () => {
     if (list === undefined || root === undefined) return;
     setListHeight(fitList(list, root));
-    setHasMore(hasMoreBelow(list));
   };
   createEffect(() => {
     rows();
@@ -109,7 +107,7 @@ function PaletteBody(props: PaletteProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" data-more={hasMore()} style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }} onScroll={() => list && setHasMore(hasMoreBelow(list))}>
+      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }}>
         <For each={rows()}>
           {(row, index) => (
             <>
