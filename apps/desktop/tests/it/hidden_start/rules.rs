@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use bitwire_desktop::SHOWING_PATIENCE;
 use bitwire_desktop::tray_host::{Heard, heard};
 use bitwire_desktop::tray_watch::Watch;
+use bw_core::ports::ClockPort;
+
+use crate::clock::ManualClock;
 
 #[test]
 fn a_watcher_leaving_is_no_host_and_any_other_change_is_asked_again() {
@@ -21,6 +24,11 @@ fn a_watcher_leaving_is_no_host_and_any_other_change_is_asked_again() {
     assert_eq!(heard("StatusNotifierItemRegistered", None), None);
 }
 
+/// A fixed time to count from: a manual clock's start.
+fn origin() -> Instant {
+    ManualClock::new().now()
+}
+
 /// A window hidden in the tray at `at`, with a host there or not.
 fn hidden_at(at: Instant, is_host: Option<bool>) -> Watch {
     let mut watch = Watch::default();
@@ -33,7 +41,7 @@ fn hidden_at(at: Instant, is_host: Option<bool>) -> Watch {
 
 #[test]
 fn a_window_hidden_with_no_host_known_to_be_there_waits_10_s() {
-    let at = Instant::now();
+    let at = origin();
 
     assert_eq!(hidden_at(at, None).deadline(), Some(at + SHOWING_PATIENCE));
     assert_eq!(hidden_at(at, Some(false)).deadline(), Some(at + SHOWING_PATIENCE));
@@ -42,7 +50,7 @@ fn a_window_hidden_with_no_host_known_to_be_there_waits_10_s() {
 
 #[test]
 fn the_wait_counts_from_the_first_time_no_host_was_there_and_ends_when_one_is() {
-    let at = Instant::now();
+    let at = origin();
     let mut watch = hidden_at(at, Some(false));
 
     watch.told(false, at + Duration::from_secs(5));
@@ -58,7 +66,7 @@ fn the_wait_counts_from_the_first_time_no_host_was_there_and_ends_when_one_is() 
 
 #[test]
 fn the_window_comes_back_once_its_wait_is_over_and_only_then() {
-    let at = Instant::now();
+    let at = origin();
     let mut watch = hidden_at(at, None);
 
     assert!(!watch.is_over(at + Duration::from_secs(9)));
@@ -69,7 +77,7 @@ fn the_window_comes_back_once_its_wait_is_over_and_only_then() {
 
 #[test]
 fn a_shown_window_waits_for_nothing_whatever_the_host_does() {
-    let at = Instant::now();
+    let at = origin();
     let mut watch = hidden_at(at, None);
 
     watch.shown();

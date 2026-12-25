@@ -158,20 +158,21 @@ impl Started {
     /// page's wait nor the tray's is on.
     async fn settled(&self) {
         let host = self.host.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        self.without_sticking(|_| host.as_ref().is_none_or(|host| host.has_told_all()))
+        self.until(|_| host.as_ref().is_none_or(|host| host.has_told_all()))
             .await;
         let (first, tray) = (self.first(), self.app.state::<TrayWatch>());
         let mut waits = pin!(async {
             first.settled().await;
             tray.settled().await;
         });
-        self.without_sticking(|context| waits.as_mut().poll(context).is_ready())
+        self.until(|context| waits.as_mut().poll(context).is_ready())
             .await;
     }
 
-    /// Once `is_done`, turning the runtime meanwhile; it fails if that
-    /// takes [`STILL_TURNS`] turns while the clock stands still.
-    async fn without_sticking(&self, mut is_done: impl FnMut(&mut Context<'_>) -> bool) {
+    /// Polls the condition `is_done` names and ends once it holds, turning
+    /// the runtime between polls; it fails if that takes [`STILL_TURNS`]
+    /// turns while the clock stands still, so a test never waits for ever.
+    async fn until(&self, mut is_done: impl FnMut(&mut Context<'_>) -> bool) {
         loop {
             let at = self.clock.elapsed();
             for _ in 0..STILL_TURNS {
