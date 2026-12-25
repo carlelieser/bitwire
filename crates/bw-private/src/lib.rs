@@ -23,8 +23,8 @@ use std::path::{Path, PathBuf};
 
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
-    is_owner_only_mode, is_private_group, is_safe_above, lets_others_write_list, lets_others_write_unix,
-    trusted_sids,
+    is_owner_only_mode, is_private_group, is_safe_above, is_trusted_owner, lets_others_write_list,
+    lets_others_write_unix, trusted_sids,
 };
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
@@ -146,11 +146,7 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
         is_safe_from(maker, above)?;
     }
     let is_new = make_new_dir(maker, &path, &protection).map_err(Refusal::NotMade)?;
-    match maker.link_owner(&path).map_err(Refusal::NotPrivate)? {
-        None | Some(Owner::User) => {}
-        Some(Owner::Other) => return Err(Refusal::ForeignOwner),
-        Some(Owner::Missing) => return Err(Refusal::NotKept),
-    }
+    refuse_foreign_link(maker, &path)?;
     let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
     if let Some(above) = path.parent() {
         is_safe_from(maker, above)?;
@@ -175,6 +171,16 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     match decide(found) {
         Verdict::Leave => Ok(Folder::Repaired),
         Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
+    }
+}
+
+/// Refused when `path` ends in a link of another user's, or in one with no
+/// owner; any other link, or none, passes.
+fn refuse_foreign_link(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
+    match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
+        None | Some(Owner::User) => Ok(()),
+        Some(Owner::Other) => Err(Refusal::ForeignOwner),
+        Some(Owner::Missing) => Err(Refusal::NotKept),
     }
 }
 
