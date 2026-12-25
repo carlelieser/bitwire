@@ -14,6 +14,15 @@ use crate::{checksums, jobs, log, responses, torrents, wal};
 /// context, alone, with its job, or to put another in its place, also
 /// empties the WAL, whose older frames still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+    commit_then(connection, writes, wal::truncate_wal)
+}
+
+/// As [`commit`], emptying the WAL with `checkpoint`.
+pub fn commit_then(
+    connection: &mut Connection,
+    writes: Vec<StateWrite>,
+    checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
@@ -27,7 +36,7 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
     }
     transaction.commit()?;
     if erased > 0 {
-        wal::truncate_wal(connection)?;
+        checkpoint(connection)?;
     }
     Ok(())
 }
