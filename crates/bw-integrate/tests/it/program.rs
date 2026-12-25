@@ -153,9 +153,21 @@ fn only_a_program_the_user_may_run_is_runnable() {
     if user != 0 {
         assert!(!is_runnable_by(&file, user + 1), "another user's");
     }
-    // A package's program belongs to root: `/bin/ls` is a regular,
-    // root-owned file on macOS and on usr-merged Linux alike.
-    assert!(is_runnable_by(Path::new("/bin/ls"), u32::MAX), "root's");
+    // A package's program belongs to root. `/bin/ls` is a link on some hosts
+    // (Ubuntu 26.04), so resolve it to the real file first, and check that
+    // the fixture is what this case needs rather than skip when it is not.
+    let root_file = std::fs::canonicalize("/bin/ls").expect("/bin/ls resolves to a file");
+    let root_meta = std::fs::metadata(&root_file).expect("the resolved file's metadata");
+    assert!(
+        root_meta.is_file() && root_meta.uid() == 0,
+        "the fixture {} must be a regular file owned by root",
+        root_file.display()
+    );
+    assert!(is_runnable_by(&root_file, u32::MAX), "root's");
+    // The link itself is turned down, whatever it points at.
+    let root_link = folder.path().join("root-link");
+    std::os::unix::fs::symlink(&root_file, &root_link).expect("a link to root's file");
+    assert!(!is_runnable_by(&root_link, u32::MAX), "a link to root's file");
     let link = folder.path().join("link");
     std::os::unix::fs::symlink(&file, &link).expect("a link");
     assert!(!is_runnable_by(&link, user), "a link");
