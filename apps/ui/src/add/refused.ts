@@ -1,5 +1,6 @@
 // Files a start of the app was given that aren't on a drive of this
-// computer, lists of links with no link in them, and files whose path isn't
+// computer, lists of links with no link in them or only links to such files
+// (P-149), and files whose path isn't
 // valid text, which Bitwire didn't open (FEATURES F-1.3, P-151): one info
 // toast each, the last kind one per start or drop,
 // as the toasts' own rule stacks them, in whichever window is mounted and
@@ -17,9 +18,10 @@ import { keep } from "../text/invisible";
 export const NAME_LIMIT = 255;
 
 /** Shows a toast for each name the shell holds now and each it sends later, until the window is gone. */
-export function showStartRefusals(shell: Pick<Shell, "onStartRefused" | "onStartEmpty" | "onStartNotUnicode">, queue: ToastQueue = toasts): void {
+export function showStartRefusals(shell: Pick<Shell, "onStartRefused" | "onStartEmpty" | "onStartElsewhere" | "onStartNotUnicode">, queue: ToastQueue = toasts): void {
   onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: sentence("add-file-not-on-this-computer", { name: shownName(name) }) }))));
   onCleanup(shell.onStartEmpty((names) => names.forEach((name) => queue.show({ message: sentence("add-list-has-no-links", { name: shownName(name) }) }))));
+  onCleanup(shell.onStartElsewhere((names) => names.forEach((name) => queue.show({ message: sentence("add-list-all-elsewhere", { name: shownName(name) }) }))));
   onCleanup(shell.onStartNotUnicode((counts) => counts.forEach((count) => queue.show({ message: sentence("add-files-not-unicode", { count }) }))));
 }
 

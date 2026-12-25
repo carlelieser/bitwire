@@ -3996,7 +3996,14 @@ deltas rather than full snapshots:
   host; the shell tells the window with the `start-empty` event, and the
   window takes the names (`take_start_empty`) as it takes the others. Each
   gives one info toast, `add-list-has-no-links`, cleaned and cut as the
-  others are. When every list given was empty and nothing else gave text,
+  others are. A list that holds a link but none left once the comment lines
+  and the lines on another host are dropped (a drop on the Dock icon
+  applies the same line rule as a start) has its file name in
+  `Refusals` too, told by the `start-elsewhere` event and taken with
+  `take_start_elsewhere`; it gives one info toast, `add-list-all-elsewhere`
+  (P-149), and is counted as an empty list is in whether a dialog opens. The
+  lines dropped on a drop are counted in one log line, as a start's are.
+  When every list given was empty and nothing else gave text,
   the start or the drop on the Dock icon (`launch::on_dropped`, the same
   path as a second start) opens no dialog and brings the main window
   forward; with other text, the dialog opens with it and tells them. No
