@@ -1,5 +1,6 @@
 // The engine connection states from FEATURES §5 "Engine connection".
 
+import { message } from "../i18n";
 import type { EngineInfo, EngineTransport, FailureReason } from "./transport";
 
 export type Connection =
@@ -63,5 +64,5 @@ export function causeOf(error: unknown): string {
   if (error instanceof Error && error.message.length > 0) {
     return error.message;
   }
-  return "Bitwire couldn't start the engine.";
+  return message("engine-no-cause");
 }

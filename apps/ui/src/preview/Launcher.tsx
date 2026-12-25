@@ -10,7 +10,7 @@ export function Launcher(props: { query: PreviewQuery }) {
   return (
     <main style={{ padding: "24px", "max-width": "720px" }}>
       <h1>Bitwire preview (fake engine)</h1>
-      <p>Pick a scenario and a window. Add &amp;theme=dark, &amp;density=compact, &amp;view=state:waiting, or &amp;add=1 to the address.</p>
+      <p>Pick a scenario and a window. Add &amp;theme=dark, &amp;density=compact, &amp;view=state:waiting, &amp;add=1, or a test locale (&amp;locale=en-XA, &amp;locale=ar-XB) to the address.</p>
       <ul>
         <For each={SCENARIO_NAMES}>
           {(name) => (
