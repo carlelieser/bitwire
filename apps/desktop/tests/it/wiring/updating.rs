@@ -74,7 +74,7 @@ async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<Result<Valu
 }
 
 /// The generation a window joining now is told.
-async fn generation(app: &App<MockRuntime>) -> u64 {
+pub(super) async fn generation(app: &App<MockRuntime>) -> u64 {
     let joined = session::engine_connect(app.handle().clone(), app.state::<Connection>()).await;
     joined.expect("joined").generation
 }
@@ -140,7 +140,7 @@ impl StopEngine for FailingStop {
 
 /// Runs `act` while a probe is out on a session whose engine fails to stop:
 /// whether `act` failed, the probe's reply, and the generation after.
-async fn with_a_stop_that_fails(
+pub(super) async fn with_a_stop_that_fails(
     act: impl AsyncFnOnce(&App<MockRuntime>) -> bool,
 ) -> (bool, Result<Value, Rejection>, u64) {
     let running = engine().await;

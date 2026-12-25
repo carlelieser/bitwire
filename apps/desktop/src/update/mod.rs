@@ -2,8 +2,11 @@
 //! downloaded ahead, and installed when the user asks or on the next start
 //! (ARCHITECTURE §15 "Updates").
 
+mod kept;
 pub mod progress;
 pub mod release;
+
+pub use kept::{Kept, KeptPackage};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};

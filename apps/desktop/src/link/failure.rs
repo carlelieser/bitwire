@@ -23,6 +23,8 @@ pub enum Reason {
     /// The organization's managed policy cannot be applied; an administrator
     /// fixes it.
     InvalidPolicy,
+    /// A restart's stop failed: the engine still runs, its session kept (A-5).
+    NotStopped,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

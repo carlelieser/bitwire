@@ -10,6 +10,8 @@ mod added;
 mod limits;
 mod logged_lines;
 mod plugins;
+mod restarting;
+mod resynced;
 mod support;
 mod updating;
 
