@@ -131,6 +131,8 @@ impl<S: OnClient> Slot<S> {
 
     async fn send_with(&self) -> Result<Sent, Rejection> {
         let session = self.session.lock().await;
+        // Only once locked: an opening waits for every subscriber, so a call
+        // made while a session opens must wait for it, then go on it.
         let newer = self.generation.subscribe();
         let generation = *newer.borrow();
         let Some(open) = session.as_ref() else {

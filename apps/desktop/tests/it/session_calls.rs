@@ -116,6 +116,34 @@ async fn a_call_still_waiting_when_a_new_session_opens_fails_and_leaves_the_new_
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_call_made_while_a_session_opens_waits_for_it_and_is_sent_on_it() {
+    let slot = Slot::default();
+    let (old, _old_engine) = connection();
+    let (new, mut new_engine) = connection();
+    opened(&slot, &old).await;
+    let mut held = slot.lock().await;
+    let mut calling = Box::pin(slot.call("job.pause", json!({}), drop));
+    let not_yet = tokio::time::timeout(LONG, &mut calling).await;
+    assert!(not_yet.is_err(), "the call went ahead of the opening session");
+
+    let reopened =
+        tokio::time::timeout(LONG, held.open(Open(Arc::clone(&new)), |generation| generation)).await;
+    drop(held);
+    let engine_side = async {
+        let asked = request(&mut new_engine).await;
+        answer(&mut new_engine, &asked, json!("paused")).await;
+    };
+    let both = tokio::time::timeout(LONG, async { tokio::join!(calling, engine_side) }).await;
+
+    assert_eq!(
+        reopened.expect("the opening waited for the call waiting on it"),
+        2
+    );
+    let (called, ()) = both.expect("the call was not sent on the new session");
+    assert_eq!(called.expect("answered"), json!("paused"));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_call_whose_connection_breaks_ends_its_own_session() {
     let slot = Slot::default();
     let (client, mut engine) = connection();
