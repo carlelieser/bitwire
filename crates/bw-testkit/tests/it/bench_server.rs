@@ -119,7 +119,8 @@ async fn a_shaped_body_waits_on_the_clock_and_counts_its_source() {
         let second = Duration::from_secs(1);
         clock.sleeping(|sleeper| sleeper.due == second).await;
         assert_eq!(server.connections().pacing, 1);
-        assert_eq!(server.sources()["/g"].bytes, 32 * 1024);
+        assert_eq!(server.sources()["/g"].bytes, 16 * 1024);
+        assert_eq!(server.connections().body_bytes, 16 * 1024);
         clock.advance_to(second);
     };
     let reply = alongside(get(&server, "/g", &[]), release).await;
