@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
 use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
 use bw_core::text_bounds::TooLong;
 
@@ -87,6 +87,10 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::FolderNotUnicode(field) => {
+            data.field = Some(*field);
+            data.detail = Some(RefusalDetail::FolderNotUnicode);
+        }
         AppError::Unsupported { rule: Some(rule), .. } => data.rule = Some((*rule).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);

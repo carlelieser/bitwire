@@ -26,12 +26,39 @@ pub use network::{is_network_location, network_file_name};
 pub const START_LIMIT: usize = 1024 * 1024;
 const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
 const BYTE_ORDER_MARK: char = '\u{feff}';
+/// A list's line that starts with it is a comment, as in `text/uri-list`.
+const COMMENT: char = '#';
 
 /// One entry per line. `read` gives a file's text, or `None` when it is
 /// unreadable or is not text.
 pub fn text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> String {
-    let entries: Vec<String> = urls.iter().filter_map(|url| entry(url, &read)).collect();
-    entries.join("\n")
+    dropped(urls, read).text
+}
+
+/// What a drop on the Dock icon gives the dialog.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Dropped {
+    /// One entry per line, as [`text`].
+    pub text: String,
+    /// The names of the lists read that hold no link, each left out of
+    /// `text`: the person is told about each, never given an empty dialog.
+    pub empty_lists: Vec<String>,
+}
+
+/// [`text`], with the names of the lists that held nothing to add.
+pub fn dropped(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Dropped {
+    let mut entries = Vec::new();
+    let mut empty_lists = Vec::new();
+    for entry in urls.iter().filter_map(|url| entry(url, &read, &str::to_owned)) {
+        match entry {
+            Entry::Text(text) => entries.push(text),
+            Entry::EmptyList(name) => empty_lists.push(name),
+        }
+    }
+    Dropped {
+        text: entries.join("\n"),
+        empty_lists,
+    }
 }
 
 /// What a start's arguments give the dialog.
@@ -44,6 +71,9 @@ pub struct StartText {
     pub ignored: usize,
     /// How many lines of the lists read named a place on another host.
     pub network_lines: usize,
+    /// The names of the lists read that hold no link, none of them in
+    /// `text`.
+    pub empty_lists: Vec<String>,
 }
 
 /// The text a start's arguments give, as [`text`] reads it, up to
@@ -63,16 +93,22 @@ pub fn start_text_on(
 ) -> StartText {
     let network_lines = Cell::new(0);
     let drives = Remembered::new(drives);
-    let read_local = |path: &Path| read(path).map(|text| local_lines(&text, &drives, &network_lines));
+    let local = |text: &str| local_lines(text, &drives, &network_lines);
     let mut entries: Vec<String> = Vec::new();
+    let mut empty_lists = Vec::new();
     let (mut size, mut ignored) = (0, 0);
     for url in urls {
         if ignored > 0 {
             ignored += 1;
             continue;
         }
-        let Some(entry) = entry(url, &read_local) else {
-            continue;
+        let entry = match entry(url, &read, &local) {
+            None => continue,
+            Some(Entry::EmptyList(name)) => {
+                empty_lists.push(name);
+                continue;
+            }
+            Some(Entry::Text(entry)) => entry,
         };
         let grown = size + entry.len() + usize::from(!entries.is_empty());
         if grown > START_LIMIT {
@@ -86,6 +122,7 @@ pub fn start_text_on(
         text: entries.join("\n"),
         ignored,
         network_lines: network_lines.get(),
+        empty_lists,
     }
 }
 
@@ -136,21 +173,43 @@ impl DrivesPort for Remembered<'_> {
     }
 }
 
-fn entry(url: &Url, read: &impl Fn(&Path) -> Option<String>) -> Option<String> {
+/// What one URL gives the dialog.
+enum Entry {
+    Text(String),
+    /// A list with no link in it, by its file's name.
+    EmptyList(String),
+}
+
+/// A list's own text goes through `refine` once it is known to hold a link.
+fn entry(
+    url: &Url,
+    read: &impl Fn(&Path) -> Option<String>,
+    refine: &dyn Fn(&str) -> String,
+) -> Option<Entry> {
     match url.scheme() {
         "file" => {
             let path = url.to_file_path().ok()?;
-            Some(
-                is_list(&path)
-                    .then(|| read(&path))
-                    .flatten()
-                    .unwrap_or_else(|| path.display().to_string()),
-            )
+            let list = is_list(&path).then(|| read(&path)).flatten();
+            Some(match list {
+                Some(text) if !has_link(&text) => Entry::EmptyList(file_name(&path)),
+                Some(text) => Entry::Text(refine(&text)),
+                None => Entry::Text(path.display().to_string()),
+            })
         }
         // The app's own address, for the deep links.
         "bitwire" => None,
-        _ => Some(url.as_str().to_owned()),
+        _ => Some(Entry::Text(url.as_str().to_owned())),
     }
+}
+
+/// Whether a list has a line that is not blank and not a `#` comment.
+fn has_link(text: &str) -> bool {
+    list_lines(text).any(|line| !line.starts_with(COMMENT))
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
 fn is_list(path: &Path) -> bool {

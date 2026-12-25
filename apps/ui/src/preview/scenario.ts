@@ -9,8 +9,10 @@ import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
+import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
@@ -153,6 +155,11 @@ export const SCENARIOS = {
     jobs: categoryJobs,
     settings: withUnmountedFolder,
   },
+  "system-folder-unreadable": {
+    ...EVERYTHING,
+    description: "The system's download folder has a name that is not valid text, so no download folder is set: Settings → General says so under the download folder, and the add dialog with no folder chosen says so under its Folder field.",
+    settings: () => withUnusableSystemFolder(sampleSettings()),
+  },
   "policy-locked": {
     ...EVERYTHING,
     description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, stopping the engine when idle (Never), and how long history is kept (90 days); the window cannot change them.",
@@ -204,6 +211,7 @@ export const SCENARIOS = {
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
+  ...proxyRefusalScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

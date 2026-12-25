@@ -32,6 +32,7 @@ mod edit_combined;
 mod edit_folder;
 mod elapsed;
 mod engine;
+mod folder_not_unicode;
 mod folders;
 mod given_texts;
 mod history;

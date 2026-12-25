@@ -66,7 +66,7 @@ async fn a_settings_file_others_can_change_is_named_in_the_folder_this_run_asked
 /// the token in it, by the status and sentence the engine's start gives
 /// it, and starts no engine.
 #[cfg(unix)]
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_data_folder_others_could_replace_is_refused_before_anything_in_it_is_read() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -96,7 +96,7 @@ async fn a_data_folder_others_could_replace_is_refused_before_anything_in_it_is_
 
 /// A token another could have put there is not sent anywhere.
 #[cfg(unix)]
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_token_others_may_read_is_refused_by_the_data_folders_sentence() {
     use std::os::unix::fs::PermissionsExt;
     use std::sync::Arc;

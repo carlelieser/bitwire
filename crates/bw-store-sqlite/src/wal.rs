@@ -1,6 +1,7 @@
 //! Keeping old pages out of the store's files: the write-ahead log emptied
 //! into the database, and the database rebuilt without free pages.
 
+use bw_core::ports::{Checkpoint, StorageErrorKind};
 use rusqlite::{Connection, ErrorCode, ffi};
 
 /// Copies the WAL into the database and empties it.
@@ -41,6 +42,24 @@ pub fn truncate_wal_at_open(connection: &Connection) -> rusqlite::Result<()> {
 /// Whether `error` is a checkpoint that ran but could not empty the log.
 fn is_unfinished(error: &rusqlite::Error) -> bool {
     error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+}
+
+/// What a commit's checkpoint came to; a fault is named by its kind alone,
+/// with no path and no SQL (#607).
+pub fn outcome(checkpointed: rusqlite::Result<()>) -> Checkpoint {
+    match checkpointed {
+        Ok(()) => Checkpoint::Done,
+        Err(error) if is_unfinished(&error) => Checkpoint::Busy,
+        Err(error) => Checkpoint::Failed(fault_kind(&error)),
+    }
+}
+
+fn fault_kind(error: &rusqlite::Error) -> StorageErrorKind {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => StorageErrorKind::NoSpace,
+        Some(ErrorCode::PermissionDenied | ErrorCode::ReadOnly) => StorageErrorKind::PermissionDenied,
+        _ => StorageErrorKind::Other,
+    }
 }
 
 /// Merges the search index so deleted words leave it, rebuilds the file

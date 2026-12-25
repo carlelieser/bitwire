@@ -12,6 +12,8 @@ detail-file-in-the-way = A file in the download's folder has this torrent's fold
 detail-proxy-not-set = The manual proxy has no host or port, so Bitwire won't connect. Set both in Settings → Proxies.
 # The same, when the managed policy turned manual mode on.
 detail-proxy-not-set-by-policy = Your organization's settings turned on a manual proxy with no host or port, so Bitwire won't connect. Set both in Settings → Proxies, or ask whoever manages this computer.
+# Added after a 403 on an http link while the proxy mode is manual (P-107, #418).
+detail-proxy-may-refuse = Your proxy may be the one refusing.
 # The alert's action: opens Settings at Proxies.
 detail-open-proxy-settings = Open proxy settings
 

@@ -711,7 +711,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "storage.default_dir" | "host" | "proxy.manual.host" | "proxy.manual.port";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1747,7 +1747,7 @@ export interface QueueView {
 /**
  * Which `invalid_input` refusal it is, beyond the code.
  */
-export type RefusalDetail = "torrents_unavailable";
+export type RefusalDetail = "torrents_unavailable" | "folder_not_unicode";
 
 /**
  * What refused the batch of a `failed` job.
@@ -2160,6 +2160,13 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * Whether no download folder is set because the system's own is a
+   * folder whose name is not valid Unicode; `storage.default_dir` is
+   * then empty, and an add with no folder is refused (#598). Absent
+   * when false.
+   */
+  defaultDirUnusable?: boolean;
   /**
    * How long the engine runs with no client and no work before it
    * exits, such as `"10m"`, or `"never"`.
