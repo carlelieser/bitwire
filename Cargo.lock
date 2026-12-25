@@ -549,6 +549,7 @@ dependencies = [
  "bw-core",
  "bw-crash",
  "bw-engine",
+ "bw-integrate",
  "bw-rpc-client",
  "bw-testkit",
  "futures-lite",
@@ -920,6 +921,17 @@ dependencies = [
  "tokio",
  "toml",
  "url",
+]
+
+[[package]]
+name = "bw-integrate"
+version = "0.1.0-dev"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-registry",
+ "windows-result",
 ]
 
 [[package]]

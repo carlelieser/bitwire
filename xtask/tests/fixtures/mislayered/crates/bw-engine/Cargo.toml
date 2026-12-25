@@ -1,0 +1,10 @@
+[package]
+name = "bw-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The composition root may use adapters, but not the one the desktop shell
+# alone may use: through it every executable would reach it.
+[dependencies]
+bw-integrate = { path = "../bw-integrate" }

@@ -17,6 +17,7 @@ pub mod left_over;
 pub mod limit_window;
 pub mod link;
 pub mod logged;
+pub mod login_item;
 pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -120,6 +121,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::has_tray,
         window::view_shown,
         window::show_welcome,
+        login_item::system_view,
+        login_item::set_launch_at_login,
+        login_item::open_login_items,
         tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
@@ -186,6 +190,7 @@ fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
 /// setting this start's first showing of the main window going.
 fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
+    login_item::refresh_at_start(app.handle());
     update::start(app.handle());
     notify::start(app.handle());
     clipboard::start(app.handle());
