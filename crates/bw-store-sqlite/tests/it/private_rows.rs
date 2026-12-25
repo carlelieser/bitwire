@@ -239,3 +239,27 @@ async fn a_stored_marker_other_than_zero_or_one_reads_private() {
 
     assert!(read.is_private_download, "a marker of 7 read ordinary");
 }
+
+/// The open's truncation, for a commit a crash cut off before its own,
+/// stays owed while another connection's reader holds the WAL, and is
+/// made by the next call once the reader has closed.
+#[tokio::test]
+async fn a_truncation_a_reader_refuses_at_open_is_made_by_a_later_call() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let writer = stored(dir.path(), &job(1, false)).await;
+    let reader = Connection::open(&path).expect("reader");
+    reader
+        .execute_batch("BEGIN; SELECT count(*) FROM jobs;")
+        .expect("a read held open");
+    let later = vec![StateWrite::put_job(job(2, false))];
+    writer.commit(later).await.expect("frames after the read began");
+
+    let store = SqliteStore::open(&path).expect("open");
+    assert!(wal_len(dir.path()) > 0, "the reader let the WAL go");
+    drop(reader);
+    store.queues().await.expect("the next call");
+
+    assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
+    drop((store, writer));
+}

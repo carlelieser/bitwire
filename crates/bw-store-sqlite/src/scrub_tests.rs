@@ -164,3 +164,14 @@ async fn a_copy_that_cannot_be_scrubbed_is_deleted_and_refuses_the_migration() {
         "an unscrubbed backup was kept"
     );
 }
+
+#[test]
+fn a_missing_copy_fails_its_scrub_and_is_not_created() {
+    let dir = tempfile::tempdir().expect("dir");
+    let copy = scrub::copy_path(&dir.path().join("bitwire.db"), latest_schema());
+
+    let scrubbed = scrub::scrub(&copy);
+
+    assert!(scrubbed.is_err(), "an absent copy was scrubbed");
+    assert!(!copy.exists(), "the scrub made the copy");
+}
