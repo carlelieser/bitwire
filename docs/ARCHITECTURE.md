@@ -3157,6 +3157,30 @@ deltas rather than full snapshots:
 
 - Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
 - `--json` for machine output; human output is the default.
+- The person-facing contract (exit codes, streams, `--json`, confirmations,
+  partial failure, each command's output) is FEATURES F-5.2. The
+  engineering contract (A-147):
+  - Exit status: ONE mapping, `exit::status` over `exit::Ended` in
+    `bins/bitwire/src/exit.rs`, fed from an RPC error's code
+    (`RpcError::kind`, never its data or text) by `failure.rs`, each row
+    tested and mutated. Usage errors and the CLI's own checks of what it
+    was given exit 2 directly. The wording comes from the error's typed
+    data, never its text.
+    - invalid params, a validation refusal, or an unknown reference → 2;
+    - a connection lost or not answered mid-command, a hello failure, or
+      a call timeout (F-5.2's 30 s) → 3;
+    - a checksum mismatch at completion (`get` only) → 4;
+    - Ctrl-C → 130;
+    - every other typed engine error → 1.
+  - `--json` stability: a command's document IS the RPC result schema of
+    the method it maps to, as stable as the API: within the API major
+    version `api.hello` negotiates, fields are only added, and the CLI
+    never renames or removes one. The CLI's own documents (`config
+    get`/`set`, `rm`, `limit`) are versioned with the CLI under the same
+    rule, each with a JSON Schema in `api/cli/` that the tests validate
+    against.
+  - NDJSON for streaming commands, `add`'s and `get`'s add key, `get`
+    with Ctrl-C, `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
   `settings.patch`, and `settings.reset`. The CLI turns a value's text into
   JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
