@@ -92,6 +92,9 @@ plugins-cap-credentials = Store secrets ({ $keys })
 plugins-cap-credentials-purpose = Store secrets ({ $keys }): { $purpose }
 plugins-cap-exec = Run programs on this computer: { $programs }
 plugins-cap-network = Connect to { $hosts }
+plugins-cap-network-any = Connect to any website
+plugins-cap-from-fields = servers you enter in its settings
+plugins-cap-network-from-fields = Connect to servers you enter in its settings
 plugins-cap-network-local = Connect to devices on your network: { $hosts }
 plugins-cap-sockets = Open direct connections to { $places }, bypassing your proxy
 # $capabilities (what the plugin can do, as a list)

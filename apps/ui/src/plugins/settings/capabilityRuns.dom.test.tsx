@@ -60,7 +60,7 @@ describe("what a plugin declares inside a capability phrase", () => {
 describe("a label a component draws", () => {
   it("is drawn in a run of its own beside a plugin's switch, whose aria-label is the plain text", () => {
     render(() => (
-      <BoolControl field={{ id: "b", type: "bool", label: ARABIC, isRequired: false }} value={false} inputId="b" describedBy={undefined} isInvalid={false} isDisabled={false} isSaved={false} isBusy={false} options={undefined} onChange={() => undefined} />
+      <BoolControl field={{ id: "b", type: "bool", label: ARABIC, isRequired: false }} value={false} inputId="b" describedBy={undefined} isInvalid={false} isDisabled={false} isSaved={false} isBusy={false} options={undefined} onRetry={() => undefined} onPress={() => undefined} chooseFolder={undefined} onChange={() => undefined} />
     ));
 
     expect(runsIn(document.body)).toEqual([ARABIC]);

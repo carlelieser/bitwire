@@ -5,11 +5,9 @@
 // it: "Allow {plugin} to …", "High risk: {plugin} can …", "I understand this
 // plugin can …" (PLUGINS §7.5, #632).
 
-import { Sentence, sentenceWith, type Words } from "../../i18n";
+import { message, Sentence, sentenceWith, type Words } from "../../i18n";
 import type { CapabilityView } from "../wire";
 import { capabilitySentence, lowerFirst } from "./sentences";
-
-const FROM_FIELDS = "servers you enter in its settings";
 
 const partsOf = (words: Words) => (typeof words === "string" ? [{ text: words, isValue: false }] : words.parts);
 
@@ -26,19 +24,19 @@ const declared = (values: readonly string[], extra: readonly string[] = []): Wor
   listOf([...values.map((text) => new Sentence([{ text, isValue: true }])), ...extra]);
 
 function reach(capability: CapabilityView, places: readonly string[]): Words {
-  return declared(places, capability.scope.isFromFields === true ? [FROM_FIELDS] : []);
+  return declared(places, capability.scope.isFromFields === true ? [message("plugins-cap-from-fields")] : []);
 }
 
 function network(capability: CapabilityView): Words {
   const scope = capability.scope;
   const hosts = scope.hosts ?? [];
   if (scope.isAnyHost === true) {
-    return "Connect to any website";
+    return message("plugins-cap-network-any");
   }
   if (scope.isLocal === true) {
     return sentenceWith("plugins-cap-network-local", { hosts: reach(capability, hosts) });
   }
-  return hosts.length === 0 && scope.isFromFields === true ? `Connect to ${FROM_FIELDS}` : sentenceWith("plugins-cap-network", { hosts: reach(capability, hosts) });
+  return hosts.length === 0 && scope.isFromFields === true ? message("plugins-cap-network-from-fields") : sentenceWith("plugins-cap-network", { hosts: reach(capability, hosts) });
 }
 
 function sockets(capability: CapabilityView): Words {
