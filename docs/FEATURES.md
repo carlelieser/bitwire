@@ -426,7 +426,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
-Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the system proxy, credentials, and Settings → Proxies are not built yet, so with `proxy.mode` left at its default every connection goes direct.
+Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set in Settings → Proxies or with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the proxy sign-in in Settings, **Test proxy**, and the system proxy are not built yet, so with `proxy.mode` left at its default every connection goes direct.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
@@ -2775,12 +2775,12 @@ policy." The same sentences stand under a locked row in Settings.
 
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
-| Mode | Radio: System, Manual, None | System | `proxy.mode` |
-| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; Manual only | — | `proxy.manual.type`, `.host`, `.port` |
-| Username, password | Text, password; stored via `CredentialPort` | — | keychain |
+| Mode | Radio: System, Manual, None; info line under it for System (the system's proxy, its configuration script, none, or unreadable); help "Changes apply to new connections at once, including those of downloads already running."; "Update checks use this computer's proxy settings, not these, for now." until the update check follows Bitwire's proxy setting. This is not built yet: until the system proxy is, the info line for System reads "Bitwire doesn't use this computer's proxy settings yet, so downloads connect directly." | System | `proxy.mode` |
+| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; shown for Manual only; "Enter a host name or address, such as proxy.example.com.", "Enter a port from 1 to 65535.", and for a port the engine won't use "That port can't be used for a proxy. Enter another port."; Manual takes effect once both are valid ("Enter the proxy's host and port to use it."); "A host or port typed without the other stays in its field until Settings closes, and isn't used." | — | `proxy.manual.type`, `.host`, `.port` |
+| User name, password | Text, password; Manual only; a saved password reads "Saved" with **Clear** and is never shown; stored via `CredentialPort`. This is not built yet: until it is, Settings has no User name or Password rows. | — | keychain |
 | Resolve DNS through proxy | Switch, SOCKS5 only | On | `proxy.remote_dns` |
-| Bypass | Text area, one host per line | Empty | `proxy.bypass` |
-| **Test proxy** | Button; result as an inline alert under it: success ("Connected in 84 ms") or error with the reason | — | — |
+| Bypass | Text area, one per line: a host, `*.domain` or `.domain`, an address, or a CIDR range; loopback always goes direct; at most 256; shown for System and Manual; "Downloads from these go directly, not through the proxy."; "Line {n} isn't a host, a *.domain, an address, or an address range."; "There can be at most 256 bypass entries." | Empty | `proxy.bypass` |
+| **Test proxy** | Button; connects through the settings in force to `example.com:443` within 10 s; result as an inline alert under it: "Connected through the proxy in 84 ms.", "This connection goes directly, not through a proxy.", or the reason it failed. This is not built yet: until it is, Settings has no **Test proxy** button. | — | — |
 
 **Browser integration:** *Show the add dialog for captured downloads*
 (select: Always, Only when needed, Never; default Only when needed;
