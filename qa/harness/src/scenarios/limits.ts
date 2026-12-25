@@ -34,7 +34,11 @@ async function stepChoices(context: ScenarioContext, app: AppSession): Promise<v
   const choices = await readLimitChoices(app);
   await app.browser.execute(() => document.querySelector<HTMLElement>('.bw-popover [role="radio"]')?.focus());
   await press(context.hypervisor, ["down"]);
-  const moved = await readLimitChoices(app);
+  // The guest takes a moment to deliver a real key (T0446's frame still lacked the popover); 2 s is the bound for it.
+  const moved = await waitFor("focus on 1 MB/s", 2_000, async () => {
+    const read = await readLimitChoices(app);
+    return read.find((choice) => choice.isFocused)?.label === "1 MB/s" ? read : undefined;
+  }).catch(() => readLimitChoices(app));
   const shots = await context.evidence.step("step1-popover", app);
   const labels = choices.map((choice) => choice.label);
   const isListed = JSON.stringify(labels) === JSON.stringify(PRESETS);
