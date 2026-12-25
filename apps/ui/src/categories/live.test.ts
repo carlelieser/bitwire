@@ -100,7 +100,7 @@ describe("the live category list", () => {
     expect(live.names().slice(8)).toEqual(["After"]);
   });
 
-  it("applies the first change after the shell reopened its events stream, which counts from 1 again (A-1)", async () => {
+  it("applies the first change after the shell reopened its events stream, which counts from 1 again", async () => {
     const live = open();
     live.send("settings.changed", { seq: 5, settings: settings(["Before"]) });
     // As the shell sends it once the stream is open again (`session/events.rs`).

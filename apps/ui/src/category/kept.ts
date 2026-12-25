@@ -1,5 +1,5 @@
 // What the window says of a job category sorting left out of its category's
-// folder, because that folder's path would be too long (P-40, `folderKept`).
+// folder, because that folder's path would be too long (`folderKept`).
 
 import type { CategoryItem } from "../categories/list";
 import { categoryName } from "./match";
@@ -9,7 +9,6 @@ export function keptAtAdd(category: string, items: readonly CategoryItem[], fold
   return `The ${categoryName(category, items)} category's folder path would be too long, so this saves to ${folder}.`;
 }
 
-/** The detail pane's line under the job's folder. */
 export function keptNote(category: string, items: readonly CategoryItem[]): string {
   return `Saved here: the ${categoryName(category, items)} category's folder path would be too long.`;
 }

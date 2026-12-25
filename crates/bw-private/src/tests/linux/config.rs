@@ -1,5 +1,5 @@
 //! `config.toml` and Bitwire's own folder for it with real POSIX lists
-//! (A-167, #648): a list that lets `nobody` write is refused and left; one
+//! (#648): a list that lets `nobody` write is refused and left; one
 //! that lets `nobody` only read is removed.
 
 use std::fs::{self, Permissions};

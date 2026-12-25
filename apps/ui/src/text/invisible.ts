@@ -1,12 +1,8 @@
 // The one rule for invisible characters (ARCHITECTURE §12.3), as the engine
-// applies it (crates/bw-core/src/text/invisible.rs): every character of
-// general category Cc, Cf, Zl, or Zp is removed, except a zero-width
-// non-joiner where RFC 5892 Appendix A.1 allows it, a zero-width joiner
-// after a virama (A.2) or inside an emoji ZWJ sequence (UAX #29 GB11), and
-// the tags of a flag tag sequence (UTS #51 ED-14a on U+1F3F4, alone or followed by U+FE0F) shaped as a
-// subdivision id. Lone surrogates, which no engine text holds, are removed
-// too. Every table is the engine's, from api/text-rule.json, so both sides
-// read one Unicode version. Both run the `invisible` cases of
+// applies it (crates/bw-core/src/text/invisible.rs): Cc, Cf, Zl and Zp
+// characters go, except joiners where RFC 5892 A.1/A.2, UAX #29 GB11 and
+// UTS #51 ED-14a allow them. Tables come from api/text-rule.json so both sides
+// read one Unicode version; both run the `invisible` cases of
 // api/plugin-ui-cases.json.
 
 import tables from "../../../../api/text-rule.json";
@@ -132,7 +128,6 @@ export function isKept(points: readonly string[], index: number): boolean {
   return (isTag(code) || code === CANCEL_TAG) && isFlagTag(points, index);
 }
 
-/** `text` without the characters the rule removes. */
 export function keep(text: string): string {
   const points = [...text];
   return points.filter((_point, index) => isKept(points, index)).join("");

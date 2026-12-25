@@ -28,7 +28,6 @@ export interface LiveCategories {
   failure?: string | undefined;
 }
 
-/** The settings the list is made of. */
 export type CategorySettingsView = Pick<SettingsView, "categories.builtin" | "categories.user" | "storage.sort_by_category" | "storage.default_dir">;
 
 /** The built-in categories as F-3.3's table words them; what shows before the settings are read. */
@@ -45,7 +44,6 @@ export function itemsOf(builtin: readonly CategorySetting[], user: readonly Cate
   return [...builtin.map(itemOf(true)), ...user.map(itemOf(false))];
 }
 
-/** The categories the settings hold, and how downloads are sorted into folders. */
 export function categoriesOf(settings: CategorySettingsView): LiveCategories {
   return {
     items: itemsOf(settings["categories.builtin"], settings["categories.user"]),

@@ -1,6 +1,6 @@
 // The window a webview label names, with the engine's plugins in each window
 // that shows them: the main window, the add window and Settings all read the
-// plugin list through the one gateway (A-103), so a reconnect reads it again
+// plugin list through the one gateway, so a reconnect reads it again
 // in every one (#441).
 
 import type { JSX } from "solid-js";

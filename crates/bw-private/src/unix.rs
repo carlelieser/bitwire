@@ -1,8 +1,6 @@
 //! Unix: the mode is given to the call that makes the thing, so the umask
 //! can only take bits away and nothing is ever open to others; a folder is
-//! then set to its full mode, which the umask may have narrowed, and read
-//! back. A folder that was already there is repaired by dropping the bits
-//! it gives others, and of any extended access list it has. Accounts and
+//! then set to its full mode, which the umask may have narrowed. Accounts and
 //! groups are read with `getpwuid_r` and `getgrgid_r`, through nix.
 
 use std::fs::{self, DirBuilder, File, Permissions};
@@ -18,8 +16,7 @@ use crate::{
     is_safe_above, is_trusted_owner, lets_others_write_own, reported,
 };
 
-/// The mode of a folder made above the data folder, whatever the umask:
-/// others may go through it, and only the user may change it.
+/// Others may go through a folder above the data folder; only the user may change it.
 const ABOVE: u32 = 0o755;
 
 pub(crate) struct Native;
@@ -84,8 +81,8 @@ impl Maker for Native {
         }
     }
 
-    /// A folder above is never changed: one whose access list lets anyone
-    /// but the user or root change it is unsafe, as one whose mode does.
+    /// An access list that lets anyone but the user or root change the
+    /// folder is unsafe, as a mode that does.
     fn is_safe_from(&self, path: &Path) -> io::Result<bool> {
         let user = effective_uid();
         for folder in path.ancestors() {
@@ -133,11 +130,8 @@ impl Accounts for Native {
     }
 }
 
-/// The data folder at `path`, or a thing Bitwire keeps in it, owner-only
-/// at `mode`, with `accounts` telling the user's private group. An
-/// extended access list makes it open to others, to be repaired; whether
-/// others may write in it is told by the mode's own entries
-/// ([`lets_others_write_own`]).
+/// An extended access list makes it open to others, to be repaired; whether
+/// others may write in it is told by the mode alone ([`lets_others_write_own`]).
 pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> io::Result<Found> {
     let metadata = fs::metadata(path)?;
     let folder = base_folder(path, &metadata)?;
@@ -148,8 +142,7 @@ pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> i
     })
 }
 
-/// The folder at `path`, as `metadata` reads it, with its group bits as the
-/// group's own entry gives them, not the mask a list shows there.
+/// Group bits come from the group's own entry, not the mask a list shows.
 pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
     Ok(UnixFolder {
         mode: reported::mode(path, acl_native::base_mode(path, metadata.mode())?),
@@ -157,8 +150,6 @@ pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<Un
     })
 }
 
-/// The folder at `path`, as `metadata` reads it, and whether it has an
-/// extended access list, read by its path.
 pub(crate) fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
     Ok(UnixFolder {
         uid: reported::uid(path, metadata.uid()),
@@ -168,7 +159,6 @@ pub(crate) fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<Un
     })
 }
 
-/// A Unix owner is always there: a uid.
 pub(crate) fn owner(uid: u32) -> Owner {
     if uid == effective_uid() {
         Owner::User
@@ -190,9 +180,8 @@ mod tests {
     use super::{Native, effective_uid};
     use crate::{Accounts, Maker, Owner, ROOT, is_owner_only_mode};
 
-    /// A link root made, there on every machine these tests run on. On
-    /// macOS what it names is root's too, so the start refuses it even with
-    /// the link unread: this reads the link itself.
+    /// A link root made, present on every machine these tests run on. On
+    /// macOS what it names is root's too, so the test reads the link itself.
     const ROOTS_LINK: &str = if cfg!(target_os = "macos") {
         "/tmp"
     } else {
@@ -212,8 +201,8 @@ mod tests {
         assert_eq!(owner, Some(expected));
     }
 
-    /// The umask can only take bits from the mode a folder is made with, so
-    /// under the usual `022` one made with more than its mode would show it.
+    /// The umask only takes bits away, so under `022` a folder made with more
+    /// than its mode would show it.
     #[test]
     fn a_folder_is_made_with_no_more_than_its_mode() {
         let dir = tempfile::tempdir().expect("temp dir");

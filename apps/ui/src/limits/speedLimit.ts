@@ -2,10 +2,9 @@
 // limit in effect follows `engine.limits`, the presets come from
 // `limits.presets`, and a change is `engine.setLimits` (FEATURES F-2.4).
 //
-// `engine.limits` is the source of the limit because the engine sends it on
-// every change of the limit in effect, whoever or whatever made it, as bytes
-// with no text to parse. `settings.get` gives the first value, before the
-// first event, and after a reconnect.
+// `engine.limits` is the source because the engine sends it on every change,
+// whoever made it, as bytes. `settings.get` gives the first value and the one
+// after a reconnect.
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
@@ -49,7 +48,6 @@ export function speedLimitOf(view: Accessor<SettingsView | undefined>, reported:
   };
 }
 
-/** Follows the engine's limits while connected. */
 export function createSpeedLimit(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>): SpeedLimit {
   const [reported, setReported] = createSignal<number | null>();
   const receive = (notification: EngineNotification) => {

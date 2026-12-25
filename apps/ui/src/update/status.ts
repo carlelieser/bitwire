@@ -39,7 +39,6 @@ function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): W
   return sentence("update-downloading-share", { version, done: Math.min(100, Math.floor((status.received * 100) / total)) / 100 });
 }
 
-/** Whether **Check now** would start anything. */
 export function canCheck(status: UpdateStatus): boolean {
   return status.kind === "idle" || status.kind === "upToDate" || status.kind === "failed";
 }

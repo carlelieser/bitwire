@@ -5,7 +5,6 @@
 
 use crate::{Refusal, Verdict};
 
-/// What the engine's start makes of the data folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accepted {
     /// This start made it, and it read back owner-only.
@@ -19,11 +18,9 @@ pub enum Accepted {
     ToRepair,
 }
 
-/// What the engine's start makes of the data folder, by the verdict on it
-/// and whether this start made it (`is_new`): another user's is refused;
-/// one others could write in is refused, as what it holds may be theirs;
-/// one made that reads back open, or one with no owner, is on a volume that
-/// keeps nothing.
+/// Another user's folder is refused, and so is one others could write in
+/// (what it holds may be theirs). One just made that reads back open, or one
+/// with no owner, is on a volume that keeps nothing.
 pub fn accept(verdict: Verdict, is_new: bool) -> Result<Accepted, Refusal> {
     match (verdict, is_new) {
         (Verdict::Refuse, _) => Err(Refusal::ForeignOwner),

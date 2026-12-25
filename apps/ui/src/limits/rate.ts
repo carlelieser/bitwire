@@ -52,7 +52,6 @@ export function parseTypedRate(amount: string, unit: "KB" | "MB"): number | null
   return parseRate(AMOUNT.test(typed) ? `${typed}${unit}` : typed);
 }
 
-/** Whether the text is a number alone, with no unit of its own. */
 export function isBareAmount(text: string): boolean {
   return AMOUNT.test(text.trim());
 }

@@ -24,7 +24,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* The window's content, kept while Start failed covers it (P-159). */
+/* The window's content, kept while Start failed covers it. */
 .app-kept {
   display: contents;
 }

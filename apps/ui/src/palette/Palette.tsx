@@ -37,7 +37,6 @@ function countText(items: readonly Item[]): string {
   return items.every((item) => item.isFallback || item.isDisabled) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
 }
 
-/** Type a command or search downloads (FEATURES §5 "Command palette"). */
 export function Palette(props: PaletteProps) {
   return (
     <CommandSurface label="Command palette" isOpen={props.isOpen} onClose={props.onClose}>

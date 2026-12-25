@@ -1,7 +1,7 @@
 //! A settings file root owns, read by another user (#591). Only root can
-//! make one, so these run with `--ignored` as root, on QA's guest, and read
-//! the file as `nobody` once it is made; without root, bw-engine's
-//! `settings_file` tests hold the rule through the reported owner.
+//! make one, so these run with `--ignored` as root and read the file as
+//! `nobody` once it is made; without root, bw-engine's `settings_file` tests
+//! hold the rule through the reported owner.
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, chown};

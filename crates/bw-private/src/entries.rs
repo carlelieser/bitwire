@@ -7,8 +7,8 @@
 pub struct UserSid(String);
 
 impl UserSid {
-    /// `None` unless `text` is a SID's string form: `S-` and numbers
-    /// joined by `-`, so it can stand in an access list's text as is.
+    /// Only `S-` and numbers joined by `-`, so it can stand in an access
+    /// list's text as is.
     pub fn parse(text: &str) -> Option<Self> {
         let numbers = text.strip_prefix("S-")?;
         let is_numbers = numbers
@@ -22,12 +22,10 @@ impl UserSid {
     }
 }
 
-/// Who an entry gives access to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trustee {
     User(UserSid),
-    /// The operating system itself (`S-1-5-18`), which backs up and indexes
-    /// the user's files.
+    /// `S-1-5-18`, which backs up and indexes the user's files.
     System,
 }
 
@@ -46,15 +44,13 @@ pub struct Entry {
 /// list takes no entry from the folder above.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerOnly {
-    /// Who a folder or file is made owned by: the user, even when Bitwire
-    /// runs elevated, whose objects the system would otherwise give to
-    /// Administrators. A pipe keeps the system's owner (#288).
+    /// The user, even when Bitwire runs elevated (the system would otherwise
+    /// give the object to Administrators). A pipe keeps the system's owner (#288).
     pub owner: UserSid,
     pub is_protected: bool,
     pub entries: [Entry; 2],
 }
 
-/// What is being made owner-only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Object {
     /// Its entries pass to what is later made in it.
@@ -63,7 +59,6 @@ pub enum Object {
     Pipe,
 }
 
-/// The access list an owner-only thing of `user` is made with.
 pub fn owner_only_entries(user: &UserSid) -> OwnerOnly {
     OwnerOnly {
         owner: user.clone(),

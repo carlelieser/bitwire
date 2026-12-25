@@ -1,13 +1,10 @@
-//! Owner-only folders, files and pipes, the Platform layer (ARCHITECTURE
-//! §3): private to the user Bitwire runs as from the moment they exist.
-//! On Unix a folder is made with mode `0700` and a file with `0600`; on
-//! Windows each is made with a protected access list giving the user and
-//! SYSTEM full access ([`owner_only_entries`]). Nothing this crate makes is
-//! made private afterwards; a Unix folder is only given back afterwards
-//! what the umask took from its owner. A folder that was already there is
-//! repaired when it is the user's and refused when it is another user's;
-//! nothing is ever loosened; and what is made or repaired is read back and
-//! refused when the system did not keep it private.
+//! Owner-only folders, files and pipes (ARCHITECTURE §3), private to the user
+//! Bitwire runs as from the moment they exist. On Unix a folder is made with mode `0700` and
+//! a file with `0600`; on Windows with a protected access list giving the
+//! user and SYSTEM full access ([`owner_only_entries`]). A folder that was
+//! already there is repaired when it is the user's and refused when it is
+//! another user's; what is made or repaired is read back and refused when
+//! the system did not keep it private.
 
 #[cfg(unix)]
 mod above;
@@ -82,9 +79,8 @@ pub enum Folder {
     Repaired,
 }
 
-/// The folder [`ensure_dir_private`] checked: what it found and did, and
-/// its path with every link resolved, the one to use from then on, so a
-/// link re-pointed after the check is not followed.
+/// `path` has every link resolved: use it from then on, so a link
+/// re-pointed after the check is not followed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ensured {
     pub folder: Folder,
@@ -99,10 +95,9 @@ pub enum Refusal {
     /// It, or the link its path ends in, belongs to another user: never
     /// used, never changed.
     ForeignOwner,
-    /// The link `link`, on the way to it and above it, belongs to another
-    /// user, who could re-point it (P-134). `depth` counts the parts of the
-    /// folder's absolute path, as given and before any link is resolved,
-    /// from the folder up to the link: `link` is its `depth`th ancestor.
+    /// The link above it belongs to another user, who could re-point it.
+    /// `link` is the folder's `depth`th ancestor, counted on its absolute
+    /// path before links are resolved.
     ForeignLinkAbove { link: PathBuf, depth: usize },
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
@@ -116,34 +111,27 @@ pub enum Refusal {
 }
 
 /// Makes the folder `path` owner-only, or checks the one already there.
-/// Another user's is refused; the user's that others could write in is
-/// refused, as what it holds may be theirs; the user's that others could
-/// only read is made owner-only; and one that reads back open to others
-/// once made or repaired is refused, and left where it is. A path with a
-/// link of another user's on it is refused (above the folder, a link is
-/// another's unless the user's or the system's); any other link is resolved
-/// once, and the folder it names is the one checked and returned. On Unix
-/// every folder above it must be the user's or root's and closed to
-/// others' writes, unless sticky, so nobody else can replace it later; the
-/// folders already above are checked before anything is made, so nothing
-/// is made under one others could change. A folder missing above it is
-/// made `0755` and the folder itself `0700`, whatever the umask, and each
-/// is read back: one that reads back open is refused as on a volume that
-/// keeps nothing ([`Refusal::NotKept`]). A group that may write counts as
-/// others unless it is the user's own private group ([`is_private_group`]);
-/// on the folder itself a list never makes it others', as it is removed
-/// ([`lets_others_write_own`]), and any repair goes to `0700` with no list.
-/// On Windows the folders above are not checked, and those missing are
-/// made as the system makes folders. Only the engine calls this: it is the
-/// one that makes the data folder.
+/// Another user's is refused, as is the user's if others could write in it
+/// (what it holds may be theirs); the user's if others could only read it is
+/// made owner-only. One that reads back open once made or repaired is
+/// refused. Links are resolved once and the folder they name is returned;
+/// another user's link on the path is refused.
+///
+/// On Unix every folder above must be the user's or root's and closed to
+/// others' writes unless sticky, and is checked before anything is made. A
+/// missing folder above is made `0755`, the folder itself `0700`, whatever
+/// the umask. A writable group counts as others unless it is the user's own
+/// private group ([`is_private_group`]); on the folder itself an access list
+/// is removed rather than counted ([`lets_others_write_own`]). On Windows
+/// the folders above are not checked.
 pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
 
-/// Makes the file `path` owner-only and opens it for writing. A file
-/// already there is refused (`AlreadyExists`) and left as it is: its access
-/// is not this crate's to vouch for. One that reads back open to others, or
-/// another's, or cannot be read back, is removed and refused.
+/// Makes the file `path` owner-only and opens it for writing. An existing
+/// file is refused (`AlreadyExists`) and left alone: its access is not this
+/// crate's to vouch for. One that reads back open, another's, or unreadable
+/// is removed and refused.
 pub fn create_file_private(path: &Path) -> io::Result<File> {
     create_file_with(&Native, path)
 }
@@ -162,8 +150,7 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
     Ok(Ensured { folder, path })
 }
 
-/// An extended access list that cannot be removed is refused as one its
-/// volume does not let go of ([`Refusal::NotKept`], A-167).
+/// An extended access list that cannot be removed is [`Refusal::NotKept`].
 fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<Folder, Refusal> {
     maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     maker.repair(path, protection).map_err(Refusal::NotPrivate)?;
@@ -183,13 +170,12 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
         .take_while(|above| !above.as_os_str().is_empty() && !above.exists())
         .collect();
     for above in missing.into_iter().rev() {
-        // One made meanwhile, not by this call, is checked with the rest
-        // once the folder is made.
+        // Made meanwhile by someone else: checked with the rest later.
         let is_kept = maker
             .make_above(above)
             .or_else(|error| is_made(Err(error), above).map(|_| true));
         if !is_kept.map_err(Refusal::NotMade)? {
-            // Made, and read back open: its volume keeps no modes.
+            // Its volume keeps no modes.
             return Err(Refusal::NotKept);
         }
         is_still_own(maker, above)?;
@@ -199,14 +185,13 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
     }
     is_still_own(maker, path)?;
     maker.set_made(path, protection).map_err(Refusal::NotMade)?;
-    // What it took from the folder above.
+    // It may have inherited a list from the folder above.
     maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     Ok(true)
 }
 
-/// Refused as another user's unless the folder just made at `path` is
-/// still a folder of the user's, no link swapped in for it, and the folder
-/// above it still passes; checked before anything is written (A-160 Q5).
+/// Guards against a link swapped in for the folder just made, or the folder
+/// above changing, before anything is written.
 fn is_still_own(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     if !maker.is_own_made(path).map_err(Refusal::NotPrivate)? {
         return Err(Refusal::ForeignOwner);
@@ -217,7 +202,6 @@ fn is_still_own(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     }
 }
 
-/// Whether a call made the folder at `path`; false when one was there.
 fn is_made(made: io::Result<()>, path: &Path) -> io::Result<bool> {
     match made {
         Ok(()) => Ok(true),

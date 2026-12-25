@@ -1,5 +1,5 @@
 // A folder field's picker: a chosen folder goes in, and one whose path isn't
-// valid text is said under the field, which keeps its folder (#617, P-146).
+// valid text is said under the field, which keeps its folder (#617).
 
 import { createSignal } from "solid-js";
 

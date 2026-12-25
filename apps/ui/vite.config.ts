@@ -13,7 +13,6 @@ import { CATALOGUE_MODULE, catalogueModule, filesWithTestLocales } from "./src/i
 const TOKENS = "virtual:bitwire-tokens.css";
 const ENGLISH = fileURLToPath(new URL("../../locales/en-US/", import.meta.url));
 
-/** Serves the design tokens as a stylesheet generated at build time. */
 function tokens(): Plugin {
   return {
     name: "bitwire-tokens",

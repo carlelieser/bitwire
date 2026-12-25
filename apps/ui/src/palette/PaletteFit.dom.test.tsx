@@ -90,7 +90,7 @@ const headingsAbove = (list: HTMLElement, count: number) => [...list.children].s
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.restoreAllMocks());
 
-describe("the palette's list height (P-76)", () => {
+describe("the palette's list height", () => {
   it("holds 8 whole result rows with the headings above them extra", async () => {
     const list = await openPalette(2_000);
 

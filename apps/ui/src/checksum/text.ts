@@ -41,7 +41,6 @@ function split(text: string): { name: string; algorithm: string; hex: string } |
   return isAlgorithmName(name) ? { name, algorithm: normalizeAlgorithm(name), hex: trimEdge(text.slice(colon + 1)) } : undefined;
 }
 
-/** A checksum text the engine accepts. */
 export interface ParsedChecksum {
   /** Lowercase, as the engine names it; see `normalizeAlgorithm`. */
   algorithm: string;

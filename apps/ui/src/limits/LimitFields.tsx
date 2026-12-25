@@ -7,7 +7,6 @@ import "./limits.css";
 
 const MESSAGE_ID = "limit-message";
 
-/** The amount and unit of a speed limit, with what is wrong with them. */
 export function LimitFields(props: { form: LimitForm; idPrefix: string; label: string; isAutofocus?: boolean; children?: JSX.Element }) {
   let input: HTMLInputElement | undefined;
   onMount(() => {

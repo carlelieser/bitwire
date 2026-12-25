@@ -3,7 +3,6 @@
 // window has a job list, as when it starts Bitwire, is shown once it has one.
 
 interface Source {
-  /** The shell tells that jobs wait. */
   listen(listener: () => void): () => void;
   /** The jobs waiting; none wait afterwards. */
   take(): Promise<string[]>;

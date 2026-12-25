@@ -21,9 +21,8 @@ pub fn current_user_sid() -> io::Result<UserSid> {
     user_of(unsafe { GetCurrentProcess() })
 }
 
-/// The user the process `id` runs as, such as the server of a pipe a
-/// client opened (A-167). Another user's process, or its token, may not be
-/// opened at all: that is `PermissionDenied`.
+/// For example the server of a pipe a client opened. Another user's process
+/// or token may not be openable: that is `PermissionDenied`.
 pub fn process_user_sid(id: u32) -> io::Result<UserSid> {
     // SAFETY: a plain call; the handle it returns is owned below.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };
@@ -91,8 +90,6 @@ fn token_user(token: &OwnedHandle) -> io::Result<Vec<u64>> {
     }
 }
 
-/// The text form of a valid SID, such as the process's user or a folder's
-/// owner.
 pub(super) fn sid_text(sid: PSID) -> io::Result<UserSid> {
     debug_assert!(!sid.is_null(), "a NULL SID");
     let mut text: PWSTR = null_mut();

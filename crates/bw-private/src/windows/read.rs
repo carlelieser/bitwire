@@ -1,5 +1,5 @@
 //! Reading an owner and an access list back from the system, and setting
-//! the owner-only list on a folder that was already there.
+//! the owner-only list on an existing folder.
 #![allow(unsafe_code, reason = "security descriptors have no safe wrapper")]
 
 use std::fs::File;
@@ -27,7 +27,6 @@ use super::sid::sid_text;
 use super::{Local, wide_text};
 use crate::UserSid;
 
-/// The access list of `descriptor` in SDDL, as the system writes it.
 pub(super) fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> io::Result<String> {
     let mut text: PWSTR = null_mut();
     // SAFETY: the descriptor is valid while the caller holds it; the system
@@ -50,8 +49,7 @@ pub(super) fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> io::Result<String> 
     Ok(unsafe { wide_text(text) })
 }
 
-/// The owner and the access list of the folder at `path`, a NUL-terminated
-/// verbatim path with no link in it; no owner when the descriptor has none.
+/// `path` is NUL-terminated and verbatim, with no link in it.
 pub(super) fn folder(path: &[u16]) -> io::Result<(Option<UserSid>, String)> {
     let mut owner: PSID = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
@@ -75,7 +73,6 @@ pub(super) fn folder(path: &[u16]) -> io::Result<(Option<UserSid>, String)> {
     Ok((owner_text(owner)?, dacl_text(descriptor)?))
 }
 
-/// The owner and the access list of the open file.
 pub(super) fn file(file: &File) -> io::Result<(Option<UserSid>, String)> {
     // The handle is open while `file` is borrowed, and opened with
     // GENERIC_WRITE, which holds READ_CONTROL.
@@ -85,8 +82,7 @@ pub(super) fn file(file: &File) -> io::Result<(Option<UserSid>, String)> {
     )
 }
 
-/// The owner of the link at `path` itself, not of what it names: the link
-/// is opened as a reparse point, for READ_CONTROL only.
+/// The owner of the link itself, not of what it names.
 pub(super) fn link_owner(path: &[u16]) -> io::Result<Option<UserSid>> {
     let flags = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
     let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
@@ -111,8 +107,7 @@ pub(super) fn link_owner(path: &[u16]) -> io::Result<Option<UserSid>> {
     Ok(handle_security(link.as_raw_handle(), OWNER_SECURITY_INFORMATION)?.0)
 }
 
-/// The owner, and the access list when `information` asks for it, of the
-/// open `handle`, which must hold READ_CONTROL.
+/// `handle` must hold READ_CONTROL.
 fn handle_security(handle: HANDLE, information: u32) -> io::Result<(Option<UserSid>, String)> {
     let mut owner: PSID = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
@@ -141,8 +136,7 @@ fn handle_security(handle: HANDLE, information: u32) -> io::Result<(Option<UserS
     Ok((owner_text(owner)?, list))
 }
 
-/// A descriptor may have no owner, as on FAT32 or exFAT: then none, never a
-/// NULL handed on as a SID.
+/// A descriptor may have no owner, as on FAT32 or exFAT.
 fn owner_text(owner: PSID) -> io::Result<Option<UserSid>> {
     if owner.is_null() {
         return Ok(None);
@@ -150,8 +144,7 @@ fn owner_text(owner: PSID) -> io::Result<Option<UserSid>> {
     sid_text(owner).map(Some)
 }
 
-/// Gives the folder at `path` the protected access list of `descriptor`,
-/// keeping its owner.
+/// Keeps the folder's owner.
 pub(super) fn set_folder(path: &[u16], descriptor: PSECURITY_DESCRIPTOR) -> io::Result<()> {
     let mut is_present = 0;
     let mut is_defaulted = 0;

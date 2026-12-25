@@ -1,7 +1,6 @@
 //! Windows: a security descriptor built from [`owner_only_entries`] is
-//! given to `CreateDirectoryW` or `CreateFileW`, so the thing has its
-//! access list from the moment it exists; a folder that was already there
-//! is given the same list; each is read back. No rule lives here.
+//! given to `CreateDirectoryW` or `CreateFileW`, so the thing is private from
+//! the moment it exists. No rule lives here.
 #![allow(
     unsafe_code,
     reason = "security descriptors, and making things with them, have no safe wrapper"
@@ -37,21 +36,17 @@ use crate::{
     owner_only_entries, trusted_sids, verbatim,
 };
 
-/// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
-/// last argument, or tokio's `create_with_security_attributes_raw`.
+/// For `CreateNamedPipeW`'s last argument, or tokio's `create_with_security_attributes_raw`.
 pub fn pipe_security() -> io::Result<SecurityAttributes> {
     SecurityAttributes::owner_only(Object::Pipe)
 }
 
-/// An owner-only security descriptor, and the `SECURITY_ATTRIBUTES` that
-/// point at it for the call that makes a thing. The handle made is not
-/// inherited by child processes.
+/// The handle made is not inherited by child processes.
 pub struct SecurityAttributes {
     attributes: SECURITY_ATTRIBUTES,
     descriptor: Local,
     user: UserSid,
-    /// The descriptor's access list as the system writes it, to compare
-    /// what is read back with.
+    /// As the system writes it, to compare what is read back with.
     expected: String,
 }
 
@@ -73,7 +68,6 @@ impl SecurityAttributes {
         })
     }
 
-    /// Whose a thing owned by `owner` is.
     fn owner(&self, owner: Option<&UserSid>) -> Owner {
         match owner {
             Some(sid) if *sid == self.user => Owner::User,
@@ -82,7 +76,7 @@ impl SecurityAttributes {
         }
     }
 
-    /// The `SECURITY_ATTRIBUTES`, valid while `self` lives.
+    /// Valid while `self` lives.
     pub fn as_mut_ptr(&mut self) -> *mut c_void {
         (&raw mut self.attributes).cast()
     }
@@ -110,13 +104,13 @@ impl Maker for Native {
         }
     }
 
-    /// The access list given as it was made is not narrowed.
+    /// Nothing to narrow: the list was given as it was made.
     fn set_made(&self, _: &Path, _: &SecurityAttributes) -> io::Result<()> {
         Ok(())
     }
 
-    /// As the system makes folders: with the access it inherits, which is
-    /// not read back, as the folders above are not checked here.
+    /// Inherits its access and is not read back: the folders above are not
+    /// checked on Windows.
     fn make_above(&self, path: &Path) -> io::Result<bool> {
         std::fs::create_dir(path).map(|()| true)
     }
@@ -154,7 +148,6 @@ impl Maker for Native {
         })
     }
 
-    /// No reparse point (std calls one a link), and owned by the user.
     fn is_own_made(&self, path: &Path) -> io::Result<bool> {
         if !std::fs::symlink_metadata(path)?.is_dir() {
             return Ok(false);
@@ -205,7 +198,7 @@ impl Maker for Native {
         read::set_folder(&verbatim_wide(path)?, protection.descriptor.0)
     }
 
-    /// The repair gives the whole access list: nothing is kept beside it.
+    /// The repair replaces the whole access list, so nothing is left to strip.
     fn strip_extended(&self, _: &Path) -> io::Result<()> {
         Ok(())
     }
@@ -250,8 +243,6 @@ fn descriptor(sddl: &str) -> io::Result<Local> {
     }
 }
 
-/// `path` made absolute by the system's own rule, then prefixed for long
-/// paths, as NUL-terminated UTF-16.
 fn verbatim_wide(path: &Path) -> io::Result<Vec<u16>> {
     let absolute = std::path::absolute(path)?;
     let text = absolute

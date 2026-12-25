@@ -1,12 +1,7 @@
 // The name the engine saves a file under, which its category follows
-// (crates/bw-core/src/filename.rs `sanitize`): without the characters the
-// rule for invisible characters removes (`keep`, on the name as given), the
-// last path component, in NFC, without leading whitespace or trailing dots
-// and whitespace, in at most 255 bytes, the rule run again until nothing
-// changes, at most 8 times, past which the name is `download`; `download`
-// when nothing is left. The engine also prefixes a Windows device name with
-// `_` and turns the `~` of a name shaped like a Windows short name into `_`,
-// which change no extension, so they are left out.
+// (crates/bw-core/src/filename.rs `sanitize`), re-run until stable. The
+// engine's Windows device-name and short-name rewrites change no extension,
+// so they are left out.
 
 import { keep } from "../text/invisible";
 

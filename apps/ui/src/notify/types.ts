@@ -17,9 +17,7 @@ export type NotificationPermission = "granted" | "denied" | "unknown" | "unrepor
  */
 export type ClipboardAccess = "allowed" | "blocked" | "focused-only";
 
-/** A link the clipboard monitor offers. */
 export interface CopiedLink {
-  /** The address as copied. */
   url: string;
   filename: string;
   host: string;

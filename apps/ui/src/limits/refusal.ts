@@ -25,7 +25,6 @@ export function limitProblem(field: ErrorField, rule: LimitRule): string {
   }
 }
 
-/** Whether `rule` is a speed limit's, not another setting's. */
 function isLimitRule(rule: RefusedRule): rule is LimitRule {
   return rule.name === "outOfRange" || rule.name === "tooManyPresets" || rule.name === "notARate";
 }

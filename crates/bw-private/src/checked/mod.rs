@@ -1,12 +1,9 @@
-//! A data folder this process checked itself before it writes there
-//! (ARCHITECTURE §9.1, A-160 #489): it passes the engine's start's walk
-//! with nothing made or repaired, and is then held by a handle, and every
-//! file and folder in it is reached through that handle with no link at a
-//! name followed. On Unix the handle is opened `O_DIRECTORY | O_NOFOLLOW`,
-//! files are made `O_CREAT | O_EXCL | O_NOFOLLOW`, renamed with
-//! `renameat`, and removed with `unlinkat` only when `lstat` shows the
-//! user's own regular file. On Windows each name is opened by its path with
-//! `FILE_FLAG_OPEN_REPARSE_POINT`, and a reparse point is refused.
+//! A data folder this process checked itself before writing there (ARCHITECTURE §9.1, #489):
+//! it passes the engine's start walk with nothing made or repaired, and
+//! everything in it is reached through the held handle, never following a
+//! link at a name. On Unix that means `O_NOFOLLOW`, `renameat` and
+//! `unlinkat`; on Windows each name is opened with
+//! `FILE_FLAG_OPEN_REPARSE_POINT` and a reparse point is refused.
 
 #[cfg(unix)]
 mod unix;
@@ -32,13 +29,10 @@ pub struct CheckedFolder {
 }
 
 impl CheckedFolder {
-    /// The data folder at `path`, once it passes the check: no link of
-    /// another user's on its path, the user's, nobody else able to write in
-    /// it, and every folder above it as the engine's start requires. One
-    /// that is missing is not made, and one others may only read is not
-    /// repaired: both are the engine's start's to do. Such a folder is only
-    /// read: nothing is made, changed or removed in it until the engine's
-    /// start accepts it as it is ([`Self::can_write`]).
+    /// The data folder at `path`, once it passes the check. A missing folder
+    /// is not made, and one others may only read is not repaired: both are
+    /// the engine's start's to do, and until then it is only read
+    /// ([`Self::can_write`]).
     pub fn open(path: &Path) -> Result<Self, Refusal> {
         let (resolved, accepted) = check_dir_with(&Native, path)?;
         let handle = Handle::open(&resolved).map_err(Refusal::NotPrivate)?;
@@ -48,8 +42,6 @@ impl CheckedFolder {
         })
     }
 
-    /// Whether anything may be made, changed or removed here: the engine's
-    /// start keeps the data folder as it is ([`Accepted::Kept`]).
     pub fn can_write(&self) -> bool {
         self.can_write
     }
@@ -128,9 +120,8 @@ impl CheckedFolder {
         self.handle.remove_dir(one(name)?)
     }
 
-    /// Refused, naming the folder in full (P-73), unless
-    /// [`Self::can_write`]: a client never repairs the data folder, and
-    /// writes nothing in one the engine's start would still repair.
+    /// A client never repairs the data folder, and writes nothing in one the
+    /// engine's start would still repair.
     fn refuse_unless_writable(&self) -> io::Result<()> {
         if self.can_write {
             return Ok(());
@@ -144,7 +135,7 @@ impl CheckedFolder {
         ))
     }
 
-    /// The names of what the folder holds that are text.
+    /// Only names that are valid text.
     pub fn names(&self) -> io::Result<Vec<String>> {
         self.handle.names()
     }
@@ -163,9 +154,7 @@ fn one(name: &str) -> io::Result<&str> {
     Ok(name)
 }
 
-/// The engine's start's walk over a folder that is there, with nothing
-/// made or repaired: the resolved path of a folder that passes, and what
-/// the engine's start makes of it ([`accept`]).
+/// The engine's start walk with nothing made or repaired.
 pub(crate) fn check_dir_with(maker: &impl Maker, path: &Path) -> Result<(PathBuf, Accepted), Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;

@@ -38,7 +38,6 @@ export interface Sources {
   findDownloads: (query: string) => Promise<Item[]>;
   /** The note that stands in the Downloads group's place while the engine is away. */
   downloadsAway?: Item;
-  /** The item that adds a link the person typed. */
   addLink: (url: string) => Item;
   /** The item that sets the limit the person typed, `null` for none; absent while the engine can't be asked. */
   speedLimit: (bytesPerSecond: number | null) => Item | undefined;
