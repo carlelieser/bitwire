@@ -1,14 +1,13 @@
 //! Manual proxy mode without a host or port (ARCHITECTURE §12.4): set by
 //! a layer no write changes, the engine starts and fails closed, every
 //! request carrying the unusable proxy, never the system's and never none;
-//! a write is refused for that rule only when it changes `proxy.mode`,
-//! `proxy.manual.host` or `proxy.manual.port`.
+//! a write that leaves it so is accepted (`proxy_writes` has the rule).
 
 use std::ffi::OsString;
 use std::sync::Arc;
 
 use crate::support::fixed_proxy::{
-    ORIGIN, host_and_port, manual_by_policy, policy_of, proxy_10_0_0_1, refusal, start, stored, used,
+    host_and_port, manual_by_policy, policy_of, proxy_10_0_0_1, refusal, start, stored, used,
 };
 use bw_app::Layers;
 use bw_core::api::settings::SettingsPatch;
@@ -92,24 +91,6 @@ async fn a_host_and_port_patched_under_a_policy_manual_mode_take_effect() {
         .expect("accepted");
 
     assert_eq!(used(&fixture).await, proxy_10_0_0_1());
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_port_alone_is_refused_under_a_policy_manual_mode() {
-    let fixture = start(manual_by_policy(), Arc::default()).await;
-    let port = SettingsPatch {
-        proxy_port: Some(Some(3128)),
-        ..SettingsPatch::default()
-    };
-
-    let reason = refusal(&fixture, port).await;
-
-    assert!(
-        reason.starts_with("proxy.mode is manual without proxy.manual.host"),
-        "{reason}"
-    );
-    assert!(reason.contains(ORIGIN), "{reason}");
-    assert_eq!(fixture.engine.settings().proxy.port, None);
 }
 
 #[tokio::test(start_paused = true)]

@@ -57,22 +57,22 @@ pub(super) fn find(settings: &Settings) -> Option<Conflict> {
 }
 
 impl Resolved {
-    /// Refuses a change of the `changed` keys that leaves manual mode
-    /// without the proxy's host or port, when one of them takes part in
-    /// that; a change of any other key stands, and the proxy fails closed.
-    pub(super) fn check_proxy_change<'a>(
+    /// Refuses a change from `current` to `next` that takes the proxy in
+    /// effect into manual mode without its host or port; a change that
+    /// finds it so already stands, and the proxy fails closed.
+    pub(super) fn check_proxy_change(
         &self,
+        current: &Settings,
         next: &Settings,
         stored: &Map<String, Value>,
-        mut changed: impl Iterator<Item = &'a str>,
     ) -> Result<(), AppError> {
         let Some(conflict) = super::proxy::conflict(next) else {
             return Ok(());
         };
-        if changed.any(super::proxy::takes_part) {
-            return Err(self.conflict_error(&conflict, stored));
+        match super::proxy::conflict(current) {
+            Some(_) => Ok(()),
+            None => Err(self.conflict_error(&conflict, stored)),
         }
-        Ok(())
     }
 
     /// Drops the values of lower layers that disagree with a key the policy
@@ -109,7 +109,8 @@ impl Resolved {
     }
 
     /// The error for `conflict`, naming both keys and where each value
-    /// comes from.
+    /// comes from; one with a proxy field names it, wherever the values
+    /// come from, as only a change is refused for it.
     pub(super) fn conflict_error(&self, conflict: &Conflict, stored: &Map<String, Value>) -> AppError {
         let (first, second) = (conflict.first, conflict.second);
         let reason = conflict.reason;
@@ -120,16 +121,16 @@ impl Resolved {
         }
         let (from_a, from_b) = (describe(&a), describe(&b));
         let message = format!("{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})");
+        if let Some(field) = conflict.field {
+            return AppError::Proxy {
+                field,
+                reason: message,
+            };
+        }
         if a.layer == SettingLayer::File || b.layer == SettingLayer::File {
             return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
         }
-        match conflict.field {
-            Some(field) => AppError::Proxy {
-                field,
-                reason: message,
-            },
-            None => AppError::InvalidInput(message),
-        }
+        AppError::InvalidInput(message)
     }
 
     fn is_fixed(&self, name: &str) -> bool {

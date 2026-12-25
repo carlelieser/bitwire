@@ -183,7 +183,7 @@ impl Engine {
             announcing: Arc::new(Announcing::new(ports.trackers)),
         };
         let core = Arc::new(Core::new(shared, kick));
-        let warnings = started.warnings.into_iter();
+        let warnings = crate::start_warning::lines(started.warnings, &core.shared.settings.get());
         warnings.for_each(|warning| drop(core.warnings.send(warning)));
         run_beside(&core, kicks, default_queue);
         core.kick();

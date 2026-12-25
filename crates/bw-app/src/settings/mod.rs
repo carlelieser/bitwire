@@ -138,8 +138,7 @@ impl LiveSettings {
         let mut next_stored = stored.clone();
         next_stored.extend(changes.clone());
         let next = self.layers.effective(&next_stored)?;
-        let changed = changes.keys().map(String::as_str);
-        self.layers.check_proxy_change(&next, &next_stored, changed)?;
+        self.layers.check_proxy_change(&self.get(), &next, &next_stored)?;
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
@@ -168,8 +167,7 @@ impl LiveSettings {
             next_stored.remove(name);
         }
         let next = self.layers.effective(&next_stored)?;
-        let changed = keys.iter().map(String::as_str);
-        self.layers.check_proxy_change(&next, &next_stored, changed)?;
+        self.layers.check_proxy_change(&self.get(), &next, &next_stored)?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
         self.apply(jobs, (next, self.layers.sources(&next_stored)), writes)
             .await?;
