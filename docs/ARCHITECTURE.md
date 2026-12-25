@@ -294,7 +294,9 @@ and points the setting at it; the keychain call creates only, failing
 when an entry of that name exists, so no key ever replaces another, and a
 keychain that wrongly reports no key costs only a second key. Opening a
 context never makes a key; a row whose key is missing fails alone.
-An engine that never stores a context never reaches the keychain.
+An engine reaches the keychain as it starts, for the proxy password
+alone ([§12.3](#123-security)); a context reaches it only when
+one is stored or opened.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
@@ -1851,6 +1853,7 @@ shown, or sent to a site; a resolver reads only the answers keyed by it.
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
+| `proxy`    | `proxy.setPassword { password }` (1 to 1,024 bytes; refused while `proxy.manual.user` is unset), `proxy.clearPassword {}`; each answers the settings view and sends `settings.changed`, and a store that refuses fails it with `storage` and `data.error.detail` `credentials_unavailable` or `credentials_unreadable` | `admin` | v0.1 |
 | `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`; it removes nothing, but first writes to the store the ageing starts a hold owes, as the pass would, and the wall clock reading it acted on as `history.read`; a second call changes nothing else) | `read` | v0.1 |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
@@ -2014,6 +2017,12 @@ Conventions:
   `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent
   from `settings.get` and `settings.changed` while it has no value, never
   `null`; `settings.patch` unsets one with `null`.
+- `proxy.manual.passwordSaved` is read only: whether the credential store
+  holds the manual proxy's password, never the password itself. It is
+  learnt as the engine starts, false while the store cannot be read, and
+  changes with `proxy.setPassword`, `proxy.clearPassword`, and a change
+  that unsets `proxy.manual.user`; each sends `settings.changed`.
+  `settings.patch` refuses it as `invalid_input`.
 - `settings.get` reports the managed policy when the machine has one, as
   `policy { origin, ignoredKeys[] }`: where it was read from, and each
   entry of any layer the engine left out, as `{ key, layer, reason }` with
@@ -3372,7 +3381,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus the deprecated 6to4 `2002::/16` (RFC 7526), IPv4-compatible `::/96` (RFC 4291) and site-local `fec0::/10` (RFC 3879) blocks, and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own; the session's `ip_filter` is built from its exported ranges across the bridge, and tests read it back from libtorrent through accessors that only the adapter's `test-support` feature compiles, which `xtask check-bridge-symbols` confirms a release build lacks |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records (a row that records none sends them nowhere and is erased when opened), including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
-| Credential leakage                      | As cookies, and sent only after the origin asks (`401`); sent only while the sealed row's origin is the origin of the job's link, and then to that origin (over `http` only with `allowUnencrypted`) or, from an `http` link, to `https` on the same host with both on their scheme's default port, the one hop outside the bound origin they may reach; over `http` only with `allowUnencrypted`; never to a proxy; a link's user name and password leave the stored link; no result, event, log entry, or error holds one |
+| Credential leakage                      | As cookies, and sent only after the origin asks (`401`); sent only while the sealed row's origin is the origin of the job's link, and then to that origin (over `http` only with `allowUnencrypted`) or, from an `http` link, to `https` on the same host with both on their scheme's default port, the one hop outside the bound origin they may reach; over `http` only with `allowUnencrypted`; never to a proxy; a link's user name and password leave the stored link; no result, event, log entry, or error holds one; the manual proxy's password is held by `CredentialPort` alone, written by `proxy.setPassword` and never read back, and no result, event, log entry, error, or database row holds it |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
@@ -3481,9 +3490,17 @@ effect when it is made, a running download's next request included; a
 redirect or a sign-in's re-send is part of its request and finishes
 under the setting the request started with. Connections are pooled per
 setting, so none made under the old one carries a new request after a
-change, and the old pools go once no request holds them. Credentials,
-the system proxy, and PAC are not built yet: `system` goes direct
-(F-2.5).
+change, and the old pools go once no request holds them. The proxy's
+password is saved with `proxy.setPassword`, by `CredentialPort` under
+`proxy.manual`, never in the database, a view, an event, or a log
+line; `settings.get` shows only `proxy.manual.passwordSaved`. Unsetting
+`proxy.manual.user`, by any write, deletes it in the same change, which
+a store that refuses refuses, and a start that finds the user unset
+deletes it too. Through a plain `http` proxy, Basic and Digest will
+cross the network in the clear, since the person chose that proxy;
+nothing refuses it. Answering a `407` with the password and SOCKS5's
+user and password sign-in are not built yet, nor are the system proxy
+and PAC: `system` goes direct (F-2.5).
 
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
@@ -3537,7 +3554,8 @@ is the empty list.
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
-| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here |
+| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here, set with `proxy.setPassword`, and deleted when the user is unset |
+| `proxy.manual.passwordSaved`   | `false`       | Read only: whether the credential store holds the proxy's password ([§9.2](#92-protocol)) |
 | `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 address or range is kept as the IPv4 one); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
