@@ -1,3 +1,4 @@
+import { LOAD_BANNER_SCENARIOS } from "./loadBanners.ts";
 import { ADD_NOTHING_SCENARIOS } from "./addNothing.ts";
 import { ADD_REPEAT_SCENARIOS } from "./addRepeats.ts";
 import { START_FAILED_SCENARIOS } from "./startFailed.ts";
@@ -70,4 +71,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_EDIT_SCENARIOS,
   ...START_FAILED_SCENARIOS,
   ...ADD_NOTHING_SCENARIOS,
+  ...LOAD_BANNER_SCENARIOS,
 ];
