@@ -10,6 +10,8 @@ use super::*;
 use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
+#[cfg(target_os = "linux")]
+mod linux;
 mod made;
 mod refused;
 mod trusted;
