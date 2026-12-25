@@ -19,7 +19,7 @@ describe("the main window after a start given lists with no link", () => {
 
     expect(messages()).toEqual(["one.txt", "two.txt"].map(empty));
     expect(screen.getByText("one.txt").tagName).toBe("BDI");
-    expect(screen.getByText(/ has no links to add\./u)).toBeTruthy();
+    expect(screen.getAllByText(/^has no links to add\./u)).toHaveLength(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
