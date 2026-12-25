@@ -83,15 +83,49 @@ async fn every_form_of_a_network_path_is_refused_by_every_call_that_takes_a_link
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_path_on_a_mapped_network_drive_is_refused() {
-    let drives = FakeDrives::default().with('Z', DriveKind::Remote);
+async fn a_device_or_nt_object_path_reaching_past_a_local_drive_is_refused() {
+    let mut peer = Peer::ready().await;
+    let links = [
+        r"\\.\C:\..\UNC\evil\share\a.torrent",
+        "//./C:/../UNC/evil/share/a.torrent",
+        "//?/C:/../UNC/evil/share/a.torrent",
+        r"\\?\C:\..\UNC\evil\share\a.torrent",
+        r"\??\UNC\server\share\a.torrent",
+        "file://ann@server/share/a.torrent",
+    ];
+
+    for link in links {
+        assert_eq!(refusals(&mut peer, link).await, expected(link), "{link}");
+    }
+}
+
+/// A peer whose drive `Z:` is mapped from another machine and whose `Q:`
+/// the system cannot place.
+async fn peer_with_mapped_drives() -> Peer {
+    let drives = FakeDrives::default()
+        .with('Z', DriveKind::Remote)
+        .with('Q', DriveKind::Unknown);
     let setup = Setup {
         drives: Some(Arc::new(drives)),
         ..Setup::default()
     };
-    let mut peer = Peer::ready_in(MemoryStorage::default(), setup).await;
+    Peer::ready_in(MemoryStorage::default(), setup).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_path_on_a_mapped_network_drive_is_refused() {
+    let mut peer = peer_with_mapped_drives().await;
 
     for link in [r"Z:\a.torrent", "z:/a.torrent", "file:///Z:/a.torrent"] {
+        assert_eq!(refusals(&mut peer, link).await, expected(link), "{link}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_path_on_an_unplaced_drive_or_relative_to_a_mapped_one_is_refused() {
+    let mut peer = peer_with_mapped_drives().await;
+
+    for link in [r"Q:\a.torrent", "q:/a.torrent", "Q:a.torrent", r"Z:share\a.torrent"] {
         assert_eq!(refusals(&mut peer, link).await, expected(link), "{link}");
     }
 }
