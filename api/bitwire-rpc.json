@@ -1713,12 +1713,12 @@
           },
           {
             "const": "revoked_certificate",
-            "description": "The authority that issued the server's certificate withdrew it\n(P-164). No host in `tls.insecure_hosts` overrides this.",
+            "description": "The authority that issued the server's certificate withdrew it. No\nhost in `tls.insecure_hosts` overrides this.",
             "type": "string"
           },
           {
             "const": "revocation_unknown",
-            "description": "The system's verifier could not tell whether the server's\ncertificate was withdrawn, and failed the check (P-164).",
+            "description": "The system's verifier could not tell whether the server's\ncertificate was withdrawn, and failed the check.",
             "type": "string"
           },
           {
