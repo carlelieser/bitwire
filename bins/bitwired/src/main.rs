@@ -29,6 +29,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::api::settings::CONFIG_NOT_PRIVATE_HINT;
 use bw_core::own_path::OwnLine;
 use bw_crash::{Process, Reports, Switch};
 use bw_engine::{Engine, EngineConfig, Listening, OldConfig};
@@ -139,8 +140,9 @@ async fn serve() -> ExitCode {
     if let Some(notice) = engine.data_folder_notice() {
         say(format_args!("{notice}"));
     }
-    if let Some(kind) = engine.config_warning() {
-        say(format_args!("warning: {kind}"));
+    if let Some(warning) = engine.config_warning() {
+        say(format_args!("warning: {}", warning.on_stderr(is_terminal)));
+        say(format_args!("hint: {CONFIG_NOT_PRIVATE_HINT}"));
     }
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));

@@ -4,12 +4,19 @@ use std::io;
 use std::time::Duration;
 
 use bw_core::api::{ClientInfo, ErrorKind};
+use bw_core::exit::Refusal;
 use bw_core::location::Location;
 use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, ClientError, Distrust, location, read_token};
 
 use super::session::{Session, timed_out};
 use crate::failure::Failure;
+
+/// The hint for a data folder or a file in it this client refuses as not
+/// private (P-166): the app's Restart engine, whose start replaces the
+/// files once no engine holds the folder. No command does it yet, and no
+/// hint says to remove a file, which could be one the person needs.
+const RESTART_IN_THE_APP: &str = "open Bitwire and choose Restart engine, then try again.";
 
 /// How long a connection and the hello on it, then each call, may take.
 #[derive(Clone, Copy, Debug)]
@@ -97,7 +104,11 @@ pub(super) fn distrusted(error: &io::Error, at: &Location) -> Option<Failure> {
     Some(match distrust {
         Distrust::Folder { refusal, .. } => {
             let code = refusal.data_folder_status()?;
-            Failure::new(code, refusal.data_folder_sentence(at.data(), distrust.marked().as_ref())?)
+            let failure = Failure::new(code, refusal.data_folder_sentence(at.data(), distrust.marked().as_ref())?);
+            match refusal {
+                Refusal::DataFolderNotPrivate => failure.hint(RESTART_IN_THE_APP),
+                _ => failure,
+            }
         }
         Distrust::EngineNotYours { endpoint } => Failure::unreachable(format!(
             "the program answering at {} belongs to another user of this computer, so bitwire sent it nothing",
@@ -169,6 +180,27 @@ mod tests {
                 ),
                 code: 3,
             }
+        );
+    }
+
+    /// P-166: a file the engine left that this client refuses ends with
+    /// the engine's 81 and the hint to restart the engine from the app;
+    /// no hint to remove a file.
+    #[test]
+    fn a_refused_client_file_hints_at_restart_engine_in_the_app() {
+        let error = io::Error::from(Distrust::Folder {
+            refusal: Refusal::DataFolderNotPrivate,
+            reason: "its rpc.token is refused: it is not a regular file".to_owned(),
+            depth: None,
+            file: Some("rpc.token".to_owned()),
+        });
+
+        let failure = distrusted(&error, &at(Path::new("/home/me/data"))).expect("a distrust");
+
+        assert_eq!(failure.code, 81);
+        assert_eq!(
+            failure.hint.as_deref(),
+            Some("open Bitwire and choose Restart engine, then try again.")
         );
     }
 }

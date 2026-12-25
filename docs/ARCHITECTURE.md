@@ -351,6 +351,15 @@ An engine that never stores a context never reaches the keychain.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
+A call's wait in that queue counts inside its own 10 s deadline, so no
+caller waits longer than 10 s in all, even behind a call still hung on
+the keychain. A queued call whose caller has gone, at its deadline or
+otherwise, does nothing when its turn comes, and a shared fetch does
+nothing once every caller waiting on it has gone, so calls abandoned
+behind a hung one never pile up and never run once the keychain answers
+(#687): a skipped create leaves no entry, which the pending mark's delete
+then finds missing and counts as done, and a skipped delete keeps the
+mark.
 The engine overwrites a context's secrets, its JSON before sealing and after
 opening, and the key when it drops them, but not the copies others make:
 the HTTP client's request buffers, the keychain's, buffers the allocator
@@ -1230,7 +1239,14 @@ clean exit within 1 s of a commit that set it runs the scrub too, within
 the same bounded retries (100/400/1600 ms, at most 2.1 s), and clears
 the mark only when it succeeds. An exit forced by a signal or by the
 system skips it, and the mark stays owed for the next start, which runs
-it.
+it. Once the engine begins to stop, by either exit, no other scrub starts
+or tries again: the scrub soon after a commit and the one at each
+checkpoint interval read the stop under the lock the exit's scrub holds
+for its whole run, so none starts after it. One already under way ends
+the attempt it is in, waits for no further retry and stays owed; the
+exit's scrub then runs its own full retries, which are the last, so a
+clean exit waits out at most that one attempt and its own sequence
+(#676).
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
@@ -1934,8 +1950,18 @@ the file where it is.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
-connects with the `capture` scope.
+on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
+it unlinks the name, a link or a FIFO itself and never what a link points to, and
+then makes a new owner-only file. On stop, after it stops accepting and before it
+releases `engine.lock`, the engine removes both by name in the same way. A file it
+can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
+Only the engine removes either file. A shell whose read of one is refused treats
+it as a leftover only once no process holds `engine.lock`; then Restart engine (or
+an automatic restart) starts the engine, whose start replaces it. While the lock
+is held, the refusal stands (#565).
+
+Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
+the `capture` scope.
 
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
@@ -2502,9 +2528,11 @@ Conventions:
 - `settings.get` and `settings.changed` carry the engine's typed start
   warnings in `startWarnings[]`, each once, absent when there are none:
   what the start left out of the settings, for the client to word
-  ([§12.4](#124-configuration)). The one kind is
+  ([§12.4](#124-configuration)). The kinds are
   `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
-  checked together that disagreed as a whole, none of which is in effect.
+  checked together that disagreed as a whole, none of which is in effect;
+  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
+  though others may read it, as it could not be made private.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -4035,13 +4063,21 @@ deltas rather than full snapshots:
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
   holds that state in `setup_state::SetupState`, unknown at its start (#596).
-  While it is open or unknown the shell keeps, in order, the tray's **Settings…**, the macOS
+  While it is open or unknown the shell keeps the tray's **Settings…**, the macOS
   app menu's **Settings…**, an add dialog that would open in a window of its
   own (the main window hidden, minimized, or gone), and 'show job' and 'show
-  view', and brings the main window forward for each. When the state closes
-  they are carried out in the order they came: Settings opens its window, an
-  add opens as the main window's sheet, and a job or view is told to the
-  main window. A start of the main window's page (a reload or a crash)
+  view', and brings the main window forward for each. Both holds share one
+  queue, with one rule (#596). Requests that only choose a view collapse to
+  the latest (Settings…, a view, a download to show): when a new one
+  arrives, any earlier view-only request still held is dropped. When the
+  hold ends, the page goes straight to where the person last asked, without
+  flashing through each view in between. Requests that carry something are
+  never dropped and stay in order: an add with its text or links keeps its
+  place relative to the others. On release, the held requests run in
+  arrival order with the superseded view requests removed, and the latest
+  view request runs at its own place in that order: Settings opens its
+  window, an add opens as the main window's sheet, and a job or view is
+  told to the main window. A start of the main window's page (a reload or a crash)
   resets the state to unknown and carries out nothing; the window sends
   `open` again if the flow shows again. The state is unknown from launch
   and from each such start, until the page's first `setup_state`: `open:
@@ -4136,9 +4172,14 @@ deltas rather than full snapshots:
     session, its generation, and the calls out on it; a restart or an
     update then tells the windows `connected` again with the same session
     and generation, and is refused with the reason `notStopped`, so a
-    window stays as it was and says the engine still runs. A restart
-    pressed while one is under way does nothing but answer with the
-    session it leaves.
+    window stays as it was and says the engine still runs. A press during
+    a restart depends on whose restart it is (#652). If the restart under
+    way is the person's own, from any window, the press does nothing but
+    answer with the session it leaves. If it is the shell's automatic
+    restart (a window's reconnect that starts the engine), the press
+    resets the count to 0 and joins the restart under way. It starts no
+    second one. A press that waits for the session while such a restart
+    begins joins it the same way.
   - Restart to update with nothing to install (no update kept, a damaged
     one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
@@ -4215,7 +4256,10 @@ deltas rather than full snapshots:
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of its start attempt (0
-  before the first). A first start that fails, or a restart's, is Start
+  before the first). Every start attempt gets its own number, whether or
+  not an engine was spawned: a start that fails before spawning, for no
+  folders, still puts a failure on screen that a window can see and a
+  later failure can replace (#652). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
   after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
   start that fails, or a session that ends by itself (its connection
@@ -4233,12 +4277,14 @@ deltas rather than full snapshots:
   and Start failed after 3 failures in a row), and a single early end after
   the press is not Start failed at once. A press that is skipped or
   refused leaves the count as it was. The shell's own automatic restarts
-  never reset it. When the third failure is a session's end,
+  never reset it, but a **Restart engine** press during one does, and
+  joins it rather than starting a second. When the third failure is a session's end,
   Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:
   "unknown" }` when the shell did not start that engine or it did not exit
-  within 5 s) from the shell's own wait on the process, and
+  within 5 s) from the shell's own wait on the process (on Windows, which
+  has no signals, every end is an exit code, a crash's included), and
   `hasCrashReport`, whether that process saved a crash report in the data
   folder's `crashes`. Otherwise the cause is the failed start's. The
   session's slot stays held until that is told, so no start is tried
@@ -4752,8 +4798,11 @@ a default list, are removed with the repair; one that lets others change the
 file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
-`bitwired` writes the typed warning `config_not_private`, which has no words
-yet. With no file nothing is checked, so **Start with default settings**,
+the engine gives the typed start warning `{ kind: "config_not_private", path,
+reason? }` in `settings.get`'s `startWarnings`: the file's path in full and
+the system's reason, when it gave one (none when what it read back was
+still open). The clients word it (P-139), and `bitwired` writes it with the
+file by its role off a terminal. With no file nothing is checked, so **Start with default settings**,
 which sets the file aside, answers both refusals. The app and the CLI give
 the Product owner's sentence (P-136), naming the file, or for `part: folder`
 its folder, as they asked for it: "Bitwire didn't start because other people

@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineError } from "../../engine/errors";
+import { EngineError, LinkError } from "../../engine/errors";
 import type { ErrorData, SettingsPatchParams } from "../../engine/rpc.gen";
-import { proxyRefusal } from "./refusal";
+import { proxyRefusal as typedRefusal } from "./refusal";
+
+/** The row and the words of the refusal, which the cases below are about. */
+const proxyRefusal = (error: unknown, changes: SettingsPatchParams) => {
+  const { field, text } = typedRefusal(error, changes);
+  return { field, text };
+};
+
+describe("a proxy change's refusal, typed", () => {
+  it("is unknown, with P-122's words and a retry, when the connection closed before the engine answered", () => {
+    const lost = new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" });
+
+    expect(typedRefusal(lost, { "proxy.manual.host": "proxy.example" })).toMatchObject({ field: "host", isUnknown: true, canRetry: true });
+  });
+
+  it("can be retried when the engine is away, and not when the engine judged the value", () => {
+    const judged = new EngineError({ code: 1104, message: "no", data: { kind: "invalid_input", field: "proxy.manual.port" } });
+
+    expect(typedRefusal(new LinkError({ kind: "notConnected" }), { "proxy.mode": "none" })).toMatchObject({ isUnknown: false, canRetry: true });
+    expect(typedRefusal(judged, { "proxy.manual.port": 25 })).toMatchObject({ isUnknown: false, canRetry: false });
+  });
+});
 
 const refusedWith = (data: ErrorData, text = "the engine's own words"): EngineError => new EngineError({ code: 1104, message: text, data });
 const MISSING_PORT_TEXT = "Enter a port from 1 to 65535.";

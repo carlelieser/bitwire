@@ -1,11 +1,12 @@
 import { AlertDialog } from "@kobalte/core/alert-dialog";
 import { batch, createEffect, createSignal, For, on, Show } from "solid-js";
 
-import { unknownOutcome } from "../engine/errors";
+import { isUnknownProblem, type Problem, problemText } from "../engine/errors";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
 import { AttributedTitle } from "./PluginSource";
+import { useCover } from "./cover";
 import { rememberOpener } from "./sheetFocus";
 import { ignoreTypedAhead } from "./typedAhead";
 
@@ -52,7 +53,7 @@ export interface ConfirmDialogProps {
   fallbackFocus?: () => void;
   onClose: () => void;
   /** The ids of the checked options, when confirmed. A held dialog's work answers `undefined` when done, or why it was not. */
-  onConfirm: (checked: ReadonlySet<string>) => void | Promise<string | undefined>;
+  onConfirm: (checked: ReadonlySet<string>) => void | Promise<Problem | undefined>;
 }
 
 /** Which options are checked, starting from their defaults. */
@@ -81,9 +82,9 @@ function Options(props: { checks: readonly ConfirmCheck[]; options: ReturnType<t
 }
 
 /** Why the engine did not do it: a refusal, or, when it may have done it before the connection closed, a warning that says so (P-122). */
-function Refusal(props: { text: string; unknownText: string | undefined }) {
-  const isUnknown = () => props.text === unknownOutcome();
-  return <InlineAlert severity={isUnknown() ? "warning" : "danger"}>{isUnknown() ? (props.unknownText ?? props.text) : props.text}</InlineAlert>;
+function RefusalAlert(props: { problem: Problem; unknownText: string | undefined }) {
+  const isUnknown = () => isUnknownProblem(props.problem);
+  return <InlineAlert severity={isUnknown() ? "warning" : "danger"}>{isUnknown() ? (props.unknownText ?? problemText(props.problem)) : problemText(props.problem)}</InlineAlert>;
 }
 
 /** A modal question; the safe button has the focus, so Enter and Esc both keep things as they are. */
@@ -102,12 +103,12 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const options = createChecked(props.checks ?? []);
   const isMissing = () => props.requires !== undefined && !options.checked().has(props.requires);
   const [isBusy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   ignoreTypedAhead();
   // The refusal is read where the person is: on the safe button, never on the page behind.
   createEffect(on(problem, (text) => text !== undefined && content?.querySelector<HTMLButtonElement>(".bw-confirm-buttons button")?.focus(), { defer: true }));
   const close = () => !isBusy() && props.onClose();
-  const hold = async (work: Promise<string | undefined>) => {
+  const hold = async (work: Promise<Problem | undefined>) => {
     setProblem(undefined);
     setBusy(true);
     const refusal = await work;
@@ -128,8 +129,15 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       void hold(work);
     }
   };
+  const cover = useCover();
+  // Back from Start failed, the question may no longer hold: it closes, unless it holds the engine's unknown outcome, which is read first (P-159).
+  const holdsUnknown = () => {
+    const shown = problem();
+    return shown !== undefined && isUnknownProblem(shown);
+  };
+  createEffect(on(cover.restarts, () => !isBusy() && !holdsUnknown() && props.onClose(), { defer: true }));
   return (
-    <AlertDialog open={true} onOpenChange={(isOpen) => !isOpen && close()} modal>
+    <AlertDialog open={!cover.isOn()} onOpenChange={(isOpen) => !isOpen && close()} modal>
       <AlertDialog.Portal>
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
@@ -137,11 +145,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             <AlertDialog.Title class="bw-confirm-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </AlertDialog.Title>
-            <Show when={props.isProblemAtTop === true && problem()}>{(text) => <Refusal text={text()} unknownText={props.unknownText} />}</Show>
+            <Show when={props.isProblemAtTop === true && problem()}>{(shown) => <RefusalAlert problem={shown()} unknownText={props.unknownText} />}</Show>
             <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
             <Show when={props.warning}>{(text) => <InlineAlert severity="warning">{text()}</InlineAlert>}</Show>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
-            <Show when={props.isProblemAtTop !== true && problem()}>{(text) => <Refusal text={text()} unknownText={props.unknownText} />}</Show>
+            <Show when={props.isProblemAtTop !== true && problem()}>{(shown) => <RefusalAlert problem={shown()} unknownText={props.unknownText} />}</Show>
             <div class="bw-confirm-buttons">
               <Button disabled={isBusy()} onClick={close}>
                 {props.keep}

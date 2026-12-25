@@ -8,6 +8,17 @@ const NOW = 1_800_000_000;
 
 const links = (count: number, from = 0) => Array.from({ length: count }, (_, index) => `https://files.example/${from + index}.bin`);
 
+describe("the fake engine's job.add folder claim", () => {
+  it("refuses a folder with inside-torrent in its path, naming the job whose folder holds it", async () => {
+    const fake = new FakeEngine(SCENARIOS.categories, NOW);
+    const [first] = (await fake.jobList({})).jobs;
+
+    const added = fake.jobAdd({ inputs: links(1), options: { directory: "/Users/preview/inside-torrent/more" } });
+
+    await expect(added).rejects.toMatchObject({ code: 1104, data: { kind: "invalid_input", field: "directory", path: "options.directory", jobId: first?.id } });
+  });
+});
+
 describe("the fake engine's job.add bounds", () => {
   it("answers with every id and the count, and lists the views that fit", async () => {
     const fake = new FakeEngine(SCENARIOS.empty, NOW);

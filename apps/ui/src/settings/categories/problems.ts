@@ -4,7 +4,7 @@
 // never a reason, so the sentence is the window's, from the list and the
 // field alone.
 
-import { engineData, reasonOf } from "../../engine/errors";
+import { engineData, isOutcomeUnknown, reasonOf, unknownOutcome } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { CategorySetting } from "../../engine/rpc.gen";
 import { folderUnusable, folderWords } from "../folderRefusal";
@@ -22,6 +22,8 @@ export interface Problem {
   name?: string;
   leaf?: Leaf;
   text: string;
+  /** The change may have been made before the connection closed (P-122): the text is P-122's, shown as a warning. */
+  isUnknown?: boolean;
 }
 
 /** The lists as the refused change would have left them, for the engine's indexes to read. */
@@ -60,6 +62,9 @@ function isLeaf(name: string | undefined): name is Leaf {
 
 /** The refusal of a change to `change`'s list as the window words it: a lock from its layer, a place from the list and field; one it cannot place keeps the engine's message. */
 export function problemOf(error: unknown, lists: Lists, change: ListKey): Problem {
+  if (isOutcomeUnknown(error)) {
+    return { list: change, text: unknownOutcome(), isUnknown: true };
+  }
   const locked = lockedRefusal(error);
   if (locked !== undefined) {
     return { list: change, text: locked };

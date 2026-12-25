@@ -1,6 +1,8 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { ChevronDown } from "lucide-solid";
-import { For } from "solid-js";
+import { createSignal, For } from "solid-js";
+
+import { closeUnderCover, useCover } from "./cover";
 
 export interface SplitButtonProps {
   label: string;
@@ -15,13 +17,17 @@ export interface SplitButtonProps {
 
 /** A primary action with its alternatives a click away (FEATURES §5 "Add dialog"). */
 export function SplitButton(props: SplitButtonProps) {
+  const cover = useCover();
+  const [isOpen, setOpen] = createSignal(false);
+  let toggle: HTMLButtonElement | undefined;
+  closeUnderCover(isOpen, () => setOpen(false), () => toggle);
   return (
     <div class="bw-split-button">
       <button type="button" class="bw-button" data-variant="primary" aria-disabled={props.disabled === true ? true : undefined} aria-describedby={props.describedBy} onClick={() => !props.disabled && props.onClick()}>
         {props.label}
       </button>
-      <DropdownMenu>
-        <DropdownMenu.Trigger class="bw-button bw-split-toggle" data-variant="primary" disabled={props.disabled} aria-label={`More ways to ${props.label.toLowerCase()}`}>
+      <DropdownMenu open={isOpen() && !cover.isOn()} onOpenChange={setOpen}>
+        <DropdownMenu.Trigger ref={toggle} class="bw-button bw-split-toggle" data-variant="primary" disabled={props.disabled} aria-label={`More ways to ${props.label.toLowerCase()}`}>
           <ChevronDown size={16} stroke-width={1.75} aria-hidden={true} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

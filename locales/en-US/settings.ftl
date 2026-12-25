@@ -14,10 +14,23 @@ settings-run-setup-again = Run setup again
 settings-run-setup-failed = Bitwire couldn't open setup: { $reason }.
 settings-run-setup-restart-first = Restart the engine first, then run setup again.
 
+## Settings → General, while the engine reads a settings file others may read and couldn't make private (P-139).
+
+# $path (path) The settings file, in full. $reason (the engine's reason) Without its closing period: the message ends the sentence.
+settings-config-not-private = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private: { $reason }. Have its permissions set so only your account can read it.
+# $path (path) The settings file, in full. The engine gave no reason.
+settings-config-not-private-no-reason = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private. Have its permissions set so only your account can read it.
+
 ## A change whose connection closed before the engine answered (P-122).
 
 # $setting (label) The row's label.
 settings-unknown-outcome = Bitwire lost its connection to the engine before hearing back, so { $setting } may or may not have been saved. Check it once Bitwire reconnects.
+
+# A change of a setting was replaced by a newer one made elsewhere (P-161). $value (value) What is in force now.
+settings-superseded = This setting was changed elsewhere to { $value } while you were editing. Press Enter to save yours instead.
+
+# The same for a text area, where Enter adds a line (P-161). $key (key) What saves the typed text: ⌘Enter on macOS, Ctrl+Enter elsewhere.
+settings-superseded-area = This setting was changed elsewhere while you were editing. Press { $key } to save yours instead.
 
 ## Settings → Proxies (FEATURES F-2.5, F-5.1).
 
@@ -54,6 +67,12 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $setting (the row's label) What was being saved.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
+
+# $reason (the engine's reason, without its key) For a setting that Settings has no row for.
+settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
+
+# Stands for a setting that Settings has no row for, where a reason names it.
+settings-another-setting = another setting
 
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 

@@ -5,6 +5,7 @@ mod activation;
 mod add_window;
 mod bundle;
 mod call_failure;
+mod client_leftovers;
 mod clipboard;
 #[path = "../stop/clock.rs"]
 mod clock;
@@ -33,6 +34,7 @@ mod session_events;
 mod session_faults;
 mod set_aside;
 mod settings_page;
+mod setup_latest;
 mod setup_state;
 mod setup_unknown;
 mod shell_settings;

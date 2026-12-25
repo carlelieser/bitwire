@@ -30,8 +30,9 @@ use crate::{AppError, Engine, Settings};
 pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
-pub use layers::{ConfigFile, Layers};
+pub use layers::{ConfigFile, Layers, NotPrivate};
 pub(crate) use parse::allowed_reason;
+pub(crate) use values::{folder_problem, folder_reason};
 use values::{invalid, refused_value, usable_folder};
 use view::view;
 
@@ -80,10 +81,14 @@ impl LiveSettings {
     /// accept is left out instead, and so are the stored values of keys
     /// that disagree once every stored value is read.
     pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
+        let config_warning = layers.file.as_ref().and_then(ConfigFile::start_warning);
         let mut layers = Resolved::new(defaults, layers)?;
         layers.build(&Map::new())?;
         let mut stored = read_stored(jobs, &layers).await?;
-        let start_warnings = layers.settle(&mut stored)?;
+        let start_warnings = config_warning
+            .into_iter()
+            .chain(layers.settle(&mut stored)?)
+            .collect();
         let settings = Arc::new(layers.effective(&stored)?);
         let sources = layers.sources(&stored);
         let crash_reports = watch::Sender::new(settings.crash_reports);

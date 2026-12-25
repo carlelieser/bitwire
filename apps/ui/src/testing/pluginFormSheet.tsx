@@ -8,6 +8,7 @@ import { startForm } from "../plugins/form";
 import { PluginFormSheet } from "../plugins/PluginFormSheet";
 import type { FormDocument } from "../plugins/schema";
 import { FormSession } from "../plugins/session";
+import type { FolderPicker } from "../shell";
 import { GatedPlugins } from "./gatedPlugins";
 import { ManualScheduler } from "./manualScheduler";
 import { settle } from "./user";
@@ -52,7 +53,9 @@ export function formOf(raw: { title: string; message?: string; submit: string; f
   return { title: raw.title, submit: raw.submit, fields: checked.value.settings, ...(raw.message === undefined ? {} : { message: raw.message }) };
 }
 
-export function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName = "ntfy") {
+const CHOSEN: FolderPicker = async () => ({ kind: "chosen", path: "/Users/ada/Downloads" });
+
+export function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName = "ntfy", chooseFolder: FolderPicker = CHOSEN) {
   const form = formOf(raw);
   const plugins = new GatedPlugins();
   const scheduler = new ManualScheduler();
@@ -69,7 +72,7 @@ export function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName 
     onEffects: () => undefined,
     onSent: () => void (closes += 1),
   });
-  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => ({ kind: "chosen", path: "/Users/ada/Downloads" })} onClose={() => void (closes += 1)} />);
+  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={chooseFolder} onClose={() => void (closes += 1)} />);
   settle();
   return { plugins, scheduler, sends, session, closes: () => closes };
 }
