@@ -3027,10 +3027,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     A report with `fatal: false` is written at most once per place in the
     source per run of a process, so a panic caught in a loop cannot push
     out the reports kept, and at most 10 in all per run: past them each is
-    only counted, and the count is the warning `N more not written` that
-    the diagnostics summary's warnings give (`bw_crash::Reports::warning`;
-    no summary is made yet). A fatal one is written past them all the
-    same, unless its folder cannot be written.
+    only counted, and the count is the warning `N more not written`
+    (`bw_crash::Reports::warning`; not yet: reported by
+    engine.diagnostics, among the warnings of the summary it returns,
+    P-78). A fatal one is written past them all the same, unless its
+    folder cannot be written.
   - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
     in seconds since 1970 (UTC) by the system clock, read by the hook as
     each panic is written (the writer takes the time as an argument),
@@ -3058,15 +3059,32 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     runs, tells a running process, as an id is used again once its process
     is gone. A process that cannot make or hold its lock, such as an engine
     started before its data folder exists, writes no report in that run.
-    After each write the oldest files beyond 10, reports and half-written
-    ones alike, are removed, never a running process's report: the current
-    run's, whatever the clock said when it was written, and each whose
-    process's lock is held and that is not older than that lock's start
-    second, so a report of an earlier process that had the same id still
-    goes. Those reports take their places among the 10 first. A lock that
-    pruning, or a process taking its own lock, can take is a run that is
-    over, and is removed. So the folder holds at most 10 reports from
-    finished runs, plus, per running process, at most 10 and one fatal.
+  - The folder is pruned as each process starts, once it holds its lock
+    and whatever the setting; after each write; and as it exits cleanly,
+    once it has given its lock back (`bw_crash::end_runs`). Pruning removes
+    the oldest files beyond 10, reports and half-written ones alike, never
+    a running process's report: the current run's, whatever the clock said
+    when it was written, and each whose process's lock is held and that is
+    not older than that lock's start second, so a report of an earlier
+    process that had the same id still goes. Those reports take their
+    places among the 10 first. A lock that pruning can take is a run that
+    is over, and is removed, once pruning has checked that its name still
+    names the file it holds (device and inode on unix; volume and file
+    index on Windows, from `GetFileInformationByHandle`, never run there):
+    another's pruning may have removed it, and its process made it again,
+    meanwhile. So once every process has quit cleanly, the folder holds the
+    newest 10 reports; after a crash or a kill, only from the next start.
+    While processes run, it holds at most 10 reports from finished runs,
+    plus, per running process, at most 10 and the reports of its crash (one
+    crash, its unwinding included).
+  - The locks have three limits. On a volume shared between machines that
+    do not honour each other's locks, such as NFS without locking, one
+    machine's pruning can remove another's running reports, and where
+    locking fails no report is written. The shell's whole first session
+    writes no report: its hook goes in before the engine has made the data
+    folder. And a process id used again within its run's start second takes
+    the ended run's lock name, so that run's reports of that second are
+    kept while the new run lasts, which errs toward keeping.
   - The `crashes` folder is made with the owner's permissions alone (0700
     on unix, as the data folder is) and each report and lock is 0600. On
     Windows the folder inherits the data folder's access. A data folder that is
