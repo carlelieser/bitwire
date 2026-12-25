@@ -1,6 +1,3 @@
-//! Waiting out a host's quiet period before the probe, in `Waiting` with the
-//! time the period ends (ARCHITECTURE §5.1).
-
 use bw_core::job::Event;
 use bw_core::log::LogEvent;
 use bw_core::ports::JobRecord;
@@ -12,9 +9,6 @@ use crate::quiet::HostQuiet;
 use crate::retry::wall_after;
 
 impl Attempt<'_> {
-    /// Returns once no quiet period is in force. A job that had to wait
-    /// shows as `Waiting` until then; a later reply that extends the period
-    /// moves the time it reports.
     pub(super) async fn wait_for_host(&mut self, quiet: &HostQuiet) -> Result<(), Halt> {
         let jobs = &self.shared.jobs;
         let clock = &*jobs.clock;

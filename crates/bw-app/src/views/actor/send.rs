@@ -1,6 +1,3 @@
-//! Writing to the sink: a change or reset as the client reads it, in order,
-//! and holding what a full queue refused until it has room (A-108 A7).
-
 use std::collections::HashSet;
 
 use bw_core::ids::JobId;
@@ -13,7 +10,6 @@ use crate::views::change::Emitted;
 use crate::views::selection::{Totals, TotalsNews};
 
 impl Actor {
-    /// Takes what the view gathered and sends it.
     pub(super) async fn send_change(&mut self) {
         self.bytes_at = None;
         if let Some(emitted) = self.view.take() {
@@ -21,8 +17,6 @@ impl Actor {
         }
     }
 
-    /// Sends `emitted` with the jobs it shows; when they cannot be read,
-    /// a reset follows in its place.
     pub(super) async fn send_emitted(&mut self, emitted: Emitted) {
         match self.outbound(emitted).await {
             Ok(message) => self.send(message),
@@ -30,8 +24,6 @@ impl Actor {
         }
     }
 
-    /// Sends `message` after anything refused before it, or holds it; drops
-    /// it once the client is gone or closed the view.
     pub(super) fn send(&mut self, message: ViewOutbound) {
         if self.is_gone || self.is_closed() {
             return;
@@ -46,8 +38,6 @@ impl Actor {
         }
     }
 
-    /// The sink has room: what it refused goes now, unless that is one
-    /// change and the view gathered more since, which one reset replaces.
     pub(super) async fn resend(&mut self) {
         let is_one = self.refused.len() == 1;
         let is_change = matches!(self.refused.front(), Some(ViewOutbound::Changed(_)));
@@ -98,11 +88,6 @@ impl Actor {
         }))
     }
 
-    /// The view whole at `version`, over the window the client asked for
-    /// last, landed as [`View::set_window`] lands one, ending at the last
-    /// row (A-135 Q3).
-    ///
-    /// [`View::set_window`]: crate::views::View::set_window
     pub(super) async fn snapshot(&mut self, version: u64, selection: Totals) -> Result<Snapshot, AppError> {
         let (offset, count) = self.window;
         let moved = self.view.set_window(offset, count);
@@ -122,8 +107,6 @@ impl Actor {
         })
     }
 
-    /// Notes `jobs` as the client holds them now, and forgets the jobs of
-    /// rows no longer in the window.
     pub(super) fn shown_now(&mut self, jobs: &[JobRecord]) {
         let (offset, count) = self.window;
         let rows: HashSet<JobId> = self.view.rows(offset, count).into_iter().collect();

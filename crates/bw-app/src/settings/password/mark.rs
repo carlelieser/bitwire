@@ -1,6 +1,6 @@
-//! The stored mark (A-105): whether the credential store may hold the
-//! proxy password, and the proxy it was saved for, as a digest; kept in
-//! the settings table under a key no setting has, so no migration.
+//! Whether the credential store may hold the proxy password, and a digest of
+//! the proxy it was saved for; kept in the settings table under a key no
+//! setting has, so no migration.
 
 use bw_core::ports::StateWrite;
 use bw_core::proxy::PasswordRemoved;
@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 
 use crate::ProxyKeys;
 
-/// The mark's key in the settings table.
 pub(super) const MARK_KEY: &str = "proxy.password_mark";
 
 /// What changed the proxy away from the one a password was saved for.
@@ -41,11 +40,10 @@ pub(in crate::settings) struct Mark {
     /// while it is held for no proxy, waiting to be deleted.
     #[serde(default)]
     pub binding: Option<String>,
-    /// What made the delete still owed.
     #[serde(default)]
     pub pending: Option<Cause>,
     /// What made the last delete, until a password is saved or the user
-    /// is emptied (P-124).
+    /// is emptied.
     #[serde(default)]
     pub password_removed: Option<Cause>,
     /// A start logged that the owed delete failed; no later start logs it
@@ -78,17 +76,14 @@ impl Mark {
         }
     }
 
-    /// Whether the store holds a password for `proxy`.
     pub fn is_saved_for(&self, proxy: &ProxyKeys) -> bool {
         self.is_held && self.binding.as_deref() == Some(binding(proxy).as_str())
     }
 
-    /// Whether the store may hold a password for another proxy, or for none.
     pub fn is_owed_a_delete(&self, proxy: &ProxyKeys) -> bool {
         self.is_held && !self.is_saved_for(proxy)
     }
 
-    /// This mark once a start logged that its delete failed.
     pub fn warned(&self) -> Self {
         Self {
             is_warned: true,
@@ -111,7 +106,6 @@ impl Mark {
         next
     }
 
-    /// This mark once its delete succeeded, with `proxy` in effect.
     pub fn deleted(&self, proxy: &ProxyKeys) -> Self {
         let removed = self.pending.or(self.password_removed);
         Self {

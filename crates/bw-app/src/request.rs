@@ -1,9 +1,3 @@
-//! A job's request options after `job.add` (ARCHITECTURE §9.2): reading
-//! them back for `job.get`, `job.update` replacing or clearing them, and
-//! `job.refreshSource` keeping them bound to their origin.
-//! A change is stored sealed under a fresh nonce and applies from the
-//! job's next attempt.
-
 use std::fmt;
 
 use bw_core::ids::JobId;
@@ -17,10 +11,7 @@ use crate::contexts::Opened;
 use crate::settings::PER_JOB;
 use crate::{AppError, Engine, link_logins};
 
-/// What `job.update` does to a job's request options, and what a `job.add`
-/// entry does to the shared ones; `None` keeps one,
-/// `Some(None)` and an empty header list remove it. `Debug` names the
-/// options it changes, never a value.
+/// `Debug` names the options it changes, never a value.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RequestChange {
     pub headers: Option<Vec<(String, Secret)>>,
@@ -60,7 +51,6 @@ impl RequestChange {
         }
     }
 
-    /// Refuses new values the job could not send, before anything changes.
     pub fn check(&self) -> Result<(), RequestRefusal> {
         request_rules::check(&self.given())
     }
@@ -84,8 +74,6 @@ impl RequestChange {
     }
 }
 
-/// Refuses a per-job connection count outside `connections.per_job`'s range.
-/// The per-host and total caps still bound the job.
 pub fn check_connections(count: Option<u16>) -> Result<(), RequestRefusal> {
     match count {
         Some(count) if !PER_JOB.contains(&count) => {
@@ -97,9 +85,8 @@ pub fn check_connections(count: Option<u16>) -> Result<(), RequestRefusal> {
 }
 
 impl Engine {
-    /// The job's request options; empty when it has none. Reading stored
-    /// ones needs the key, so a lost or locked keychain refuses this.
-    /// A row whose secrets are bound to no origin is erased as it opens.
+    /// Reading stored options needs the key, so a lost or locked keychain
+    /// refuses this.
     pub async fn request_context(&self, id: JobId) -> Result<RequestContext, AppError> {
         let job = self.job(id).await?;
         let Some(opened) = self.opened(&job).await? else {
@@ -109,9 +96,6 @@ impl Engine {
         Ok(opened.context)
     }
 
-    /// The status and headers of the job's last probe. A stored value that
-    /// no longer decodes reads as absent, and the engine says so among its
-    /// warnings.
     pub async fn last_response(&self, id: JobId) -> Result<Option<ProbeResponse>, AppError> {
         self.job(id).await?;
         match self.core.shared.jobs.state.last_response(id).await {
@@ -127,9 +111,6 @@ impl Engine {
         }
     }
 
-    /// The job's context, opened only under the revision stored with it,
-    /// for a caller that holds `editing` and stores it again, which erases
-    /// a row whose secrets are bound to no origin.
     async fn stored_context(&self, job: &JobRecord) -> Result<RequestContext, AppError> {
         let opened = self.opened(job).await?;
         Ok(opened.map(|opened| opened.context).unwrap_or_default())
@@ -144,9 +125,6 @@ impl Engine {
         opened.map(Some).map_err(AppError::Credentials)
     }
 
-    /// Applies `change` to the job's stored options and checks the whole
-    /// result as `job.add` would. Returns what [`Engine::resealed`] does.
-    /// The caller holds `editing`.
     pub(crate) async fn changed_context(
         &self,
         job: &JobRecord,
@@ -159,11 +137,6 @@ impl Engine {
         self.resealed(job, &context).await
     }
 
-    /// Refuses `input` as the job's new link while the job holds secrets
-    /// bound to another origin; a login its old link still holds counts as
-    /// its credentials and moves into the context. Otherwise returns what
-    /// [`Engine::resealed`] does with the job on `input`, or nothing when it
-    /// has no context to store. The caller holds `editing`.
     pub(crate) async fn moved_context(
         &self,
         job: &JobRecord,
@@ -189,10 +162,6 @@ impl Engine {
         self.resealed(&moved, &context).await.map(Some)
     }
 
-    /// The job's next context revision, which the caller stores with the
-    /// job in the same commit, and the write that stores `context`: sealed
-    /// under that revision and a fresh nonce, bound to the job's link, or
-    /// the row removed once nothing is left.
     async fn resealed(
         &self,
         job: &JobRecord,

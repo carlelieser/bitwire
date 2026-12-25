@@ -1,8 +1,6 @@
-//! Request contexts at rest (ARCHITECTURE §5): each job's is sealed with
-//! XChaCha20-Poly1305, a random nonce, and associated data that binds the
-//! format version, the key id, the context's revision, and the job id. The
-//! credential store holds the keys; a row opens only with the key it names,
-//! and a key is made only to seal, never to open.
+//! The associated data binds the format version, the key id, the context's
+//! revision, and the job id. A row opens only with the key it names, and a
+//! key is made only to seal, never to open.
 
 mod format;
 mod key;
@@ -28,9 +26,6 @@ use self::plain::Plain;
 use crate::AppError;
 use crate::jobs::Jobs;
 
-/// The revision of a context as `job.add` stores it. `job.update` seals
-/// the next one and stores it with the job, which opens its row only under
-/// that.
 pub(crate) const FIRST_REVISION: u32 = 0;
 
 pub(crate) struct Contexts {
@@ -43,8 +38,6 @@ pub(crate) struct Contexts {
 }
 
 impl Contexts {
-    /// Contexts sealed with keys `credentials` holds, under the rows and
-    /// on the clock of `jobs`.
     pub fn new(credentials: Arc<dyn CredentialPort>, jobs: &Jobs) -> Self {
         Self {
             keys: Keys {
@@ -58,8 +51,6 @@ impl Contexts {
         }
     }
 
-    /// `context` sealed under `revision` for `job`, its secrets bound to
-    /// the job's link.
     pub async fn seal(
         &self,
         job: &JobRecord,
@@ -70,9 +61,6 @@ impl Contexts {
         Ok(Header::current(*key, revision).seal(cipher, job, context))
     }
 
-    /// The job's context. A credential store that cannot be reached, and a
-    /// context that cannot be read back because its key is gone or the row
-    /// was altered, each fail the job with `storage` and their own detail.
     pub async fn open(&self, job: &JobRecord, sealed: &SealedContext) -> Result<Opened, AdapterFailure> {
         let (header, ciphertext) = Header::split(&sealed.ciphertext).map_err(|unknown| match unknown {
             Unknown::Damaged => unreadable("it is damaged"),
@@ -101,9 +89,7 @@ impl Contexts {
         Ok(Opened::from_row(job, context, seal))
     }
 
-    /// Deletes the key an earlier create may have left in the credential
-    /// store, unless the database names it; a delete that fails leaves it
-    /// for the next start, silently. A failing database is returned.
+    /// A delete that fails leaves the key for the next start.
     pub async fn settle_pending(&self) -> Result<(), AppError> {
         match self.keys.settle_pending().await {
             Err(AppError::Credentials(_)) => Ok(()),
@@ -111,7 +97,6 @@ impl Contexts {
         }
     }
 
-    /// The key `id` names, kept once read.
     async fn cipher_for(&self, id: KeyId) -> Result<XChaCha20Poly1305, AdapterFailure> {
         if let Some(cipher) = self.opening.lock().expect("keys lock").get(&id) {
             return Ok(cipher.clone());
@@ -122,18 +107,14 @@ impl Contexts {
     }
 }
 
-/// An opened context. A row whose secrets are bound to no origin, sealed
-/// before rows kept one, opens without them, so they are never sent, and
-/// with `erase`: the job's next revision and the write that replaces the
-/// row, under its own key, with what is left, or removes it.
+/// A row sealed before rows kept an origin opens without its secrets, so
+/// they are never sent, and is sealed again with what is left.
 pub(crate) struct Opened {
     pub context: RequestContext,
     pub erase: Option<(u32, StateWrite)>,
 }
 
 impl Opened {
-    /// `context` as `job`'s row opened it; `seal` seals what is left of an
-    /// unbound one under a revision.
     fn from_row(
         job: &JobRecord,
         context: RequestContext,
@@ -159,8 +140,6 @@ impl Opened {
 }
 
 impl Header {
-    /// `context` sealed with `cipher` under this header for `job`, its
-    /// secrets bound to the job's link.
     fn seal(self, cipher: &XChaCha20Poly1305, job: &JobRecord, context: &RequestContext) -> SealedContext {
         let plain = plain::to_json(&context.clone().bound_to(&job.input));
         let nonce = XNonce::generate();
@@ -181,8 +160,7 @@ impl Header {
     }
 }
 
-/// The credential store refused or could not be reached; the job can be
-/// retried once it is unlocked.
+/// The job can be retried once the credential store is unlocked.
 fn unavailable(error: &CredentialError) -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::Storage,

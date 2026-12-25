@@ -1,6 +1,4 @@
-//! The indexed look-up of claims against a plain scan, which stays here
-//! as the oracle. Claims fold every component by the strictest rule,
-//! whatever the volume (ARCHITECTURE §7.5).
+//! A plain scan stays here as the oracle for the indexed look-up.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +7,6 @@ use bw_core::path::{NameFolding, TargetPath};
 
 use super::{Claim, Claims};
 
-/// The job every claim here is held by.
 const OWNER: JobId = JobId::from_parts(0, 1);
 
 const COMPOSED: &str = "caf\u{e9}.txt";
@@ -28,8 +25,6 @@ fn key(path: &Path) -> Vec<String> {
     NameFolding::STRICTEST.path_key(path)
 }
 
-/// Whether `target`, or its part, is a held file or its part, or inside a
-/// held tree, or a tree that holds one: the look-up as a scan.
 fn scanned(held: &[Claim], wanted: &Claim) -> bool {
     let (own, part) = (key(wanted.path().as_path()), key(&wanted.path().part_path()));
     held.iter().any(|claim| {
@@ -115,7 +110,6 @@ fn a_name_is_held_by_a_part_and_a_part_by_a_name() {
     assert!(!holds(&claims, &target("c", "file.bin")));
 }
 
-/// Names that fold together, and part names.
 const NAMES: [&str; 8] = [
     "a.bin",
     "A.bin",

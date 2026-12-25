@@ -1,7 +1,5 @@
-//! The canonical form of a `job.add` row as the engine read it, whose
-//! SHA-256 is stored with its key (ARCHITECTURE §9.2). The form is part of
-//! the stored format: a change to it must still match fingerprints stored
-//! in the old one.
+//! The form is part of the stored format: a change to it must still match
+//! fingerprints stored in the old one.
 
 use std::collections::BTreeMap;
 
@@ -13,14 +11,11 @@ use serde_json::{Value, json};
 
 use super::{Facts, NewJob};
 
-/// The fingerprint of `new`, its link already without a login, in an add
-/// whose jobs begin as `start` says.
 pub(super) fn of(new: &NewJob, start: AddStart) -> Fingerprint {
     let form = Value::from_iter(row_form(new, start));
     Fingerprint::of(form.to_string().as_bytes())
 }
 
-/// The fields given, sorted by name, those that are `None` left out.
 fn given<'a>(fields: impl IntoIterator<Item = (&'a str, Option<Value>)>) -> BTreeMap<String, Value> {
     let given = fields.into_iter();
     given
@@ -28,7 +23,6 @@ fn given<'a>(fields: impl IntoIterator<Item = (&'a str, Option<Value>)>) -> BTre
         .collect()
 }
 
-/// The row's fields, sorted by name, those it does not give left out.
 fn row_form(new: &NewJob, start: AddStart) -> BTreeMap<String, Value> {
     let checksums = new.checksums.iter().map(|checksum| {
         let (origin, algorithm) = (checksum.origin.name(), &checksum.algorithm);
@@ -58,8 +52,8 @@ fn row_form(new: &NewJob, start: AddStart) -> BTreeMap<String, Value> {
     given(fields)
 }
 
-/// The facts the row gives, none when it gives none, so a row without
-/// facts keeps the form it had before they counted.
+/// None when the row gives no facts, so such a row keeps its older
+/// fingerprint.
 fn facts_form(facts: &Facts) -> Option<Value> {
     let fields = [
         ("mime", facts.mime.as_ref().map(|mime| json!(mime))),
@@ -72,9 +66,8 @@ fn facts_form(facts: &Facts) -> Option<Value> {
     (!facts.is_empty()).then(|| Value::from_iter(given(fields)))
 }
 
-/// The request options, each secret by its name or whether it is given
-/// alone, so no value the store seals is kept in the clear, even hashed.
-/// Header names count case-folded, as a sorted multiset.
+/// Each secret by its name or whether it is given alone, so no value the
+/// store seals is kept in the clear, even hashed.
 fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
     let mut headers: Vec<String> = context
         .headers
@@ -110,9 +103,8 @@ fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
     given(fields)
 }
 
-/// The plugin values by extension, each by its field ids alone, which the
-/// store seals like the other secrets (A-96); none when the row sends none,
-/// so a row from before plugin values keeps its fingerprint.
+/// Each by its field ids alone, which the store seals; none when the row
+/// sends none, so an older row keeps its fingerprint.
 fn plugin_form(plugin: &PluginValues) -> Option<Value> {
     let by_extension = |list: &[(String, FieldPairs)]| -> Value {
         let ids = list.iter().map(|(extension, fields)| {

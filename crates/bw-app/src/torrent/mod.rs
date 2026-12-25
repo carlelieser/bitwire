@@ -1,6 +1,3 @@
-//! Torrent jobs (FEATURES F-2.10, ARCHITECTURE §6.3): adding them, and
-//! what makes two of them the same torrent.
-
 mod add;
 mod announce;
 mod refusal;

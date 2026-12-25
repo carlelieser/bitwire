@@ -1,8 +1,5 @@
-//! A torrent removal's file work, one file at a time, as the removal and
-//! a start's replay both do it (ARCHITECTURE §9.2, A-113): each file is
-//! trashed or deleted as its row's action says, opened beneath the job's
-//! folder first so a link at its name stays, and its folders go last,
-//! deepest first, each only once empty.
+//! Each file is opened beneath the job's folder first, so a link at its
+//! name stays.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -12,19 +9,14 @@ use bw_core::ports::{Beneath, FileAction, FileState, RemovalFile, StorageErrorKi
 
 use crate::remove_torrent::{discard_own, trash_own};
 
-/// One file of a torrent's removal.
 #[derive(Clone, Debug)]
 pub(crate) struct Entry {
     pub action: FileAction,
-    /// The finished file, or the file whose part is deleted.
     pub target: TargetPath,
-    /// Where it is beneath the job's folder.
     pub place: Beneath,
 }
 
 impl Entry {
-    /// Its row, not yet worked on: the path is what is on disk, the file or
-    /// the part.
     pub fn row(&self) -> RemovalFile {
         let path = match self.action {
             FileAction::Trash => self.target.as_path().to_path_buf(),
@@ -37,8 +29,6 @@ impl Entry {
         }
     }
 
-    /// The entry `file` records beneath `folder`; none when its path is not
-    /// one a torrent's file can have there.
     pub fn of_row(folder: &Path, file: &RemovalFile) -> Option<Self> {
         let target = match file.action {
             FileAction::Trash => file.path.clone(),
@@ -66,8 +56,6 @@ fn without_part_extension(part: &Path) -> Option<PathBuf> {
     Some(part.with_file_name(target))
 }
 
-/// Does `entry`'s work: its file to the Trash, or its part deleted. One
-/// already gone needs nothing; one that is not the job's stays, refused.
 pub(crate) async fn work_on(
     storage: &dyn StoragePort,
     entry: &Entry,
@@ -80,7 +68,6 @@ pub(crate) async fn work_on(
     }
 }
 
-/// What a file's row records once its work returned with `trashed`.
 pub(crate) fn state_of(trashed: Option<&Trashed>) -> FileState {
     match trashed {
         Some(Trashed::Restorable(name)) => FileState::Trashed(Some(name.clone())),
@@ -89,9 +76,6 @@ pub(crate) fn state_of(trashed: Option<&Trashed>) -> FileState {
     }
 }
 
-/// Removes the folders `paths` are in beneath `folder`, deepest first, each
-/// only once empty, never `folder` itself; the first refusal, as of a
-/// folder still holding something not the torrent's, which stays.
 pub(crate) async fn remove_folders<'a>(
     storage: &dyn StoragePort,
     folder: &Path,

@@ -1,6 +1,3 @@
-//! One announce in flight: it waits for a permit under the engine's cap,
-//! then for the tracker, at most [`ANNOUNCE_DEADLINE`] on the clock.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -14,12 +11,10 @@ use super::tiers::Seat;
 /// The longest one announce may take once sent, whatever the tracker
 /// client's own timeouts.
 pub(crate) const ANNOUNCE_DEADLINE: Duration = Duration::from_secs(4 * 60);
-/// The longest a leaving session spends telling its trackers.
 pub(crate) const LEAVE_DEADLINE: Duration = Duration::from_secs(5);
 
 type Reply = Pin<Box<dyn Future<Output = Result<AnnounceReply, TrackerError>> + Send>>;
 
-/// Which tracker an announce goes to, for which hash.
 pub(super) struct Target {
     pub seat: Seat,
     pub hash: usize,
@@ -32,7 +27,7 @@ pub(super) struct Flight {
 }
 
 impl Flight {
-    /// The tracker's answer; cancel-safe, as the announce stays in flight.
+    /// Cancel-safe: the announce stays in flight.
     pub async fn reply(&mut self) -> Result<AnnounceReply, TrackerError> {
         (&mut self.reply).await
     }

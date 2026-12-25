@@ -1,6 +1,5 @@
-//! The settings layers, later wins (ARCHITECTURE §12.4): built-in defaults,
-//! `config.toml`, stored settings, `BITWIRE_*` variables, flags, then the
-//! managed policy.
+//! The settings layers, later wins: built-in defaults, `config.toml`, stored
+//! settings, `BITWIRE_*` variables, flags, then the managed policy.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -21,8 +20,6 @@ use crate::{AppError, Settings};
 
 mod debug;
 
-/// `config.toml` as read: its values by dotted key, such as
-/// `connections.per_job`, and where each key is written.
 #[derive(Clone, Default, PartialEq)]
 pub struct ConfigFile {
     pub path: PathBuf,
@@ -30,20 +27,18 @@ pub struct ConfigFile {
     /// The line and column, from 1, of each dotted key; a refusal of its
     /// value names them, never the value.
     pub positions: BTreeMap<String, (usize, usize)>,
-    /// Others may read it and it could not be made private (A-167): the
-    /// system's reason, when it gave one. `settings.get` lists it once in
-    /// `startWarnings` (P-139).
+    /// Others may read it and it could not be made private: the system's
+    /// reason, when it gave one. `settings.get` lists it once in
+    /// `startWarnings`.
     pub not_private: Option<NotPrivate>,
 }
 
-/// Why `config.toml` was read though others may read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NotPrivate {
     pub reason: Option<String>,
 }
 
 impl ConfigFile {
-    /// The start warning a file that others may read gives, naming it in full.
     pub(super) fn start_warning(&self) -> Option<StartWarning> {
         let not_private = self.not_private.as_ref()?;
         Some(StartWarning::ConfigNotPrivate {
@@ -53,13 +48,11 @@ impl ConfigFile {
     }
 }
 
-/// What the composition root read for the layers over the defaults.
 #[derive(Clone, Default, PartialEq)]
 pub struct Layers {
     pub file: Option<ConfigFile>,
     /// Variables by name; those that name no setting are left alone.
     pub environment: Vec<(String, OsString)>,
-    /// `--set <key>=<value>` flags, as key and value.
     pub flags: Vec<(String, String)>,
     /// The machine's managed policy; it locks every key it names.
     pub policy: Option<ManagedPolicy>,
@@ -67,7 +60,6 @@ pub struct Layers {
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Origin {
-    /// The file, and where in it the entry's key is written.
     File {
         path: PathBuf,
         at: Option<(usize, usize)>,
@@ -109,7 +101,6 @@ pub(super) struct Entry {
     pub origin: Origin,
 }
 
-/// Every layer but the stored one, resolved to keys.
 pub(crate) struct Resolved {
     defaults: Settings,
     /// `config.toml`, under the stored settings.
@@ -141,8 +132,6 @@ impl Resolved {
         Ok(resolved)
     }
 
-    /// The settings in effect with `stored` between the file and the
-    /// variables.
     pub(super) fn effective(&self, stored: &Map<String, Value>) -> Result<Effect, AppError> {
         let settings = self.build(stored)?;
         match first_broken(&settings) {
@@ -151,7 +140,6 @@ impl Resolved {
         }
     }
 
-    /// Every layer applied, each value checked alone.
     pub(super) fn build(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let mut settings = self.defaults.clone();
         for entry in &self.below {
@@ -167,8 +155,6 @@ impl Resolved {
         Ok(settings)
     }
 
-    /// The layer each key's value comes from, with `stored` between the
-    /// file and the variables.
     pub fn sources(&self, stored: &Map<String, Value>) -> SettingSources {
         KEYS.iter()
             .map(|key| (key.name.to_owned(), self.source(key.name, stored)))
@@ -195,8 +181,6 @@ impl Resolved {
         }
     }
 
-    /// The entry of the topmost layer that sets `name` over the stored
-    /// settings.
     fn fixing(&self, name: &str) -> Option<&Entry> {
         let named = |entry: &&Entry| entry.key.name == name;
         self.policy
@@ -215,17 +199,14 @@ impl Resolved {
         }
     }
 
-    /// The built-in defaults, under every layer.
     pub fn defaults(&self) -> &Settings {
         &self.defaults
     }
 
-    /// The managed policy and what it names that is left out.
     pub fn policy(&self) -> Option<PolicyView> {
         self.policy.view()
     }
 
-    /// Refuses a reset of a key the policy locks.
     pub fn check_resettable(&self, name: &str) -> Result<(), AppError> {
         match self.policy.entry(name) {
             Some(entry) => Err(locked(entry)),

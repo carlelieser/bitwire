@@ -1,5 +1,3 @@
-//! What a running job has written, between checkpoints (ARCHITECTURE §7.1).
-
 use std::ops::Range;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -14,8 +12,6 @@ use tokio::sync::Notify;
 use crate::live::{ConnectionInfo, ConnectionStatus};
 use crate::written::Written;
 
-/// Which bytes are written: blocks of a resource of known size, or a
-/// prefix when the size is unknown.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Coverage {
     Blocks(SegmentMap),
@@ -30,12 +26,10 @@ impl Coverage {
         }
     }
 
-    /// Where the last range written ends; 0 when none is.
     pub fn claimed_end(&self) -> u64 {
         self.complete().last().map_or(0, |range| range.end)
     }
 
-    /// The ranges written, in order.
     pub fn complete(&self) -> Vec<Range<u64>> {
         match self {
             Self::Blocks(map) => between(&map.missing(), map.size()),
@@ -45,7 +39,6 @@ impl Coverage {
         }
     }
 
-    /// Where the bytes written in order from the start end.
     pub fn prefix_end(&self) -> u64 {
         self.complete()
             .first()
@@ -53,7 +46,6 @@ impl Coverage {
             .map_or(0, |range| range.end)
     }
 
-    /// The ranges still to fetch; a prefix runs to the open end.
     pub fn missing(&self, open_end: u64) -> Vec<Range<u64>> {
         match self {
             Self::Blocks(map) => map.missing(),
@@ -61,7 +53,6 @@ impl Coverage {
         }
     }
 
-    /// The bytes of blocks dropped after failing a per-chunk checksum.
     pub fn failed(&self) -> Vec<Range<u64>> {
         match self {
             Self::Blocks(map) => map.failed(),
@@ -77,7 +68,6 @@ impl Coverage {
         }
     }
 
-    /// Flags the blocks of `range`, whose bytes failed a per-chunk checksum.
     fn reject(&mut self, range: Range<u64>) {
         if let Self::Blocks(map) = self {
             map.mark_failed(range);
@@ -85,15 +75,12 @@ impl Coverage {
     }
 }
 
-/// One running job's part and coverage, shared by its transfer, which
-/// marks bytes as written, and the checkpointer, which makes them durable.
 #[derive(Debug)]
 pub(crate) struct Progress {
     pub job: JobId,
     pub resource: ResourceId,
     pub part: PartHandle,
     state: Mutex<Tracked>,
-    /// Woken as bytes are written, for the hashing that follows them.
     wrote: Notify,
 }
 
@@ -104,21 +91,15 @@ struct Tracked {
     /// by several connections counts once all of it is.
     written: Written,
     is_dirty: bool,
-    /// Bytes written since the last checkpoint, and its time, for the speed
-    /// it reports. Counted apart from `coverage`, which grows a block at a time.
+    /// Counted apart from `coverage`, which grows a block at a time.
     fresh_bytes: u64,
     saved_at: Instant,
-    /// A checkpoint failure the transfer must stop on.
     failure: Option<StorageError>,
-    /// The connections as the transfer last measured them.
     links: Vec<ConnectionInfo>,
-    /// The connection count the transfer aims for; `None` until it reports one.
     target: Option<usize>,
-    /// Log entries for the next checkpoint to store.
     notes: Vec<LogEntry>,
 }
 
-/// What one checkpoint stores for a job.
 pub(crate) struct Snapshot {
     pub coverage: Coverage,
     pub bytes_per_second: u64,
@@ -152,8 +133,6 @@ impl Progress {
         self.state.lock().expect("progress lock")
     }
 
-    /// Records `range` as handed to storage, `fresh_bytes` of it just now;
-    /// the next checkpoint syncs it.
     pub fn wrote(&self, range: Range<u64>, fresh_bytes: u64) {
         let mut tracked = self.lock();
         let run = tracked.written.add(range);
@@ -164,14 +143,10 @@ impl Progress {
         self.wrote.notify_one();
     }
 
-    /// Counts `fresh_bytes` written that do not count as on disk yet, for
-    /// the speed the next checkpoint reports.
     pub fn count(&self, fresh_bytes: u64) {
         self.lock().fresh_bytes += fresh_bytes;
     }
 
-    /// Flags the blocks of `claims`, whose bytes failed a per-chunk
-    /// checksum and never counted; the next checkpoint stores the change.
     pub fn reject(&self, claims: &[Range<u64>]) {
         let mut tracked = self.lock();
         for claim in claims {
@@ -180,7 +155,6 @@ impl Progress {
         tracked.is_dirty = true;
     }
 
-    /// Completes once bytes were written since the last call returned.
     pub async fn written(&self) {
         self.wrote.notified().await;
     }
@@ -211,7 +185,6 @@ impl Progress {
         self.lock().target
     }
 
-    /// Keeps `entry` for the job's log until the next checkpoint.
     pub fn note(&self, entry: LogEntry) {
         let mut tracked = self.lock();
         tracked.notes.push(entry);
@@ -222,9 +195,8 @@ impl Progress {
         self.lock().failure.clone()
     }
 
-    /// The coverage to store, taken before the part is synced, so it never
-    /// claims bytes the sync did not cover. `None` when nothing changed and
-    /// `is_forced` is false.
+    /// Taken before the part is synced, so it never claims bytes the sync did
+    /// not cover.
     pub fn take_snapshot(&self, now: Instant, is_forced: bool) -> Option<Snapshot> {
         let mut tracked = self.lock();
         if !tracked.is_dirty && !is_forced {
@@ -242,12 +214,10 @@ impl Progress {
         })
     }
 
-    /// The entries noted since they were last taken, oldest first.
     pub fn take_notes(&self) -> Vec<LogEntry> {
         std::mem::take(&mut self.lock().notes)
     }
 
-    /// Gives back `notes` a failed batch took, ahead of any noted since.
     pub fn restore_notes(&self, notes: Vec<LogEntry>) {
         let mut tracked = self.lock();
         tracked.is_dirty = true;
@@ -255,8 +225,6 @@ impl Progress {
         tracked.notes.extend(newer);
     }
 
-    /// A checkpoint failed: keep the changes for the next one, and stop
-    /// the transfer.
     pub fn fail(&self, error: StorageError) {
         let mut tracked = self.lock();
         tracked.is_dirty = true;
@@ -264,7 +232,6 @@ impl Progress {
     }
 }
 
-/// The gaps between `missing`, sorted ranges within `0..size`.
 pub(crate) fn between(missing: &[Range<u64>], size: u64) -> Vec<Range<u64>> {
     let mut complete = Vec::new();
     let mut start = 0;
@@ -280,7 +247,6 @@ pub(crate) fn between(missing: &[Range<u64>], size: u64) -> Vec<Range<u64>> {
     complete
 }
 
-/// Connections that are open, not waiting out a backoff.
 fn open_count(links: &[ConnectionInfo]) -> u32 {
     let open = links
         .iter()

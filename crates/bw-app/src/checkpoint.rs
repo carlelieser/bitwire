@@ -1,7 +1,3 @@
-//! The checkpointer (ARCHITECTURE §7.1): once per interval it syncs every
-//! running job's part, then stores all their segment maps and byte counts in
-//! one transaction.
-
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -14,34 +10,28 @@ use crate::halt::STORE_FULL;
 use crate::jobs::Jobs;
 use crate::progress::{Coverage, Progress, Snapshot};
 
-/// Stores the progress of the jobs [`Jobs`] tracks.
 #[derive(Debug, Default)]
 pub(crate) struct Checkpointer {
     /// One checkpoint at a time, so an older snapshot never lands after a newer one.
     running: tokio::sync::Mutex<()>,
 }
 
-/// One job's synced snapshot, ready to store.
 struct Synced {
     progress: Arc<Progress>,
     snapshot: Snapshot,
 }
 
 impl Checkpointer {
-    /// Stops tracking `job`, once any checkpoint underway has finished
-    /// with its part.
     pub async fn untrack(&self, jobs: &Jobs, job: JobId) {
         jobs.untrack(job);
         drop(self.running.lock().await);
     }
 
-    /// Stores every job that wrote since the last checkpoint.
     pub async fn checkpoint_all(&self, shared: &Shared) {
         let _running = self.running.lock().await;
         checkpoint(shared, shared.jobs.tracked(), false).await;
     }
 
-    /// Stores one job now, changed or not, as it stops or completes.
     pub async fn checkpoint_one(
         &self,
         shared: &Shared,
@@ -77,7 +67,6 @@ async fn checkpoint(shared: &Shared, tracked: Vec<Arc<Progress>>, is_forced: boo
     publish(shared, &synced);
 }
 
-/// One transaction for every job; jobs removed meanwhile are skipped.
 async fn store(shared: &Shared, synced: &[Synced]) -> Result<(), StorageError> {
     let entries = synced.iter().map(|entry| {
         let completed = entry.snapshot.coverage.completed_bytes();
@@ -122,8 +111,8 @@ fn publish(shared: &Shared, synced: &[Synced]) {
     }
 }
 
-/// Checkpoints every `interval` while a job is tracked, until the engine
-/// is gone; with none, it waits for one and never wakes on the clock.
+/// With no job tracked it waits for one, so an idle engine never wakes on
+/// the clock.
 pub(crate) async fn run(core: Weak<Core>, interval: Duration) {
     let Some((clock, mut tracking)) = core.upgrade().map(|core| {
         let jobs = &core.shared.jobs;

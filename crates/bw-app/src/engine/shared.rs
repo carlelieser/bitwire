@@ -1,5 +1,3 @@
-//! What the job actors share.
-
 use std::sync::Arc;
 
 use bw_core::locator::{Handles, Locator};
@@ -18,7 +16,6 @@ use crate::removals::Removals;
 use crate::settings::{LiveSettings, ProxyPassword};
 use crate::torrent::Announcing;
 
-/// What the job actors share.
 pub(crate) struct Shared {
     pub jobs: Arc<Jobs>,
     pub storage: Arc<dyn StoragePort>,
@@ -47,14 +44,11 @@ pub(crate) struct Shared {
     pub placing: tokio::sync::Mutex<()>,
     pub removals: Removals,
     pub announcing: Arc<Announcing>,
-    /// What this start did with the file work removals still owed.
     pub owed_at_start: OwedAtStart,
-    /// The logins stored links held: those left, and the scrub owed.
     pub logins: Logins,
 }
 
 impl Shared {
-    /// The adapter with the strongest claim on the job's input.
     pub fn protocol_for(&self, job: &JobRecord) -> Option<Gateway> {
         self.protocol_for_input(&job.input)
     }

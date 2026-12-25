@@ -1,4 +1,3 @@
-//! A job's gateway with every stream it opens paced by the limiter.
 //! Probes are not paced: they read no body.
 
 use std::sync::Arc;
@@ -21,7 +20,6 @@ pub(crate) struct Paced {
     pace: Pace,
 }
 
-/// What the limiter tells a job's connections about its pace.
 #[derive(Clone)]
 pub(crate) struct Pace {
     bandwidth: Arc<Bandwidth>,
@@ -29,22 +27,16 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
-    /// How many times a piece of the job waited for the limiter.
     pub fn waits(&self) -> u64 {
         self.bandwidth.waits(self.job)
     }
 
-    /// Under a limit, the most connections the job runs so each still
-    /// receives a piece every `every`; `None` without a limit.
     pub fn most_connections(&self, every: Duration) -> Option<usize> {
         self.bandwidth.most_connections(self.job, every)
     }
 }
 
 impl Paced {
-    /// Paces `job`'s transfer over `inner` under its own limit and its
-    /// queue's bucket, until the job moves; ends once this and every
-    /// stream it opened drop.
     pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Gateway) -> Self {
         let changes = bandwidth.join(job);
         let pace = Pace {
@@ -62,7 +54,6 @@ impl Paced {
         self.pace.clone()
     }
 
-    /// Opens `ask` under `permit`, paced.
     pub async fn open<'p>(&self, permit: &'p mut Permit, ask: Ask) -> Result<Response<'p>, ProtocolError> {
         let left = ask.range.end.saturating_sub(ask.range.start);
         let response = self.inner.open(permit, ask).await?;
@@ -84,7 +75,6 @@ impl Paced {
 
 struct PacedStream {
     inner: Box<dyn ByteStream>,
-    /// The rest of a chunk read but not yet passed on.
     held: Bytes,
     turns: Arc<Turns>,
     reader: Reader,

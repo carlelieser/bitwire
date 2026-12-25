@@ -36,7 +36,6 @@ pub use arrange::Placement;
 pub(crate) use placing::Placed;
 use running::Running;
 
-/// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
     pub event: Event,
     pub command: &'static str,
@@ -50,17 +49,15 @@ pub(crate) struct Jobs {
     pub state: Arc<dyn StatePort>,
     pub events: Arc<dyn EventSink>,
     pub clock: Arc<dyn ClockPort>,
-    /// The download limiter, which paces the jobs' transfers.
     pub bandwidth: Arc<Bandwidth>,
     /// What the wall clock is believed to read, loaded from the store at
     /// its first use and kept. `None` until loaded.
     belief: std::sync::Mutex<Option<TrustedTime>>,
     /// Held while the belief is loaded, so it is loaded once.
     loading: Mutex<()>,
-    /// Lines for the engine's log, sent as they happen.
     pub warnings: Arc<Warnings>,
     /// Changed by each commit that marked the scrub owed, for the scrub
-    /// that runs soon after it (ARCHITECTURE §8.1).
+    /// that runs soon after it.
     pub scrub_asked: watch::Sender<()>,
     lock: Mutex<()>,
     running: Running,
@@ -88,7 +85,6 @@ impl Jobs {
         }
     }
 
-    /// The wall clock now, with the time since boot it was read at.
     pub fn reading(&self) -> Reading {
         Reading {
             wall: self.clock.wall(),
@@ -112,9 +108,7 @@ impl Jobs {
         Ok((self.held_state(id).unwrap_or(job), log))
     }
 
-    /// Moves the job through `event`, stores it, and publishes the change.
-    /// The caller carries out the work the new state implies; phase 1 runs
-    /// the single-stream subset of the transition's effects.
+    /// The caller carries out the work the new state implies.
     pub async fn apply(&self, id: JobId, event: Event, command: &'static str) -> Result<JobRecord, AppError> {
         let change = Change {
             event,
@@ -143,7 +137,6 @@ impl Jobs {
         Ok(stored.remove(0))
     }
 
-    /// Changes fields other than the state, with `extra` writes in the same batch.
     pub async fn update(
         &self,
         id: JobId,
@@ -197,7 +190,6 @@ impl Jobs {
         self.hold().await.commit(writes).await
     }
 
-    /// The position after every job's.
     pub async fn next_position(&self) -> Result<i64, AppError> {
         let jobs = self.state.jobs(None).await?;
         Ok(jobs.last().map_or(0, |job| job.position + 1))
@@ -228,8 +220,6 @@ fn forget_the_last_state(job: &mut JobRecord, current: State) {
     job.retry_at = None;
 }
 
-/// Notes when the job completed, and when a run that holds a queue slot
-/// starts or ends; an ended run adds to the job's elapsed time.
 fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
     if job.state == State::Complete {
         job.completed_at = Some(at);
@@ -244,8 +234,6 @@ fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
     }
 }
 
-/// The state `event` moves `job` to, or `NotAllowed` naming `command`
-/// when its state does not take it.
 pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> Result<State, AppError> {
     transition(job.state, event)
         .map(|(current, _effects)| current)
@@ -256,7 +244,6 @@ pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> R
         })
 }
 
-/// Applies `edit` to `job`; the checksums the job had before.
 fn edited(job: &mut JobRecord, edit: impl FnOnce(&mut JobRecord)) -> Vec<Checksum> {
     let before = job.checksums.clone();
     edit(job);

@@ -1,7 +1,6 @@
-//! A count that tasks wait on to change. It wakes its waiters in the order
-//! they began to wait. Tokio's `watch` spreads its waiters over slots it
-//! picks at random, so the order it wakes them in, and with it which job
-//! takes a free place first, changed from run to run.
+//! A count tasks wait on, waking waiters in the order they began to wait:
+//! tokio's `watch` wakes them in a random order, so which job takes a free
+//! place first would vary between runs.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,12 +13,10 @@ struct Shared {
     notify: Notify,
 }
 
-/// The count, bumped at each change.
 #[derive(Default)]
 pub(crate) struct Version(Arc<Shared>);
 
 impl Version {
-    /// Counts a change and wakes every task waiting for one.
     pub fn bump(&self) {
         self.0.count.fetch_add(1, Ordering::SeqCst);
         self.0.notify.notify_waiters();
@@ -38,20 +35,18 @@ impl Version {
     }
 }
 
-/// One task's view of a [`Version`].
 pub(crate) struct Changes {
     shared: Arc<Shared>,
     seen: u64,
 }
 
 impl Changes {
-    /// The count now.
     pub fn get(&self) -> u64 {
         self.shared.count.load(Ordering::SeqCst)
     }
 
-    /// Returns once the count differs from the one last seen, and sees it.
-    /// Cancelling it loses nothing.
+    /// Returns once the count differs from the one last seen. Cancelling it
+    /// loses nothing.
     pub async fn changed(&mut self) {
         loop {
             let notified = self.shared.notify.notified();

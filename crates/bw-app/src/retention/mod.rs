@@ -1,8 +1,7 @@
-//! Taking finished jobs out of the history once `history.retention` has run
-//! out for them (FEATURES F-3.4). Only `Complete` jobs age: a failed job
-//! waits for the person to retry or remove it. A job goes by the same path
-//! as a person's removal from history, so its events, sealed context, and
-//! search words go with it, and its file stays; the removal cannot be undone.
+//! Only `Complete` jobs age: a failed job waits for the person to retry or
+//! remove it. A job goes by the same path as a person's removal from
+//! history, so its events, sealed context, and search words go with it, and
+//! its file stays; the removal cannot be undone.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
@@ -17,7 +16,6 @@ use crate::{AppError, Engine};
 
 mod pass;
 
-/// How the pass paces itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
     /// How often the pass runs, besides at start and when the setting
@@ -25,7 +23,6 @@ pub struct Pace {
     pub every: Duration,
     /// The most jobs removed before the pass lets the engine do other work.
     pub batch: usize,
-    /// How long the pass waits between batches.
     pub pause: Duration,
     /// The most jobs one write starts ageing, between which a stop ends
     /// the pass.
@@ -53,10 +50,8 @@ impl Engine {
         policy_in_effect(self)
     }
 
-    /// How many complete jobs `retention` would remove now, removing none,
-    /// by the selection a pass would act on now; and, while a wall clock
-    /// reading is watched, how many once it is believed, for the
-    /// confirmation of a new policy (FEATURES F-3.4).
+    /// Removes none. While a wall clock reading is watched, also counts how
+    /// many once it is believed, for the confirmation of a new policy.
     pub async fn count_expired(&self, retention: &str) -> Result<CountExpiredResult, AppError> {
         let policy: Retention = retention.parse().map_err(AppError::Retention)?;
         let jobs = &self.core.shared.jobs;
@@ -98,7 +93,6 @@ impl Engine {
         }
     }
 
-    /// Wakes the pass when the policy is not the one it was.
     pub(crate) fn recheck_retention_if_changed(&self, was: Retention) {
         if self.retention() != was {
             self.core.retention.notify_one();
@@ -106,10 +100,7 @@ impl Engine {
     }
 }
 
-/// Runs the pass at start, every `Pace::every`, and whenever the policy is
-/// set; while the wall clock is held, also as the hold ends, and stores the
-/// running time watched every `Pace::mark` between. Ends as the engine
-/// stops, which waits for a pass under way (ARCHITECTURE §2).
+/// Ends as the engine stops, which waits for a pass under way.
 pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     let Some(strong) = core.upgrade() else {
         return;
@@ -144,7 +135,6 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     }
 }
 
-/// When the next pass is due, and whether a reading is watched meanwhile.
 #[derive(Clone, Copy)]
 struct Turn {
     due: Instant,
@@ -152,7 +142,6 @@ struct Turn {
 }
 
 impl Turn {
-    /// How long until the next pass, or the next mark while watching.
     fn wait(self, engine: &Engine) -> Duration {
         let left = self
             .due

@@ -1,9 +1,3 @@
-//! A start's replay of a torrent removal's owed work (ARCHITECTURE §9.2,
-//! A-113): its pending files in order, each checked at its path first, so
-//! one already gone is done and one a listed job has, or has a folder of,
-//! is left, then its folders, once empty. Its row goes
-//! only when no file is left pending.
-
 use std::path::Path;
 
 use bw_core::ids::JobId;
@@ -14,9 +8,6 @@ use crate::remove_torrent::journal::{Entry, remove_folders, state_of, work_on};
 use crate::remove_torrent::record;
 
 impl Pass<'_> {
-    /// Works through the pending files of `job`'s torrent beneath `folder`,
-    /// recording each as it returns; the job's row is done once none is
-    /// left pending.
     pub(crate) async fn torrent(&mut self, job: JobId, folder: &Path, files: &[RemovalFile]) -> Outcome {
         if self.listed.ids.contains(&job) {
             return Outcome::Skipped;

@@ -1,5 +1,3 @@
-//! One connection: the range requests it makes for its segment.
-
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,29 +18,23 @@ use crate::gateway::{Ask, Response};
 use crate::halt::{gone, protocol_failure};
 use crate::live::ConnectionStatus;
 
-/// What a running connection holds: its segment, what it read, and its
-/// place under the caps, until it ends.
 pub(super) struct Lane {
     pub hold: Hold,
     pub read: Arc<Received>,
     pub permit: Permit,
 }
 
-/// What the coordinator knows about a running connection.
 #[derive(Debug)]
 pub(super) struct Link {
     pub segment: Arc<Segment>,
     pub read: Arc<Received>,
     pub opened_at: Instant,
-    /// `read` at the last sample, and the speed since the one before.
     pub sampled: u64,
     pub bytes_per_second: u64,
     pub slow_since: Option<Instant>,
     /// Its range went to another connection; it ends at its next chunk.
     pub is_retired: bool,
-    /// It races another connection over the same segment.
     pub is_racer: bool,
-    /// How often its range was retried before it opened.
     pub retries: u32,
     /// Its range failed a content digest: it is kept from a split and
     /// asked for whole, so its check covers the bytes the failed one did.
@@ -84,12 +76,10 @@ impl Link {
     }
 }
 
-/// Fetches the segment, one request at a time: the whole of it, or, once
-/// the job has seen a content digest, one piece at a time, so a dropped
-/// response costs at most a piece and each piece that passes counts.
-/// A `Retry-After` quiets the job, and its host, before the lane, and so
-/// the connection's permit, is let go: no request waiting for that permit,
-/// nor another connection asking for its next piece, sends before it.
+/// By piece once the job has seen a content digest, so a dropped response
+/// costs at most a piece. A `Retry-After` quiets the job and its host
+/// before the connection's permit is let go, so no request waiting for
+/// that permit sends before it.
 pub(super) async fn run(fetch: Arc<Fetch>, mut lane: Lane) -> Result<(), Halt> {
     let fetched = fetch_segment(&fetch, &mut lane).await;
     if let Err(Halt::Failure { failure, .. }) = &fetched {
@@ -144,7 +134,6 @@ async fn fetch_segment(fetch: &Fetch, lane: &mut Lane) -> Result<(), Halt> {
 }
 
 impl Connection<'_> {
-    /// What to do with a response to a request for `asked`, from its headers.
     async fn opened(
         &self,
         hold: &Hold,
@@ -177,9 +166,8 @@ impl Connection<'_> {
     }
 }
 
-/// Keeps the digests of a body that cannot be asked for in pieces as
-/// checksums of the whole file, before any of its bytes count: they are
-/// written as they arrive and the file is checked when it verifies.
+/// Kept before any of the body's bytes count: they are written as they
+/// arrive and the file is checked when it verifies.
 async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt> {
     let keep = |job: &mut JobRecord| job.checksums = with_added(&job.checksums, &found);
     let jobs = &fetch.jobs;
@@ -189,7 +177,6 @@ async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt
         .map_err(gone)
 }
 
-/// What to ask for of `rest`: the piece it starts in, or all of it.
 fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
     if !is_piece {
         return rest.clone();
@@ -198,10 +185,6 @@ fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
     rest.start..end.min(rest.end)
 }
 
-/// Whether requests ask for one piece each: the job has seen a content
-/// digest, still checks them, and can ask for ranges. Otherwise a request
-/// is split like one with no check, as every request of a server that
-/// sends no digest is.
 fn is_by_piece(fetch: &Fetch) -> bool {
     fetch.can_split && fetch.range_checks.is_by_piece()
 }
@@ -230,7 +213,6 @@ fn ask(fetch: &Fetch, asked: &Range<u64>) -> Ask {
     }
 }
 
-/// A stream may end early only when the size is unknown.
 fn ended(fetch: &Fetch, segment: &Segment) -> Result<(), Halt> {
     let rest = segment.remaining();
     if fetch.size.is_none() || rest.is_empty() {

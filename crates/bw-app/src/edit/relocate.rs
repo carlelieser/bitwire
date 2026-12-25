@@ -1,5 +1,3 @@
-//! Moving a job's file to another name or folder for `job.update`.
-
 use bw_core::ids::{JobId, ResourceId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::path::TargetPath;
@@ -10,7 +8,6 @@ use super::{COMMAND, JobChange};
 use crate::actor::Stop;
 use crate::{AppError, Engine, claims, fresh};
 
-/// Where the job's file is now and where it goes.
 pub(super) struct Move {
     from: TargetPath,
     to: TargetPath,
@@ -18,15 +15,12 @@ pub(super) struct Move {
 }
 
 impl Move {
-    /// Whether there is a part on disk to move.
     fn is_moving_part(&self) -> bool {
         self.resource.is_some() && self.from != self.to
     }
 }
 
 impl Engine {
-    /// Where `change` takes `job`'s file; refused when a finished file or
-    /// another job holds that name, before the job is touched.
     pub(super) async fn planned_move(&self, job: &JobRecord, change: &JobChange) -> Result<Move, AppError> {
         let shared = &self.core.shared;
         let resource = shared.jobs.state.resources(job.id).await?.into_iter().next();
@@ -44,11 +38,9 @@ impl Engine {
         Ok(planned)
     }
 
-    /// Moves the file and stores `change`, pausing an active job
-    /// meanwhile. The naming lock is held from the last check of the
-    /// target to the stored name, so no job picks it between; it is taken
-    /// only once the job is stopped, so a transfer waiting for it is never
-    /// awaited here.
+    /// The naming lock is held from the last check of the target to the
+    /// stored name, so no job picks it between; it is taken only once the
+    /// job is stopped, so a transfer waiting for it is never awaited here.
     pub(super) async fn relocate(
         &self,
         job: &JobRecord,
@@ -75,7 +67,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Refuses a move onto a name a finished file or another job holds.
     async fn refuse_taken(&self, id: JobId, planned: &Move) -> Result<(), AppError> {
         if planned.from == planned.to {
             return Ok(());
@@ -87,8 +78,6 @@ impl Engine {
         self.refuse_claimed(id, &planned.to).await
     }
 
-    /// Moves the part to its new place; returns the write that stores its
-    /// new `name`, if it has one.
     pub(super) async fn move_part(
         &self,
         id: JobId,
@@ -114,7 +103,6 @@ impl Engine {
         Ok(named.map(StateWrite::PutResource))
     }
 
-    /// Puts the part back where [`Engine::move_part`] took it from.
     pub(super) async fn move_back(&self, planned: &Move) -> Result<(), AppError> {
         if !planned.is_moving_part() {
             return Ok(());

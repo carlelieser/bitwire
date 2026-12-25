@@ -1,8 +1,6 @@
-//! The bytes of one attempt that failed a content digest, and what a
-//! failure on any of them again decides (ARCHITECTURE §7.6). The budget
-//! follows the bytes, not the range a digest happens to cover, so a split,
-//! a racer or a handover that asks for them in other ranges does not earn
-//! them another fetch.
+//! The budget follows the bytes, not the range a digest happens to cover, so
+//! a split, a racer or a handover that asks for them in other ranges does
+//! not earn them another fetch.
 
 use std::ops::Range;
 
@@ -10,29 +8,20 @@ use bw_core::checksum::{Algorithm, Digest};
 
 use super::content_check::Mismatch;
 
-/// What a connection does with a response that failed its digest.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// Drop its bytes and fetch them again.
     Refetch,
-    /// Keep its bytes: the job already ignores the digest.
     Ignore,
     /// The same bytes failed it the same way twice, so the digest looks
     /// wrong; whether the job may ignore it depends on its checksums.
     SameTwice,
-    /// Drop its bytes and fail the job.
     Fail,
 }
 
-/// Each range that failed, with the digest it failed and what it hashed to.
 #[derive(Debug, Default)]
 pub(super) struct FailedBytes(Vec<(Range<u64>, Algorithm, Digest)>);
 
 impl FailedBytes {
-    /// What `mismatch` decides: bytes none of which failed before are
-    /// fetched again, and kept as failed; the same range hashing as before
-    /// in the same algorithm is the same bytes twice; any other failure on
-    /// bytes that failed before fails the job.
     pub fn judge(&mut self, mismatch: &Mismatch) -> Verdict {
         let overlaps =
             |covers: &Range<u64>| covers.start < mismatch.covers.end && mismatch.covers.start < covers.end;

@@ -1,6 +1,5 @@
-//! The progress of each running job: the checkpointer stores it, and a
-//! change to the job first takes the log entries its connections noted,
-//! so they are stored ahead of the entries the change logs.
+//! A change to a job first takes the log entries its connections noted, so
+//! they are stored ahead of the entries the change logs.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard};
@@ -14,8 +13,7 @@ use super::Jobs;
 use crate::{AppError, log};
 use crate::progress::Progress;
 
-/// The running jobs' progress, and how many there are, which the
-/// checkpointer waits on so an idle engine never wakes for it.
+/// The checkpointer waits on the count, so an idle engine never wakes for it.
 pub(super) struct Running {
     jobs: std::sync::Mutex<BTreeMap<JobId, Arc<Progress>>>,
     count: watch::Sender<usize>,
@@ -31,9 +29,6 @@ impl Default for Running {
 }
 
 impl Jobs {
-    /// Stores each job's completed bytes, with its segment map when it has
-    /// one and the log entries its connections noted, in one transaction.
-    /// Jobs removed meanwhile are skipped, and a held job keeps its held state.
     pub async fn checkpoint(
         &self,
         entries: Vec<(Arc<Progress>, u64, Vec<StateWrite>)>,
@@ -76,12 +71,10 @@ impl Jobs {
         self.running.count.send_replace(running.len());
     }
 
-    /// How many jobs are tracked, as it changes; it ends with the engine.
     pub fn tracking(&self) -> watch::Receiver<usize> {
         self.running.count.subscribe()
     }
 
-    /// The progress of `job` while it runs.
     pub fn progress(&self, job: JobId) -> Option<Arc<Progress>> {
         self.running().get(&job).cloned()
     }
@@ -95,8 +88,6 @@ impl Jobs {
     }
 }
 
-/// The entries a job's connections noted, taken for one batch, and given
-/// back when the batch fails.
 pub(super) struct Waiting {
     progress: Option<Arc<Progress>>,
     entries: Vec<LogEntry>,

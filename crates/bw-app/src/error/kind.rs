@@ -1,6 +1,3 @@
-//! The stable kind of an error, as a client is told it and as a log line
-//! names it.
-
 use std::fmt;
 
 use bw_core::api::ErrorKind;
@@ -8,9 +5,8 @@ use bw_core::ports::PluginRefusalKind;
 
 use super::AppError;
 
-/// An error as a log line names it (FEATURES F-7.3): its kind, and the
-/// store's or disk's kind beneath it, never its text, which can name a
-/// job's file or quote a stored value.
+/// Never the error's text, which can name a job's file or quote a stored
+/// value.
 pub struct LoggedKind<'a>(&'a AppError);
 
 impl AppError {
@@ -31,7 +27,6 @@ impl fmt::Display for LoggedKind<'_> {
 }
 
 impl AppError {
-    /// The stable kind a client is told (ARCHITECTURE §9.3).
     pub fn kind(&self) -> ErrorKind {
         match self {
             Self::UnknownJob(_) | Self::UnknownQueue(_) | Self::UnknownRemoval(_) => ErrorKind::NotFound,
@@ -69,7 +64,6 @@ impl AppError {
         }
     }
 
-    /// The stable kind of a refused `plugin.*` call.
     pub fn plugin_kind(kind: PluginRefusalKind) -> ErrorKind {
         match kind {
             PluginRefusalKind::UnknownPlugin => ErrorKind::NotFound,

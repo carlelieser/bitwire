@@ -1,9 +1,8 @@
-//! The view's requests, each answered after the events received before it
-//! are applied and the change they made is sent, so a reply names the
-//! version it describes: a change a window closes, or a reset an update
-//! makes, goes before its reply, and so does the change pending before a
-//! select, a page of the selection, or an update that changes nothing
-//! (A-62).
+//! Each request is answered after the events received before it are applied
+//! and the change they made is sent, so a reply names the version it
+//! describes: a change a window closes, or a reset an update makes, goes
+//! before its reply, and so does the change pending before a select, a page
+//! of the selection, or an update that changes nothing.
 
 use super::run::Actor;
 use super::{Opening, Snapshot, ViewOp, ViewOutbound, ViewReply, ViewRequest};
@@ -64,9 +63,9 @@ impl Actor {
         }
     }
 
-    /// Moves the window; a change still pending goes first, a reset over
-    /// the new window (A-135 Q1). When the jobs that entered it cannot be
-    /// read, a reset over it follows the failure.
+    /// A change still pending goes first, a reset over the new window. When
+    /// the jobs that entered it cannot be read, a reset over it follows the
+    /// failure.
     async fn window(&mut self, offset: usize, count: usize) -> Result<ViewReply, AppError> {
         let moved = self.view.set_window(offset, count);
         self.window = (moved.offset, count);
@@ -107,8 +106,6 @@ impl Actor {
         })
     }
 
-    /// Selects with the facts read for the rows coming into the selection
-    /// (A-121 Q3).
     async fn select(&mut self, op: SelectOp, target: &Target) -> Result<ViewReply, AppError> {
         let wanted = self.view.facts_wanted(op, target);
         let facts = self.facts_of(&wanted).await?;

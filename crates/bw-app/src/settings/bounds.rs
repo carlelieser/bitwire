@@ -1,5 +1,3 @@
-//! The range each setting's value must fall in, as the table checks it.
-
 use std::ops::RangeInclusive;
 use std::time::Duration;
 

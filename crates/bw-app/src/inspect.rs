@@ -1,5 +1,3 @@
-//! Read-only use cases: `job.get`, `job.list`, `job.probe`.
-
 use std::time::{Duration, Instant};
 
 use bw_core::ids::{JobId, ResourceId, SourceId};
@@ -22,14 +20,12 @@ impl Engine {
         self.core.shared.jobs.get(id).await
     }
 
-    /// Every job, by position.
     pub async fn jobs(&self) -> Result<Vec<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         Ok(jobs.overlaid(jobs.state.jobs(None).await?))
     }
 
-    /// A page of the jobs `query` matches, in its order, and without a
-    /// cursor its filter's total, read together (FEATURES F-3.4).
+    /// Without a cursor, the filter's total is read together with the page.
     pub async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
         let mut page = jobs.state.list_jobs(query).await?;
@@ -37,8 +33,6 @@ impl Engine {
         Ok(page)
     }
 
-    /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it
-    /// sorted at.
     pub async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, AppError> {
         Ok(self.core.shared.jobs.state.list_job_ids(query).await?)
     }
@@ -49,13 +43,11 @@ impl Engine {
         Ok(self.core.shared.jobs.state.id_prefix_lengths(ids).await?)
     }
 
-    /// How many jobs there are in all, in each state, queue, and category,
-    /// read together (FEATURES §5 "Sidebar").
+    /// Read together, so the counts agree.
     pub async fn job_counts(&self) -> Result<JobCounts, AppError> {
         Ok(self.core.shared.jobs.state.job_counts().await?)
     }
 
-    /// Whether some adapter can download `input`.
     pub fn accepts(&self, input: &Locator) -> bool {
         self.core.shared.protocol_for_input(input).is_some()
     }

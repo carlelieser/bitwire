@@ -3,7 +3,7 @@
 //! connections, leaves it running, and `Engine::stop` waits for it. Each
 //! phase of such a batch that waits, for a transfer, the disk, or the
 //! Trash, waits no longer than [`STOP_BOUND`] past a stop, and what is not
-//! done by then is left (ARCHITECTURE §2).
+//! done by then is left.
 
 use std::future::Future;
 use std::sync::atomic::Ordering;
@@ -14,12 +14,10 @@ use bw_core::ids::JobId;
 use crate::actor::Stop;
 use crate::{AppError, Engine};
 
-/// How long a stop waits for a batch's file work (ARCHITECTURE §2): well
-/// within the 5 s a client gives the engine to exit.
+/// Well within the 5 s a client gives the engine to exit.
 pub(crate) const STOP_BOUND: Duration = Duration::from_secs(2);
 
 impl Engine {
-    /// Runs `work` on its own task, unless the engine is stopping.
     pub(crate) async fn whole<T, W, F>(&self, work: W) -> Result<T, AppError>
     where
         T: Send + 'static,
@@ -56,14 +54,12 @@ impl Engine {
         clock.sleep(left).await;
     }
 
-    /// Whether `STOP_BOUND` has passed since `Engine::stop` was asked.
     pub(crate) fn is_past_stop_bound(&self) -> bool {
         let asked = *self.core.stop_asked.borrow();
         let now = self.core.shared.jobs.clock.now();
         asked.is_some_and(|at| now >= at + STOP_BOUND)
     }
 
-    /// `work`'s outcome, or `None` when a stop's bound passed first.
     pub(crate) async fn until_stop<T>(&self, work: impl Future<Output = T>) -> Option<T> {
         tokio::select! {
             biased;
@@ -86,7 +82,6 @@ impl Engine {
         }
     }
 
-    /// Returns once no batch runs, and no new one will.
     pub(crate) async fn until_batches_end(&self) {
         drop(self.core.batches.write().await);
     }

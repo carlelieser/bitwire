@@ -1,6 +1,3 @@
-//! `plugin.*` (PLUGINS §8): the plugin port does the work; these apply
-//! the settings and publish what changed.
-
 use std::path::PathBuf;
 
 use bw_core::api::plugin::{PluginInspectResult, PluginListResult, PluginLogsResult};
@@ -10,13 +7,10 @@ use bw_core::ports::{DomainEvent, Grant, PluginInstall};
 use crate::{AppError, Engine};
 
 impl Engine {
-    /// Reads a package without installing it or running its code.
     pub async fn inspect_plugin(&self, path: PathBuf) -> Result<PluginInspectResult, AppError> {
         Ok(self.core.shared.plugins.inspect(path).await?)
     }
 
-    /// Installs the package at `path` if it still has `package_hash`, under
-    /// `plugins.allow_sideload`.
     pub async fn install_plugin(&self, path: PathBuf, package_hash: String) -> Result<PluginId, AppError> {
         let install = PluginInstall {
             path,
@@ -37,7 +31,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Starts it; `Faulted` when its `init` failed and it stays off.
     pub async fn enable_plugin(&self, id: &PluginId) -> Result<PluginChange, AppError> {
         let change = self.core.shared.plugins.enable(id).await?;
         self.publish(id, change);

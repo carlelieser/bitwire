@@ -1,9 +1,5 @@
-//! The start's check (A-105): only when the mark says the store may hold
-//! a password. One saved for a proxy other than the one in effect, which
-//! a policy, a variable or a flag can bring at a start, is no longer
-//! trusted and is deleted, under the store's deadline; without a mark the
-//! store is never called. A delete that fails is logged by the first start
-//! that owes it, not by every start after, as on a machine with no store.
+//! A password saved for a proxy other than the one in effect is no longer
+//! trusted, so a start deletes it. Without a mark the store is never called.
 
 use std::sync::Weak;
 
@@ -12,8 +8,7 @@ use super::mark::{Cause, Mark};
 use crate::ProxyKeys;
 use crate::engine::Core;
 
-/// The line a start logs when the delete it owes fails. Fixed text, so no
-/// value of the store's reaches the log.
+/// Fixed text, so no value of the store's reaches the log.
 pub(crate) const OWED_DELETE: &str =
     "a proxy password no longer sent is still in the credential store; its delete is retried";
 

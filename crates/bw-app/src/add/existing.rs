@@ -1,5 +1,3 @@
-//! What `job.add` does with an input whose chosen name a file has.
-
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::JobRecord;
 
@@ -8,8 +6,6 @@ use crate::engine::Shared;
 use crate::{AppError, Engine};
 
 impl Shared {
-    /// Whether an add leaves `record` out: its chosen name is a file's and
-    /// its policy is `Skip`, as its folder's volume compares names.
     pub(crate) async fn is_left_out(&self, record: &JobRecord, is_chosen: bool) -> Result<bool, AppError> {
         if !is_chosen || record.conflict.policy != ConflictPolicy::Skip {
             return Ok(false);
@@ -20,9 +16,6 @@ impl Shared {
 }
 
 impl Engine {
-    /// Leaves out each job under `ConflictPolicy::Skip` whose chosen name a
-    /// file has, as the folder's volume compares names; returns their
-    /// positions in the adds, in order.
     pub(super) async fn leave_out_existing(
         &self,
         records: &mut Vec<JobRecord>,

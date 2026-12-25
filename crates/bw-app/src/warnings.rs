@@ -1,7 +1,3 @@
-//! The engine's warnings: one line each, sent as they happen to the
-//! process that runs the engine, for its log, and the latest kept in
-//! memory for `engine.diagnostics`.
-
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
@@ -12,7 +8,6 @@ use tokio::sync::broadcast;
 
 /// Warnings kept for a log writer that falls behind.
 const WARNINGS_KEPT: usize = 16;
-/// The latest warnings `engine.diagnostics` shows.
 const RECENT_KEPT: usize = 100;
 
 pub(crate) struct Warnings {
@@ -22,7 +17,6 @@ pub(crate) struct Warnings {
     recent: Mutex<Recent>,
 }
 
-/// The latest warnings, typed, and how many older ones were let go.
 #[derive(Default)]
 struct Recent {
     kept: VecDeque<Warning>,
@@ -39,8 +33,8 @@ impl Warnings {
         }
     }
 
-    /// Writes `warning` to the engine's log; with no writer listening, it
-    /// is lost, which is no reason to fail the work that warns.
+    /// With no writer listening the warning is lost, which is no reason to
+    /// fail the work that warns.
     pub fn send(&self, warning: impl Into<Warning>) {
         let warning = warning.into();
         let _ = self.sender.send(warning.logged());
@@ -58,8 +52,6 @@ impl Warnings {
         self.sender.clone()
     }
 
-    /// The latest warnings, oldest first, as a diagnostics report writes
-    /// them, and how many older ones were let go.
     pub fn recent(&self) -> (Vec<Bounded<MAX_WARNING_BYTES>>, u64) {
         let recent = self.recent.lock().expect("recent warnings lock");
         let lines = recent

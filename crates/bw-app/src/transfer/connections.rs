@@ -1,5 +1,3 @@
-//! How an attempt's connections are limited and run (ARCHITECTURE §7.2).
-
 use std::sync::Arc;
 
 use bw_core::path::{ConflictPolicy, TargetPath};
@@ -14,7 +12,6 @@ use crate::retry::Backoff;
 use crate::segmented::{Connections, Fetch, Limits, Quiet};
 
 impl Attempt<'_> {
-    /// What fetches the job's ranges, and the limits it runs under.
     pub(super) async fn fetching(
         &self,
         paced: Arc<Paced>,
@@ -45,10 +42,6 @@ impl Attempt<'_> {
         Ok((fetch, limits))
     }
 
-    /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host, up to the
-    /// job's own limit or `connections.per_job`. Either way the connections
-    /// count against the host's caps, and under a limit `pace` caps them.
     pub(super) async fn limits(&self, prepared: &Prepared, remote: &Remote, pace: Pace) -> Limits {
         let server = hosts::key(&remote.source.locator);
         let host = server.as_deref().filter(|_| prepared.can_split);
@@ -82,8 +75,6 @@ impl Attempt<'_> {
         }
     }
 
-    /// Runs the connections until all are done, one fails, or a stop comes,
-    /// sampling their speeds as it goes. Returns the count they settled on.
     pub(super) async fn run_connections(
         &mut self,
         mut connections: Connections,
@@ -122,8 +113,6 @@ impl Attempt<'_> {
         (outcome, settled)
     }
 
-    /// Stops a job under `Skip` once a file takes its name, so it fetches
-    /// no more.
     async fn refuse_taken(&self, watched: Option<&TargetPath>) -> Result<(), Halt> {
         let Some(target) = watched else {
             return Ok(());

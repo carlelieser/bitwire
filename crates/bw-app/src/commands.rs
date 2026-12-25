@@ -1,6 +1,3 @@
-//! Commands on failed and finished jobs (F-3.2, F-7.3): retry, retry from
-//! scratch, a new link for an expired one, and forgetting a job.
-
 use bw_core::checksum::ChecksumScope;
 use bw_core::ids::JobId;
 use bw_core::job::Event;
@@ -15,13 +12,11 @@ use crate::bulk::{self, Bulk};
 use crate::jobs::{self, Change};
 use crate::{AppError, Engine, link_logins};
 
-/// The command `refresh_source` serves, as its refusals name it.
 const COMMAND: &str = "job.refreshSource";
 
 impl Engine {
-    /// Queues a failed job again. With `is_restart`, its progress is
-    /// dropped and every byte is fetched again (Re-download), so what an
-    /// earlier verification found no longer counts, and the server's
+    /// With `is_restart` every byte is fetched again, so what an earlier
+    /// verification found no longer counts, and the server's
     /// `Content-Digest` is checked again.
     pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
         self.core.shared.jobs.unless_removing(id, "job.retry").await?;
@@ -43,8 +38,6 @@ impl Engine {
         Ok(job)
     }
 
-    /// Retries the jobs of `ids` that failed, as [`Engine::retry`] does;
-    /// skips the rest (§9.2).
     pub async fn retry_jobs(&self, ids: &[JobId], is_restart: bool) -> Result<Bulk<JobRecord>, AppError> {
         let shared = &self.core.shared;
         let retried = bulk::run(ids, self.batching(), |batch| async move {
@@ -76,13 +69,9 @@ impl Engine {
         Ok(retried)
     }
 
-    /// Replaces a failed job's link and queues it again; its progress stays
-    /// when the new link serves the same file (ARCHITECTURE §7.3). A link
-    /// on another origin is refused while the job holds secrets, which stay
-    /// bound to the origin they were given for (§9.2). Refusals come in
-    /// §9.2's order: the input, the job, its state, then its context. A
-    /// login the old link still holds counts as the job's credentials and
-    /// moves into its context.
+    /// A link on another origin is refused while the job holds secrets,
+    /// which stay bound to the origin they were given for. A login the old
+    /// link still holds moves into the job's context.
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
         self.core
             .shared
@@ -119,14 +108,13 @@ impl Engine {
         if had_login {
             // The old link with its login stays in the store's files, and
             // in the copies taken before migrations, until they are
-            // overwritten (A-164).
+            // overwritten.
             link_logins::scrub::settle_or_owe(&self.core.shared).await;
         }
         self.core.kick();
         Ok(job)
     }
 
-    /// Refuses a link that holds a login, or that no adapter takes.
     fn check_new_link(&self, input: &Locator) -> Result<(), AppError> {
         text_bounds::check_input(input).map_err(AppError::TooLong)?;
         if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
@@ -140,15 +128,14 @@ impl Engine {
         Ok(())
     }
 
-    /// Removes the job for good, then overwrites what the store kept of it,
-    /// so its link and name cannot be recovered (F-7.3).
+    /// Overwrites what the store kept, so the job's link and name cannot be
+    /// recovered.
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
         self.remove_for_good(id).await?;
         self.core.shared.jobs.state.purge().await?;
         Ok(())
     }
 
-    /// An empty segment map for each of the job's sized resources.
     async fn empty_maps(&self, id: JobId) -> Result<Vec<StateWrite>, AppError> {
         let resources = self.core.shared.jobs.state.resources(id).await?;
         let mut writes = Vec::new();
@@ -175,9 +162,9 @@ impl Engine {
     }
 }
 
-/// `job` as a retry leaves it. A piece checksum that failed goes, since its
-/// bytes are fetched and checked again; one the job ignores stays, to say
-/// why, until Re-download checks the server's digests again.
+/// A piece checksum that failed goes, since its bytes are fetched and
+/// checked again; one the job ignores stays, to say why, until Re-download
+/// checks the server's digests again.
 fn retried(job: &mut JobRecord, is_restart: bool) {
     if is_restart {
         job.completed_bytes = 0;

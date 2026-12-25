@@ -1,7 +1,4 @@
-//! The end of a torrent attempt that verified every selected piece: each
-//! file takes its name under the job's conflict policy, and the job is
-//! complete (ARCHITECTURE §5.1). The piece hashes were the check, so
-//! verifying has nothing left to hash.
+//! The piece hashes were the check, so verifying has nothing left to hash.
 
 use bw_core::job::Event;
 use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};

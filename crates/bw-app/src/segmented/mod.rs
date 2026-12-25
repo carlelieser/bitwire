@@ -1,9 +1,7 @@
-//! Several connections per job, each fetching its own range (ARCHITECTURE
-//! §7.2). A connection that finishes takes half of the largest remaining
-//! range; a slow one hands its range to a new connection; the count adapts
-//! to the host; near the end the slowest range is raced. Each connection
-//! first waits its turn under the per-host and global caps, and one that
-//! fails while others run is retried on its own.
+//! Several connections per job, each fetching its own range. A connection
+//! that finishes takes half of the largest remaining range; a slow one
+//! hands its range to a new connection; near the end the slowest range is
+//! raced.
 
 mod adapt;
 mod content_check;
@@ -48,13 +46,11 @@ use crate::progress::Progress;
 use crate::retry::Backoff;
 use crate::settings::SettingsReader;
 
-/// What every connection of one job shares.
 pub(crate) struct Fetch {
     pub protocol: Arc<Paced>,
     pub storage: Arc<dyn StoragePort>,
     pub progress: Arc<Progress>,
     pub source: SourceRef,
-    /// What every request of the attempt carries.
     pub context: RequestContext,
     pub validator: Option<Validator>,
     /// `None` when the size is unknown; a range may then end early.
@@ -81,8 +77,6 @@ pub(crate) struct Fetch {
     pub quiet: Quiet,
 }
 
-/// How many connections, how small a range may get, and how a failed
-/// connection waits before it opens again.
 pub(crate) struct Limits {
     pub start: usize,
     pub max: usize,
@@ -95,11 +89,9 @@ pub(crate) struct Limits {
     pub clock: Arc<dyn ClockPort>,
     pub net_env: Arc<dyn NetEnvPort>,
     pub random: Arc<dyn RandomPort>,
-    /// How the limiter holds the job back.
     pub pace: Pace,
 }
 
-/// What the coordinator wakes for.
 pub(crate) enum Turn {
     /// A connection ended.
     Ended(Id, Result<(), Halt>),
@@ -111,7 +103,6 @@ pub(crate) enum Turn {
     Pressed,
 }
 
-/// The running connections of one attempt.
 pub(crate) struct Connections {
     fetch: Arc<Fetch>,
     min_segment: u64,
@@ -172,20 +163,18 @@ impl Connections {
         }
     }
 
-    /// Opens a connection per range, up to the connection count.
     pub fn start(&mut self, ranges: Vec<Range<u64>>, now: Instant) {
         self.unassigned = ranges.into_iter().rev().map(Pending::fresh).collect();
         self.fill(now);
     }
 
-    /// Whether every range is fetched. Retired connections may still be
-    /// waiting on a stalled stream; `close` cancels them.
+    /// Retired connections may still be waiting on a stalled stream; `close`
+    /// cancels them.
     pub fn is_finished(&self) -> bool {
         let is_waiting = !self.retrying.is_empty() || !self.handovers.is_empty();
         self.running() == 0 && self.unassigned.is_empty() && !is_waiting
     }
 
-    /// The connection count the job settled on.
     pub fn target(&self) -> usize {
         self.adapt.target
     }

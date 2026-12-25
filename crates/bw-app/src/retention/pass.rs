@@ -1,6 +1,3 @@
-//! One retention pass: ages the history by the trusted time and removes
-//! the jobs the policy has run out for, a batch at a time.
-
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -13,24 +10,21 @@ use bw_core::trusted_time::Verdict;
 use super::policy_in_effect;
 use crate::{AppError, Engine};
 
-/// The jobs the pass could not remove at their last try, so a job that
-/// keeps failing is reported once for as long as it does.
+/// Kept so a job that keeps failing is reported once for as long as it
+/// does.
 #[derive(Debug, Default)]
 pub(super) struct Failing(HashSet<JobId>);
 
-/// The jobs past a policy, as one pass listed them.
 struct Listing {
     policy: Retention,
     expired: Vec<HistoryEntry>,
 }
 
-/// When the pass after one is due, and whether a reading is watched.
 pub(super) struct Next {
     pub(super) pass_in: Duration,
     pub(super) is_watching: bool,
 }
 
-/// Runs one pass, and says when the next is due.
 pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Next {
     let every = engine.core.shared.settings.get().retention_pace.every;
     // A failed pass is tried again at the next one.
@@ -41,17 +35,11 @@ pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Next {
     }
 }
 
-/// Takes in the wall clock between passes and stores the belief it
-/// leaves, which is not a pass: says whether a reading is still watched.
 pub(super) async fn mark(engine: &Engine) -> Result<bool, AppError> {
     let (verdict, _) = engine.core.shared.jobs.observe_time().await?;
     Ok(matches!(verdict, Verdict::Pending(_)))
 }
 
-/// Writes the ageing starts the holds owe, then removes the jobs the
-/// policy has run out for; says how long a reading ahead is still
-/// watched. The store hands over only the jobs past the policy, and only
-/// their id, order, and age.
 async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
     let (verdict, trust) = jobs.observe_time().await?;
@@ -69,11 +57,8 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
     })
 }
 
-/// Gives each complete job `ageing` takes its ageing start, or its own
-/// completion time where that is later, a batch at a time, so a trusted
-/// time that was wrong in the past never makes a job older than its
-/// completion time says. Ends between batches once the engine stops; what
-/// is owed stays stored, and a later pass starts the rest.
+/// A job's own completion time wins where later, so a trusted time that
+/// was wrong in the past never makes a job older than its completion says.
 pub(super) async fn start_ageing(engine: &Engine, ageing: Ageing) -> Result<(), AppError> {
     let jobs = &engine.core.shared.jobs;
     let batch = engine
@@ -93,12 +78,8 @@ pub(super) async fn start_ageing(engine: &Engine, ageing: Ageing) -> Result<(), 
     Ok(())
 }
 
-/// Removes the listed jobs a batch at a time, ending before the next job
-/// once the policy changes or the engine stops: the pass the change wakes
-/// starts over, and the next start's pass takes the rest. A job that cannot
-/// be removed stays listed, so the next pass tries it again; it is reported
-/// as it starts failing, and again only once it was removed or left the
-/// listing in between.
+/// A job that cannot be removed stays listed, so the next pass tries it
+/// again.
 async fn remove_in_batches(engine: &Engine, listing: &Listing, failing: &mut Failing) {
     let pace = engine.core.shared.settings.get().retention_pace;
     let listed: HashSet<JobId> = listing.expired.iter().map(|entry| entry.job).collect();
@@ -124,8 +105,6 @@ async fn remove_in_batches(engine: &Engine, listing: &Listing, failing: &mut Fai
     }
 }
 
-/// Waits `length` between batches, or less once the pass is woken, by a
-/// change of policy or a stop, which the loop is then woken for too.
 async fn pause(engine: &Engine, length: Duration) {
     let wake = &engine.core.retention;
     tokio::select! {

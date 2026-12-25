@@ -1,5 +1,3 @@
-//! The actor's state and its loop: what wakes it, and what each wake does.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
@@ -37,16 +35,13 @@ pub(super) struct Actor {
     /// Events were lost, or a read failed: the next flush reads the view
     /// whole, and sends it as a reset.
     pub(super) is_lagged: bool,
-    /// The reads failed in a row.
     pub(super) failures: u32,
     pub(super) flush_at: Option<Instant>,
     /// When news of the totals' bytes alone is sent, held from when it came.
     pub(super) bytes_at: Option<Instant>,
     /// What the sink refused, in order; nothing is sent before it.
     pub(super) refused: VecDeque<ViewOutbound>,
-    /// Events taken in a row.
     in_row: usize,
-    /// The client is gone.
     pub(super) is_gone: bool,
 }
 
@@ -60,8 +55,6 @@ enum Wake {
     Turn,
 }
 
-/// What a view's actor takes from the client: its events, and the
-/// requests of its handle and the handle's drop.
 type Link = (Subscriber, mpsc::Receiver<ViewRequest>, oneshot::Receiver<()>);
 
 impl Actor {
@@ -143,7 +136,6 @@ impl Actor {
         self.requests.is_closed()
     }
 
-    /// Takes in a job an event touched, for the next flush to read.
     pub(super) fn touch(&mut self, job: Option<JobId>) {
         if let Some(job) = job {
             self.touched.insert(job);
@@ -156,7 +148,6 @@ impl Actor {
         self.due();
     }
 
-    /// Makes sure a flush comes, at most [`FLUSH`] from now.
     pub(super) fn due(&mut self) {
         let at = self.ports.clock.now() + FLUSH;
         self.flush_at.get_or_insert(at);

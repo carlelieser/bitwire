@@ -1,6 +1,3 @@
-//! The entries of the file, variable, and flag layers, read from what each
-//! holds, and the refusal of one of their values.
-
 use std::ffi::OsString;
 
 use bw_core::api::settings::{KindRefusal, variable_of};
@@ -15,8 +12,7 @@ pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
     in_layer(origin, &format!("{name} {reason}"))
 }
 
-/// A layer's refused value; a category's refusal names the key in its
-/// path already.
+/// A category's refusal names the key in its path already.
 pub(super) fn refused_entry(entry: &Entry, refusal: &Refusal) -> AppError {
     match refusal {
         Refusal::Category(refusal) => in_layer(&entry.origin, &refusal.to_string()),
@@ -24,8 +20,8 @@ pub(super) fn refused_entry(entry: &Entry, refusal: &Refusal) -> AppError {
     }
 }
 
-/// The refusal of a layer's value. One in `config.toml` names where in
-/// the file, not the file, which the engine names in each line's form.
+/// One in `config.toml` names where in the file, not the file, which the
+/// engine names in each line's form.
 fn in_layer(origin: &Origin, message: &str) -> AppError {
     match origin {
         Origin::Policy(_) => AppError::InvalidPolicy(format!("{origin}: {message}")),
@@ -57,8 +53,6 @@ pub(super) fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
         .collect()
 }
 
-/// `BITWIRE_` and the key in capitals with `_` for `.`:
-/// `BITWIRE_CONNECTIONS_PER_JOB`.
 fn variable(key: &Key) -> String {
     variable_of(key.name)
 }

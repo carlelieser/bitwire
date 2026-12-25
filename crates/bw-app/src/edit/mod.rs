@@ -1,9 +1,5 @@
-//! `job.update` (FEATURES, Job editor): renaming a job, moving it to
-//! another folder or queue, and changing its checksum, request options,
-//! connection limit, download limit, conflict policy, and category. Every
-//! part is checked before any applies, and the record takes them all in
-//! one batch, so a change that fails applies none of them. An active job is paused while its partial
-//! file moves, then resumed.
+//! Every part of an edit is checked before any applies, and stored in one
+//! batch, so a change that fails applies none of them.
 
 mod check;
 mod relocate;
@@ -25,34 +21,20 @@ use relocate::Move;
 
 const COMMAND: &str = "job.update";
 
-/// What `Engine::update_job` changes; `None` keeps a field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobChange {
-    /// The file's name in its folder.
     pub name: Option<String>,
-    /// Absolute folder.
     pub directory: Option<PathBuf>,
     pub queue: Option<QueueId>,
-    /// The user's checksum; `Some(None)` removes it.
     pub checksum: Option<Option<Checksum>>,
-    /// Headers, cookies, user agent, and referrer.
     pub request: RequestChange,
-    /// The job's own connection limit; `Some(None)` uses `connections.per_job`.
     pub max_connections: Option<Option<u16>>,
-    /// The job's own download limit in bytes per second; `Some(None)`
-    /// removes it.
     pub download_limit: Option<Option<u64>>,
-    /// What the job does when a file already has its name; applies from
-    /// its next check of the name.
     pub conflict: Option<ConflictPolicy>,
-    /// The category the person sets; `Some(None)` takes the one the job's
-    /// name and media type give.
     pub category: Option<Option<String>>,
 }
 
 impl JobChange {
-    /// Puts every part but the request options in `job`'s record, with the
-    /// context's `revision` when they changed.
     fn apply(&self, job: &mut JobRecord, revision: Option<u32>) {
         if let Some(name) = &self.name {
             job.name.clone_from(name);
@@ -82,11 +64,6 @@ impl JobChange {
 }
 
 impl Engine {
-    /// Changes a job that has not finished, or only the category of one
-    /// that has. When its file cannot move, the job stays in its old
-    /// folder, paused, and nothing else changes. A running attempt keeps
-    /// the request options and connection limit it started with; the
-    /// download limit and queue apply to it at once.
     pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
         self.core.shared.jobs.unless_removing(id, "job.update").await?;
         let job = self.job(id).await?;
@@ -116,11 +93,8 @@ impl Engine {
         self.job(id).await
     }
 
-    /// Stores every part of `change` in one batch, after moving the file
-    /// as `file` plans, and puts the file back if the batch fails. Holds
-    /// the context's revision while it seals the new one, and a verdict
-    /// while the checksum changes, since a verifying job is judged against
-    /// the checksums it has once hashing ends.
+    /// Holds a verdict while the checksum changes, since a verifying job is
+    /// judged against the checksums it has once hashing ends.
     async fn store(&self, job: &JobRecord, change: &JobChange, file: Option<&Move>) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let _editing = shared.contexts.editing.lock().await;
@@ -158,8 +132,6 @@ impl Engine {
         Ok(())
     }
 
-    /// The context's next revision and the write that seals it, when
-    /// `request` changes it.
     async fn context_write(
         &self,
         id: JobId,
@@ -174,8 +146,7 @@ impl Engine {
     }
 }
 
-/// Refuses a new name or folder for a torrent job until the torrent move
-/// is built (ARCHITECTURE §6.3, "Move guard").
+/// Refused until a torrent move is built.
 fn refuse_torrent_move(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
     let is_moving = change.name.is_some() || change.directory.is_some();
     if is_moving && matches!(job.input, Locator::Magnet(_)) {
@@ -184,7 +155,6 @@ fn refuse_torrent_move(job: &JobRecord, change: &JobChange) -> Result<(), AppErr
     Ok(())
 }
 
-/// Refuses a change to a finished job other than to its category.
 fn refuse_finished(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
     if job.state != State::Complete || *change == JobChange::default() {
         return Ok(());

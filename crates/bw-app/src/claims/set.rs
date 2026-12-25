@@ -1,8 +1,6 @@
-//! The paths jobs hold, and when two of them would share one on disk
-//! (ARCHITECTURE §7.5). A job holds its file and that file's part; a
-//! torrent job holds its folder, with every path below it, and its part
-//! store, as one set (§6.3). Paths are compared component by component,
-//! each folded by `NameFolding::STRICTEST`, whatever the volume.
+//! A torrent job holds its folder, every path below it, and its part store
+//! as one set. Paths are compared component by component, each folded by
+//! `NameFolding::STRICTEST`, whatever the volume.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,10 +11,8 @@ use bw_core::ports::JobRecord;
 
 use crate::AppError;
 
-/// The extension of a torrent job's part store, beside its folder.
 const PART_STORE_EXTENSION: &str = "parts";
 
-/// One path a job holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Claim {
     /// A file and its part.
@@ -33,7 +29,6 @@ impl Claim {
     }
 }
 
-/// The folded keys of a path and of that path's part.
 struct Keys {
     key: Vec<String>,
     part_key: Vec<String>,
@@ -49,15 +44,12 @@ impl Keys {
     }
 }
 
-/// A claim a job holds, with its keys.
 struct Held {
     owner: JobId,
     claim: Claim,
     keys: Keys,
 }
 
-/// Whether the path with `key` is the root of `tree`, whose keys are
-/// `keys`, or inside it.
 fn has_below(tree: &Claim, keys: &Keys, key: &[String]) -> bool {
     matches!(tree, Claim::Tree(_)) && key.starts_with(&keys.key)
 }
@@ -66,13 +58,10 @@ fn key_of(path: &Path) -> Vec<String> {
     NameFolding::STRICTEST.path_key(path)
 }
 
-/// Whether a torrent job holds the tree at its name: its input is a
-/// torrent's link.
 pub(crate) fn is_torrent(job: &JobRecord) -> bool {
     matches!(job.input, bw_core::locator::Locator::Magnet(_))
 }
 
-/// What a job with its name at `target` holds.
 pub(crate) fn claims_at(target: &TargetPath, job: &JobRecord) -> Result<Vec<Claim>, AppError> {
     if !is_torrent(job) {
         return Ok(vec![Claim::File(target.clone())]);
@@ -83,7 +72,6 @@ pub(crate) fn claims_at(target: &TargetPath, job: &JobRecord) -> Result<Vec<Clai
     ])
 }
 
-/// A torrent job's part store, beside the folder (or file) at `root`.
 pub(crate) fn part_store_of(root: &TargetPath) -> Result<TargetPath, AppError> {
     let mut name = root.as_path().file_name().unwrap_or_default().to_owned();
     name.push(".");
@@ -104,7 +92,6 @@ pub(crate) struct Claims {
 }
 
 impl Claims {
-    /// Adds what job `owner` holds.
     pub(crate) fn insert(&mut self, owner: JobId, claims: Vec<Claim>) {
         for claim in claims {
             let keys = Keys::of(&claim);
@@ -138,7 +125,6 @@ impl Claims {
         is_held || self.names.contains_key(&wanted.part_key)
     }
 
-    /// Whether a held path lies in `wanted`, when it is a tree.
     fn is_below(&self, wanted: &Claim, keys: &Keys) -> bool {
         let is_below = |held: &Held| has_below(wanted, keys, &held.keys.key);
         matches!(wanted, Claim::Tree(_)) && self.held.iter().any(is_below)

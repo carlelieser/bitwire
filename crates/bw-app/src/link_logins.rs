@@ -1,16 +1,12 @@
-//! A job added before a link's user name and password moved into its
-//! credentials still holds them in its stored link. Each one moves into the
-//! job's sealed context as `job.add` moves them, unless the job has
-//! credentials of its own, and leaves the link, in one commit; the store's
-//! files and the copies taken before migrations are then overwritten, so
-//! the old link cannot be read back (A-164, [`scrub`]). The engine moves
-//! every such job before its start returns, so no job is served while one
-//! is pending, and gives the credential store [`DEADLINE`] in all to
-//! answer; a job that pass leaves keeps its login in its link, moves it at
-//! its next attempt before anything is sent, and is tried again at the
-//! next start. Until then every view, event, and message shows the link
-//! without it (`Locator`'s `Display` and `Debug`). A login no job could
-//! send, such as a user name with a colon, leaves the link and is dropped.
+//! A user name and password still in a stored link move into the job's
+//! sealed context, unless it has credentials of its own, in one commit; the
+//! store's files and the copies taken before migrations are then
+//! overwritten, so the old link cannot be read back ([`scrub`]). Every job
+//! moves before the engine's start returns, so none is served with a login
+//! pending; one the pass leaves moves at its next attempt before anything is
+//! sent. Until then every view, event, and message shows the link without
+//! it. A login no job could send, such as a user name with a colon, is
+//! dropped.
 
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -30,7 +26,6 @@ pub use self::warning::LoginWarning;
 pub(crate) mod scrub;
 mod warning;
 
-/// How long the start waits on the credential store (A-105, A-164).
 const DEADLINE: Duration = Duration::from_secs(10);
 
 impl Engine {
@@ -51,17 +46,13 @@ impl Engine {
     }
 }
 
-/// `login`, a link's own, as `context`'s credentials unless it has some.
 pub(crate) fn adopt(context: &mut RequestContext, login: Option<Credentials>) {
     if context.credentials.is_none() {
         context.credentials = login;
     }
 }
 
-/// The start's pass: deletes a key an earlier run's create may have left,
-/// moves every stored link's login, warns of those left, and settles any
-/// scrub this pass or an earlier run owes. Its credential work shares
-/// [`DEADLINE`].
+/// The credential work of the whole pass shares one [`DEADLINE`].
 pub(crate) async fn at_start(shared: &Shared) -> Result<(), AppError> {
     let ends = shared.jobs.clock.now() + DEADLINE;
     shared.contexts.settle_pending().await?;
@@ -77,9 +68,6 @@ pub(crate) async fn at_start(shared: &Shared) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Moves the login of every job whose stored link holds one, until the
-/// credential store fails, the deadline passes, or a move cannot be
-/// stored; says how many links still hold one.
 async fn move_all(shared: &Shared, ends: Instant) -> Result<usize, AppError> {
     let held = holding(shared).await?;
     if held.is_empty() {
@@ -101,7 +89,6 @@ async fn holding(shared: &Shared) -> Result<Vec<JobId>, AppError> {
     Ok(held.map(|job| job.id).collect())
 }
 
-/// Whether the job's login moved, its credential calls bounded by `left`.
 /// A failure leaves the login in the link, counted by the start's warning.
 async fn moved_within(shared: &Shared, id: JobId, left: Duration) -> bool {
     let _editing = shared.contexts.editing.lock().await;
@@ -123,7 +110,6 @@ async fn moved_within(shared: &Shared, id: JobId, left: Duration) -> bool {
     is_moved
 }
 
-/// The job, its stored link's login moved into its sealed context first.
 pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, AppError> {
     {
         let _editing = shared.contexts.editing.lock().await;
@@ -139,8 +125,6 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
     shared.jobs.get(id).await
 }
 
-/// A move ready to commit: the job's next context revision and the write
-/// of its context.
 struct Sealed {
     revision: u32,
     write: StateWrite,

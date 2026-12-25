@@ -1,6 +1,3 @@
-//! How many connections a job runs, and which are too slow to keep
-//! (ARCHITECTURE §7.2, steps 4 and 6).
-
 use std::time::Instant;
 
 use crate::Tuning;

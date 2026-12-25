@@ -1,6 +1,3 @@
-//! Adding torrent jobs (FEATURES F-2.10): from a `.torrent` file's bytes
-//! or a magnet link, each stored under the magnet link of its hashes alone.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,16 +14,13 @@ use super::TorrentRefusal;
 use crate::add::{AddJob, Added, Batch, NewJob};
 use crate::{AppError, Engine};
 
-/// What a torrent job is added from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TorrentSource {
     /// A `.torrent` file's bytes, at most 32 MiB.
     File(Arc<Vec<u8>>),
-    /// A magnet link.
     Magnet(String),
 }
 
-/// A new torrent job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewTorrent {
     pub source: TorrentSource,
@@ -53,7 +47,6 @@ impl NewTorrent {
     }
 }
 
-/// What an add stores for a torrent job beside its row.
 #[derive(Clone, Debug)]
 pub(crate) struct TorrentRow {
     pub record: TorrentRecord,
@@ -67,7 +60,6 @@ pub(crate) struct TorrentRow {
 }
 
 impl TorrentRow {
-    /// The row of a `.torrent` file and the input it is stored under.
     fn of_file(
         bytes: Arc<Vec<u8>>,
         priorities: Option<Vec<FilePriority>>,
@@ -96,8 +88,7 @@ impl TorrentRow {
         Ok((input_of(&torrent.info_hashes()), row))
     }
 
-    /// The row of a magnet link and the input it is stored under; the
-    /// link itself is kept for its trackers, peers, and `so`.
+    /// The link itself is kept for its trackers, peers, and `so`.
     pub fn of_magnet(text: &str) -> Result<(Locator, Self), TorrentRefusal> {
         let magnet = Magnet::parse(text).map_err(TorrentRefusal::Magnet)?;
         let hashes = magnet.info_hashes;
@@ -114,14 +105,12 @@ impl TorrentRow {
         Ok((input_of(&hashes), row))
     }
 
-    /// Gives `record`, as an add made it, what the torrent says.
     pub fn shape(&self, record: &mut JobRecord) {
         record.total_bytes = self.selected;
         record.swarm = self.options;
     }
 }
 
-/// What a torrent job has done before it first runs: nothing.
 pub(crate) fn fresh_progress(torrent: &Metainfo) -> TorrentProgress {
     let pieces = u32::try_from(torrent.piece_count()).unwrap_or(u32::MAX);
     TorrentProgress {
@@ -147,10 +136,9 @@ pub(crate) fn magnet_row(new: &mut NewJob) -> Result<Option<TorrentRow>, AppErro
 }
 
 impl Engine {
-    /// Adds torrent jobs, every one or, when one is refused, none, with
-    /// duplicates settled as `on_duplicate` says: one torrent added again
-    /// is a duplicate, whether from its file or a magnet link of any of
-    /// its hashes (FEATURES F-1.1, F-2.10).
+    /// Adds every torrent job or, when one is refused, none. One torrent
+    /// added again is a duplicate, whether from its file or a magnet link
+    /// of any of its hashes.
     pub async fn add_torrents(
         &self,
         adds: Vec<NewTorrent>,

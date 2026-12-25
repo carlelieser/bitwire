@@ -1,5 +1,3 @@
-//! What a connection's stream has delivered, and when it last did.
-
 use std::ops::Range;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,7 +49,6 @@ impl Received {
         *self.last_at.lock().expect("received lock") = at;
     }
 
-    /// Bytes of its claims that count as on disk.
     pub fn settled(&self) -> u64 {
         self.settled.load(Ordering::Relaxed)
     }

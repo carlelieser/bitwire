@@ -1,14 +1,8 @@
-//! What a start does first with the file work removals still owe
-//! (ARCHITECTURE §9.2): a crash between a batch's commit and its file
-//! work, or a stop that cut the work short, leaves rows in the store,
-//! and the start moves those files to the Trash and deletes those parts
-//! before any job runs. A row whose path a listed job has, as the volume
-//! compares names, is skipped and goes: a later job took that name once
-//! the row outlived its work. A row whose path no job can have goes with
-//! its data untouched, since what cannot be named is never deleted. A row
-//! the disk refuses stays for the next start, one attempt more, so it
-//! waits behind rows tried fewer times; rows past `MAX_STARTUP_WORK` wait
-//! too, so a start's cost is bounded and every row is reached in turn.
+//! A row whose path a listed job has is skipped and goes: a later job took
+//! that name. A row whose path no job can have goes with its data untouched,
+//! since what cannot be named is never deleted. Refused rows wait behind rows
+//! tried fewer times, and rows past `MAX_STARTUP_WORK` wait too, so a start's
+//! cost is bounded and every row is reached in turn.
 
 mod torrent;
 
@@ -23,28 +17,16 @@ use crate::jobs::Jobs;
 use crate::remove_data::{discard_part, trash_file};
 use crate::{AppError, Engine, Settings, category};
 
-/// What a start did with the file work removals owed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwedAtStart {
-    /// Rows whose file went to the Trash or whose part was deleted, or had
-    /// gone already.
     pub done: usize,
-    /// Rows the disk refused; the data stays where it is and the row
-    /// waits for the next start.
     pub left: usize,
-    /// Rows whose job is listed again, or whose path a listed job has; the
-    /// data stays, and the row goes, as the path is that job's.
     pub skipped: usize,
-    /// Rows whose path is not one a job can have; the data stays, and the
-    /// row goes, as no later start could name it either.
     pub invalid: usize,
-    /// Whether rows past `MAX_STARTUP_WORK` wait for the next start.
     pub has_more: bool,
 }
 
 impl OwedAtStart {
-    /// The one line a start writes to the engine log when it leaves work
-    /// or stops at its bound; none when it finished everything.
     pub fn warning(&self) -> Option<String> {
         let is_finished = self.left == 0 && self.invalid == 0 && !self.has_more;
         if is_finished {
@@ -72,7 +54,6 @@ impl OwedAtStart {
     }
 }
 
-/// `count` with its thousands grouped, as "10,000".
 fn grouped(count: usize) -> String {
     let digits: Vec<char> = count.to_string().chars().collect();
     let groups: Vec<String> = digits
@@ -84,14 +65,11 @@ fn grouped(count: usize) -> String {
 }
 
 impl Engine {
-    /// What this start did with the file work removals still owed.
     pub fn owed_at_start(&self) -> OwedAtStart {
         self.core.shared.owed_at_start
     }
 }
 
-/// What a start did with the owed file work, and the lines it writes to
-/// the engine log.
 pub(crate) struct StartWork {
     pub(crate) owed: OwedAtStart,
     pub(crate) warnings: Vec<String>,
@@ -105,9 +83,6 @@ pub(crate) enum Outcome {
     Invalid,
 }
 
-/// Works through the owed file work: takes off the store each row that is
-/// done, skipped, or names no path a job can have, and counts one more
-/// attempt on each the disk refused.
 pub(crate) async fn finish_owed_work(
     jobs: &Jobs,
     storage: &dyn StoragePort,
@@ -148,7 +123,6 @@ pub(crate) async fn finish_owed_work(
     })
 }
 
-/// One start's pass through the owed work.
 pub(crate) struct Pass<'a> {
     pub(crate) jobs: &'a Jobs,
     pub(crate) storage: &'a dyn StoragePort,
@@ -174,8 +148,6 @@ impl Pass<'_> {
     }
 }
 
-/// The paths of the listed jobs' files and parts, how each folder
-/// compares names, and the first folder that would not say.
 pub(crate) struct Listed {
     pub(crate) ids: HashSet<JobId>,
     targets: Vec<TargetPath>,
@@ -200,7 +172,6 @@ async fn listed(jobs: &Jobs, settings: &Settings) -> Result<Listed, AppError> {
 }
 
 impl Listed {
-    /// Whether a listed job has `path`, or its part, as its file or part.
     pub(crate) async fn has_path(&mut self, storage: &dyn StoragePort, path: &Path) -> bool {
         let folding = self.folding(storage, path).await;
         let part = TargetPath::new(path.to_path_buf()).map(|target| target.part_path());
@@ -213,8 +184,8 @@ impl Listed {
         self.targets.iter().any(is_held)
     }
 
-    /// How the folder of `path` compares names; when the volume will not
-    /// say, as the strictest folding, which leaves the most alone.
+    /// When the volume will not say, the strictest folding, which leaves the
+    /// most alone.
     async fn folding(&mut self, storage: &dyn StoragePort, path: &Path) -> NameFolding {
         let folder = path.parent().unwrap_or(path).to_path_buf();
         if let Some(folding) = self.foldings.get(&folder) {

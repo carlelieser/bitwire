@@ -1,8 +1,5 @@
-//! The rule every command on jobs named by id follows (ARCHITECTURE §9.2):
-//! each id is decided once, under the jobs lock, in batches of
-//! `Settings::batch_size` ([`BATCH`] unless set); a job the command cannot change is skipped with its reason
-//! while the others change, and nothing that changed is reported as an
-//! error.
+//! Each id is decided once, under the jobs lock; a job the command cannot
+//! change is skipped with its reason while the others change.
 
 use std::future::Future;
 
@@ -16,14 +13,12 @@ use crate::{AppError, Engine};
 /// changes between batches.
 pub const BATCH: usize = 1_000;
 
-/// How a call splits its ids, and where it says that a batch failed.
 #[derive(Clone, Copy)]
 pub(crate) struct Batching<'a> {
     pub size: usize,
     pub warnings: &'a Warnings,
 }
 
-/// Why a command left a job as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Skip {
     /// No such job, or it was removed before its turn.
@@ -37,7 +32,6 @@ pub enum Skip {
 }
 
 impl Engine {
-    /// How a call made now splits its ids.
     pub(crate) fn batching(&self) -> Batching<'_> {
         Batching {
             size: self.core.shared.settings.get().batch_size,
@@ -46,12 +40,9 @@ impl Engine {
     }
 }
 
-/// What refused a failed batch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// The state store.
     Store,
-    /// The disk.
     Disk,
     /// The engine, which is stopping, say.
     Engine,
@@ -76,7 +67,6 @@ impl Refused {
     }
 }
 
-/// A job a command skipped, and why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Skipped {
     pub job: JobId,
@@ -112,7 +102,6 @@ impl Skip {
     }
 }
 
-/// What a command's batches add up to.
 pub(crate) trait Batches: Default {
     fn extend(&mut self, other: Self);
     /// Skips `ids`, which a failed batch left as they were, as `Failed`.

@@ -1,10 +1,7 @@
-//! What a batch of `job.remove` does with the data of the jobs it took
-//! off the list: files to the Trash, parts deleted (ARCHITECTURE §9.2).
-//! Past a stop's bound no more of it begins: a job whose data needed
-//! work is reported as kept and stays restorable; one whose move was
-//! under way is in neither count, since the move may still finish, and
-//! Undo no longer holds it. The work of both stays owed in the store, and
-//! the next start finishes it.
+//! Past a stop's bound no more data work begins: a job whose data needed
+//! work is reported as kept and stays restorable; one whose move was under
+//! way is in neither count, since the move may still finish. The work of
+//! both stays owed in the store, and the next start finishes it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,19 +16,15 @@ use crate::Engine;
 use crate::remove_batch::BatchRemoved;
 use crate::remove_torrent::TorrentWork;
 
-/// What a removed job's data needs once the job is off the list.
 pub(crate) enum Work {
     Nothing,
-    /// Its finished file goes to the Trash.
     Trash(TargetPath),
     /// Its part, when it has one, is deleted, which makes the removal final.
     Discard(Option<TargetPath>),
-    /// A torrent's files and parts (ARCHITECTURE §6.3).
     Torrent(TorrentWork),
 }
 
 impl Work {
-    /// Whether the data needs a call to the disk.
     fn is_on_disk(&self) -> bool {
         match self {
             Self::Trash(_) | Self::Discard(Some(_)) => true,
@@ -40,7 +33,6 @@ impl Work {
         }
     }
 
-    /// The row that keeps this work owed in the store until it is done.
     pub(crate) fn owed(&self, job: JobId) -> Option<RemovalWork> {
         let work = match self {
             Self::Trash(file) => FileWork::Trash(file.as_path().to_path_buf()),
@@ -52,15 +44,11 @@ impl Work {
     }
 }
 
-/// Why a removed job's data stayed where it was.
 enum Stayed {
-    /// The disk refused.
     Refused(StorageErrorKind),
-    /// A stop's bound passed before the work began.
     Unbegun,
 }
 
-/// How a removed job's data was dealt with.
 pub(crate) enum Dealt {
     /// Undo can bring the job back, with its file from the Trash if it went.
     Restorable(Option<Trashed>),
@@ -69,17 +57,15 @@ pub(crate) enum Dealt {
     /// Dealt with as the first says, but for entries the disk refused, which
     /// stay where they are, the first refusal's kind.
     Kept(Box<Dealt>, StorageErrorKind),
-    /// Its part is gone, so the removal is final.
     Final,
     /// A stop's bound passed while its data moved: where it is is unknown.
     Unknown,
-    /// Dealt with as it says, but the store missed how far a file got, so
-    /// the work stays owed and the next start finds it done (A-113).
+    /// The store missed how far a file got, so the work stays owed and the
+    /// next start finds it done.
     Unrecorded(Box<Dealt>),
 }
 
 impl Dealt {
-    /// This, with the first refusal's kind when entries stayed.
     pub(crate) fn kept_for(self, kept: Option<StorageErrorKind>) -> Self {
         match kept {
             Some(kind) => Self::Kept(Box::new(self), kind),
@@ -89,8 +75,6 @@ impl Dealt {
 }
 
 impl Engine {
-    /// Moves files to the Trash and deletes parts for the jobs a batch
-    /// removed, and keeps in `undo` those that can come back.
     pub(crate) async fn deal_with_data(&self, taken: &[(JobId, Work)], undo: RemovalId) -> BatchRemoved {
         let mut removed = BatchRemoved::default();
         let mut dealt = HashMap::with_capacity(taken.len());
@@ -127,7 +111,6 @@ impl Engine {
         removed
     }
 
-    /// Keeps in `undo` the jobs whose files can come back, as `dealt` says.
     fn settle_undo(&self, undo: RemovalId, ids: &HashSet<JobId>, mut dealt: HashMap<JobId, Dealt>) {
         let removals = &self.core.shared.removals;
         removals.settle(undo, ids, |removed| match dealt.remove(&removed.job.id) {
@@ -209,7 +192,6 @@ pub(crate) async fn trash_file(
     }
 }
 
-/// [`discard_part`] for a part opened beneath its folder.
 pub(crate) async fn discard_beneath(
     storage: &dyn StoragePort,
     place: &Beneath,
@@ -228,7 +210,6 @@ pub(crate) async fn discard_part(
     discard_opened(storage, part).await
 }
 
-/// Deletes `part` once it opened; one already gone needs nothing more.
 async fn discard_opened(
     storage: &dyn StoragePort,
     part: Result<PartHandle, StorageError>,

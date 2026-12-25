@@ -1,6 +1,3 @@
-//! A verified download whose checksum did not match: the first mismatch
-//! starts the download over, a second fails the job (ARCHITECTURE §7.6).
-
 use bw_core::bounded::Message;
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::Event;
@@ -16,7 +13,6 @@ use crate::jobs::Change;
 use crate::progress::{Coverage, Progress};
 
 impl Attempt<'_> {
-    /// The first mismatch: drops the bytes and starts the download over.
     pub(super) async fn restart(&self, progress: &Progress, checksums: Vec<Checksum>) -> Halt {
         let empty_map = match progress.coverage() {
             Coverage::Blocks(map) => {

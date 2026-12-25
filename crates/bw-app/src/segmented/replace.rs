@@ -1,6 +1,3 @@
-//! Replacing what holds a job up: connections far slower than the rest,
-//! and in the endgame the slowest range, which a second connection races.
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -72,8 +69,6 @@ impl Connections {
             .map(|(id, _)| *id)
     }
 
-    /// Retires the slowest connections beyond what the limit leaves room
-    /// for; their ranges go to the others.
     pub(super) fn trim(&mut self) {
         while self.running() > self.allowed() {
             let Some(id) = self.slowest() else {
@@ -83,8 +78,6 @@ impl Connections {
         }
     }
 
-    /// Retires connections under `slow_percent` of the median speed for
-    /// `slow_for`; their ranges go to new connections.
     pub(super) fn replace_slow(&mut self, now: Instant) {
         let tuning = self.tuning;
         let is_measured = |link: &Link| {
@@ -117,8 +110,6 @@ impl Connections {
         }
     }
 
-    /// Takes the connection's range away; it goes to the next one to open
-    /// once the connection's last write has landed.
     pub(super) fn retire(&mut self, id: Id) {
         let link = &self.links[&id];
         let segment = Arc::clone(&link.segment);
@@ -142,9 +133,6 @@ impl Connections {
             .extend(ready.into_iter().map(|handover| handover.pending));
     }
 
-    /// Every other connection on a finished or retired segment ends soon.
-    /// The claims of responses they will not finish checking are fetched
-    /// again, once their writes have landed.
     pub(super) fn retire_segment(&mut self, segment: &Arc<Segment>) {
         let sharing = self
             .links

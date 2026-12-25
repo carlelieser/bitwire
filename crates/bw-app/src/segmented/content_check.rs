@@ -1,7 +1,5 @@
-//! Checking one response against the digests it gives of its content
-//! (`Content-Digest`, ARCHITECTURE §7.6). Every byte read is hashed,
-//! claimed or not, and the verdict comes when the last byte the digests
-//! cover is read. Until then none of the response's bytes count as on disk.
+//! Every byte read is hashed, claimed or not. Until the last byte the
+//! digests cover is read, none of the response's bytes count as on disk.
 
 use std::ops::Range;
 
@@ -25,7 +23,6 @@ pub(super) struct ContentCheck {
     batched: usize,
 }
 
-/// The digest a response's bytes failed, and what they hashed to.
 #[derive(Debug)]
 pub(crate) struct Mismatch {
     pub covers: Range<u64>,
@@ -34,19 +31,14 @@ pub(crate) struct Mismatch {
     pub actual: Digest,
 }
 
-/// What a connection does with a response, once its headers arrive.
 pub(super) enum Opened {
-    /// Reads it, under this check or none.
     Read(Option<ContentCheck>),
-    /// Closes it unread and asks again.
     AskAgain,
 }
 
 impl ContentCheck {
-    /// A check of the response to a request for `requested`; none when it
-    /// gives no digest worth checking that a verifier computes. Digests of
-    /// bytes the request does not read whole cannot be checked: see
-    /// [`overreached`].
+    /// Digests of bytes the request does not read whole cannot be checked:
+    /// see [`overreached`].
     pub async fn start(
         fetch: &Fetch,
         digests: Option<&ContentDigests>,
@@ -82,7 +74,6 @@ impl ContentCheck {
         Ok(Opened::Read((!check.hashers.is_empty()).then_some(check)))
     }
 
-    /// Hashes `bytes`, the next the response holds.
     pub async fn read(&mut self, bytes: Bytes) {
         self.batched += bytes.len();
         self.batch.push(bytes);
@@ -92,8 +83,6 @@ impl ContentCheck {
         }
     }
 
-    /// The digests as checksums of the whole file, as a body that cannot
-    /// be asked for in pieces gives them.
     pub fn as_whole_file(&self) -> Vec<Checksum> {
         let checksum = |(algorithm, expected): &(Algorithm, Digest)| Checksum {
             algorithm: algorithm.clone(),
@@ -107,24 +96,21 @@ impl ContentCheck {
         self.expected.iter().map(checksum).collect()
     }
 
-    /// Whether the digests cover a body to its end, whatever its length.
     pub fn is_open_ended(&self) -> bool {
         self.covers.end == RangeRequest::OPEN_END
     }
 
-    /// How many bytes the digests cover.
     pub fn covered(&self) -> u64 {
         self.covers.end - self.covers.start
     }
 
-    /// Whether every byte the digests cover was read by `position`. Digests
-    /// of a body of unknown length cover it up to the end of the stream.
+    /// Digests of a body of unknown length cover it up to the end of the
+    /// stream.
     pub fn is_complete(&self, position: u64) -> bool {
         position >= self.covers.end
     }
 
-    /// The first digest the bytes read fail; each algorithm must match
-    /// every digest the response gives in it.
+    /// Each algorithm must match every digest the response gives in it.
     pub async fn finish(mut self) -> Result<(), Mismatch> {
         self.hashers.update(std::mem::take(&mut self.batch)).await;
         let found = self.hashers.finish();
@@ -147,12 +133,10 @@ impl ContentCheck {
     }
 }
 
-/// A response whose digests cover bytes outside its request, such as a
-/// `200` to a closed range or a larger `206`, cannot be checked from what
-/// it reads, so it is closed and asked for again at once. A second such
-/// reply to a request from the same byte shows the server answers so: the
-/// job stops checking its content digests, stored with the digests that
-/// show why before any byte counts, and reads its responses unchecked.
+/// Digests that cover bytes outside the request cannot be checked from what
+/// it reads, so the response is asked for again. A second such reply from
+/// the same byte shows the server answers so, and the job stops checking
+/// its content digests.
 async fn overreached(
     fetch: &Fetch,
     requested: &Range<u64>,

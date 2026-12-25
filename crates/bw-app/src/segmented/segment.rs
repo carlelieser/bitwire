@@ -35,7 +35,6 @@ pub(super) struct Hold {
 }
 
 impl Hold {
-    /// Keeps the bytes before `end` from a split.
     pub fn keep(&self, end: u64) {
         self.segment.lock().holds.insert(self.holder, end);
     }
@@ -44,12 +43,10 @@ impl Hold {
         self.segment.lock().holds.remove(&self.holder);
     }
 
-    /// Where the bytes it keeps from a split end, if it keeps any.
     pub fn kept(&self) -> Option<u64> {
         self.segment.lock().holds.get(&self.holder).copied()
     }
 
-    /// The segment whose bytes it keeps.
     pub fn segment(&self) -> &Arc<Segment> {
         &self.segment
     }
@@ -104,7 +101,6 @@ impl Segment {
         start..end
     }
 
-    /// Whether a claimed range is still being written.
     pub fn is_writing(&self) -> bool {
         !self.lock().writing.is_empty()
     }
@@ -155,7 +151,6 @@ impl Segment {
 }
 
 impl Claims {
-    /// What is left past every hold.
     fn free(&self) -> Range<u64> {
         let held = self.holds.values().max().copied().unwrap_or(self.rest.start);
         held.clamp(self.rest.start, self.rest.end)..self.rest.end

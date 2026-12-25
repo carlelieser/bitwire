@@ -1,6 +1,5 @@
-//! One open list's state (ADR-0013): its members in order, the selected
-//! jobs that no longer match (`outside`, shown before the members), the
-//! selection, its version, and the ops not yet sent.
+//! The selected jobs that no longer match (`outside`) are shown before the
+//! members.
 
 mod keys;
 mod outside;
@@ -23,20 +22,16 @@ use super::order::Order;
 use super::selection::{Totals, TotalsNews};
 use super::sums::{Kept, Sums};
 
-/// A job as a refresh read it now.
 #[derive(Clone, Copy, Debug)]
 pub enum Seen<'a> {
-    /// It exists and the view's query matches it.
     Matched(&'a JobRecord),
     /// It exists, the query matches it, and the client already holds it
     /// as it is: its row is not sent again.
     Same(&'a JobRecord),
-    /// It exists and the query does not match it.
     Unmatched(&'a JobRecord),
     Gone(JobId),
 }
 
-/// What [`View::set_window`] found.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Moved {
     /// The change that was pending, told against the old window.
@@ -44,9 +39,7 @@ pub struct Moved {
     /// Where the window landed: the offset asked for, clamped so the
     /// window ends at the last row.
     pub offset: usize,
-    /// The new window's ids, in order.
     pub ids: Vec<JobId>,
-    /// The ids in `ids` the old window did not show, in window order.
     pub entered: Vec<JobId>,
 }
 
@@ -54,16 +47,12 @@ pub struct Moved {
 pub struct View {
     query: ViewQuery,
     members: Order<Entry>,
-    /// Each member's entry, by id.
     held: HashMap<JobId, Entry>,
     /// The selected jobs that no longer match, in the order they left.
     outside: Order<Left>,
-    /// Each outside row's place, by id.
     left: HashMap<JobId, Left>,
-    /// The selected jobs, members or outside, with what their totals take.
     selected: HashMap<JobId, Kept>,
     sums: Sums,
-    /// The totals as they were last told.
     told: Totals,
     version: u64,
     pending: Pending,
@@ -73,7 +62,6 @@ pub struct View {
     leaving: Option<u64>,
     /// The indexes of the rows the client reads job data for.
     window: Range<usize>,
-    /// The window's ids as the pending batch began.
     began: Vec<JobId>,
 }
 
@@ -85,7 +73,6 @@ impl View {
         Self::open_with(query, keys)
     }
 
-    /// [`open`](Self::open) over the keys of the jobs `query` matches.
     pub(crate) fn open_with(query: ViewQuery, keys: Keys) -> Self {
         let mut view = Self {
             query,
@@ -115,13 +102,10 @@ impl View {
         self.version
     }
 
-    /// How many jobs the query matches.
     pub fn total(&self) -> usize {
         self.members.len()
     }
 
-    /// The work its lists have done since they were last built, in
-    /// comparisons and blocks passed.
     pub fn work(&self) -> u64 {
         self.members.work() + self.outside.work()
     }
@@ -137,12 +121,8 @@ impl View {
         rows
     }
 
-    /// Takes the change pending against the window it was made in, then
-    /// makes the `count` rows from `offset` on the window, the offset
-    /// clamped so the window ends at the last row (A-135). The result holds
-    /// that change, as [`take`](Self::take) gives it, and what a
-    /// `view.window` reply needs: where the window landed, its ids, and
-    /// which of them the old window did not show.
+    /// The pending change is told against the window it was made in; the
+    /// offset is clamped so the window ends at the last row.
     pub fn set_window(&mut self, offset: usize, count: usize) -> Moved {
         let closed = self.take();
         let shown: HashSet<JobId> = self.began.iter().copied().collect();
@@ -210,7 +190,6 @@ impl View {
         !entered.is_empty() || !changed.is_empty()
     }
 
-    /// Makes the next change a reset, whatever is pending.
     pub fn reset(&mut self) {
         self.pending.reset();
     }
@@ -229,7 +208,6 @@ impl View {
         self.seq
     }
 
-    /// Takes the member out; returns the index it had among the rows.
     fn take_out(&mut self, id: JobId) -> Option<usize> {
         let entry = self.held.remove(&id)?;
         let sort = self.query.sort;
@@ -239,7 +217,6 @@ impl View {
         Some(self.outside.len() + at.expect("a held member is in the list"))
     }
 
-    /// Puts a member in at `entry`; returns its index among the rows.
     fn put_member(&mut self, entry: Entry) -> usize {
         let sort = self.query.sort;
         self.held.insert(entry.id(), entry.clone());
@@ -249,7 +226,6 @@ impl View {
         self.outside.len() + at
     }
 
-    /// Adds `op` to the change not yet taken.
     fn push(&mut self, op: Op) {
         self.pending.push(op);
     }

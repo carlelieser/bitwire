@@ -1,6 +1,3 @@
-//! A change of state staged under the jobs lock, then stored with others
-//! in one batch.
-
 use bw_core::api::job::JobErrorView;
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
@@ -13,15 +10,12 @@ use super::running::Waiting;
 use super::{Change, Jobs, allowed, edited, forget_the_last_state, stamp, stored};
 use crate::{AppError, log};
 
-/// A job as its change leaves it, and the writes that store it.
 pub(super) struct Staged {
     job: JobRecord,
     previous: State,
     /// The job's checksums before the change, so only a change stores them.
     before: Vec<Checksum>,
-    /// Stored ahead of the job: the change's own extra writes.
     extra: Vec<StateWrite>,
-    /// Stored after the job: its waiting log entries and its notes.
     after: Vec<StateWrite>,
     waiting: Waiting,
 }
@@ -43,16 +37,13 @@ impl Staged {
         self.previous != State::Complete && self.job.state == State::Complete
     }
 
-    /// A private download that has just completed, whose row its batch
-    /// deletes (FEATURES F-7.3).
     fn is_private_end(&self) -> bool {
         self.is_newly_complete() && self.job.is_private_download
     }
 }
 
 impl Jobs {
-    /// `change` applied to `job` at `now`, with the writes that store it,
-    /// not stored yet; the caller holds the lock.
+    /// Not stored yet; the caller holds the lock.
     pub(super) fn staged(
         &self,
         mut job: JobRecord,
@@ -89,10 +80,6 @@ impl Jobs {
         })
     }
 
-    /// Stores the staged changes in one batch, with the completion order's
-    /// places for the jobs that have just completed and the deletion of the
-    /// private ones, and publishes each change of state, then each private
-    /// job's removal; stores none when the batch fails.
     pub(super) async fn store(
         &self,
         mut staged: Vec<Staged>,
@@ -133,8 +120,6 @@ impl Jobs {
         Ok(jobs)
     }
 
-    /// Gives the staged jobs that have just completed, in order, their
-    /// places, and returns the writes that store the order's new end.
     async fn place_newly_complete(
         &self,
         staged: &mut [Staged],

@@ -1,6 +1,3 @@
-//! The selected jobs' facts as a view keeps them, packed (A-118 Q5), and
-//! their sums, kept by delta as jobs come into the selection and leave it.
-
 use std::collections::HashMap;
 
 use bw_core::ids::QueueId;
@@ -8,13 +5,10 @@ use bw_core::job::JobState;
 
 use super::selection::{Facts, Totals};
 
-/// The size kept for a job whose size is unknown. The store holds sizes
-/// up to `i64::MAX`, so no known size is this; that rests on the store's
-/// clamp (bw-store-sqlite `to_sql_int`), and a known size of `u64::MAX`
-/// from elsewhere would be read as unknown.
+/// The size kept for a job whose size is unknown. The store clamps sizes
+/// to `i64::MAX`, so no known size is this.
 const UNKNOWN_SIZE: u64 = u64::MAX;
 
-/// A selected job's facts, with its queue as an index into [`Queues`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Kept {
     size: u64,
@@ -47,7 +41,6 @@ struct Queues {
 }
 
 impl Queues {
-    /// Counts one more selected job in `queue`; returns its index.
     fn join(&mut self, queue: QueueId) -> u32 {
         let at = match self.index.get(&queue) {
             Some(at) => *at,
@@ -71,8 +64,6 @@ impl Queues {
         at
     }
 
-    /// Counts one fewer selected job in the queue at `at`, and frees the
-    /// index when none is left.
     fn leave(&mut self, at: u32) {
         let slot = &mut self.slots[slot_of(at)];
         let (queue, count) = slot.as_mut().expect("a held queue");
@@ -85,7 +76,6 @@ impl Queues {
         self.free.push(at);
     }
 
-    /// Each queue with a selected job, by queue id.
     fn counts(&self) -> Vec<(QueueId, u64)> {
         let mut counts: Vec<(QueueId, u64)> = self.slots.iter().flatten().copied().collect();
         counts.sort_unstable();
@@ -93,7 +83,6 @@ impl Queues {
     }
 }
 
-/// `sum`, or `u64::MAX` when it is more.
 fn saturated(sum: u128) -> u64 {
     u64::try_from(sum).unwrap_or(u64::MAX)
 }
@@ -115,7 +104,6 @@ pub(super) struct Sums {
 }
 
 impl Sums {
-    /// Adds a job with `facts`; returns them as kept.
     pub(super) fn add(&mut self, facts: Facts) -> Kept {
         let kept = Kept {
             size: facts.total_bytes.unwrap_or(UNKNOWN_SIZE),

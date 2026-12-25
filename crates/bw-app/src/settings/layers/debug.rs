@@ -1,12 +1,10 @@
-//! What a `{:?}` of the layers writes: keys, variable names, layers and
-//! positions, never a value, which is the person's, or `config.toml`'s
-//! path, which can name the account (A-76).
+//! Never writes a value, which is the person's, or `config.toml`'s path,
+//! which can name the account.
 
 use std::fmt;
 
 use super::{ConfigFile, Layers, Origin};
 
-/// The keys it sets and where, never their values or the file's path.
 impl fmt::Debug for ConfigFile {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -17,8 +15,6 @@ impl fmt::Debug for ConfigFile {
     }
 }
 
-/// The file as its own `Debug` writes it, the variables' names, the flags'
-/// keys, and whether a policy is read.
 impl fmt::Debug for Layers {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
@@ -33,7 +29,6 @@ impl fmt::Debug for Layers {
     }
 }
 
-/// The layer, and a variable's name or a key's position in the file.
 impl fmt::Debug for Origin {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

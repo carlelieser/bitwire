@@ -1,5 +1,3 @@
-//! Reading a torrent job's trackers, as a client shows them.
-
 use bw_core::ids::JobId;
 
 use super::{TrackerView, parse_stored, sources, view};

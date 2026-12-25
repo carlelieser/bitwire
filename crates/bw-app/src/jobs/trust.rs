@@ -1,6 +1,5 @@
-//! The engine's belief about the wall clock, kept in the store between
-//! runs as engine marks, so a restart goes on watching a reading where the
-//! last run left it (FEATURES F-3.4).
+//! The wall-clock belief is stored between runs, so a restart goes on
+//! watching a reading where the last run left it.
 
 use std::str::FromStr;
 
@@ -14,22 +13,15 @@ use bw_core::trusted_time::{
 use super::Jobs;
 use crate::AppError;
 
-/// The trusted time as of the last pass.
 const SEEN_SETTING: &str = "history.seen";
-/// The highest trusted time ever believed, which no job ages from before.
 const HIGHEST_SETTING: &str = "history.highest";
-/// A reading ahead of it still watched: see [`StoredPending`]'s text.
 const PENDING_SETTING: &str = "history.pending";
-/// The ageing starts a hold owes, until written: see [`StoredAgeing`]'s text.
 const AGEING_SETTING: &str = "history.ageing";
-/// The last wall clock reading the engine took and acted on, which the
-/// next start is checked against.
 const READ_SETTING: &str = "history.read";
 
 impl Jobs {
-    /// A copy of the belief, loaded from the store at its first use, by
-    /// one caller at a time, so what the load writes comes before any
-    /// write of the belief it starts.
+    /// Loaded by one caller at a time, so what the load writes comes before
+    /// any write of the belief it starts.
     pub(crate) async fn belief(&self) -> Result<TrustedTime, AppError> {
         if let Some(trust) = self.loaded() {
             return Ok(trust);
@@ -48,10 +40,8 @@ impl Jobs {
         *self.belief.lock().expect("trust lock")
     }
 
-    /// Takes in the wall clock, read after the last place in the
-    /// completion order, stores the belief it leaves, and says what to age
-    /// by. The jobs lock is held from the reading to its write, so the
-    /// last reading stored is the last one taken.
+    /// The jobs lock is held from the reading to its write, so the last
+    /// reading stored is the last one taken.
     pub(crate) async fn observe_time(&self) -> Result<(Verdict, TrustedTime), AppError> {
         let mut trust = self.belief().await?;
         let held = self.hold().await;
@@ -63,8 +53,7 @@ impl Jobs {
         Ok((verdict, trust))
     }
 
-    /// Reads the wall clock and stores it as the last reading acted on,
-    /// before the caller acts on it, under the jobs lock so no later
+    /// Stored before the caller acts on it, under the jobs lock, so no later
     /// reading is stored first.
     pub(crate) async fn noted_reading(&self) -> Result<Reading, AppError> {
         let held = self.hold().await;
@@ -73,7 +62,6 @@ impl Jobs {
         Ok(now)
     }
 
-    /// Notes that what a hold owed, `ageing`, is written in full.
     pub(crate) async fn note_aged(&self, ageing: Ageing) -> Result<(), AppError> {
         let owed = {
             let mut belief = self.belief.lock().expect("trust lock");
@@ -87,13 +75,9 @@ impl Jobs {
         self.commit(vec![write]).await
     }
 
-    /// What the last run stored. A mark that cannot be read is reported in
-    /// the engine's log once the load has written what it rebuilds, so a
-    /// load that fails reports nothing and the next reports it once.
-    /// `history.read` is then taken as a reading the start is behind, as
-    /// none would lower the floor the start is checked against, and
-    /// `history.highest` is rebuilt; any other is read as none, so the
-    /// history waits for a reading watched for an hour.
+    /// An unreadable mark is logged only once the load has written what it
+    /// rebuilds, so a load that fails reports nothing and the next reports it
+    /// once.
     async fn load_belief(&self) -> Result<Stored, AppError> {
         let marks = Marks {
             seen: self.read_mark(SEEN_SETTING).await?,
@@ -114,10 +98,7 @@ impl Jobs {
         Ok(stored)
     }
 
-    /// Rebuilds an unreadable `history.highest` into `stored` from the
-    /// believed times the store still holds, and writes it back before the
-    /// belief writes anything; returns the line that says so, which names
-    /// the marks by their keys, never what they hold (A-123).
+    /// The line returned names the marks by their keys, never what they hold.
     async fn rebuild_highest(&self, stored: &mut Stored) -> Result<String, AppError> {
         let latest = self.state.latest_ageing_start().await?;
         let rebuilt = stored.rebuilt_highest(latest);
@@ -139,7 +120,6 @@ impl Jobs {
     }
 }
 
-/// The marks the last run stored, as the store holds them.
 struct Marks {
     seen: Mark<i64>,
     highest: Mark<i64>,
@@ -149,8 +129,6 @@ struct Marks {
 }
 
 impl Marks {
-    /// The belief they hold; an unreadable `history.highest` is absent
-    /// until it is rebuilt.
     fn stored(&self) -> Stored {
         let read = match &self.read {
             Mark::Absent => LastRead::Absent,
@@ -168,8 +146,7 @@ impl Marks {
         }
     }
 
-    /// A line for each mark but `history.highest` that cannot be read,
-    /// naming the mark by its key, never what it holds (A-123).
+    /// Names each mark by its key, never what it holds.
     fn warnings(&self) -> Vec<String> {
         let unreadable = [
             (SEEN_SETTING, "a time", self.seen.is_unreadable()),
@@ -186,11 +163,9 @@ impl Marks {
     }
 }
 
-/// What the store holds under one mark.
 enum Mark<T> {
     Absent,
     Held(T),
-    /// Text that is not a mark; what it holds is not kept.
     Unreadable,
 }
 
@@ -207,8 +182,7 @@ impl<T: Copy> Mark<T> {
     }
 }
 
-/// The write that stores `now` as the last reading taken and acted on, in
-/// the batch of what it stamps, so a crash keeps both or neither.
+/// Goes in the batch of what it stamps, so a crash keeps both or neither.
 pub(crate) fn read_write(now: Reading) -> StateWrite {
     mark_write(READ_SETTING, Some(now.wall.0.to_string()))
 }

@@ -1,6 +1,3 @@
-//! Where a torrent job's files are: the one folder rule, and the files it
-//! placed below that folder (ARCHITECTURE §6.3).
-
 use std::path::{Path, PathBuf};
 
 use bw_core::path::TargetPath;
@@ -19,8 +16,6 @@ pub(crate) fn torrent_folder(job: &JobRecord, settings: &Settings) -> PathBuf {
     placed.directory.unwrap_or_else(|| settings.default_dir.clone())
 }
 
-/// The target of a torrent's file placed at `placed`, a `/`-joined path
-/// below `folder`.
 pub(crate) fn placed_at(folder: &Path, placed: &str) -> Result<TargetPath, AppError> {
     let path = placed
         .split('/')
@@ -28,13 +23,10 @@ pub(crate) fn placed_at(folder: &Path, placed: &str) -> Result<TargetPath, AppEr
     TargetPath::new(path).map_err(AppError::from)
 }
 
-/// Where `torrent`'s selected files were placed below `folder`.
 pub(crate) fn selected_files(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<TargetPath>, AppError> {
     placed_where(folder, torrent, |priority| priority.is_selected())
 }
 
-/// Where each file of `torrent` whose priority `is_wanted` was placed
-/// below `folder`; a file not placed yet has no place.
 pub(crate) fn placed_where(
     folder: &Path,
     torrent: &TorrentRecord,
@@ -56,8 +48,6 @@ pub(crate) fn file_claims(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<
     Ok(files.into_iter().map(Claim::File).collect())
 }
 
-/// Where a torrent job's files are, one per selected file it placed;
-/// `None` for a job that is not a torrent's.
 pub(crate) async fn finished_files(
     shared: &Shared,
     job: &JobRecord,

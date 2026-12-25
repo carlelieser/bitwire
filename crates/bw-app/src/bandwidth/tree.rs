@@ -1,5 +1,3 @@
-//! The limiter's buckets, and the jobs whose transfers run under them.
-
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::time::Instant;
@@ -17,16 +15,11 @@ pub(super) struct Tree {
     pub jobs: BTreeMap<JobId, Member>,
 }
 
-/// A job whose transfer runs.
 pub(super) struct Member {
     pub queue: QueueId,
-    /// The job's own limit, the level under its queue's; it moves with
-    /// the job.
     pub bucket: Bucket,
-    /// Transfers of the job not yet dropped; an ending one may outlive
-    /// the start of the next.
+    /// An ending transfer may outlive the start of the next.
     pub transfers: usize,
-    /// How many times a piece of it waited for a bucket.
     pub waits: u64,
     /// Counts the changes to the levels above the job: what it paid under
     /// another count is void, and its waiting pieces look again on each.
@@ -41,8 +34,6 @@ pub(super) enum Level {
 }
 
 impl Tree {
-    /// The buckets above `job`'s connections: the engine's, its queue's,
-    /// then its own.
     pub fn levels(&self, job: JobId) -> impl Iterator<Item = Level> {
         let member = self.jobs.get(&job);
         let queue = member.map(|member| Level::Queue(member.queue));
@@ -50,23 +41,17 @@ impl Tree {
         std::iter::once(Level::Global).chain(queue).chain(own)
     }
 
-    /// Whether any bucket has a rate.
     pub fn has_rate(&self) -> bool {
         let is_queue_limited = self.queues.values().any(|queue| queue.rate().is_some());
         let is_job_limited = self.jobs.values().any(|member| member.bucket.rate().is_some());
         self.global.rate().is_some() || is_queue_limited || is_job_limited
     }
 
-    /// The most of a chunk of `job` that may pass at once: a piece of the
-    /// tightest bucket above it; `None` when none has a rate.
     pub fn piece(&self, job: JobId) -> Option<u64> {
         let rates = self.levels(job).filter_map(|level| self.bucket(level)?.rate());
         rates.min().map(piece)
     }
 
-    /// What `job` gets of each limited bucket above it, the smallest, in
-    /// bytes per second; `None` without a limit. Its own bucket is its
-    /// alone.
     pub fn share(&self, job: JobId) -> Option<u64> {
         let shares = self.levels(job).filter_map(|level| {
             let rate = self.bucket(level)?.rate()?.get();
@@ -95,7 +80,6 @@ impl Tree {
         left / sharing.max(1)
     }
 
-    /// The jobs whose transfers pass under `level`'s bucket.
     pub fn under(&self, level: Level) -> impl Iterator<Item = (&JobId, &Member)> {
         self.jobs.iter().filter(move |(id, member)| match level {
             Level::Global => true,
@@ -104,7 +88,6 @@ impl Tree {
         })
     }
 
-    /// The count of changes to the levels above `job`, while it runs.
     pub fn version(&self, job: JobId) -> Option<u64> {
         self.jobs.get(&job).map(|member| member.version.get())
     }
@@ -125,7 +108,6 @@ impl Tree {
         }
     }
 
-    /// Returns to each bucket what a job held in it under its current rate.
     pub fn give_back(&mut self, unused: Vec<Unused>) {
         for Unused {
             level,
@@ -140,7 +122,6 @@ impl Tree {
         }
     }
 
-    /// The buckets above `job`'s connections that have a rate.
     pub fn limited(&mut self, job: JobId) -> Vec<(Level, &mut Bucket)> {
         let member = self.jobs.get_mut(&job);
         let queue = member.as_ref().map(|member| member.queue);
@@ -152,7 +133,6 @@ impl Tree {
     }
 }
 
-/// Sets `bucket`'s rate; false when it already had it.
 pub(super) fn set(bucket: &mut Bucket, rate: Option<u64>, now: Instant) -> bool {
     let rate = rate.and_then(NonZeroU64::new);
     if bucket.rate() == rate {

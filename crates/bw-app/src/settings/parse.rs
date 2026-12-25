@@ -1,5 +1,3 @@
-//! Reading one setting's JSON value, without its key.
-
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,20 +15,15 @@ use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The reason a value is refused, without the key.
 pub(crate) type Reason = String;
 
-/// Why a value is refused: a reason, what the setting allows, a speed
-/// limit's broken rule, or a category's place and reason.
 pub(crate) enum Refusal {
     Reason(Reason),
     Allowed(AllowedValues),
     Limit(LimitRefusal),
     Category(CategoryRefusal),
     Retention(RetentionRule),
-    /// A proxy key's value, refused with that key named in its data.
     Proxy(ProxyField, Reason),
-    /// A folder, refused with the rule it breaks.
     Folder(FolderRule, Reason),
 }
 
@@ -65,7 +58,6 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// The engine's words for a value outside what its setting allows.
 pub(crate) fn allowed_reason(allowed: &AllowedValues) -> String {
     let millis = |count: u64| format_duration(Duration::from_millis(count));
     match allowed {
@@ -105,7 +97,6 @@ pub(super) fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Re
     bytes.filter(|bytes| range.contains(bytes)).ok_or_else(refused)
 }
 
-/// A limit per second such as `"5MB"`; `null` or `"unlimited"` is none.
 pub(super) fn rate(value: &Value) -> Result<Option<u64>, Refusal> {
     if value.is_null() || value.as_str() == Some(UNLIMITED) {
         return Ok(None);
@@ -115,7 +106,6 @@ pub(super) fn rate(value: &Value) -> Result<Option<u64>, Refusal> {
 
 const UNLIMITED: &str = "unlimited";
 
-/// Limits per second, slowest first, each once.
 pub(super) fn rates(value: &Value) -> Result<Vec<u64>, Refusal> {
     let field = LimitField::LimitsPresets;
     let refused = |rule| Refusal::Limit(LimitRefusal { field, rule });
@@ -156,8 +146,8 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
         .ok_or_else(refused)
 }
 
-/// `"never"` as `None`, any other value as `read` reads it. A refusal
-/// says `never` is allowed too, so it is worded rather than typed.
+/// A refusal says `never` is allowed too, so it is worded rather than
+/// typed.
 pub(super) fn unless_never<T>(
     value: &Value,
     read: impl Fn(&Value) -> Result<T, Refusal>,
@@ -176,7 +166,6 @@ pub(super) fn unless_never<T>(
 
 const NEVER: &str = "never";
 
-/// One of an enum's names, such as `"restart"`.
 pub(super) fn choice<T: DeserializeOwned + JsonSchema>(value: &Value) -> Result<T, Refusal> {
     serde_json::from_value(value.clone()).map_err(|_| {
         Refusal::Allowed(AllowedValues::OneOf {
@@ -195,7 +184,6 @@ pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
     InsecureHosts::parse(names).map_err(|invalid| invalid.to_string())
 }
 
-/// A full path by the rules of the system the engine runs on.
 pub(super) fn folder(value: &Value) -> Result<PathBuf, Refusal> {
     let text = value.as_str().ok_or("must be text")?;
     text_bounds::check(JobText::Directory, text)
@@ -213,8 +201,6 @@ pub(super) fn folder(value: &Value) -> Result<PathBuf, Refusal> {
 const MAX_EXTENSIONS: usize = 64;
 const MAX_EXTENSION_LENGTH: usize = 16;
 
-/// A list of file extensions, each written with or without its dot, in any
-/// case; kept lowercase and without the dot, each once, in the order given.
 pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
     let items = value.as_array().ok_or("must be a list of extensions")?;
     if items.len() > MAX_EXTENSIONS {
@@ -225,7 +211,7 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
         let text = item.as_str().ok_or("must be a list of text")?;
         let extension = text.trim().trim_start_matches('.').to_ascii_lowercase();
         if !is_extension(&extension) {
-            // By its place, from 1: what it holds is the person's (A-123).
+            // By its place, from 1: what it holds is the person's.
             return Err(format!("has entry {}, which is not a file extension", index + 1));
         }
         if !kept.contains(&extension) {

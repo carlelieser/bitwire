@@ -1,7 +1,3 @@
-//! The writes one add commits: each job with its log entries, the resource
-//! of a chosen name, its sealed context, its add key, and a torrent's
-//! record and progress.
-
 use bw_core::ids::{JobId, ResourceId};
 use bw_core::job::State;
 use bw_core::log::LogEvent;
@@ -10,8 +6,6 @@ use bw_core::ports::{ClockPort, JobRecord, ResourceRecord, StateWrite};
 use super::Extras;
 use crate::{fresh, history, jobs, log};
 
-/// The writes that store one new job: its row, and its log entries, the
-/// pause too when it begins paused.
 fn job_writes(record: &JobRecord) -> impl Iterator<Item = StateWrite> {
     let added = log::note(record.id, record.created_at, LogEvent::Added);
     let paused = match record.state {
@@ -25,8 +19,6 @@ fn job_writes(record: &JobRecord) -> impl Iterator<Item = StateWrite> {
     jobs::stored(record, &[]).into_iter().chain([added]).chain(paused)
 }
 
-/// The writes that store new `records`: each with its log entry, the
-/// resource of a chosen name, and its sealed context.
 pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
     let mut writes: Vec<StateWrite> = records.iter().flat_map(job_writes).collect();
     let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
@@ -63,7 +55,6 @@ pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn Clo
     writes
 }
 
-/// The writes that store what a new torrent job keeps beside its row.
 fn torrent_writes(job: JobId, extras: &Extras) -> Vec<StateWrite> {
     let Some(row) = extras.torrents.get(&job) else {
         return Vec::new();

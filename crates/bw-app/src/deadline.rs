@@ -1,8 +1,6 @@
-//! Every credential-store call bounded in time (A-105): a store that does
-//! not answer within [`STORE_DEADLINE`] on the engine's clock fails the
-//! call as unavailable, so nothing waits on a keychain prompt no one
-//! answers. The call itself runs on the store's own thread and is left to
-//! end there.
+//! Bounds every credential-store call, so nothing waits on a keychain
+//! prompt no one answers. The call itself runs on the store's own thread
+//! and is left to end there.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -12,10 +10,8 @@ use async_trait::async_trait;
 use bw_core::ports::{ClockPort, CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 
-/// How long a credential-store call may take.
 pub(crate) const STORE_DEADLINE: Duration = Duration::from_secs(10);
 
-/// `inner`, each call failing once [`STORE_DEADLINE`] passes on `clock`.
 pub(crate) struct Bounded {
     pub inner: Arc<dyn CredentialPort>,
     pub clock: Arc<dyn ClockPort>,

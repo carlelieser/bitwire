@@ -1,8 +1,3 @@
-//! Application use cases that orchestrate the domain through ports.
-//!
-//! Each job probes its source, fetches the ranges its segment map is
-//! missing over several connections, and finalizes.
-
 mod actor;
 mod add;
 mod bandwidth;
@@ -112,7 +107,6 @@ pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource, TrackerOutcome, Tra
 pub use tuning::Tuning;
 pub use undo::Restored;
 
-/// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]
 pub struct Ports {
     pub state: Arc<dyn StatePort>,
@@ -121,16 +115,13 @@ pub struct Ports {
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
     pub net_env: Arc<dyn NetEnvPort>,
-    /// Which drive letters are on another machine (#464).
+    /// Which drive letters are on another machine.
     pub drives: Arc<dyn DrivesPort>,
     /// Checksum algorithms; a checksum none of them computes is not enforced.
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
-    /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
     pub random: Arc<dyn RandomPort>,
-    /// The plugins the engine runs (PLUGINS §8).
     pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
-    /// Announces torrents to their trackers (FEATURES F-2.10).
     pub trackers: Arc<dyn TrackerPort>,
     /// The data folder's id, which names this engine's secrets in the
     /// credential store, so two data folders never share one.

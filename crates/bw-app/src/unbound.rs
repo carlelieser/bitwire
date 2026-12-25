@@ -1,17 +1,10 @@
-//! Erasing a request context row whose secrets are bound to no origin
-//! (ARCHITECTURE §5), once it opens: its old ciphertext is replaced under
-//! the job's next revision, as `job.update` replaces a row.
-
 use bw_core::ports::{JobRecord, StateWrite};
 
 use crate::AppError;
 use crate::engine::Shared;
 
 impl Shared {
-    /// Stores `erase`, from [`crate::contexts::Opened`], for `job` as it was
-    /// opened, with the revision in the same commit. Nothing is stored when
-    /// there is nothing to erase, or when a change since the opening
-    /// replaced the row already. The caller does not hold `editing`.
+    /// The caller does not hold `editing`.
     pub async fn erase_unbound(
         &self,
         job: &JobRecord,
