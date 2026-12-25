@@ -16,15 +16,15 @@ use crate::update;
 use crate::{clipboard, notify, settings_file};
 
 mod calls;
+mod change;
 mod slot;
 
 pub use calls::{call, request, settings};
+use change::{Change, announce};
 pub use slot::{OnClient, Slot};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
-/// A [`Change`] of the session, told to every window.
-const ENGINE_STATE: &str = "engine-state";
 const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 
 pub struct Connection {
@@ -73,30 +73,6 @@ impl Drop for Session {
         self.events.abort();
         self.tray.abort();
     }
-}
-
-#[derive(Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum Change {
-    Connected {
-        info: EngineInfo,
-    },
-    Restarting,
-    Stopped,
-    Failed {
-        #[serde(flatten)]
-        failure: Failure,
-    },
-}
-
-fn announce<R: Runtime>(app: &AppHandle<R>, change: Change) {
-    app.state::<Tray>().set_link(match change {
-        Change::Connected { .. } => Link::Connected,
-        Change::Restarting => Link::Restarting,
-        Change::Stopped | Change::Failed { .. } => Link::Stopped,
-    });
-    // An emit fails only when no window is left to hear it.
-    drop(app.emit(ENGINE_STATE, change));
 }
 
 /// Joins the session, opening it for the first window that asks.
