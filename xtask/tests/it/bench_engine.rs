@@ -1,6 +1,4 @@
-//! The engine and the bench server as processes a run starts: waiting for
-//! the engine to listen, never leaving a child behind, and reading what the
-//! server counted. The engine here is a shell script that plays one.
+//! The engine here is a shell script that plays one.
 
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -66,7 +64,6 @@ fn is_running(pid: &str) -> bool {
         .success()
 }
 
-/// The process the script recorded in `<folder>/data/pid`.
 fn recorded_pid(folder: &Path) -> String {
     std::fs::read_to_string(folder.join("data/pid"))
         .expect("the script ran")

@@ -1,6 +1,3 @@
-//! The check that the desktop shell writes to the terminal only through
-//! its `logged` module (#296).
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -8,7 +5,6 @@ use xtask::shell_lines::{CALLS, DirectWrite, check};
 
 const LIB: &str = "apps/desktop/src/lib.rs";
 
-/// A tree with `files`, each a path and its text.
 fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
     for (relative, text) in files {
@@ -71,9 +67,7 @@ fn the_logged_module_may_write() {
     assert_eq!(found(root.path()), []);
 }
 
-/// The scan cannot tell where a test module ends whose `}` sits at
-/// another indent than its `mod` line, or that never ends, so it fails
-/// rather than skip what follows; it reads on after a misplaced end.
+/// It fails rather than skip what follows, and reads on after a misplaced end.
 #[test]
 fn a_test_module_with_no_closing_line_at_its_indent_is_refused() {
     let misplaced = "#[cfg(test)]\nmod tests {\n    fn t() {}\n  }\n\nfn run() {\n    eprintln!();\n}\n";

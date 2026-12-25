@@ -14,7 +14,7 @@ doctest = false
 
 [dependencies]
 flate2 = "1"
-# The sampler reads another process from the kernel (A-133).
+# The sampler reads another process from the kernel.
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

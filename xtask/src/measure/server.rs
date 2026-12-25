@@ -1,30 +1,21 @@
-//! The benchmark server, `bw-bench-server` from bw-testkit, as a run uses it:
-//! it prints its URL, and once its stdin closes, what it sent per path as
-//! one JSON line.
-
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-/// The path the server serves its content at.
 const PATH: &str = "/bench.bin";
 
-/// A running server, killed when dropped.
 pub struct BenchServer {
     child: Child,
     stdout: BufReader<ChildStdout>,
     pub url: String,
 }
 
-/// What a finished server counted: body bytes sent for the content, and the
-/// most connections it had open at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Served {
     pub bytes: u64,
     pub peak_open: u64,
 }
 
-/// The content a run downloads: `size` bytes made from `seed`.
 #[derive(Clone, Copy, Debug)]
 pub struct Content {
     pub size: u64,
@@ -43,7 +34,6 @@ impl Content {
 }
 
 impl BenchServer {
-    /// Serves `content` behind a link shaped to `rate` bytes a second.
     pub fn start(binary: &Path, content: Content, rate: u64) -> Result<Self, String> {
         let mut child = Command::new(binary)
             .arg("serve")
@@ -64,7 +54,6 @@ impl BenchServer {
         Ok(server)
     }
 
-    /// What it sent for the content, once its stdin is closed.
     pub fn finish(mut self) -> Result<Served, String> {
         drop(self.child.stdin.take());
         let line = next_line(&mut self.stdout)?;
@@ -92,7 +81,6 @@ pub fn parse_counts(line: &str) -> Result<Served, String> {
         .ok_or_else(|| format!("bench server counts {line:?} name no bytes for {PATH} or no peakOpen"))
 }
 
-/// The SHA-256 of `content`, as the server computes it.
 pub fn digest(binary: &Path, content: Content) -> Result<String, String> {
     let output = Command::new(binary)
         .arg("digest")

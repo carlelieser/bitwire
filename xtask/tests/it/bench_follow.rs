@@ -1,13 +1,9 @@
-//! Following a job to its end, on a clock the test moves and an engine it
-//! plays: how long a run may take, and how it ends.
-
 use std::time::Duration;
 
 use xtask::measure::follow::{Clock, Progress, follow};
 use xtask::measure::rpc::Job;
 use xtask::measure::sampler::Usage;
 
-/// Time that passes only when `follow` waits for it.
 #[derive(Default)]
 struct Moved(Duration);
 
@@ -21,9 +17,8 @@ impl Clock for Moved {
     }
 }
 
-/// A job that is in each of `states` in turn, 100 bytes further on each
-/// poll, and the last state for ever; it gives up after 1000 polls so that
-/// a `follow` that never stops fails the test instead of hanging it.
+/// It gives up after 1000 polls so that a `follow` that never stops fails the
+/// test instead of hanging it.
 struct Script {
     states: Vec<&'static str>,
     polls: usize,

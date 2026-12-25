@@ -1,5 +1,3 @@
-//! The check that the fuzz lock holds the workspace lock's versions.
-
 use std::path::Path;
 
 use xtask::fuzz_lock::{Lock, Mismatch, check, mismatches};

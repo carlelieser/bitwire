@@ -1,7 +1,3 @@
-//! The per-target SBOM check: the expected file list, the check
-//! that each exists and is not empty, and the tidy-up of the tool's
-//! leftovers, all on a temp folder.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +5,6 @@ use xtask::sbom::{
     BINARIES, Finding, TARGETS, check, cyclonedx_args, expected_files, sbom_for, sbom_path, tidy,
 };
 
-/// Writes non-empty SBOM files for every binary and target under `root`.
 fn fill_all(root: &Path) {
     for &triple in TARGETS {
         for &binary in BINARIES {

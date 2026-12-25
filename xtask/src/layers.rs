@@ -4,7 +4,6 @@ use std::path::Path;
 
 use crate::metadata::{Dependency, Package, Workspace};
 
-/// Architectural layer of a workspace crate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
     Platform,
@@ -41,18 +40,13 @@ const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store
 /// Folders whose crates are executables: `bins/` and the app shells in `apps/`.
 const BINARY_DIRS: &[&str] = &["bins", "apps"];
 
-/// Each executable that may use an adapter itself, not through the
-/// composition root, with that adapter: the desktop shell writes Bitwire's
-/// place in the OS, its login item (A-102 A9, A-150). The adapter is that
-/// executable's alone: no other crate may depend on it, the composition
-/// root included, so none reaches it through another crate either (nothing
-/// may depend on an executable).
+/// The desktop shell writes Bitwire's place in the OS, its login item. The
+/// adapter is that executable's alone: no other crate may depend on it, the
+/// composition root included.
 const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate")];
 
-/// The layers each layer may depend on. An executable may use the platform
-/// layer itself, as the shell does for its checked data folder (A-160 Q2):
-/// the platform layer depends on no workspace crate, so no edge to it can
-/// reach past another layer.
+/// An executable may use the platform layer itself: it depends on no
+/// workspace crate, so no edge to it can reach past another layer.
 const ALLOWED: &[(Layer, &[Layer])] = &[
     (Layer::Platform, &[]),
     (Layer::Core, &[Layer::Platform]),
@@ -93,7 +87,6 @@ const FORBIDDEN_EXTERNAL: &[(Layer, &[&str])] = &[(
     ],
 )];
 
-/// A breach of the dependency rules.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Violation {
     Unclassified {
@@ -209,7 +202,6 @@ fn is_binary_adapter(origin: &Origin<'_>, dependency: &str) -> bool {
     origin.layer == Layer::Binary && BINARY_ADAPTERS.contains(&(origin.name, dependency))
 }
 
-/// An adapter only its own executable may use.
 fn is_reserved(dependency: &str) -> bool {
     BINARY_ADAPTERS.iter().any(|(_, adapter)| *adapter == dependency)
 }

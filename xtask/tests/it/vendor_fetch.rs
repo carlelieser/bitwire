@@ -1,5 +1,3 @@
-//! Which URLs a pin may download from.
-
 use std::path::Path;
 
 use xtask::vendor::{self, VendorError};

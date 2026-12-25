@@ -1,6 +1,5 @@
-//! The check that a release build of the torrent adapter holds none of
-//! the bridge's test-only accessors (A-79): no Bitwire symbol whose name
-//! has `test_` in the bridge's archive or in the adapter's library.
+//! A release build of the torrent adapter must hold none of the bridge's
+//! test-only accessors.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,8 +13,6 @@ const ARCHIVES: &[&str] = &["libbw_torrent_bridge.a", "bw_torrent_bridge.lib"];
 const BUILD_FOLDER: &str = "bw-adapter-torrent-";
 const LIBRARY: &str = "libbw_adapter_torrent-";
 
-/// The test-only symbols named in `bytes`, each once, in order: every
-/// symbol of Bitwire's whose name holds `test_`.
 pub fn test_symbols(bytes: &[u8]) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let starts = bytes.windows(MARK.len()).enumerate();
@@ -33,7 +30,6 @@ fn is_symbol_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b"_$?@.".contains(&byte)
 }
 
-/// The run of symbol characters holding `bytes[index]`.
 fn symbol_around(bytes: &[u8], index: usize) -> String {
     let start = bytes[..index]
         .iter()
@@ -46,8 +42,6 @@ fn symbol_around(bytes: &[u8], index: usize) -> String {
     String::from_utf8_lossy(&bytes[start..end]).into_owned()
 }
 
-/// Every file of the adapter's build under `profile` (such as
-/// `target/release`) that names a test-only symbol, with those symbols.
 pub fn check(profile: &Path) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     let files = built_files(profile)?;
     let mut found = Vec::new();
@@ -61,8 +55,7 @@ pub fn check(profile: &Path) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     Ok(found)
 }
 
-/// The bridge's archives, then the adapter's libraries, under `profile`;
-/// an error when no archive is there, as then nothing was checked.
+/// An error when no archive is there, as then nothing was checked.
 fn built_files(profile: &Path) -> Result<Vec<PathBuf>, String> {
     let archives: Vec<PathBuf> = entries(&profile.join("build"))?
         .into_iter()
@@ -88,7 +81,6 @@ fn has_prefix(path: &Path, prefix: &str) -> bool {
         .is_some_and(|name| name.starts_with(prefix))
 }
 
-/// The entries of `folder`, sorted; none when it does not exist.
 fn entries(folder: &Path) -> Result<Vec<PathBuf>, String> {
     if !folder.is_dir() {
         return Ok(Vec::new());

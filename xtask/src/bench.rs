@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// The regression gate: a metric more than 5% worse than its baseline fails.
 pub const TOLERANCE: f64 = 0.05;
 
-/// One measured metric; lower is better.
+/// Lower is better.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Metric {
     pub value: f64,
@@ -26,7 +26,7 @@ struct Line {
     unit: String,
 }
 
-/// Collects every `BENCH {json}` line from bench output; other lines are ignored.
+/// Other lines are ignored.
 pub fn parse(output: &str) -> Result<Results, String> {
     let mut results = Results::new();
     for line in output.lines().filter_map(|line| line.strip_prefix("BENCH ")) {
@@ -43,7 +43,6 @@ pub fn parse(output: &str) -> Result<Results, String> {
     Ok(results)
 }
 
-/// How one metric compares with its baseline.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verdict {
     Within {
@@ -77,7 +76,6 @@ impl Verdict {
     }
 }
 
-/// Every metric in either set, with its verdict.
 pub fn compare(baseline: &Results, current: &Results) -> Vec<(String, Verdict)> {
     let names: std::collections::BTreeSet<&String> = baseline.keys().chain(current.keys()).collect();
     names

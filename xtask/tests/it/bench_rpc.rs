@@ -1,5 +1,3 @@
-//! The RPC `xtask bench` speaks by hand, against a real `bitwired`.
-
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -8,16 +6,15 @@ use xtask::measure::binaries;
 use xtask::measure::engine::Engine;
 use xtask::measure::rpc::Rpc;
 
-/// Where the machine keeps a managed policy, which the real `bitwired`
-/// reads (the same files as `OsPolicy::system`).
+/// The same files as `OsPolicy::system`.
 const MANAGED_POLICY: &str = if cfg!(target_os = "macos") {
     "/Library/Managed Preferences/io.github.carlelieser.bitwire.plist"
 } else {
     "/etc/bitwire/policy.toml"
 };
 
-/// Stops a test that starts the real `bitwired` on a machine with a managed
-/// policy: the binary would read it, and these tests assume there is none.
+/// The binary would read the machine's policy, and these tests assume there
+/// is none.
 fn require_unmanaged() {
     assert!(
         !Path::new(MANAGED_POLICY).exists(),

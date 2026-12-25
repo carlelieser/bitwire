@@ -1,5 +1,3 @@
-//! Archives, pins, and folders for the `vendor-torrent` tests.
-
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;

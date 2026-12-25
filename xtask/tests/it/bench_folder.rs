@@ -1,6 +1,3 @@
-//! The folder a bench run owns: unique, private, refused if taken, and
-//! gone when the run ends however it ends.
-
 use std::os::unix::fs::PermissionsExt;
 
 use xtask::measure::folder::{RunFolder, refuse_for_p9};

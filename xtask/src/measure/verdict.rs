@@ -1,6 +1,5 @@
-//! v0.1's performance criteria (SPEC §6.1) decided from a run's ticks, and
-//! the line that records each in `bench/results/v0.1.md`. Each target is
-//! compared in whole numbers, so a figure at its edge is decided exactly.
+//! Each target is compared in whole numbers, so a figure at its edge is
+//! decided exactly.
 
 use std::time::Duration;
 
@@ -10,7 +9,6 @@ use super::sampler::{Usage, core_share};
 /// The span the transfer criteria are averaged over, in the middle of a run.
 pub const WINDOW: Duration = Duration::from_secs(60);
 
-/// One poll of a run: when, the job's bytes so far, and the engine's totals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tick {
     pub at: Duration,
@@ -18,7 +16,6 @@ pub struct Tick {
     pub usage: Usage,
 }
 
-/// A criterion's figure from one run, and whether it meets the target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub criterion: &'static str,
@@ -29,7 +26,6 @@ pub struct Outcome {
     pub note: Option<&'static str>,
 }
 
-/// Where and how a run was made, as its result lines record it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conditions {
     pub commit: String,
@@ -39,7 +35,6 @@ pub struct Conditions {
     pub setup: String,
 }
 
-/// The rate in the window `from` to `to`: whole bits, and the time they took.
 fn window_bits(from: &Tick, to: &Tick) -> (u128, Duration) {
     let bits = u128::from(to.completed.saturating_sub(from.completed)) * 8;
     (bits, to.at - from.at)
@@ -138,7 +133,6 @@ pub fn amplification(written: u64, sent: u64) -> Result<Outcome, String> {
     })
 }
 
-/// The row of `bench/results/v0.1.md` that records `outcome`.
 pub fn line(outcome: &Outcome, conditions: &Conditions) -> String {
     let verdict = match (outcome.is_met, outcome.note) {
         (true, _) => "met".to_owned(),

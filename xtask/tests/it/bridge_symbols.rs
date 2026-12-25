@@ -1,5 +1,3 @@
-//! The release check for the torrent adapter's test-only bridge symbols.
-
 use std::fs;
 use std::path::Path;
 

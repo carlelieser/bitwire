@@ -1,6 +1,3 @@
-//! The unpacked tree against its pinned manifest, as the torrent adapter's
-//! build script checks it before compiling a file of it.
-
 use std::fs;
 
 use xtask::vendor::Outcome;

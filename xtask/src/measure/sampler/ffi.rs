@@ -1,4 +1,3 @@
-//! The kernel calls behind [`super::read`], the one place `xtask` calls C.
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "macos")]
@@ -31,7 +30,6 @@ fn unsupported() -> std::io::Error {
     )
 }
 
-/// `path` as the C string a system call takes.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn c_path(path: &std::path::Path) -> std::io::Result<std::ffi::CString> {
     use std::os::unix::ffi::OsStrExt;
@@ -60,7 +58,6 @@ mod macos {
         })
     }
 
-    /// CPU time, in Mach ticks, and bytes written.
     fn rusage(pid: c_int) -> io::Result<libc::rusage_info_v2> {
         let mut info = MaybeUninit::<libc::rusage_info_v2>::uninit();
         // SAFETY: `info` has room for the `rusage_info_v2` that
@@ -73,8 +70,7 @@ mod macos {
         Ok(unsafe { info.assume_init() })
     }
 
-    /// Resident memory, from the task's info, which a process of the same
-    /// user may read without `task_for_pid`.
+    /// A process of the same user may read the task's info without `task_for_pid`.
     fn task_info(pid: c_int) -> io::Result<libc::proc_taskinfo> {
         let mut info = MaybeUninit::<libc::proc_taskinfo>::uninit();
         let size = c_int::try_from(size_of::<libc::proc_taskinfo>()).expect("a small struct");
@@ -103,7 +99,7 @@ mod macos {
         Ok(name.to_string_lossy().into_owned())
     }
 
-    /// Nanoseconds a Mach tick lasts, as a fraction; not 1 on Apple silicon.
+    /// Not 1 on Apple silicon.
     #[allow(deprecated)]
     fn timebase() -> io::Result<(u32, u32)> {
         let mut info = libc::mach_timebase_info { numer: 0, denom: 0 };

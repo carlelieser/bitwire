@@ -1,6 +1,3 @@
-//! A scenario's result lines: the conditions of the run, printed and
-//! appended to `bench/results/v0.1.md`.
-
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -11,10 +8,8 @@ use xtask::measure::verdict::{self, Conditions, Outcome};
 use super::TRANSFER;
 use crate::Failure;
 
-/// What a scenario measured, and what its rows say besides the figures.
 pub(super) struct Measured {
     pub outcomes: Vec<Outcome>,
-    /// The engine's own version, from its hello.
     pub engine: String,
     /// Facts of the run its rows carry, after the scenario's setup.
     pub notes: Vec<String>,
@@ -23,8 +18,7 @@ pub(super) struct Measured {
 const IDLE: &str = "release engine, fresh data folder, default settings, no jobs; 60 s to settle, \
                     then 61 samples 1 s apart";
 
-/// Prints each outcome's line and appends it to `bench/results/v0.1.md`;
-/// fails when a criterion is missed.
+/// Fails when a criterion is missed.
 pub(super) fn record(root: &Path, name: &str, measured: &Measured) -> Result<(), Failure> {
     let conditions = Conditions {
         commit: output(root, "git", &["describe", "--always", "--dirty", "--abbrev=9"])?,

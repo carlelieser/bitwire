@@ -1,6 +1,5 @@
-//! The arguments `xtask fuzz` gives cargo-fuzz: the pinned
-//! toolchain in `fuzz/rust-toolchain.toml` decides the toolchain, so no
-//! `+nightly` goes on the command line, and `--locked` keeps a new
+//! The pinned toolchain in `fuzz/rust-toolchain.toml` decides the toolchain,
+//! so no `+nightly` goes on the command line, and `--locked` keeps a new
 //! fuzz-only dependency from re-resolving the lock silently.
 
 use std::path::Path;

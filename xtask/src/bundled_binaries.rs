@@ -1,7 +1,3 @@
-//! The desktop bundle holds every binary ARCHITECTURE §15 lists: the
-//! release workflow builds and stages each, and the release Tauri config
-//! names each under `externalBin`.
-
 use std::fmt;
 use std::fs;
 use std::path::Path;
@@ -19,7 +15,6 @@ const BUILD_COMMAND: &str = "cargo build --release";
 const STAGING_LOOP: &str = "for bin in";
 const STAGED_COPY: &str = "cp \"target/release/$bin$exe\" \"apps/desktop/binaries/$bin-$triple$exe\"";
 
-/// Where a bundled binary is missing.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Finding {
     NotBuilt(&'static str),
@@ -42,8 +37,6 @@ impl fmt::Display for Finding {
     }
 }
 
-/// The findings for the tree at `root`, none when every binary of
-/// [`BUNDLED`] is built, staged and named.
 pub fn check(root: &Path) -> Result<Vec<Finding>, String> {
     let workflow = read(root, WORKFLOW)?;
     let config = read(root, RELEASE_CONFIG)?;
@@ -77,7 +70,6 @@ fn read(root: &Path, relative: &str) -> Result<String, String> {
     fs::read_to_string(root.join(relative)).map_err(|error| format!("{relative}: {error}"))
 }
 
-/// The lines that are not comments.
 fn code_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter(|line| !line.trim_start().starts_with('#'))
 }

@@ -1,8 +1,6 @@
 //! Test code waits on events, never on the real clock (CONTRIBUTING.md,
-//! "Tests"). Finds real sleeps and real clock reads in test code, Tokio
-//! timers in test files whose tests do not pause time, and Tokio timers in
-//! paused tests over real sockets. A clock read on a line marked as a
-//! hang guard is accepted, up to the workspace's cap (`hang_guard`).
+//! "Tests"). A clock read on a line marked as a hang guard is accepted, up to
+//! the workspace's cap (`hang_guard`).
 
 use std::fmt;
 use std::fs;
@@ -15,7 +13,7 @@ use crate::paused_sockets;
 use crate::settling;
 
 /// Test code, and library code of the test-support crates, that reads the
-/// real clock for a reason, by path from the root.
+/// real clock for a reason.
 pub const ALLOWED: &[(&str, &str)] = &[
     ("crates/bw-testkit/src/bench.rs", "benchmarks measure real time"),
     (
@@ -54,7 +52,6 @@ const SKIPPED: &[&str] = &["target", "node_modules", ".git", ".claude", "fuzz", 
 /// Calls that sleep on or read the real clock, whatever imports a file has.
 const REAL_CLOCK: &[&str] = &["thread::sleep", "SystemTime::now"];
 
-/// A line of test code that depends on real time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub path: PathBuf,
@@ -68,7 +65,6 @@ impl fmt::Display for Finding {
     }
 }
 
-/// Every finding under `root`, by path and line.
 pub fn check(root: &Path) -> io::Result<Vec<Finding>> {
     let mut findings = Vec::new();
     let mut guards = Vec::new();
@@ -148,7 +144,6 @@ fn why_real_time(line: &str, is_tokio_instant: bool, has_real_time_test: bool) -
     None
 }
 
-/// Whether `Instant` names Tokio's in this file.
 fn imports_tokio_instant(text: &str) -> bool {
     if text.contains("use tokio::time::Instant;") {
         return true;
@@ -159,7 +154,6 @@ fn imports_tokio_instant(text: &str) -> bool {
     })
 }
 
-/// Whether some `#[tokio::test]` here runs on real time.
 fn has_unpaused_tokio_test(text: &str) -> bool {
     let mut attributes = text
         .lines()
@@ -168,7 +162,6 @@ fn has_unpaused_tokio_test(text: &str) -> bool {
     attributes.any(|line| !line.contains("start_paused = true"))
 }
 
-/// Every `.rs` file under `root`, outside [`SKIPPED`] folders.
 fn rust_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut folders = vec![root.to_path_buf()];

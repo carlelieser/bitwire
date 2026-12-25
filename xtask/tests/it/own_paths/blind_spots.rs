@@ -1,11 +1,9 @@
-//! Ways around the closed types that a line check could miss, each seen
-//! refused.
+//! Ways around the closed types that a line check could miss.
 
 use std::path::PathBuf;
 
 use super::{LOCATION, LOCATION_FILE, STYLE_FILE, closed_tree, found, found_with, line_of_added, write};
 
-/// The findings once `location.rs` has `attributes` above its struct.
 fn found_on_location(attributes: &str) -> Vec<(PathBuf, usize)> {
     let tree = closed_tree();
     let derived = LOCATION.replace(
@@ -16,7 +14,6 @@ fn found_on_location(attributes: &str) -> Vec<(PathBuf, usize)> {
     found(tree.path())
 }
 
-/// The findings once `style.rs` holds `text`.
 fn found_in_style(text: &str) -> Vec<(PathBuf, usize)> {
     let tree = closed_tree();
     write(tree.path(), STYLE_FILE, text);

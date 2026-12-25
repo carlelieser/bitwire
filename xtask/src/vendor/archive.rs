@@ -1,8 +1,6 @@
-//! Checking an archive against its pin, then unpacking the parts of it
-//! that are pinned, as plain files and folders only. The archive is read
-//! once, into a private copy whose bytes are hashed as they are written;
-//! only a `Verified` reads that copy, so what is unpacked is what was hashed
-//! whatever happens to the archive's own file meanwhile.
+//! The archive is read once, into a private copy whose bytes are hashed as
+//! they are written; only a `Verified` reads that copy, so what is unpacked
+//! is what was hashed whatever happens to the archive's own file meanwhile.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Seek as _, Write as _};
@@ -14,14 +12,11 @@ use tar::EntryType;
 
 use super::{Mismatch, Source, VendorError};
 
-/// An archive whose bytes are the pinned ones, held open as a private copy.
 pub struct Verified {
     copy: Option<File>,
     path: PathBuf,
 }
 
-/// Copies `archive` to `private`, checking its size and SHA-256 against
-/// its pin on the bytes copied.
 pub fn verify(source: &Source, archive: &Path, private: &Path) -> Result<Verified, VendorError> {
     let file = File::open(archive).map_err(|error| VendorError::io("open", archive, &error))?;
     let size = file
@@ -50,8 +45,7 @@ pub fn verify(source: &Source, archive: &Path, private: &Path) -> Result<Verifie
 }
 
 impl Verified {
-    /// Unpacks the kept parts into `staging`, from the bytes that were
-    /// hashed, then removes the private copy.
+    /// From the bytes that were hashed.
     pub fn unpack(mut self, source: &Source, staging: &Path) -> Result<(), VendorError> {
         let mut copy = self.copy.take().expect("a verified archive is unpacked once");
         copy.rewind()
@@ -122,7 +116,6 @@ pub(super) fn remove_file(path: &Path) -> Result<(), VendorError> {
     }
 }
 
-/// An unpacking failure, before it knows which file it read.
 enum Unpack {
     Read(io::Error),
     Other(VendorError),
@@ -161,9 +154,8 @@ fn unpack_entries(source: &Source, reader: impl Read, staging: &Path) -> Result<
     Ok(())
 }
 
-/// Where below the source's folder an entry goes, or `None` when it is not
-/// kept. An entry that would land outside the archive's folder is refused
-/// wherever it is.
+/// An entry that would land outside the archive's folder is refused wherever
+/// it is.
 fn kept(source: &Source, path: &Path) -> Result<Option<PathBuf>, VendorError> {
     let is_plain = path
         .components()

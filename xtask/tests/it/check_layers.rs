@@ -13,7 +13,6 @@ fn repository_workspace_follows_layer_rules() {
     assert_eq!(violations, []);
 }
 
-/// A dependency the fixture's `from` may not have on `to`.
 fn edge((from, from_layer): (&str, Layer), (to, to_layer): (&str, Layer)) -> Violation {
     Violation::ForbiddenEdge {
         from: from.into(),
@@ -41,7 +40,7 @@ fn expected_violations() -> [Violation; 10] {
         },
         // Crates in apps/ are executables: they may not reach past the client layer.
         edge(("bitwire-desktop", Layer::Binary), ("bw-app", Layer::App)),
-        // Of the adapters, the desktop shell may use bw-integrate alone (A-102 A9, A-150).
+        // Of the adapters, the desktop shell may use bw-integrate alone.
         edge(
             ("bitwire-desktop", Layer::Binary),
             ("bw-adapter-http", Layer::Adapter),

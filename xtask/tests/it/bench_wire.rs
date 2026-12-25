@@ -1,6 +1,3 @@
-//! The RPC `xtask bench` speaks by hand, over a socket whose other end the
-//! test plays: what it does with silence, a malformed reply, and a huge one.
-
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -12,7 +9,6 @@ use xtask::measure::rpc::Rpc;
 const PLENTY: Duration = Duration::from_secs(30);
 const SOON: Duration = Duration::from_millis(1);
 
-/// A connection to a peer the test writes to.
 fn pair(timeout: Duration) -> (Rpc, UnixStream) {
     let (ours, peer) = UnixStream::pair().expect("a socket pair");
     (Rpc::over(ours, timeout).expect("timeouts"), peer)

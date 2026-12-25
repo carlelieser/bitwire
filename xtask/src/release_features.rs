@@ -21,21 +21,16 @@ const EVERY_FEATURE: &str = "all-features";
 /// The flags that pass a Tauri config file to `tauri build`.
 const CONFIG_FLAGS: &[&str] = &["--config", "-c"];
 
-/// Files that name a release's features: those in `folder` that `pick`
-/// takes.
 struct Place {
     folder: &'static str,
     pick: Pick,
 }
 
 enum Pick {
-    /// Files with one of `extensions`, ignoring case, except those named
-    /// in `except`.
     Extensions {
         extensions: &'static [&'static str],
         except: &'static [&'static str],
     },
-    /// Files with one of these names.
     Names(&'static [&'static str]),
 }
 
@@ -70,7 +65,7 @@ const PLACES: &[Place] = &[
             except: &["Cargo.toml"],
         },
     },
-    // Every workflow: none may name a QA feature (A-119 Q4).
+    // Every workflow: none may name a QA feature.
     Place {
         folder: ".github/workflows",
         pick: Pick::Extensions {
@@ -89,15 +84,12 @@ const PLACES: &[Place] = &[
     },
 ];
 
-/// A place where a release build would turn a QA feature on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Finding {
-    /// The crate's default features reach it.
     Default {
         manifest: PathBuf,
         feature: &'static str,
     },
-    /// A file that names a release's features holds `pattern`.
     Named {
         path: PathBuf,
         line: usize,
@@ -138,9 +130,7 @@ impl fmt::Display for Finding {
     }
 }
 
-/// Every place under `root` that would turn on one of `features` in a
-/// release, the manifests of the crates that depend on it included; a line that names a pattern several features share is found
-/// once.
+/// A line that names a pattern several features share is found once.
 pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
     for feature in features {
@@ -173,7 +163,6 @@ pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String
     Ok(findings)
 }
 
-/// Each line of `text`, from 1, with each of `patterns` it holds.
 fn named_in<'a>(
     text: &'a str,
     patterns: &'a [&'static str],
@@ -226,8 +215,7 @@ fn config_arguments(text: &str) -> Vec<String> {
     pairs.map(|pair| pair[1].to_owned()).collect()
 }
 
-/// The files of `place` under `root`, sorted; none when its folder does
-/// not exist.
+/// None when the place's folder does not exist.
 fn place_files(root: &Path, place: &Place) -> Result<Vec<PathBuf>, String> {
     let folder = root.join(place.folder);
     if !folder.is_dir() {
