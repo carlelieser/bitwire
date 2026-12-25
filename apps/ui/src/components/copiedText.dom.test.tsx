@@ -25,8 +25,8 @@ function copiedFrom(element: Element): string {
 
 async function toastFor(file: string): Promise<{ message: HTMLElement; host: HTMLElement }> {
   const queue = new ToastQueue();
-  const shell = { startWithDefaultSettings: () => Promise.resolve(file), revealSetAsideSettings: () => Promise.resolve() };
-  await startWithDefaultSettings(shell, queue);
+  const shell = { startWithDefaultSettings: () => Promise.resolve({ kind: "started" as const, savedAs: file }), revealSetAsideSettings: () => Promise.resolve() };
+  await startWithDefaultSettings(shell, queue, 0);
   const { container } = render(() => <ToastHost queue={queue} />);
   return { message: container.querySelector<HTMLElement>(".bw-toast-message") as HTMLElement, host: container };
 }
