@@ -9,7 +9,7 @@ use bw_core::ids::{ResourceId, SourceId};
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ProtocolError, ProtocolPort};
+use bw_core::ports::{AdapterFailure, FailureDetail, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_testkit::fakes::PausedClock;
 use bw_testkit::server::{FaultServer, Resource};
@@ -77,6 +77,8 @@ async fn a_self_signed_certificate_fails_unless_its_host_is_listed() {
     let listed = read(&port, whole(server.url(PATH), listing(&["127.0.0.1"]))).await;
 
     assert_eq!(refused.kind, JobErrorKind::Tls, "{}", refused.message);
+    let detail = Some(FailureDetail::UntrustedCertificate);
+    assert_eq!(refused.detail, detail, "{}", refused.message);
     assert_eq!(listed.expect("a listed host downloads"), BODY);
 }
 

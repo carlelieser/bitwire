@@ -22,8 +22,6 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
   const [typed, setTyped] = createSignal<string>();
   const [problem, setProblem] = createSignal<string>();
   const [asked, setAsked] = createSignal<Asked>();
-  const [askedProblem, setAskedProblem] = createSignal<string>();
-  const [isConfirming, setConfirming] = createSignal(false);
   let isBusy = false;
   let isAsking = false;
   const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
@@ -56,7 +54,6 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       scheduler.after(0, () => {
         isAsking = false;
         isBusy = false;
-        setAskedProblem(undefined);
         setAsked({ value: next, removal });
       });
       return undefined;
@@ -79,20 +76,18 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     text: () => typed() ?? kept().count,
     problem,
     asked,
-    /** Why the answered question's change was not made, shown in its dialog. */
-    askedProblem,
-    isConfirming,
     edit: setTyped,
-    /** A number committed: sent when it is a change and not just left as it stands. */
-    commit: (text: string) => {
+    /** A number committed: sent when it is a change and not just left as it stands, which this says by returning `true`. */
+    commit: (text: string): boolean => {
       const unit = picked() ?? kept().unit;
       const next = keptValue(unit, text);
       // The field is left for the open question, which is not a new value to settle.
       if (unit === "forever" || text.trim() === "" || asked() !== undefined) {
-        return;
+        return false;
       }
       setTyped(text);
       void (next === value() ? clear() : request(next));
+      return next !== value();
     },
     /** A unit chosen: applied at once when a number is there to go with it; otherwise it waits for one, which this says by returning `true`. */
     choose: (unit: KeepUnit): boolean => {
@@ -105,21 +100,10 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setTyped("");
       return true;
     },
-    /** The safe button, Esc, or any other way of closing the question; it does nothing while a confirmed change is under way, which closing would not stop. */
-    keep: () => {
-      if (!isConfirming()) {
-        clear();
-      }
-    },
-    /** Sent while the question stays open: it closes when the engine has taken the value, and shows the refusal when not. */
-    confirm: async (next: string) => {
-      // Cleared as the retry starts, so the old refusal is not shown while it runs and a repeated one is a new alert.
-      setAskedProblem(undefined);
-      setConfirming(true);
-      const refusal = await apply(next);
-      setConfirming(false);
-      setAskedProblem(refusal);
-    },
+    /** The safe button, Esc, or any other way of closing the question: the saved number comes back. The dialog does not offer it while a confirmed change is under way. */
+    keep: clear,
+    /** Sent while the question stays open: the dialog closes when the engine has taken the value, and shows the refusal when not. */
+    confirm: (next: string): Outcome => apply(next),
   };
 }
 

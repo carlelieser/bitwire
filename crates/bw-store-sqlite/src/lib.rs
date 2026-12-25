@@ -29,6 +29,9 @@ mod queries;
 mod removal_files;
 mod removal_work;
 mod responses;
+mod scrub_mark;
+#[cfg(test)]
+mod scrub_mark_tests;
 mod search_index;
 #[cfg(test)]
 mod search_index_tests;
@@ -82,7 +85,7 @@ impl SqliteStore {
         migrate::migrate(&mut connection, path)?;
         jobs::categorize_unsorted(&mut connection).map_err(codec::state_error)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
-        wal::truncate_wal(&connection).map_err(codec::state_error)?;
+        wal::truncate_wal_at_open(&connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             path: path.map(Arc::from),

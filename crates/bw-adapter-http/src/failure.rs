@@ -66,12 +66,10 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
             Retry::Fatal,
             format!("TLS with {} failed: {}", host(url), chain(error)),
         );
-        return match tls {
-            rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => {
-                failure.with_detail(FailureDetail::UntrustedCertificate)
-            }
-            _ => failure,
-        };
+        if is_untrusted(tls) {
+            return failure.with_detail(FailureDetail::UntrustedCertificate);
+        }
+        return failure;
     }
     let failure = AdapterFailure::new(
         JobErrorKind::Network,
@@ -81,6 +79,25 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
     match find::<Unresolved>(error) {
         Some(_) => failure.with_detail(FailureDetail::UnresolvedHost),
         None => failure,
+    }
+}
+
+/// Apple's `errSecNotTrusted`, which the platform verifier (0.6.2,
+/// `verification/apple.rs`) leaves unmapped and only prints after the
+/// description, so a self-signed certificate arrives as `Other`.
+const APPLE_NOT_TRUSTED: &str = ": -67843";
+
+/// Whether the system's trust store, or the roots given, do not vouch for
+/// the certificate. Linux (webpki) and Windows (`CERT_E_UNTRUSTEDROOT`)
+/// report that as `UnknownIssuer`; macOS as `errSecCreateChainFailed`
+/// (`UnknownIssuer`) or `errSecNotTrusted`.
+fn is_untrusted(error: &rustls::Error) -> bool {
+    match error {
+        rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
+        rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
+            other.to_string().ends_with(APPLE_NOT_TRUSTED)
+        }
+        _ => false,
     }
 }
 

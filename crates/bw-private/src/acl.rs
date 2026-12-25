@@ -3,6 +3,8 @@
 //! bytes. Pure, so it is tested on every system; each system's module only
 //! reads and removes them (A-167).
 
+use crate::{Accounts, UnixFolder, is_safe_above};
+
 /// Who a macOS entry is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Principal {
@@ -129,6 +131,98 @@ fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16)>> {
 /// mask; one it cannot read is taken as holding one.
 pub fn is_extended_posix(bytes: &[u8]) -> bool {
     posix_entries(bytes).is_none_or(|entries| entries.iter().any(|(tag, _)| !POSIX_BASE.contains(tag)))
+}
+
+/// A folder's access list as reading it went: Linux's
+/// `system.posix_acl_access`, or macOS's extended list (#566).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessList {
+    /// It has none, or its volume keeps none (`ENODATA`, `ENOTSUP`).
+    Absent,
+    /// Linux's value, as its bytes.
+    Posix(Vec<u8>),
+    /// macOS's entries.
+    Extended(Vec<AclEntry>),
+    /// It could not be read, for any other reason.
+    Unread,
+}
+
+impl AccessList {
+    /// It holds an entry beyond the mode's three; one that could not be
+    /// read is taken as holding one, so a check of it fails closed.
+    pub fn is_extended(&self) -> bool {
+        match self {
+            Self::Absent => false,
+            Self::Posix(bytes) => is_extended_posix(bytes),
+            Self::Extended(entries) => !entries.is_empty(),
+            Self::Unread => true,
+        }
+    }
+}
+
+impl UnixFolder {
+    /// This folder with what its access list says: one that holds an entry
+    /// beyond the mode's three, or could not be read, has no private group.
+    pub fn with_access_list(self, list: &AccessList) -> Self {
+        Self {
+            has_extended_acl: list.is_extended(),
+            ..self
+        }
+    }
+}
+
+/// A folder above the data folder passes [`is_safe_above`] only because
+/// its group, which may write, is the user's own private group: only then
+/// does its access list decide, as a named entry that may write shows in
+/// the group bits through the mask (#566). With the group's write bit
+/// clear the mask caps every named entry, and the list is not read.
+pub fn is_decided_by_access_list(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    let unlisted = UnixFolder {
+        has_extended_acl: false,
+        ..folder
+    };
+    let listed = UnixFolder {
+        has_extended_acl: true,
+        ..folder
+    };
+    is_safe_above(unlisted, user, accounts) && !is_safe_above(listed, user, accounts)
+}
+
+/// One of the two POSIX lists a Linux thing may have.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PosixList {
+    /// `system.posix_acl_access`: who may use the thing itself.
+    Access,
+    /// `system.posix_acl_default`: what a folder passes to what is made in
+    /// it.
+    Default,
+}
+
+/// How removing one POSIX list went.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Debug)]
+pub(crate) enum Removal {
+    /// Removed, or the thing had none (`ENODATA`).
+    Removed,
+    /// Its volume keeps no lists (`ENOTSUP`).
+    Unkept,
+    /// Any other failure.
+    Failed(std::io::Error),
+}
+
+/// Removes both POSIX lists of a thing, each with `remove`, so nothing made
+/// in it inherits an entry (A-167, #586). A volume that keeps no lists
+/// passes; any other failure stops the removal and is returned, so the
+/// repair fails closed.
+#[cfg(any(test, target_os = "linux"))]
+pub(crate) fn remove_posix_lists(mut remove: impl FnMut(PosixList) -> Removal) -> std::io::Result<()> {
+    for list in [PosixList::Access, PosixList::Default] {
+        if let Removal::Failed(error) = remove(list) {
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 /// `mode` with its group bits as the group's own entry of the POSIX list

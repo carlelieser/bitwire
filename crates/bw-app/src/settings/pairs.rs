@@ -22,8 +22,7 @@ pub(super) enum Broken {
 pub(super) struct Pair {
     pub keys: &'static [&'static str],
     pub broken: fn(&Settings) -> Option<Broken>,
-    /// Checked at start, and refused by a change that breaks it. A rule
-    /// that is not is refused only by a change of one of its keys: its
+    /// Checked at start. A rule that is not can start broken, and its
     /// broken state fails closed.
     pub is_checked_at_start: bool,
 }
@@ -77,19 +76,18 @@ pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
 }
 
 impl Resolved {
-    /// The settings `stored` puts in effect in place of `before`, a change
-    /// of the `changed` keys. Refuses them when they break a rule checked
-    /// at start that `before` holds to, or another rule one of whose keys
-    /// is `changed`; a rule checked at start that `before` already breaks,
-    /// which only a layer no change writes can do, refuses no change.
+    /// The settings `stored` puts in effect in place of `before`, a patch
+    /// or a reset. Refuses them when they break a rule that `before` holds
+    /// to; a rule `before` already breaks, which only a layer no change
+    /// writes or stored values that no longer load can do, refuses no
+    /// change.
     pub(super) fn change(
         &self,
         before: &Settings,
         stored: &Map<String, Value>,
-        changed: &[&str],
     ) -> Result<Settings, AppError> {
         let next = self.build(stored)?;
-        let mut refusable = PAIRS.iter().filter(|pair| is_refusable(pair, before, changed));
+        let mut refusable = PAIRS.iter().filter(|pair| (pair.broken)(before).is_none());
         match refusable.find_map(|pair| (pair.broken)(&next)) {
             Some(broken) => Err(self.pair_error(broken, stored)),
             None => Ok(next),
@@ -125,15 +123,6 @@ impl Resolved {
             Broken::Category(refusal) => AppError::Category(refusal),
         }
     }
-}
-
-/// Whether a change of the `changed` keys from `before` is refused when it
-/// leaves `pair` broken.
-fn is_refusable(pair: &Pair, before: &Settings, changed: &[&str]) -> bool {
-    if pair.is_checked_at_start {
-        return (pair.broken)(before).is_none();
-    }
-    pair.keys.iter().any(|key| changed.contains(key))
 }
 
 fn refused(pair: &Pair) -> StartWarning {
@@ -190,7 +179,7 @@ mod tests {
         let before = resolved.build(&Map::new()).expect("each value alone");
 
         let beside = stored(json!({ "retry.max_attempts": 3 }));
-        let changed = resolved.change(&before, &beside, &["retry.max_attempts"]);
+        let changed = resolved.change(&before, &beside);
 
         assert_eq!(changed.expect("taken").max_attempts, 3);
     }
@@ -201,7 +190,7 @@ mod tests {
         let before = resolved.build(&Map::new()).expect("each value alone");
 
         let breaking = stored(json!({ "retry.base": "10m" }));
-        let changed = resolved.change(&before, &breaking, &["retry.base"]);
+        let changed = resolved.change(&before, &breaking);
 
         let Err(AppError::InvalidInput(reason)) = changed else {
             panic!("not refused as invalid input");

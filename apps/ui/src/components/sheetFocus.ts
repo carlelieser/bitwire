@@ -17,13 +17,15 @@ export function focusMarked(event: Event) {
 /**
  * Remembers what has focus now and returns a handler that gives it back when
  * the dialog closes: a dialog opened from script has no trigger of its own to
- * return to.
+ * return to. The handler says whether it had anything to give it back to.
  */
-export function rememberOpener(): () => void {
+export function rememberOpener(): () => boolean {
   const opener = document.activeElement;
   return () => {
     if (opener instanceof HTMLElement && opener.isConnected) {
       opener.focus();
+      return true;
     }
+    return false;
   };
 }

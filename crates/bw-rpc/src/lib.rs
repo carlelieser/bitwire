@@ -12,6 +12,7 @@ mod cursor;
 mod duplicates;
 mod errors;
 mod feed;
+mod folders;
 mod frame;
 mod fs;
 mod jobs;

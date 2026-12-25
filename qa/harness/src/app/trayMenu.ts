@@ -32,7 +32,7 @@ export function rowYs(rows: readonly (string | null)[], firstY = FIRST_ROW_Y): M
 }
 
 /**
- * Opens the tray menu with one left click on the icon, then the named submenu inline. Returns the submenu's rows' y,
+ * Opens the tray menu with one right click on the icon (on GNOME a left click toggles the window: the Architect on #552), then the named submenu inline. Returns the submenu's rows' y,
  * or the reason the menu did not open: GNOME sends the app AboutToShow or an "opened" event when it draws the menu.
  */
 export async function openRealSubmenu(machine: { guest: Guest; hypervisor: Hypervisor }, submenu: string, items: readonly (string | null)[]): Promise<Map<string, number> | string> {
@@ -41,10 +41,10 @@ export async function openRealSubmenu(machine: { guest: Guest; hypervisor: Hyper
   if (parentY === undefined) throw new Error(`the tray menu has no row ${submenu}`);
   await machine.guest.exec(`sh -c '${SESSION_BUS} nohup dbus-monitor --session "type=method_call,interface=com.canonical.dbusmenu" > /tmp/qa-menu-calls.txt 2>&1 & echo $! > /tmp/qa-menu-mon.pid'`);
   await pause(300);
-  await machine.hypervisor.click(TRAY_ICON);
+  await machine.hypervisor.click(TRAY_ICON, "right");
   await pause(MENU_SETTLE_MS);
   const calls = await machine.guest.exec("kill $(cat /tmp/qa-menu-mon.pid) 2>/dev/null; grep -c -E 'member=AboutToShow|string \"opened\"' /tmp/qa-menu-calls.txt || true");
-  if (Number(calls.trim()) === 0) return "one left click on the tray icon highlighted it, but GNOME drew no menu and sent the app no AboutToShow or opened event within 2 s";
+  if (Number(calls.trim()) === 0) return "one right click on the tray icon highlighted it, but GNOME drew no menu and sent the app no AboutToShow or opened event within 2 s";
   await machine.hypervisor.click({ x: ROW_X, y: parentY });
   await pause(1_000);
   return rowYs(items, parentY + ROW_PX + 1);

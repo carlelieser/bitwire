@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
-import { endSentence, engineData, isOutcomeUnknown, LinkError, reasonOf, unknownOutcome } from "../engine/errors";
+import { endSentence, engineData, isOutcomeUnknown, isStale, reasonOf, unknownOutcome } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { message } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
@@ -57,9 +57,6 @@ export function describeSetupRefusal(error: unknown, changes: SettingsPatchParam
   const isEngine = engineData(error) !== undefined;
   return { text: fieldRefusal(error) ?? (isEngine ? reasonWithoutKey(error) : reasonOf(error)), isFolder: false };
 }
-
-/** A load sent on an older connection than the newest: the engine's return has already read the settings again (#373). */
-const isStale = (error: unknown): boolean => error instanceof LinkError && error.isStale;
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
   const [view, setView] = createSignal<SettingsView>();

@@ -52,6 +52,8 @@ export interface Shell {
   /** The main window refused to run the flow, as Start failed shows there; the settings window says so. */
   refuseSetup?(): void;
   onSetupRefused?(listener: () => void): () => void;
+  /** The main window shows the welcome flow (`true`) or no longer does. While it does, the shell keeps what the tray and the menu ask for, such as Settings or the add dialog, and carries it out when the flow ends (P-103). */
+  setupState(open: boolean): void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
   /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
@@ -77,6 +79,8 @@ export interface Shell {
   closeAddWindow(): Promise<void>;
   /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
   onStartRefused(listener: (names: string[]) => void): () => void;
+  /** Lists of links with no link in them, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for, by each file's own name, taken as `onStartRefused`'s are. */
+  onStartEmpty(listener: (names: string[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
@@ -133,6 +137,7 @@ export const tauriShell: Shell = {
   onShowSection: (listener) => subscribe("show-section", listener),
   runSetupAgain: () => invoke("show_welcome"),
   onRunSetup: (listener) => subscribe("show-welcome", listener),
+  setupState: (open) => void invoke("setup_state", { open }),
   refuseSetup: () => void emit("setup-refused"),
   onSetupRefused: (listener) => subscribe("setup-refused", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
@@ -148,6 +153,7 @@ export const tauriShell: Shell = {
   takeAddText: () => invoke<AddText>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
   onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
+  onStartEmpty: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-empty", heard), take: () => invoke<string[]>("take_start_empty") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),

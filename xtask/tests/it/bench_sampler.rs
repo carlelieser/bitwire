@@ -14,3 +14,13 @@ fn the_sampler_reads_its_own_process() {
     assert!(after.cpu > before.cpu, "{before:?} then {after:?}");
     assert!(after.written >= before.written, "{before:?} then {after:?}");
 }
+
+#[test]
+fn the_sampler_names_the_filesystem_of_a_folder() {
+    let folder = tempfile::tempdir().expect("temp dir");
+
+    let name = sampler::filesystem(folder.path()).expect("statfs");
+
+    assert!(!name.is_empty());
+    assert!(!name.starts_with("0x"), "an unknown filesystem: {name}");
+}

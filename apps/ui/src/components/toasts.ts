@@ -1,6 +1,7 @@
 // Toast state (FEATURES §5.1 "Feedback components"): at most three stacked,
 // each lasting five seconds unless hovered or focused; one without an action
-// never pushes out one with an action (Undo, Download).
+// never pushes out one with an action (Undo, Download): it waits, at most
+// three wait, and a fourth drops the oldest waiting one (P-135).
 
 export const TOAST_MS = 5000;
 export const MAX_TOASTS = 3;
@@ -29,7 +30,7 @@ interface Countdown {
 
 export class ToastQueue {
   private visible: Toast[] = [];
-  /** Toasts without an action, held while three with one show. */
+  /** Toasts without an action, held while three with one show; at most `MAX_TOASTS`. */
   private waiting: Toast[] = [];
   private countdowns = new Map<number, Countdown>();
   private listeners = new Set<() => void>();
@@ -47,14 +48,15 @@ export class ToastQueue {
   /**
    * When three are already showing, the oldest without an action makes
    * room, else the oldest. One without an action never pushes out one with
-   * an action: it waits, and shows once one goes.
+   * an action: it waits, and shows once one goes. At most three wait; the
+   * oldest waiting one makes room for a fourth.
    */
   show(spec: ToastSpec): number {
     const toast = { ...spec, id: this.nextId++ };
     if (this.visible.length >= MAX_TOASTS) {
       const room = this.visible.find((shown) => shown.action === undefined) ?? (spec.action === undefined ? undefined : this.visible[0]);
       if (room === undefined) {
-        this.waiting = [...this.waiting, toast];
+        this.waiting = [...this.waiting, toast].slice(-MAX_TOASTS);
         return toast.id;
       }
       this.remove(room.id);

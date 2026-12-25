@@ -114,6 +114,34 @@ fn file_url_on_another_machine_is_rejected() {
 }
 
 #[test]
+fn a_drive_letter_path_is_a_local_file_on_every_system() {
+    for input in [
+        r"C:\a.torrent",
+        "c:/a.torrent",
+        "C:/dir/x.torrent",
+        r"  D:\dir\x.torrent ",
+    ] {
+        let locator = Locator::parse(input).unwrap_or_else(|error| panic!("{input}: {error}"));
+
+        assert_eq!(locator, Locator::File(input.trim().into()), "{input}");
+    }
+}
+
+#[test]
+fn a_drive_letter_with_nothing_after_it_is_no_url() {
+    let error = Locator::parse("C:").unwrap_err();
+
+    assert_eq!(error.kind, LocatorErrorKind::NotAnAbsolutePath);
+}
+
+#[test]
+fn a_one_letter_scheme_without_a_slash_is_still_a_url() {
+    let locator = Locator::parse("x:foo").expect("a URL");
+
+    assert_eq!(locator, Locator::Url(Url::parse("x:foo").unwrap()));
+}
+
+#[test]
 fn relative_file_path_is_rejected() {
     let error = Locator::from_path(std::path::Path::new("example.torrent")).unwrap_err();
 

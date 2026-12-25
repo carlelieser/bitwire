@@ -99,16 +99,7 @@ impl OwnLine for StartError {
                 )
             }
             Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.role_text()),
-            Self::ConfigOpen { part, .. } => {
-                let what = match part {
-                    Part::File => "the settings file",
-                    Part::Folder => "the settings file's folder",
-                };
-                write!(
-                    formatter,
-                    "{what} is refused (others_can_change): {OTHERS_CHANGE}"
-                )
-            }
+            Self::ConfigOpen { part, .. } => write_config_refused(formatter, *part),
             Self::DataFolderNotMade { path, source } => {
                 write!(
                     formatter,
@@ -134,6 +125,18 @@ impl OwnLine for StartError {
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
         }
     }
+}
+
+/// The refusal of the settings file, or of its folder, that others can change.
+fn write_config_refused(formatter: &mut fmt::Formatter<'_>, part: Part) -> fmt::Result {
+    let what = match part {
+        Part::File => "the settings file",
+        Part::Folder => "the settings file's folder",
+    };
+    write!(
+        formatter,
+        "{what} is refused (others_can_change): {OTHERS_CHANGE}"
+    )
 }
 
 impl StartError {

@@ -1,5 +1,6 @@
 //! What the tray shows, from the engine events it receives.
 
+mod clicks;
 mod failures;
 mod following;
 mod opening;

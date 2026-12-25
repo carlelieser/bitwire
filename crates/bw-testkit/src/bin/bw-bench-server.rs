@@ -5,7 +5,8 @@
 //! behind one link shaped to `--rate`, offering HTTP/2 only with `--h2`.
 //! It prints the content's URL, serves until its stdin closes, then prints
 //! what it sent per path as one JSON line:
-//! `{"sources":{"/bench.bin":{"bytes":…,"attemptsMs":[…]}}}`.
+//! `{"sources":{"/bench.bin":{"bytes":…,"attemptsMs":[…]}},"peakOpen":…}`,
+//! where `peakOpen` is the most connections it had open at once.
 //!
 //! `bw-bench-server digest --size <bytes> --seed <n>` prints the content's
 //! SHA-256 in hex.
@@ -91,7 +92,7 @@ fn serve(args: &Args) -> ExitCode {
         let stdin =
             tokio::task::spawn_blocking(|| std::io::copy(&mut std::io::stdin(), &mut std::io::sink()));
         let read = stdin.await;
-        println!("{}", counts(&server.sources()));
+        println!("{}", counts(&server.sources(), server.connections().peak_open));
         match read {
             Ok(Ok(_)) => ExitCode::SUCCESS,
             Ok(Err(error)) => {
@@ -106,7 +107,7 @@ fn serve(args: &Args) -> ExitCode {
     })
 }
 
-fn counts(sources: &BTreeMap<String, SourceCount>) -> serde_json::Value {
+fn counts(sources: &BTreeMap<String, SourceCount>, peak_open: u64) -> serde_json::Value {
     let by_path: serde_json::Map<String, serde_json::Value> = sources
         .iter()
         .map(|(path, count)| {
@@ -121,5 +122,5 @@ fn counts(sources: &BTreeMap<String, SourceCount>) -> serde_json::Value {
             )
         })
         .collect();
-    json!({ "sources": by_path })
+    json!({ "sources": by_path, "peakOpen": peak_open })
 }

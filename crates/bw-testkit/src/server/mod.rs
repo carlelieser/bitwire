@@ -146,6 +146,19 @@ impl FaultServer {
         Self::listen_tls(tls::self_signed()).await
     }
 
+    /// Serves HTTPS with a certificate that has expired, signed by a CA
+    /// that [`FaultServer::root_certificate`] gives.
+    pub async fn start_expired() -> Self {
+        Self::listen_tls(tls::expired()).await
+    }
+
+    /// Serves HTTPS with a certificate that names neither `localhost` nor
+    /// `127.0.0.1`, signed by a CA that [`FaultServer::root_certificate`]
+    /// gives.
+    pub async fn start_wrong_name() -> Self {
+        Self::listen_tls(tls::wrong_name()).await
+    }
+
     /// A benchmark's server: HTTPS with TLS 1.3 alone, offering HTTP/2 only
     /// when `offers_h2`, with the link and timed faults waiting on `clock`.
     pub async fn start_bench(clock: Arc<dyn ClockPort>, offers_h2: bool) -> Self {

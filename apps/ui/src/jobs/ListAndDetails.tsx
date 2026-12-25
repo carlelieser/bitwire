@@ -31,6 +31,8 @@ interface ListAndDetailsProps {
   rowHeight: number;
   view: Accessor<View>;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
+  /** Opens the settings window at `section`. */
+  onOpenSettings?: (section: string) => void;
   reorder: RowMoves;
   chosen: SelectedJobs;
   /** The query whose results the list shows, empty for the whole list; a new one starts with nothing selected and the list at its top. */
@@ -89,6 +91,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           layout={layout}
           sizeBase={props.sizeBase}
           onAction={props.onAction}
+          onOpenSettings={props.onOpenSettings}
           onMenu={state.openMenu}
           hasMenu={state.hasMenu()}
           isDimmed={props.isDimmed()}

@@ -26,6 +26,7 @@ pub mod refusals;
 pub mod session;
 pub mod settings_file;
 pub mod settings_window;
+pub mod setup_state;
 pub mod shell_settings;
 pub mod tray;
 pub mod tray_host;
@@ -38,7 +39,7 @@ pub use first_showing::{
     before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
     waits_for_first_appearance,
 };
-pub use launch::{on_first_start, on_second_start};
+pub use launch::{on_dropped, on_first_start, on_second_start};
 pub use tray_host::{SystemTrayHost, TrayHost};
 pub use tray_watch::TrayWatch;
 pub use window::{Dock, on_window_event, run_setup_again, toggle};
@@ -87,6 +88,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(setup_state::SetupState::default())
         .manage(refusals::Refusals::default())
         .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
@@ -110,6 +112,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         limit_window::close_limit,
         add::window::take_add_text,
         refusals::take_start_refusals,
+        refusals::take_start_empty,
         add::window::close_add,
         choose_folder,
         choose_plugin_package,
@@ -125,6 +128,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::has_tray,
         window::view_shown,
         window::show_welcome,
+        setup_state::setup_state,
         login_item::system_view,
         login_item::set_launch_at_login,
         login_item::open_login_items,
@@ -214,6 +218,7 @@ fn start_services(app: &mut tauri::App, argv: &[String]) -> Result<(), Box<dyn s
 fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
     let app = webview.app_handle();
     tray::plugins::on_page_load(app, webview.label(), payload.event());
+    setup_state::on_page_load(app, webview.label(), payload.event());
     if first_showing::is_first_showing_signal(webview.label(), payload.event()) {
         first_showing::on_first_load(app);
     }
@@ -283,13 +288,7 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
         RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
-        RunEvent::Opened { urls } => {
-            let dropped = opened::text(urls, opened::read_list);
-            let dock = activation::Activation::by(activation::Trigger::Dock);
-            if add::open(app, &add::Offer::by_person(&dropped), &dock).is_err() {
-                logged::said("can't open the add dialog");
-            }
-        }
+        RunEvent::Opened { urls } => launch::on_dropped(app, urls),
         _ => {}
     }
 }

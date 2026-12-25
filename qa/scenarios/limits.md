@@ -53,7 +53,7 @@ to `qa-base`.
 - Fixtures: FX-LARGE.
 - Method: clicks on the window's elements go through WebDriver; typing,
   Enter, Esc and the arrow keys are the hypervisor's real keyboard. Each
-  tray step first opens the real menu with one left click on Bitwire's
+  tray step first opens the real menu with one right click on Bitwire's
   icon and the Speed limit submenu with a click on its row, and clicks
   the real row; GNOME is known to have opened it when it sends the app
   `AboutToShow` or an "opened" event within 2 s. When it does not, the
@@ -124,7 +124,7 @@ to `qa-base`.
       - Check 3.5 [D11]: a limit changed by a schedule never shows two
         checked. NOT BUILT while the scheduler is not built.
       - Check 3.6 [D7, D12]: at 3.1 to 3.4 the real menu opened with one
-        left click, and the pictures show the checked item.
+        right click, and the pictures show the checked item.
   11. Kill the engine (`kill -KILL`); read the control while the
       engine-stopped banner shows, bound 2 s.
       - Check 4.1 [D9]: the control is disabled.

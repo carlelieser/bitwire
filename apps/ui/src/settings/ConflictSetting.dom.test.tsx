@@ -10,7 +10,7 @@ import { withConflict } from "../preview/settings";
 import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
-import { person } from "../testing/user";
+import { afterTypedAhead, person } from "../testing/user";
 import { SECTIONS } from "./catalog";
 import { createClientSettings } from "./client";
 import { createEngineSettings } from "./engine";
@@ -158,12 +158,13 @@ describe("the file-conflict setting", () => {
     await flush();
     expect(asked()).not.toBeNull();
     expect(document.activeElement?.textContent).toBe("Keep current setting");
+    await afterTypedAhead();
     await user.tab();
     await user.keyboard("{Enter}");
     await flush();
 
     expect((await engine.settingsGet())["storage.conflict"]).toBe("overwrite");
-    expect(trigger().textContent).toContain("Overwrite");
+    expect(screen.getByRole("button", { name: new RegExp(`^${LABEL}`), hidden: true }).textContent).toContain("Overwrite");
     expect(screen.getByText(NOTE)).toBeTruthy();
   });
 

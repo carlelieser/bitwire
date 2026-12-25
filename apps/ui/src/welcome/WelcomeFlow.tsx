@@ -35,9 +35,10 @@ export interface WelcomeFlowProps {
 
 export function WelcomeFlow(props: WelcomeFlowProps) {
   const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding, onLeave: props.onLeave });
+  let root: HTMLDivElement | undefined;
   return (
-    <div class="welcome">
-      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
+    <div class="welcome" ref={root}>
+      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} mainRegion={() => root?.querySelector<HTMLElement>(".welcome-title")} />
       <div class="welcome-body">
         <Show when={props.steps[flow.index()]} keyed>
           {(step) => <StepView step={step} flow={flow} shell={props.shell} isAgain={props.isAgain} />}

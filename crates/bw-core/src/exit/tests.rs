@@ -10,7 +10,8 @@ fn each_refusal_is_told_by_its_status() {
     assert_eq!(Refusal::of_status(81), Some(Refusal::DataFolderNotPrivate));
     assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
     assert_eq!(Refusal::of_status(83), Some(Refusal::OthersCanChange));
-    assert_eq!(Refusal::of_status(84), None);
+    assert_eq!(Refusal::of_status(84), Some(Refusal::DataFolderPathNotUnicode));
+    assert_eq!(Refusal::of_status(85), None);
     assert_eq!(Refusal::of_status(1), None);
     assert_eq!(Refusal::of_status(-1), None);
 }
@@ -51,6 +52,22 @@ fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
         assert_eq!(sentence(refusal).as_deref(), Some(expected), "{refusal:?}");
     }
     assert_eq!(sentence(Refusal::InvalidSettings), None);
+}
+
+/// P-144: no path, whatever the client asked for or the engine marked.
+#[test]
+fn a_data_folder_path_that_is_not_unicode_is_worded_without_a_path() {
+    let sentence = Refusal::DataFolderPathNotUnicode.data_folder_sentence(
+        Path::new(PATH),
+        Some(&marked(Refusal::DataFolderPathNotUnicode, None)),
+    );
+
+    assert_eq!(
+        sentence.as_deref(),
+        Some(
+            "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder."
+        )
+    );
 }
 
 /// P-134 for a link above the folder, both paths in full, the link

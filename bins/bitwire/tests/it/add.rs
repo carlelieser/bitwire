@@ -225,6 +225,23 @@ async fn a_link_no_protocol_takes_exits_2() {
 }
 
 #[tokio::test]
+async fn a_file_not_on_this_computers_own_drives_exits_2_in_its_own_words() {
+    let held = held();
+    let share = r"\\nas\share\a.torrent";
+
+    let ran = held.bitwire(&["add", share]).await;
+
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""));
+    assert_eq!(
+        ran.err,
+        format!(
+            "error: {share}: Bitwire only opens files on this computer's own drives\n\
+             hint: copy it to one of them, then add it.\n"
+        )
+    );
+}
+
+#[tokio::test]
 async fn with_several_links_a_refused_one_fails_alone_and_the_others_are_added() {
     let held = held();
     let refused = "ftp://example.com/a.iso";

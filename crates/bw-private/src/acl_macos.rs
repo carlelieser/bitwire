@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr::null_mut;
 
-use crate::acl::{acl_lets_others_change, parse_acl_text};
+use crate::acl::{AccessList, acl_lets_others_change, parse_acl_text};
 
 /// `ACL_TYPE_EXTENDED` of `<sys/acl.h>`, the only type macOS keeps.
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
@@ -71,6 +71,15 @@ pub(crate) fn has_extended(path: &Path) -> io::Result<bool> {
 /// that changes what it holds.
 pub(crate) fn lets_others_change(path: &Path, trusted: &[u32]) -> io::Result<bool> {
     Ok(text(path)?.is_some_and(|text| acl_lets_others_change(&parse_acl_text(&text), trusted)))
+}
+
+/// The folder's extended list, as reading it went.
+pub(crate) fn access_list(path: &Path) -> AccessList {
+    match text(path) {
+        Ok(None) => AccessList::Absent,
+        Ok(Some(text)) => AccessList::Extended(parse_acl_text(&text)),
+        Err(_) => AccessList::Unread,
+    }
 }
 
 /// The mode's group bits are the group's own on macOS: a list is kept

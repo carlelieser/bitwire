@@ -3,20 +3,41 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components/toasts";
 import { SCENARIOS } from "../preview/scenario";
-import { mountMainWindowRefusing } from "../testing/mainWindow";
+import { mountMainWindowRefusing, mountMainWindowWithEmptyLists } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 
-const told = (name: string) => `\u2068${name}\u2069 isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it.`;
+const told = (name: string) => `\u2068${name}\u2069 isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.`;
+const empty = (name: string) => `\u2068${name}\u2069 has no links to add.`;
 const messages = () => toasts.items.map((toast) => toast.message);
 
 beforeEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
+
+describe("the main window after a start given lists with no link", () => {
+  it("tells about each by its own name, one toast each, and opens no add dialog", async () => {
+    await mountMainWindowWithEmptyLists(["one.txt", "two.txt"]);
+
+    expect(messages()).toEqual(["one.txt", "two.txt"].map(empty));
+    expect(screen.getByText(/one\.txt\u2069 has no links to add\./u)).toBeTruthy();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("holds them through the welcome flow and tells them once the window shows", async () => {
+    await mountMainWindowWithEmptyLists(["one.txt"], SCENARIOS.welcome);
+    expect(messages()).toEqual([]);
+
+    await person().click(screen.getByRole("button", { name: "Skip setup" }));
+    await settleReads();
+
+    expect(messages()).toEqual([empty("one.txt")]);
+  });
+});
 
 describe("the main window after a start given files that aren't on this computer", () => {
   it("tells about each file by its own name, and opens no add dialog", async () => {
     await mountMainWindowRefusing(["links.txt", "notes.iso"]);
 
     expect(messages()).toEqual(["links.txt", "notes.iso"].map(told));
-    expect(screen.getByText(/links\.txt\u2069 isn't on a drive/u)).toBeTruthy();
+    expect(screen.getByText(/links\.txt\u2069 isn't on one of this computer's own drives/u)).toBeTruthy();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -25,7 +46,7 @@ describe("the main window after a start given files that aren't on this computer
 
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(messages()).toEqual([told("links.txt")]);
-    expect(screen.getByText(/isn't on a drive of this computer/u)).toBeTruthy();
+    expect(screen.getByText(/isn't on one of this computer's own drives/u)).toBeTruthy();
   });
 
   it("holds them through the welcome flow and tells them once the window shows", async () => {

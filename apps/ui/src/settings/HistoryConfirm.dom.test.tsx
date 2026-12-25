@@ -51,7 +51,7 @@ describe("confirming the Keep history question", () => {
     await session.user.click(remove());
 
     expect(asked()).not.toBeNull();
-    expect(remove().disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Removing…" }).getAttribute("aria-busy")).toBe("true");
     expect(field("Days to keep").value).toBe("30");
     answer();
     await flush();

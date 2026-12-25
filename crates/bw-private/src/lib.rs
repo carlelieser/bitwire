@@ -9,6 +9,8 @@
 //! nothing is ever loosened; and what is made or repaired is read back and
 //! refused when the system did not keep it private.
 
+#[cfg(unix)]
+mod above;
 mod acl;
 #[cfg(target_os = "linux")]
 #[path = "acl_linux.rs"]
@@ -40,7 +42,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use acl::{
-    AclEntry, Principal, acl_lets_others_change, is_extended_posix, parse_acl_text, posix_base_mode,
+    AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
+    parse_acl_text, posix_base_mode,
 };
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,

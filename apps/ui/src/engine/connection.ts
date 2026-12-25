@@ -38,14 +38,27 @@ export function isListDimmed(connection: Connection): boolean {
   return connection.kind !== "connected";
 }
 
-/** Connects once; start failures are not retried automatically. */
+/** Joins the shell's session once; with none open, takes the shell's state, as every window was told it, unless it tells of an older connection than the newest this window has heard of (#433). */
 export async function connect(transport: EngineTransport, now: () => number, update: (connection: Connection) => void): Promise<void> {
   update({ kind: "connecting", since: now() });
   try {
     update({ kind: "connected", info: await transport.connect() });
   } catch (error) {
-    update({ kind: "failed", ...failureOf(error) });
+    if (!isOlder(error, transport.generation())) {
+      update(notOpen(error));
+    }
   }
+}
+
+function isOlder(error: unknown, newest: number): boolean {
+  const told = typeof error === "object" && error !== null ? Reflect.get(error, "generation") : undefined;
+  return typeof told === "number" && told < newest;
+}
+
+/** The shell's state from what joining rejected with: `stopped` while the windows reconnect; anything else, the shell's Start failed or a failure of the call itself, is Start failed with its cause. */
+function notOpen(error: unknown): Connection {
+  const isStopped = typeof error === "object" && error !== null && Reflect.get(error, "kind") === "stopped";
+  return isStopped ? { kind: "stopped" } : { kind: "failed", ...failureOf(error) };
 }
 
 /** The shell answers a refused start with `{ cause, reason }`; anything else has only a cause. */

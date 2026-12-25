@@ -51,7 +51,9 @@ pub(super) fn write(
         Some(LocatorRule::UnspecifiedAddress) => {
             write!(formatter, "{input} names an unspecified address, not a host")
         }
-        Some(LocatorRule::NetworkPath) => write!(formatter, "{input} is a file on another machine"),
+        Some(LocatorRule::NetworkPath) => {
+            write!(formatter, "{input} isn't on one of this computer's own drives")
+        }
         None => write!(formatter, "no adapter downloads {input}"),
     }
 }

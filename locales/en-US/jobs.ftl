@@ -1,3 +1,8 @@
+## The job list (FEATURES §5 "Job list").
+
+# What follows "Failed · " in the State column: manual proxy mode with no host or port (P-130).
+jobs-failed-proxy-not-set = proxy not set
+
 ## A job action whose connection closed before the engine answered (P-122).
 ## One message per action: -named for the one download it was for, by name;
 ## the other for $count (number) downloads. $name (file name) The download's name.
@@ -60,3 +65,10 @@ jobs-unsent-redownloaded = { $count ->
     [one] { $count } more wasn't re-downloaded.
    *[other] { $count } more weren't re-downloaded.
 }
+
+## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5.1 "Confirmation dialogs").
+
+jobs-removing = Removing…
+jobs-cancelling = Cancelling…
+jobs-redownloading = Re-downloading…
+jobs-deleting-queue = Deleting…

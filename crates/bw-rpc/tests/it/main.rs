@@ -37,6 +37,7 @@ mod list_ids;
 mod list_sort;
 mod log;
 mod names;
+mod network_folders;
 mod network_paths;
 mod openrpc;
 mod palette_search;
