@@ -188,12 +188,15 @@ async fn open<R: Runtime>(
     app: &AppHandle<R>,
     session: &mut Held<'_, Session>,
 ) -> Result<SessionInfo, Failure> {
-    let folders = app.state::<Connection>().folders()?;
+    let connection = app.state::<Connection>();
+    let folders = connection.folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
+    let mut kept = connection.engine.lock().await;
+    *kept = link::kept(kept.take(), engine);
+    drop(kept);
     crash_reports::hold();
     let events = link::open_events(&data_dir).await?;
-    *app.state::<Connection>().engine.lock().await = engine;
     let client = Arc::new(client);
     let windows = events::Windows::new(app.clone(), data_dir.clone());
     let opened = Session {
