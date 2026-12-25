@@ -31,13 +31,15 @@ const PROGRAMS: [(&str, &[&str]); 2] = [
 ];
 
 /// The first program there is; a thread collects its exit, whenever the person closes it.
-/// What it writes is not the shell's to log, so it goes nowhere.
+/// Its terminal is not the shell's to share: it reads nothing, and what it
+/// writes goes nowhere.
 #[cfg(target_os = "linux")]
 fn open_in_desktop(_app: &AppHandle) -> Result<(), String> {
     use std::process::{Command, Stdio};
     for (program, arguments) in PROGRAMS {
         let spawned = Command::new(program)
             .args(arguments)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn();
