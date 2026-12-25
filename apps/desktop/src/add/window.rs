@@ -22,6 +22,16 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
     })
 }
 
+/// The label of the window [`open`] shows the dialog in now: the main
+/// window's, or this one's while the main window is hidden, minimized, or
+/// gone.
+pub fn dialog_label<R: Runtime>(app: &AppHandle<R>) -> &'static str {
+    match destination(main_state(app)) {
+        Destination::Sheet => main_window::MAIN,
+        Destination::Standalone => LABEL,
+    }
+}
+
 /// Opens the add dialog with the offered text in it, where the main
 /// window's state says.
 pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> tauri::Result<()> {
