@@ -94,6 +94,16 @@ describe("createFreeSpace", () => {
     expect(state()).toEqual(known(GB));
   });
 
+  it("shows no figure for a folder on another machine, which the engine never measures", async () => {
+    const { api } = asking(() => Promise.resolve({ freeBytes: null, reason: "networkPath" }));
+    const state = createRoot(() => createFreeSpace(api, () => ({ directory: "//nas/share" }), () => ""));
+
+    await settle();
+
+    expect(state()).toEqual({ kind: "unavailable" });
+    expect(shortage(totalOf([sized("https://a.example/1", GB)]), state())).toBeUndefined();
+  });
+
   it("asks again when the checked rows change", async () => {
     const { api, asked } = asking(() => Promise.resolve({ volume: "Backup", freeBytes: GB }));
     const [checked, setChecked] = createSignal("a");

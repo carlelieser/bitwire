@@ -11,8 +11,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, fs, jobs, list, parse, plugins,
-    queues, reply, settings,
+    Outcome, ServerConfig, add, catalog, commands, counts, duplicates, folders, fs, jobs, list, parse,
+    plugins, queues, reply, settings,
 };
 
 mod apart;
@@ -125,6 +125,7 @@ impl Session {
                 format!("{} needs more than {scope:?}", method.name),
             ));
         }
+        folders::check(&self.config.engine, scope, method.name, &request.params)?;
         self.call(method.name, request.params.clone()).await
     }
 

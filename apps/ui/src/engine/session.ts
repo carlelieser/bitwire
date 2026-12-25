@@ -13,22 +13,20 @@ import type { EngineTransport } from "./transport";
 /**
  * What a restart that failed leaves: one whose stop failed keeps the engine
  * running and its session, which the shell tells every window again, so this
- * window stays as it was and says so where Restart was pressed (P1).
+ * window stays as it was and says so where Restart was pressed (P1). Any
+ * other is Start failed, which the shell tells every window (#433).
  */
-function restartFailed(error: unknown, setConnection: (connection: Connection) => void, queue: ToastQueue): void {
+function restartFailed(error: unknown, queue: ToastQueue): void {
   const failure = failureOf(error);
   if (failure.reason === "notStopped") {
     queue.show({ message: message("engine-restart-not-stopped", { reason: withoutStop(failure.cause) }) });
-    return;
   }
-  setConnection({ kind: "failed", ...failure });
 }
 
 export function createConnection(transport: EngineTransport, queue: ToastQueue = toasts) {
   const [connection, setConnection] = createSignal<Connection>({ kind: "connecting", since: Date.now() });
   onCleanup(transport.watch(setConnection));
-  const start = () => void connect(transport, Date.now, setConnection);
-  start();
+  void connect(transport, Date.now, setConnection);
   const kind = createMemo(() => connection().kind);
   createEffect(() => {
     if (kind() === "stopped") {
@@ -38,9 +36,8 @@ export function createConnection(transport: EngineTransport, queue: ToastQueue =
   return {
     connection,
     isConnected: () => connection().kind === "connected",
-    start,
     /** The outcome arrives as a change, like one from another window. */
-    restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, setConnection, queue)),
+    restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, queue)),
   };
 }
 

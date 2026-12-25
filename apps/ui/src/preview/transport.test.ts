@@ -76,17 +76,24 @@ describe("FakeTransport", () => {
   });
 
   it("refuses a start with the cause and reason", async () => {
-    await expect(transportFor("start-failed-config").connect()).rejects.toEqual({ cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" });
+    await expect(transportFor("start-failed-config").connect()).rejects.toEqual({
+      kind: "failed",
+      cause: "config.toml line 4: unknown key.",
+      reason: "invalidConfiguration",
+      generation: 0,
+    });
   });
 
   it("refuses a start under an invalid policy with the organization's cause and reason", async () => {
     await expect(transportFor("start-failed-policy").connect()).rejects.toEqual({
+      kind: "failed",
       cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
       reason: "invalidPolicy",
+      generation: 0,
     });
   });
 
-  it("stops after the planned time and answers the second reconnect", async () => {
+  it("stops after the planned time, answers stopped to the first reconnect, and connects on the second", async () => {
     const { timers, fire } = manualTimers();
     const transport = transportFor("engine-reconnects", timers);
     const changes: EngineChange[] = [];
@@ -94,21 +101,27 @@ describe("FakeTransport", () => {
     await transport.connect();
 
     fire();
-    await expect(transport.connect()).rejects.toThrow("not running");
+    await expect(transport.connect()).rejects.toEqual({ kind: "stopped", generation: 1 });
     const info = await transport.connect();
 
     expect(changes).toEqual([{ kind: "stopped" }]);
     expect(info.apiVersion).toBe(1);
   });
 
-  it("never comes back when the plan has no recovery", async () => {
+  it("never comes back when the plan has no recovery: stopped twice, then Start failed from the third failed start, as the shell tells it (#433)", async () => {
     const { timers, fire } = manualTimers();
     const transport = transportFor("engine-stops", timers);
+    const changes: EngineChange[] = [];
+    transport.watch((change) => changes.push(change));
     await transport.connect();
     fire();
+    const failed = { kind: "failed", cause: "The engine is not running.", generation: 1 };
 
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      await expect(transport.connect()).rejects.toThrow("not running");
-    }
+    await expect(transport.connect()).rejects.toEqual({ kind: "stopped", generation: 1 });
+    await expect(transport.connect()).rejects.toEqual({ kind: "stopped", generation: 1 });
+    await expect(transport.connect()).rejects.toEqual(failed);
+    await expect(transport.connect()).rejects.toEqual(failed);
+
+    expect(changes).toEqual([{ kind: "stopped" }, failed]);
   });
 });

@@ -76,10 +76,13 @@ pub enum FailureDetail {
     /// With `tls`: TLS with an `https` proxy failed, not with the target
     /// (F-2.5).
     Proxy,
+    /// A saved link names a file on another machine, which opening would
+    /// send the person's sign-in to (#511).
+    NetworkPath,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
@@ -97,6 +100,7 @@ impl FailureDetail {
         Self::ProxyNotSet,
         Self::ProxyRefused,
         Self::Proxy,
+        Self::NetworkPath,
     ];
 
     /// The wire name used by the RPC API.
@@ -119,6 +123,7 @@ impl FailureDetail {
             Self::ProxyNotSet => "proxy_not_set",
             Self::ProxyRefused => "proxy_refused",
             Self::Proxy => "proxy",
+            Self::NetworkPath => "network_path",
         }
     }
 

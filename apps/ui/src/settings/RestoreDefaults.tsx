@@ -4,6 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 import { Button, ConfirmDialog, FieldMessage } from "../components";
 import { unknownOutcome } from "../engine/errors";
+import { message } from "../i18n";
 import { restore, type Stores } from "./actions";
 import type { Section } from "./catalog";
 import { sectionRestoreBlock } from "./categories/restore";
@@ -32,7 +33,7 @@ export function RestoreDefaults(props: Stores & { section: Section }) {
           isConfirmOff={block() !== undefined}
           keep="Keep"
           confirm="Restore"
-          busy="Restoring…"
+          busy={message("settings-restoring")}
           isHeld={true}
           isFocusReturned={true}
           onClose={() => setAsking(false)}

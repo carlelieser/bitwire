@@ -12,11 +12,20 @@ import type { Contribution, Sums } from "./tally";
 /** Typing in the folder field settles this long before the dialog asks again. */
 const FOLDER_DELAY_MS = 300;
 
+/** A volume the engine measured. */
+type Measured = { volume: string; freeBytes: number };
+
 /** What the engine said about the volume, or why it said nothing. */
 export type SpaceState =
   | { kind: "checking" }
-  | { kind: "known"; space: FreeSpaceResult }
+  | { kind: "known"; space: Measured }
   | { kind: "unavailable"; reason?: string };
+
+/** The engine's answer as the dialog keeps it: a folder on another machine is never measured, so it shows no figure. */
+function answered(space: FreeSpaceResult): SpaceState {
+  const { volume, freeBytes } = space;
+  return volume === undefined || freeBytes === null ? { kind: "unavailable" } : { kind: "known", space: { volume, freeBytes } };
+}
 
 /** The warning's facts; `total` counts only rows whose size is known. */
 export interface Shortage {
@@ -75,7 +84,7 @@ export function createFreeSpace(api: EngineApi, params: () => FsFreeSpaceParams 
       }
     };
     api.fsFreeSpace(question).then(
-      (space) => settle({ kind: "known", space }),
+      (space) => settle(answered(space)),
       (error: unknown) => settle({ kind: "unavailable", reason: reasonOf(error) }),
     );
   };

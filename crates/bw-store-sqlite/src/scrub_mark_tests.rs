@@ -1,0 +1,252 @@
+//! A commit that erases a sealed request context marks the scrub owed in
+//! its own transaction, and returns the transaction's result whatever its
+//! checkpoint does (#570). The store's connection here never waits on a
+//! lock, so a checkpoint another connection holds back answers at once.
+
+use std::cell::Cell;
+use std::path::Path;
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
+use bw_core::time::Timestamp;
+use rusqlite::{Connection, ffi};
+use tempfile::TempDir;
+
+use crate::{SqliteStore, queries};
+
+const JOB: JobId = JobId::from_parts(1, 1);
+const MARK: &str = "credentials.scrub_owed";
+
+fn sealed(ciphertext: &[u8]) -> SealedContext {
+    SealedContext {
+        nonce: vec![7; 24],
+        ciphertext: ciphertext.to_vec(),
+    }
+}
+
+/// A job whose link holds a login, sealed context and all.
+fn sealed_job() -> Vec<StateWrite> {
+    let queue = QueueRecord {
+        id: QueueId::from_parts(1, 1),
+        name: "Main".into(),
+        max_active: 3,
+        directory: None,
+        is_paused: false,
+        download_limit: None,
+        position: 0,
+    };
+    let link = Locator::parse("https://ann:secret@example.com/disk.iso").expect("URL");
+    let job = JobRecord {
+        name: "disk.iso".to_owned(),
+        created_at: Timestamp(1),
+        category: bw_core::category::OTHER.to_owned(),
+        ..JobRecord::queued(JOB, queue.id, link)
+    };
+    vec![
+        StateWrite::PutQueue(queue),
+        StateWrite::put_job(job),
+        StateWrite::PutRequestContext {
+            job: JOB,
+            sealed: sealed(b"sealed-context-bytes"),
+        },
+    ]
+}
+
+/// A store holding [`sealed_job`], and a second connection to its file.
+struct Held {
+    folder: TempDir,
+    store: SqliteStore,
+    reader: Connection,
+}
+
+impl Held {
+    async fn new() -> Self {
+        let folder = tempfile::tempdir().expect("folder");
+        let path = folder.path().join("bitwire.db");
+        let store = SqliteStore::open(&path).expect("open");
+        store
+            .connection
+            .lock()
+            .expect("connection")
+            .execute_batch("PRAGMA busy_timeout = 0")
+            .expect("no wait");
+        store.commit(sealed_job()).await.expect("the job");
+        let reader = Connection::open(&path).expect("reader");
+        Self {
+            folder,
+            store,
+            reader,
+        }
+    }
+
+    /// Opens a read on the frames the log holds now.
+    fn read(&self) {
+        self.reader
+            .execute_batch("BEGIN; SELECT count(*) FROM jobs;")
+            .expect("read");
+    }
+
+    fn end_read(&self) {
+        self.reader.execute_batch("COMMIT;").expect("end the read");
+    }
+
+    async fn mark(&self) -> Option<String> {
+        self.store.setting(MARK).await.expect("the mark")
+    }
+
+    /// Commits `writes`, emptying the log with `checkpoint`.
+    fn commit_then(
+        &self,
+        writes: Vec<StateWrite>,
+        checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+    ) -> rusqlite::Result<()> {
+        let mut connection = self.store.connection.lock().expect("connection");
+        queries::commit_then(&mut connection, writes, checkpoint)
+    }
+
+    /// A link login's move (#548): the context sealed again, the link
+    /// bare, and the scrub marked owed, in one commit.
+    async fn move_writes(&self) -> Vec<StateWrite> {
+        let mut job = self.store.job(JOB).await.expect("read").expect("the job");
+        job.input = job.input.without_login();
+        job.context_revision += 1;
+        let mark = StateWrite::PutSetting {
+            key: MARK.to_owned(),
+            value: "1".to_owned(),
+        };
+        let context = StateWrite::PutRequestContext {
+            job: JOB,
+            sealed: sealed(b"moved-context-bytes"),
+        };
+        vec![
+            context,
+            StateWrite::DeleteLastResponse(JOB),
+            mark,
+            StateWrite::put_job(job),
+        ]
+    }
+}
+
+fn copy_files(from: &Path, to: &Path) {
+    for name in ["bitwire.db", "bitwire.db-wal"] {
+        std::fs::copy(from.join(name), to.join(name)).expect("copy");
+    }
+}
+
+/// K2.
+#[tokio::test]
+async fn a_context_deleted_while_another_connection_reads_the_log_is_stored_with_the_scrub_owed() {
+    let held = Held::new().await;
+    held.read();
+
+    let deleted = held.store.commit(vec![StateWrite::DeleteJob(JOB)]).await;
+
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert_eq!(held.store.job(JOB).await.expect("read"), None);
+    assert_eq!(held.mark().await.as_deref(), Some("1"));
+    held.end_read();
+}
+
+/// K3.
+#[tokio::test]
+async fn a_deleting_commit_whose_checkpoint_fails_with_an_io_error_is_stored_with_the_scrub_owed() {
+    let held = Held::new().await;
+    let failing = |_: &Connection| {
+        let fault = ffi::Error::new(ffi::SQLITE_IOERR);
+        Err(rusqlite::Error::SqliteFailure(
+            fault,
+            Some("disk I/O error".to_owned()),
+        ))
+    };
+
+    let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing);
+
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert_eq!(held.store.job(JOB).await.expect("read"), None);
+    assert_eq!(held.mark().await.as_deref(), Some("1"));
+}
+
+/// K7.
+#[tokio::test]
+async fn a_link_login_move_whose_checkpoint_is_busy_is_stored() {
+    let held = Held::new().await;
+    let moved = held.move_writes().await;
+    held.read();
+
+    let committed = held.store.commit(moved).await;
+
+    assert!(committed.is_ok(), "{committed:?}");
+    let job = held.store.job(JOB).await.expect("read").expect("the job");
+    assert!(!job.input.has_login(), "the move was not stored");
+    assert_eq!(job.context_revision, 1);
+    assert_eq!(held.mark().await.as_deref(), Some("1"));
+    held.end_read();
+}
+
+/// K4: the connection gone after the commit, before its checkpoint.
+#[tokio::test]
+async fn a_crash_between_a_deleting_commit_and_its_checkpoint_leaves_the_mark_for_the_next_open() {
+    let held = Held::new().await;
+    let crashed = tempfile::tempdir().expect("folder");
+    let crash = |_: &Connection| {
+        copy_files(held.folder.path(), crashed.path());
+        Ok(())
+    };
+    held.commit_then(vec![StateWrite::DeleteJob(JOB)], crash)
+        .expect("delete");
+
+    let reopened = SqliteStore::open(&crashed.path().join("bitwire.db")).expect("open");
+
+    let mark = reopened.setting(MARK).await.expect("the mark");
+    assert_eq!(mark.as_deref(), Some("1"));
+}
+
+/// K1: once the log is empty the commit clears the mark it set; one a
+/// move set waits for the scrub, which also covers the backups.
+#[tokio::test]
+async fn a_checkpoint_that_empties_the_log_clears_only_the_commits_own_mark() {
+    let deleting = Held::new().await;
+    deleting
+        .store
+        .commit(vec![StateWrite::DeleteJob(JOB)])
+        .await
+        .expect("delete");
+    assert_eq!(deleting.mark().await, None);
+
+    let moving = Held::new().await;
+    moving
+        .store
+        .commit(moving.move_writes().await)
+        .await
+        .expect("move");
+    assert_eq!(moving.mark().await.as_deref(), Some("1"), "the move's mark");
+    moving
+        .store
+        .commit(vec![StateWrite::DeleteJob(JOB)])
+        .await
+        .expect("delete");
+    assert_eq!(moving.mark().await.as_deref(), Some("1"), "an earlier mark");
+}
+
+/// K5.
+#[tokio::test]
+async fn a_commit_that_erases_no_context_neither_checkpoints_nor_marks() {
+    let held = Held::new().await;
+    let mut job = held.store.job(JOB).await.expect("read").expect("the job");
+    job.name = "renamed.iso".to_owned();
+    let has_checkpointed = Cell::new(false);
+    let checkpoint = |_: &Connection| {
+        has_checkpointed.set(true);
+        Ok(())
+    };
+
+    held.commit_then(vec![StateWrite::put_job(job)], checkpoint)
+        .expect("rename");
+
+    assert!(
+        !has_checkpointed.get(),
+        "a commit that erases nothing checkpointed"
+    );
+    assert_eq!(held.mark().await, None);
+}

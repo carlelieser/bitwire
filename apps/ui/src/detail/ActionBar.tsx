@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 
 import { Button, Menu, type MenuAnchor, type MenuItemSpec } from "../components";
+import { message } from "../i18n";
 import { boxAnchor } from "../jobs/anchors";
 import { fitCount, overflowGroups, paneParts } from "./paneActions";
 
@@ -45,7 +46,7 @@ export function ActionBar(props: ActionBarProps) {
   const press = (item: MenuItemSpec) => (item.items === undefined ? () => props.onSelect(item.id) : open(item.label, [item.items]));
   return (
     <>
-      <div class="detail-actions" ref={bar} role="group" aria-label="Actions">
+      <div class="detail-actions" ref={bar} role="group" aria-label={message("detail-actions")}>
         <For each={parts().actions}>
           {(entry, index) => (
             <span class="detail-action" data-action data-group={entry.group} data-overflow={index() >= shown() ? "" : undefined} aria-hidden={index() >= shown() ? true : undefined}>
@@ -56,8 +57,8 @@ export function ActionBar(props: ActionBarProps) {
           )}
         </For>
         <span class="detail-action" data-more data-overflow={overflow().length === 0 ? "" : undefined} aria-hidden={overflow().length === 0 ? true : undefined}>
-          <Button hasMenu onClick={open("More actions", overflow())}>
-            More
+          <Button hasMenu onClick={open(message("detail-more-actions"), overflow())}>
+            {message("detail-more")}
           </Button>
         </span>
       </div>

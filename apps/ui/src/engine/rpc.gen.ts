@@ -737,7 +737,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -763,12 +763,20 @@ export interface FolderKept {
  */
 export type FolderKeptReason = "tooLong";
 
+/**
+ * The room on the folder's volume; `freeBytes` is `null`, with no volume,
+ * when `reason` says why it was not measured.
+ */
 export interface FreeSpaceResult {
-  freeBytes: number;
+  /**
+   * Always sent: `null` when the folder was not measured.
+   */
+  freeBytes: number | null;
+  reason?: Unmeasured;
   /**
    * The volume's label, else its mount point or drive.
    */
-  volume: string;
+  volume?: string;
 }
 
 export interface GroupCount {
@@ -2312,6 +2320,11 @@ export interface StorageFault {
 export interface SubscribeResult {
   subscription: number;
 }
+
+/**
+ * Why `fs.freeSpace` did not measure a folder.
+ */
+export type Unmeasured = "networkPath";
 
 /**
  * Which releases the desktop app offers (`update.channel`).

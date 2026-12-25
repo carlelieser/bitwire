@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use super::face::Action;
 use super::{Tray, menu};
 use crate::activation::{Activation, Trigger};
+use crate::setup_state::{self, Request};
 use crate::{add, complaint, job_file, limit_window, session, settings_window, window};
 
 /// Asks the main window to select the job with this id.
@@ -40,8 +41,8 @@ pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), Stri
 async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
     match action {
         Action::Show => window::show(app, &Activation::by(Trigger::Tray)),
-        Action::ShowJob(id) => forward(app, SHOW_JOB, &id)?,
-        Action::ShowView(key) => forward(app, SHOW_VIEW, key)?,
+        Action::ShowJob(id) => unless_held(app, Request::ShowJob(id.clone()), || show_job(app, &id))?,
+        Action::ShowView(key) => unless_held(app, Request::ShowView(key.to_owned()), || show_view(app, key))?,
         Action::Plugin(token) => forward(app, PLUGIN_ACTION, &token)?,
         Action::Add => add::open(app, &add::Offer::by_person(""), &Activation::by(Trigger::Tray))
             .map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?,
@@ -53,8 +54,9 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         Action::RevealFile(id) => {
             job_file::reveal(app, existing_file(app, &id)?)?;
         }
-        Action::Settings => settings_window::open(app)
-            .map_err(|error| format!("Bitwire can't open the settings: {error}."))?,
+        Action::Settings => unless_held(app, Request::Settings, || {
+            settings_window::open(app).map_err(|error| format!("Bitwire can't open the settings: {error}."))
+        })?,
         Action::SetLimit(limit) => {
             unchecked_by_click(app);
             set_limit(app, limit).await?;
@@ -73,6 +75,29 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         }
     }
     Ok(())
+}
+
+/// Carries out `request` at once, unless the welcome flow is open, which
+/// keeps it for its end and has its window come forward.
+fn unless_held<R: Runtime>(
+    app: &AppHandle<R>,
+    request: Request,
+    now: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if setup_state::hold(app, request, &Activation::by(Trigger::Tray)) {
+        return Ok(());
+    }
+    now()
+}
+
+/// Brings the main window forward and has it select the job with this id.
+pub(crate) fn show_job<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    forward(app, SHOW_JOB, id)
+}
+
+/// Brings the main window forward and has it open the view with this key.
+pub(crate) fn show_view<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<(), String> {
+    forward(app, SHOW_VIEW, key)
 }
 
 /// Brings the main window forward and tells it.

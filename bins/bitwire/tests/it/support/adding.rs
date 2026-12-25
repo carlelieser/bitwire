@@ -1,15 +1,17 @@
 //! What the fake engine answers `job.add` with: a new download for each
 //! row, unless a held job has its link, which `onDuplicate` then decides;
 //! a row whose key a download it made holds is that download, the same
-//! add; a link that is not `https` is refused at its row, adding none; and a
-//! magnet link or `.torrent` file is refused with the other torrent inputs
-//! of the call, as the engine's gate does. A result lists the first views
-//! by the engine's listing rule and every id.
+//! add; a link that is not `https` is refused at its row, adding none, by
+//! its rule when it names a file on a share; and a magnet link or
+//! `.torrent` file is refused with the other torrent inputs of the call, as
+//! the engine's gate does. A result lists the first views by the engine's
+//! listing rule and every id.
 
 use bw_core::api::job::JobView;
 use bw_core::api::listing::Listing;
 use bw_core::api::{ErrorData, ErrorKind, RefusalDetail, RpcError};
 use bw_core::job::State;
+use bw_core::locator::LocatorRule;
 use serde_json::{Value, json};
 
 use super::library::{default_queue, job};
@@ -32,6 +34,9 @@ pub fn added_id(n: usize) -> String {
 /// `job.add`; the downloads it makes join `made` only when it adds.
 pub fn add(params: &Value, jobs: &[JobView], made: &mut Made) -> Result<Value, RpcError> {
     let rows = params["inputs"].as_array().cloned().unwrap_or_default();
+    if let Some(at) = rows.iter().position(|row| link(row).starts_with(r"\\")) {
+        return Err(network_path(at, link(&rows[at])));
+    }
     let torrents: Vec<usize> = (0..rows.len())
         .filter(|at| is_torrent(link(&rows[*at])))
         .collect();
@@ -121,6 +126,14 @@ fn unsupported(at: usize) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
     data.path = Some(format!("inputs[{at}].input"));
     RpcError::with_data(data, "no protocol takes this link")
+}
+
+/// The engine's refusal of a file on a share, by its rule (#464).
+fn network_path(at: usize, link: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
+    data.path = Some(format!("inputs[{at}].input"));
+    data.rule = Some(LocatorRule::NetworkPath.into());
+    RpcError::with_data(data, format!("{link} isn't on one of this computer's own drives"))
 }
 
 fn duplicate(id: &str) -> RpcError {

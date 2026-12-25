@@ -211,6 +211,28 @@ mod tests {
         );
     }
 
+    /// P-144: told by the status, with no path, and only the screen's usual
+    /// actions.
+    #[test]
+    fn a_data_folder_path_that_is_not_unicode_is_worded_with_no_path_and_no_extra_action() {
+        let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
+        let said = "bitwired: refused: {\"kind\":\"data_folder_path_not_unicode\",\"reason\":\"its path is not valid Unicode\"}\n";
+
+        let failure = data_folder(
+            Some(i32::from(exit::DATA_FOLDER_PATH_NOT_UNICODE)),
+            said,
+            &folders,
+        );
+
+        assert_eq!(
+            failure.map(|failure| (failure.cause, failure.reason)),
+            Some((
+                "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder.".to_owned(),
+                Reason::Other
+            ))
+        );
+    }
+
     /// P-136: the file or its folder, named as this shell asked for it,
     /// with "Start with default settings" kept on the screen.
     #[test]

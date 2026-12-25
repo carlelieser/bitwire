@@ -57,7 +57,8 @@ fn settle(suggested: &str) -> (String, usize) {
     }
     debug_assert!(
         is_settled,
-        "sanitize: {suggested:?} still changes after {MAX_PASSES} passes"
+        "sanitize: a name of {} bytes still changes after {MAX_PASSES} passes",
+        suggested.len()
     );
     if is_settled {
         (name, passes)
