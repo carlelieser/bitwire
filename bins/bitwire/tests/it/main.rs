@@ -37,6 +37,7 @@ mod rm_failures;
 #[cfg(unix)]
 mod show;
 mod start;
+mod start_named;
 mod start_pace;
 mod start_wait;
 mod support;

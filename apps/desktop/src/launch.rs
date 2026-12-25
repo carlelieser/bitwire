@@ -1,9 +1,9 @@
 //! How a start of the app asks to open, and whether the main window first
 //! shows (ARCHITECTURE §10.1). Pure, so it is tested on every platform.
 
-/// Starts the app with no window, to the tray, as a login item does; the
-/// tree's one spelling of it.
-pub const HIDDEN: &str = "--hidden";
+/// Starts the app with no window, to the tray, as a login item does: the
+/// tree's one spelling of it, the login item's own argument.
+pub use bw_integrate::login_item::HIDDEN;
 
 /// Ends the shell's own flags: what follows is never one.
 const END_OF_FLAGS: &str = "--";

@@ -1,0 +1,8 @@
+[package]
+name = "bw-rpc-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bw-private = { path = "../bw-private" }

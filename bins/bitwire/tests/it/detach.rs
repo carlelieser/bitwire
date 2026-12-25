@@ -33,12 +33,16 @@ fn the_started_engine_is_in_a_process_group_of_its_own() {
     assert_eq!(group, pid, "it leads a group of its own");
 }
 
+/// The engine works in the root folder, which is always there and never
+/// the client's, and the client makes no folder: only the engine makes the
+/// data folder (ARCHITECTURE §9.1).
 #[test]
-fn the_started_engine_works_in_its_data_folder_which_is_created() {
+fn the_started_engine_works_in_the_root_folder_and_no_folder_is_made() {
     let dir = tempfile::tempdir().expect("temp dir");
     let program = dir.path().join("bitwired");
     write_executable(&program, "#!/bin/sh\npwd -P >&2\n");
-    let data = dir.path().join("new").join("data");
+    let above = dir.path().join("new");
+    let data = above.join("data");
     let location = locate(
         &Surroundings {
             config_dir: Some(dir.path().join("config")),
@@ -51,6 +55,6 @@ fn the_started_engine_works_in_its_data_folder_which_is_created() {
     let mut engine = Process::new(program).spawn(&location).expect("spawn");
     let exited = engine.wait().expect("wait");
 
-    let data = data.canonicalize().expect("the data folder exists");
-    assert_eq!(exited.said.trim_end(), data.display().to_string());
+    assert_eq!(exited.said.trim_end(), "/");
+    assert!(!above.exists(), "the client made a folder for the engine");
 }
