@@ -8,10 +8,8 @@ import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { Checkbox, InlineAlert, Prose } from "../../components";
-import { sentence } from "../../i18n";
 import type { CapabilityView } from "../wire";
-import { capabilityWords } from "./capabilityWords";
-import { capabilitySentence, lowerFirst, understanding } from "./sentences";
+import { capabilityWords, consentWarning, understandingWords } from "./capabilityWords";
 
 const ICONS: Readonly<Record<CapabilityView["name"], Component<{ size: number; "aria-hidden": boolean }>>> = {
   network: Globe,
@@ -60,14 +58,13 @@ export function CapabilityList(props: { label: string; capabilities: readonly Ca
 
 /** The high-risk warning and its checkbox; nothing when no capability is high-risk. */
 export function HighRiskConsent(props: { pluginName: string; capabilities: readonly CapabilityView[]; isUnderstood: boolean; onChange: (isUnderstood: boolean) => void }) {
-  const risky = () => props.capabilities.filter((capability) => capability.risk === "high").map((capability) => lowerFirst(capabilitySentence(capability)));
-  const line = () => understanding(props.capabilities);
+  const line = () => understandingWords(props.capabilities);
   return (
     <Show when={line()}>
       {(label) => (
         <>
           <InlineAlert severity="warning">
-            <Prose text={sentence("plugins-consent-high-risk", { plugin: props.pluginName, capability: new Intl.ListFormat("en", { type: "conjunction" }).format(risky()) })} />
+            <Prose text={consentWarning(props.pluginName, props.capabilities)} />
           </InlineAlert>
           <Checkbox label={label()} isChecked={props.isUnderstood} onChange={props.onChange} />
         </>
@@ -77,4 +74,4 @@ export function HighRiskConsent(props: { pluginName: string; capabilities: reado
 }
 
 /** Whether the confirm may be pressed: no high-risk capability, or one the person said they understand. */
-export const isConsented = (capabilities: readonly CapabilityView[], isUnderstood: boolean) => isUnderstood || understanding(capabilities) === undefined;
+export const isConsented = (capabilities: readonly CapabilityView[], isUnderstood: boolean) => isUnderstood || understandingWords(capabilities) === undefined;

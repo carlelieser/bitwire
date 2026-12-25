@@ -60,7 +60,7 @@ function Header(props: PluginPageProps) {
         {(actionId) => <Button onClick={() => void props.plugins.runner.run({ pluginId: plugin().id, pluginName: plugin().name, actionId: actionId(), label: "Sign in", jobIds: [] })}>Sign in</Button>}
       </Show>
       <Show when={props.plugins.gateway.has("toggle")}>
-        <Switch label={`Turn on ${plugin().name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+        <Switch label={sentence("plugins-turn-on-label", { plugin: plugin().name })} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
       </Show>
     </header>
   );
@@ -133,7 +133,7 @@ export function PluginPage(props: PluginPageProps) {
         Back
       </button>
       <Header {...props} />
-      <Tabs label={`${props.entry.plugin.name} tabs`} value={tab()} onChange={setTab} tabs={tabs()} />
+      <Tabs label={sentence("plugins-tabs-label", { plugin: props.entry.plugin.name })} value={tab()} onChange={setTab} tabs={tabs()} />
       <footer class="plugin-page-footer">
         <UpdateButton plugins={props.plugins} entry={props.entry} toast={props.toast} />
         <Show when={props.plugins.gateway.has("uninstall")}>

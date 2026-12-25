@@ -14,7 +14,7 @@ import { ignoreTypedAhead } from "./typedAhead";
 /** An option the person sets before confirming. */
 export interface ConfirmCheck {
   id: string;
-  label: string;
+  label: Words;
   /** Checked when the dialog opens. */
   isOn: boolean;
 }

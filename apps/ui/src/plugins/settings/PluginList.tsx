@@ -59,7 +59,7 @@ function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<t
         <Show when={status().note}>{(note) => <FieldMessage id={noteId()} severity={note().severity} text={note().text} />}</Show>
       </div>
       <Show when={props.plugins.gateway.has("toggle")}>
-        <Switch label={`Turn on ${props.entry.plugin.name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+        <Switch label={sentence("plugins-turn-on-label", { plugin: props.entry.plugin.name })} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
       </Show>
     </li>
   );

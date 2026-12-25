@@ -91,6 +91,15 @@ plugins-task-failed = Couldn't run { $task }: { $reason }.
 plugins-cap-credentials = Store secrets ({ $keys })
 plugins-cap-credentials-purpose = Store secrets ({ $keys }): { $purpose }
 plugins-cap-exec = Run programs on this computer: { $programs }
+plugins-cap-network = Connect to { $hosts }
+plugins-cap-network-local = Connect to devices on your network: { $hosts }
+plugins-cap-sockets = Open direct connections to { $places }, bypassing your proxy
+# $capabilities (what the plugin can do, as a list)
+plugins-understand = I understand this plugin can { $capabilities }
+# A tab list's name, spoken. $plugin (a plugin's name)
+plugins-tabs-label = { $plugin } tabs
+# A switch's name, spoken.
+plugins-turn-on-label = Turn on { $plugin }
 plugins-ext-resolver = Link resolver: { $name }
 plugins-ext-protocol = Downloads over { $name }
 plugins-ext-post-processor = Processes finished downloads: { $name }

@@ -60,12 +60,6 @@ export function capabilitySentence(capability: CapabilityView): string {
   return SENTENCES[capability.name](capability);
 }
 
-/** "I understand this plugin can …", naming every high-risk capability; none when there is none. */
-export function understanding(capabilities: readonly CapabilityView[]): string | undefined {
-  const risky = capabilities.filter((capability) => capability.risk === "high").map((capability) => lowerFirst(capabilitySentence(capability)));
-  return risky.length === 0 ? undefined : `I understand this plugin can ${list(risky)}`;
-}
-
 export const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 /** How often a scheduled task runs, in the largest whole unit. */

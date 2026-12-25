@@ -10,8 +10,8 @@ import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
 import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
 import type { CapabilityName, CapabilityView, PluginView } from "../wire";
+import { allowTitle, allowWarning, understandingWords } from "./capabilityWords";
 import { capabilityRow } from "./rows";
-import { capabilitySentence, lowerFirst, understanding } from "./sentences";
 
 const at = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
@@ -25,15 +25,14 @@ interface CapabilityItemProps {
 }
 
 /** Allowing a revoked high-risk capability again warns first, and **Allow** needs "I understand…" (PLUGINS §4). */
-function RegrantQuestion(props: { plugin: PluginView; capability: CapabilityView; onAllow: () => void; onClose: () => void }) {
-  const capability = () => lowerFirst(capabilitySentence(props.capability));
+export function RegrantQuestion(props: { plugin: PluginView; capability: CapabilityView; onAllow: () => void; onClose: () => void }) {
   return (
     <ConfirmDialog
-      title={sentence("plugins-allow-title", { plugin: props.plugin.name, capability: capability() })}
+      title={allowTitle(props.plugin.name, props.capability)}
       fromPlugin={props.plugin.name}
       body="You turned this permission off before."
-      warning={sentence("plugins-allow-high-risk", { plugin: props.plugin.name, capability: capability() })}
-      checks={[{ id: "understand", label: understanding([props.capability]) ?? "", isOn: false }]}
+      warning={allowWarning(props.plugin.name, props.capability)}
+      checks={[{ id: "understand", label: understandingWords([props.capability]) ?? "", isOn: false }]}
       requires="understand"
       keep="Cancel"
       confirm="Allow"
