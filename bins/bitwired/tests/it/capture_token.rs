@@ -94,7 +94,10 @@ async fn neither_token_is_written_anywhere_but_its_own_file() {
     let cut = &capture[..capture.len() - 1];
     let refused = client(&config).await.hello(cut, client_info()).await;
     let refused = refused.expect_err("a cut token opened a session").to_string();
-    let tokens = [(capture.as_str(), paths::CAPTURE_TOKEN), (&session, paths::TOKEN)];
+    let tokens = [
+        (capture.as_str(), paths::CAPTURE_TOKEN),
+        (session.as_str(), paths::TOKEN),
+    ];
     for (token, file) in tokens {
         assert_eq!(holding(dir.path(), token), [file]);
     }
@@ -103,7 +106,7 @@ async fn neither_token_is_written_anywhere_but_its_own_file() {
 
     let texts = [said, refused, forbidden.to_string()];
     for (token, _) in tokens {
-        assert_eq!(holding(dir.path(), token), Vec::<String>::new(), "a token was left");
+        assert!(holding(dir.path(), token).is_empty(), "a token was left");
         let written = texts
             .iter()
             .find(|text| text.contains(token) || text.contains(cut));
