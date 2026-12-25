@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::checksum::Algorithm;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
@@ -17,12 +16,13 @@ use crate::actor::Stop;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
+use crate::deadline::Bounded;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
 use crate::link_logins::Logins;
 use crate::owed_work::finish_owed_work;
 use crate::removals::Removals;
-use crate::settings::{Layers, LiveSettings};
+use crate::settings::{Layers, LiveSettings, ProxyPassword, settle_at_start};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted, sweep_finished_private};
 use crate::torrent::Announcing;
 use crate::warnings::Warnings;
@@ -34,6 +34,7 @@ pub(crate) use self::defaults::{absolute, unicode};
 pub(crate) use self::shared::Shared;
 
 mod defaults;
+mod settings;
 mod shared;
 
 pub(crate) struct Running {
@@ -119,8 +120,10 @@ impl Engine {
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         limits::configure(&jobs, &settings).await?;
+        let bounded = Bounded::around(Arc::clone(&ports.credentials), &jobs.clock);
         let shared = Shared {
             caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
+            proxy_password: ProxyPassword::load(&jobs, bounded, ports.instance).await?,
             contexts: Contexts::new(ports.credentials, &jobs),
             jobs,
             storage: ports.storage,
@@ -168,37 +171,6 @@ impl Engine {
         verifiers
             .iter()
             .any(|verifier| verifier.algorithms().contains(algorithm))
-    }
-
-    pub fn settings(&self) -> SettingsView {
-        self.core.shared.settings.view()
-    }
-
-    /// Puts `keys`, or every setting but the category lists and `welcome.version`, back to its default.
-    pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
-        let shared = &self.core.shared;
-        let before = self.download_limit();
-        let kept = self.retention();
-        let next = shared.settings.reset(&shared.jobs, keys).await?;
-        shared.caps.sync(&shared.settings);
-        limits::sync(shared, before);
-        self.recheck_retention_if_changed(kept);
-        Ok(next)
-    }
-
-    /// Applies `patch` to the settings, or changes nothing if any value is invalid.
-    pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
-        let shared = &self.core.shared;
-        let before = self.download_limit();
-        let kept = self.retention();
-        let next = shared
-            .settings
-            .patch(&shared.jobs, shared.storage.as_ref(), patch)
-            .await?;
-        shared.caps.sync(&shared.settings);
-        limits::sync(shared, before);
-        self.recheck_retention_if_changed(kept);
-        Ok(next)
     }
 
     pub async fn pause(&self, id: JobId) -> Result<JobRecord, AppError> {
@@ -256,10 +228,12 @@ impl Core {
     }
 }
 
-/// Starts the tasks that run beside the engine's calls: scheduling on each
-/// kick, the retention pass, checkpointing, retrying an owed scrub, and the
-/// scrub soon after a commit that marks it owed.
+/// Starts the tasks that run beside the engine's calls: the proxy
+/// password's start check, scheduling on each kick, the retention pass,
+/// checkpointing, retrying an owed scrub, and the scrub soon after a commit
+/// that marks it owed.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
+    tokio::spawn(settle_at_start(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;

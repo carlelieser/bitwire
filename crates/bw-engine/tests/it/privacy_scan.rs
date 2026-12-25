@@ -10,7 +10,9 @@
 //! folder; a name is taken, a link has no adapter, and a folder cannot be
 //! made. The engine's diagnostics report, made over that damage with
 //! every setting that holds a person's text set to the sentinel, holds
-//! neither the sentinel nor the home folder either.
+//! neither the sentinel nor the home folder either. A download through a
+//! manual proxy is refused by it, with the proxy's user and password
+//! saved, which no file of the store holds.
 
 mod endpoint;
 mod policy;
@@ -20,11 +22,14 @@ mod stage;
 use std::path::Path;
 
 use bw_app::{AppError, NewJob};
+use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::ConflictPolicy;
+use bw_core::proxy::ProxyMode;
 use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_store_sqlite::latest_schema;
+use bw_testkit::server::{FakeProxy, ProxyAnswer, ProxyProtocol};
 
 use self::stage::{NAME, Run, SENTINEL, SERVED, SIGNED, Scene, add, raw, user};
 
@@ -218,4 +223,55 @@ async fn nothing_of_a_job_or_the_home_folder_reaches_the_log() {
         !unread.contains(SENTINEL),
         "a store error quotes a value: {unread}"
     );
+}
+
+/// The manual proxy at `proxy`, with the sentinel user.
+fn manual(proxy: &FakeProxy) -> SettingsPatch {
+    SettingsPatch {
+        proxy_mode: Some(ProxyMode::Manual),
+        proxy_host: Some(Some("127.0.0.1".to_owned())),
+        proxy_port: Some(Some(proxy.address().port())),
+        proxy_user: Some(Some(user())),
+        ..SettingsPatch::default()
+    }
+}
+
+/// Fails the test on a file in `data`, or in a folder under it, that
+/// holds `secret`.
+fn assert_unstored(data: &Path, secret: &str) {
+    for entry in std::fs::read_dir(data).expect("data folder") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            assert_unstored(&path, secret);
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("a file of the store");
+        let holds = bytes
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes());
+        assert!(!holds, "{} holds the proxy password", path.display());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proxied_refusal_and_the_proxy_password_reach_no_line_or_file() {
+    let scene = Scene::new().await;
+    let unused = "127.0.0.1:9".parse().expect("an address");
+    let proxy = FakeProxy::start(ProxyProtocol::Http, unused, ProxyAnswer::Status(407)).await;
+    let run = Run::start(&scene.data, &scene.folder).await;
+    let password = Secret::new(format!("{SENTINEL}-proxy-password"));
+    run.engine
+        .patch_settings(&manual(&proxy))
+        .await
+        .expect("manual proxy");
+    run.engine.set_proxy_password(&password).await.expect("saved");
+    let link = format!("https://{SENTINEL}.example/{SENTINEL}/{SENTINEL}.bin");
+
+    let refused = run.engine.add(add(&link, None)).await.expect("add").id;
+    let ended = run.ended(refused).await;
+    let lines = run.stopped().await;
+
+    assert!(matches!(ended, State::Failed(_)), "{ended:?}");
+    assert_private(&lines, &scene.home);
+    assert_unstored(&scene.data, password.expose());
 }

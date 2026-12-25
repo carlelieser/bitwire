@@ -17,7 +17,10 @@ import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-export type SettingsKey = Exclude<keyof SettingsView, "sources" | "policy" | "startWarnings" | "defaultDirUnusable">;
+export type SettingsKey = Exclude<
+  keyof SettingsView,
+  "sources" | "policy" | "startWarnings" | "defaultDirUnusable" | "proxy.manual.passwordSaved" | "proxy.passwordRemoved"
+>;
 
 /** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {

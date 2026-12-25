@@ -21,6 +21,7 @@ pub mod names;
 pub mod owed;
 pub mod quiet_host;
 mod records;
+mod refused_writes;
 pub mod retry_cause;
 pub mod served;
 mod served_ends;
@@ -213,6 +214,7 @@ impl Fixture {
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+            instance: bw_testkit::fakes::TEST_INSTANCE,
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -257,6 +259,7 @@ impl Fixture {
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+            instance: bw_testkit::fakes::TEST_INSTANCE,
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

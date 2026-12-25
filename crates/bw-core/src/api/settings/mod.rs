@@ -28,7 +28,8 @@ pub use view::{
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
 pub use text::{
-    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, SETTING_KINDS, SettingKind, kind_of,
+    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, READ_ONLY_KEYS, SETTING_KINDS, SettingKind,
+    kind_of,
 };
 
 /// Which releases the desktop app offers (`update.channel`).

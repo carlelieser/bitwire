@@ -1822,6 +1822,16 @@
             "const": "proxy.manual.port",
             "description": "The setting `proxy.manual.port`: missing while `proxy.mode` is\nmanual, or on the blocked-port list.",
             "type": "string"
+          },
+          {
+            "const": "proxy.manual.user",
+            "description": "The setting `proxy.manual.user`: unset while `proxy.setPassword`\nneeds it.",
+            "type": "string"
+          },
+          {
+            "const": "password",
+            "description": "`proxy.setPassword`'s `password`.",
+            "type": "string"
           }
         ]
       },
@@ -3750,6 +3760,21 @@
         ],
         "type": "object"
       },
+      "PasswordRemoved": {
+        "description": "What changed the proxy so that the engine deleted its saved password\n(`proxy.passwordRemoved`, A-105, P-124).",
+        "oneOf": [
+          {
+            "const": "write",
+            "description": "A write to the settings: `settings.patch` or `settings.reset`.",
+            "type": "string"
+          },
+          {
+            "const": "fixedLayer",
+            "description": "A managed policy, a variable, or a flag, found as the engine started.",
+            "type": "string"
+          }
+        ]
+      },
       "PausedReason": {
         "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
@@ -4581,6 +4606,26 @@
           {
             "const": "folder_not_unicode",
             "description": "The folder `data.field` names is not valid Unicode, so no text of\nit names the same folder (#598).",
+            "type": "string"
+          },
+          {
+            "const": "read_only",
+            "description": "`settings.patch` named a key `settings.get` shows but nothing sets;\n`data.path` names it.",
+            "type": "string"
+          },
+          {
+            "const": "password_empty",
+            "description": "`proxy.setPassword` was given no password.",
+            "type": "string"
+          },
+          {
+            "const": "password_too_long",
+            "description": "`proxy.setPassword` was given more than 1,024 bytes.",
+            "type": "string"
+          },
+          {
+            "const": "user_not_set",
+            "description": "`proxy.setPassword` while `proxy.manual.user` is unset.",
             "type": "string"
           }
         ]
@@ -5519,6 +5564,10 @@
               "null"
             ]
           },
+          "proxy.manual.passwordSaved": {
+            "description": "Whether the credential store holds the manual proxy's password, set\nby `proxy.setPassword`; read only, and never in `settings.patch`.",
+            "type": "boolean"
+          },
           "proxy.manual.port": {
             "description": "The manual proxy's port; absent until set.",
             "format": "uint16",
@@ -5542,6 +5591,17 @@
           "proxy.mode": {
             "$ref": "#/components/schemas/ProxyMode",
             "description": "Where connections take their proxy from."
+          },
+          "proxy.passwordRemoved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PasswordRemoved"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the engine deleted the last saved password, until a new one is\nsaved or `proxy.manual.user` is emptied; read only, and absent while\nthere is no such fact."
           },
           "proxy.remote_dns": {
             "description": "Whether a SOCKS5 proxy looks up the names of targets.",
@@ -5646,6 +5706,7 @@
           "proxy.mode",
           "proxy.manual.type",
           "proxy.remote_dns",
+          "proxy.manual.passwordSaved",
           "proxy.bypass",
           "engine.idle_exit",
           "plugins.allow_sideload",
@@ -7410,7 +7471,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.",
+      "summary": "Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`, `proxy.passwordRemoved`) is absent while it has no value, never `null`. `proxy.manual.passwordSaved` and `proxy.passwordRemoved` are read only.",
       "x-scope": "read"
     },
     {
@@ -7897,6 +7958,41 @@
         }
       },
       "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "proxy.setPassword",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "password",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Secret",
+            "description": "1 to 1,024 bytes, kept in the credential store in place of any saved before."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Saves the manual proxy's password in the credential store, in place of any saved, for the proxy in effect; never read back. A change of the proxy's type, host, port or user deletes it. Refused while `proxy.manual.user` is unset.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "proxy.clearPassword",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Deletes the manual proxy's saved password, if there is one.",
       "x-scope": "admin"
     },
     {

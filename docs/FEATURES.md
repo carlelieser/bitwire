@@ -681,7 +681,8 @@ Details the table leaves open.
   an HTTPS request if it tried. Trackers have a stricter reach rule
   than HTTP jobs (below: public addresses only) and ignore
   `tls.insecure_hosts`, so their certificates are always checked; they
-  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are
+  will go through the proxy as HTTP jobs do once torrents use the proxy
+  settings (F-2.10's **Proxies**). Web seeds are
   kept with the job but not used yet: they are to be fetched by the
   engine's HTTP adapter under the same rules, and no part of the engine
   fetches them until that is built. A tracker or web seed URL that holds a user

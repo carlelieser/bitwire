@@ -4,6 +4,7 @@ use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
+use bw_core::api::proxy::SetProxyPasswordParams;
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
@@ -144,6 +145,19 @@ impl Client {
         params: &SettingsResetParams,
     ) -> Result<SettingsView, ClientError> {
         self.request("settings.reset", params).await
+    }
+
+    /// Saves the manual proxy's password, in place of any saved.
+    pub async fn proxy_set_password(
+        &mut self,
+        params: &SetProxyPasswordParams,
+    ) -> Result<SettingsView, ClientError> {
+        self.request("proxy.setPassword", params).await
+    }
+
+    /// Deletes the manual proxy's saved password.
+    pub async fn proxy_clear_password(&mut self) -> Result<SettingsView, ClientError> {
+        self.request("proxy.clearPassword", &Value::Null).await
     }
 }
 

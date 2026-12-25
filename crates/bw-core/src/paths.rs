@@ -27,6 +27,8 @@ pub const TOKEN: &str = "rpc.token";
 pub const CAPTURE_TOKEN: &str = "rpc.capture.token";
 /// The endpoint record's name in the data folder.
 pub const ENDPOINT_RECORD: &str = "rpc.endpoint";
+/// The instance id's name in the data folder.
+pub const INSTANCE: &str = "instance.id";
 
 /// The settings file, read once as the engine starts (ARCHITECTURE §12.4).
 pub fn config_file(config_dir: &Path) -> PathBuf {
@@ -53,6 +55,11 @@ pub fn lock(data_dir: &Path) -> PathBuf {
 /// The session token, owner-only, rotated on every engine start.
 pub fn token(data_dir: &Path) -> PathBuf {
     data_dir.join(TOKEN)
+}
+
+/// The data folder's instance id, owner-only, written once.
+pub fn instance(data_dir: &Path) -> PathBuf {
+    data_dir.join(INSTANCE)
 }
 
 /// The capture token, owner-only, rotated with the session token: it

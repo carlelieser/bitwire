@@ -7,12 +7,13 @@ use bw_core::api::Scope;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::history::{CountExpiredParams, CountExpiredResult};
+use bw_core::api::proxy::SetProxyPasswordParams;
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const SETUP: [Method; 14] = [
+pub const SETUP: [Method; 16] = [
     Method {
         params: Some(inline::<FreeSpaceParams>),
         result: reference::<FreeSpaceResult>,
@@ -84,8 +85,9 @@ pub const SETUP: [Method; 14] = [
         ..method(
             "settings.get",
             "Every engine setting in effect. A key without a default (`limits.download`, \
-             `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has \
-             no value, never `null`.",
+             `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`, `proxy.passwordRemoved`) \
+             is absent while it has no value, never `null`. `proxy.manual.passwordSaved` and \
+             `proxy.passwordRemoved` are read only.",
             Scope::Read,
         )
     },
@@ -104,6 +106,25 @@ pub const SETUP: [Method; 14] = [
         ..method(
             "settings.reset",
             "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
+            Scope::Admin,
+        )
+    },
+    Method {
+        params: Some(inline::<SetProxyPasswordParams>),
+        result: reference::<SettingsView>,
+        ..method(
+            "proxy.setPassword",
+            "Saves the manual proxy's password in the credential store, in place of any saved, for \
+             the proxy in effect; never read back. A change of the proxy's type, host, port or user \
+             deletes it. Refused while `proxy.manual.user` is unset.",
+            Scope::Admin,
+        )
+    },
+    Method {
+        result: reference::<SettingsView>,
+        ..method(
+            "proxy.clearPassword",
+            "Deletes the manual proxy's saved password, if there is one.",
             Scope::Admin,
         )
     },

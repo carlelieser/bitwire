@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::error_field::ErrorField;
+use super::refusal_detail::RefusalDetail;
 use super::refused_rule::RefusedRule;
 use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
@@ -184,18 +185,6 @@ pub struct ErrorData {
     /// together disagreeing: the other one, and where its value comes from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pair: Option<crate::api::settings::PairRefusal>,
-}
-
-/// Which `invalid_input` refusal it is, beyond the code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RefusalDetail {
-    /// `job.add` held a magnet link or a `.torrent` file while torrents are
-    /// switched off in this build (FEATURES F-2.10).
-    TorrentsUnavailable,
-    /// The folder `data.field` names is not valid Unicode, so no text of
-    /// it names the same folder (#598).
-    FolderNotUnicode,
 }
 
 /// Why a call failed as `internal`, when a client can do better than say so.

@@ -32,6 +32,7 @@ fn ports(store: SqliteStore) -> Ports {
         random: Arc::new(SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+        instance: bw_testkit::fakes::TEST_INSTANCE,
     }
 }
 

@@ -15,7 +15,7 @@ use crate::jobs::Jobs;
 use crate::link_logins::Logins;
 use crate::owed_work::OwedAtStart;
 use crate::removals::Removals;
-use crate::settings::LiveSettings;
+use crate::settings::{LiveSettings, ProxyPassword};
 use crate::torrent::Announcing;
 
 /// What the job actors share.
@@ -24,6 +24,7 @@ pub(crate) struct Shared {
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Gateway>,
     pub settings: LiveSettings,
+    pub proxy_password: ProxyPassword,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,

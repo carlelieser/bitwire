@@ -3,14 +3,16 @@
 //! error by its kind, never a stored value, an error's text, or a job's
 //! path (FEATURES F-7.3). Each failure the engine logs is forced here with
 //! the sentinel in the error's text and the job's path, and every line is
-//! scanned for it.
+//! scanned for it; so is the manual proxy's user and password.
 
 use std::sync::Arc;
 
 use bw_app::AddJob;
+use bw_core::api::settings::SettingsPatch;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{StatePort, StateWrite};
+use bw_core::request::Secret;
 use bw_core::response::ProbeResponse;
 use bw_core::retention::Retention;
 use bw_testkit::fakes::MemoryState;
@@ -22,7 +24,7 @@ use crate::support::gated_state::GatedState;
 use crate::support::history::{Begin, History, PAUSE};
 use crate::support::idle::{GRACE, IdleWait, idle_settings};
 use crate::support::owed::{owe_trash, start_again};
-use crate::support::{Fixture, GatedProtocol, SENTINEL, Setup, URL, folder, within};
+use crate::support::{Fixture, GatedProtocol, SENTINEL, Setup, URL, folder, idle, within};
 
 /// Every line `warnings` holds now.
 fn drained(warnings: &mut broadcast::Receiver<String>) -> Vec<String> {
@@ -159,4 +161,50 @@ async fn a_damaged_mark_is_logged_by_its_key_never_its_text() {
             "{key} in {lines:?}"
         );
     }
+}
+
+/// The manual proxy's user and password (A-105 A2) reach no line, and the
+/// password no view, row or refusal, whether the store takes it, refuses
+/// it, or cannot be read as the engine starts again.
+#[tokio::test(start_paused = true)]
+async fn the_proxy_user_and_password_reach_no_line_and_the_password_no_view_or_row() {
+    let password = Secret::new(format!("{SENTINEL}-password"));
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let mut first = fixture.engine.warnings();
+    let user = SettingsPatch {
+        proxy_user: Some(Some(format!("{SENTINEL}-user"))),
+        ..SettingsPatch::default()
+    };
+    fixture.engine.patch_settings(&user).await.expect("user");
+    fixture.engine.set_proxy_password(&password).await.expect("saved");
+    fixture.credentials.set_unavailable(true);
+    let refused = fixture.engine.set_proxy_password(&password).await;
+    let moved = SettingsPatch {
+        proxy_host: Some(Some(format!("{SENTINEL}.example"))),
+        ..SettingsPatch::default()
+    };
+    fixture
+        .engine
+        .patch_settings(&moved)
+        .await
+        .expect("a delete owed");
+    idle().await;
+    let setup = Setup {
+        state: fixture.state.clone(),
+        credentials: fixture.credentials.clone(),
+        ..Setup::default()
+    };
+
+    let again = Fixture::start_with(setup, GatedProtocol::open()).await;
+    idle().await;
+
+    let lines = [drained(&mut first), drained(&mut again.engine.warnings())].concat();
+    assert_private(&lines);
+    let refused = refused.expect_err("the store refuses").to_string();
+    assert!(!refused.contains(SENTINEL), "{refused}");
+    for engine in [&fixture.engine, &again.engine] {
+        let view = serde_json::to_string(&engine.settings()).expect("view");
+        assert!(!view.contains(password.expose()), "{view}");
+    }
+    assert!(!format!("{:?}", fixture.state).contains(password.expose()));
 }

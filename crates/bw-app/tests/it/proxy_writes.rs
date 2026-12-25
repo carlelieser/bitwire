@@ -191,6 +191,19 @@ async fn manual_mode_from_the_config_file_without_a_host_or_port_starts_and_warn
 }
 
 #[tokio::test(start_paused = true)]
+async fn manual_mode_from_the_config_file_with_a_host_and_no_port_starts_fails_closed_and_warns_once() {
+    let values = json!({ "proxy.mode": "manual", "proxy.manual.host": "proxy.example" });
+    let fixture = start(file_of(values), Arc::default()).await;
+    let mut warnings = fixture.engine.warnings();
+
+    let warning = warnings.try_recv().expect("the start warning");
+
+    assert_eq!(warning, StartWarning::ProxyNotSet.to_string());
+    assert_eq!(used(&fixture).await, ProxyUse::Unusable);
+    assert!(matches!(warnings.try_recv(), Err(TryRecvError::Empty)));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_manual_proxy_with_a_host_and_port_starts_without_a_warning() {
     let fixture = start(manual_by_policy(), stored(host_and_port_stored()).await).await;
     let mut warnings = fixture.engine.warnings();

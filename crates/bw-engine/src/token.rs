@@ -79,7 +79,7 @@ pub fn remove_left(data_dir: &Path) -> Vec<String> {
 
 /// A new owner-only file at `path`, open for writing, in place of any file
 /// there: one this engine did not just make keeps whatever access it had.
-fn replace_private(path: &Path) -> io::Result<File> {
+pub(crate) fn replace_private(path: &Path) -> io::Result<File> {
     remove_if_present(path)?;
     bw_private::create_file_private(path)
 }

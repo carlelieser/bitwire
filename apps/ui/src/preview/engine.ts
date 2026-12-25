@@ -276,6 +276,8 @@ export class FakeEngine implements EngineMethods {
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => regainCategories(this.jobs, this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => regainCategories(this.jobs, this.settings.reset(params.keys));
+  proxySetPassword: EngineApi["proxySetPassword"] = async ({ password }) => this.settings.savePassword(password);
+  proxyClearPassword: EngineApi["proxyClearPassword"] = async () => this.settings.clearPassword();
 
   historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now, this.clockWatch);
 

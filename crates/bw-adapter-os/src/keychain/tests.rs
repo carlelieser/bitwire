@@ -1,8 +1,10 @@
 //! `Keychain` over keyring's in-memory store: it meets the `CredentialPort`
 //! contract, a keychain that cannot open fails each call instead of the
 //! engine's start, and one that hangs holds one thread of its own while
-//! fetches of the same reference share the call in flight. The store is chosen inside the crate, so no build
-//! of Bitwire can point the keychain anywhere but the system's.
+//! fetches of the same reference share the call in flight. The store is
+//! chosen inside the crate, so no build of Bitwire can point the keychain
+//! anywhere but the system's or one in memory. A test of the system's own
+//! runs only by hand.
 
 use std::sync::{Arc, OnceLock};
 
@@ -32,6 +34,34 @@ fn missing_store() -> keyring_core::Result<Arc<CredentialStore>> {
 #[tokio::test]
 async fn the_keychain_meets_the_contract() {
     contract::credentials::run(&Keychain::on("bitwire-test", memory_store)).await;
+}
+
+#[tokio::test]
+async fn the_keychain_in_memory_meets_the_contract() {
+    contract::credentials::run(&Keychain::in_memory("bitwire-test")).await;
+}
+
+/// The system's own keychain, under a service and an instance id of the
+/// test's own, which it leaves empty; run by hand on each OS.
+#[tokio::test]
+#[ignore = "reaches the system keychain; run by hand"]
+async fn the_system_keychain_replaces_and_deletes_a_proxy_password() {
+    let keychain = Keychain::native("Bitwire hand test");
+    let reference = CredentialRef(format!("proxy.manual:{}", "e".repeat(32)));
+
+    keychain
+        .replace(&reference, &Secret::new("first"))
+        .await
+        .expect("saved");
+    keychain
+        .replace(&reference, &Secret::new("second"))
+        .await
+        .expect("replaced");
+    let fetched = keychain.fetch(&reference).await.expect("read");
+    keychain.delete(&reference).await.expect("deleted");
+
+    assert_eq!(fetched.as_ref().map(Secret::expose), Some("second"));
+    assert!(keychain.fetch(&reference).await.expect("read").is_none());
 }
 
 #[tokio::test]
@@ -89,6 +119,28 @@ async fn what_unlocking_would_not_fix_is_unreadable_and_the_rest_unavailable() {
         let fetched = keychain.fetch(&reference).await.map_err(|error| error.kind);
 
         assert_eq!(fetched, Err(expected), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_replace_or_a_delete_the_store_refuses_fails_with_its_kind_and_no_secret() {
+    let keychain = Keychain::on("bitwire-test", failing::open);
+    for (name, unlocking_fixes) in failing::NAMES {
+        let reference = CredentialRef(name.to_owned());
+        let expected = if unlocking_fixes {
+            CredentialErrorKind::Unavailable
+        } else {
+            CredentialErrorKind::Unreadable
+        };
+
+        let secret = ["TEST_ONLY", "first"].join("_");
+        let replaced = keychain.replace(&reference, &Secret::new(secret.as_str())).await;
+        let deleted = keychain.delete(&reference).await;
+
+        let replaced = replaced.expect_err("the store refuses the write");
+        assert_eq!(replaced.kind, expected, "{name}");
+        assert!(!replaced.to_string().contains(&secret), "{replaced}");
+        assert_eq!(deleted.map_err(|error| error.kind), Err(expected), "{name}");
     }
 }
 

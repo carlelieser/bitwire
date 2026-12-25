@@ -52,6 +52,7 @@ impl Parts {
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+            instance: bw_testkit::fakes::TEST_INSTANCE,
         };
         let engine = Engine::start(ports, settings, Layers::default())
             .await

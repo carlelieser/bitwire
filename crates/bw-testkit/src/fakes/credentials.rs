@@ -1,17 +1,21 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use bw_core::instance::InstanceId;
 use bw_core::ports::{CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 use tokio::sync::watch;
 
+/// The instance id a test's engine runs as, so its secrets' names are known.
+pub const TEST_INSTANCE: InstanceId = InstanceId::from_bytes([7; 16]);
+
 /// A keychain in memory. It can be made unavailable, as a locked or
 /// missing keychain is, unreadable, as one holding a damaged entry is,
 /// emptied, as a reset one is, and held, as one waiting on a system prompt
-/// is.
+/// is. It counts the calls made to it.
 #[derive(Debug, Default)]
 pub struct MemoryCredentials {
     secrets: Mutex<HashMap<String, Secret>>,
@@ -19,7 +23,9 @@ pub struct MemoryCredentials {
     is_unreadable: AtomicBool,
     is_held: watch::Sender<bool>,
     are_creates_held: watch::Sender<bool>,
+    are_changes_held: watch::Sender<bool>,
     are_deletes_refused: AtomicBool,
+    calls: AtomicUsize,
 }
 
 impl MemoryCredentials {
@@ -34,10 +40,21 @@ impl MemoryCredentials {
         self.are_creates_held.send_replace(are_held);
     }
 
+    /// Makes every later replace and delete wait until released, or
+    /// releases them. One dropped while it waits changes nothing.
+    pub fn set_changes_held(&self, are_held: bool) {
+        self.are_changes_held.send_replace(are_held);
+    }
+
     /// Makes every later delete fail, as a keychain that refuses to remove
     /// an entry does, or work again.
     pub fn set_deletes_refused(&self, are_refused: bool) {
         self.are_deletes_refused.store(are_refused, Ordering::SeqCst);
+    }
+
+    /// How many calls reached the keychain, of any kind.
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
     }
 
     /// Makes every later call fail, or work again.
@@ -73,6 +90,13 @@ impl MemoryCredentials {
         self.lock().insert(reference.to_owned(), Secret::new(secret));
     }
 
+    /// Counts a call, then waits while `hold` is set.
+    async fn reach(&self, hold: &watch::Sender<bool>) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut is_held = hold.subscribe();
+        let _ = is_held.wait_for(|is_held| !is_held).await;
+    }
+
     fn check(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
         if self.is_unavailable.load(Ordering::SeqCst) {
             return Err(CredentialError::new(reference, "the keychain is locked"));
@@ -88,8 +112,7 @@ impl MemoryCredentials {
 #[async_trait]
 impl CredentialPort for MemoryCredentials {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
-        let mut is_held = self.is_held.subscribe();
-        let _ = is_held.wait_for(|is_held| !is_held).await;
+        self.reach(&self.is_held).await;
         self.check(reference)?;
         if self.is_unreadable.load(Ordering::SeqCst) {
             return Err(CredentialError::unreadable(reference, "two entries match"));
@@ -98,8 +121,7 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
-        let mut are_held = self.are_creates_held.subscribe();
-        let _ = are_held.wait_for(|are_held| !are_held).await;
+        self.reach(&self.are_creates_held).await;
         self.check(reference)?;
         match self.lock().entry(reference.0.clone()) {
             Entry::Occupied(_) => Err(CredentialError::exists(reference)),
@@ -110,7 +132,15 @@ impl CredentialPort for MemoryCredentials {
         }
     }
 
+    async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        self.reach(&self.are_changes_held).await;
+        self.check(reference)?;
+        self.lock().insert(reference.0.clone(), secret.clone());
+        Ok(())
+    }
+
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        self.reach(&self.are_changes_held).await;
         self.check(reference)?;
         if self.are_deletes_refused.load(Ordering::SeqCst) {
             return Err(CredentialError::new(

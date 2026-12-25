@@ -8,6 +8,7 @@ mod config_open;
 mod crash_folder;
 mod download;
 mod endpoint_record;
+mod keychain_seam;
 mod machine_policy;
 mod own_paths;
 mod plugin_resume;

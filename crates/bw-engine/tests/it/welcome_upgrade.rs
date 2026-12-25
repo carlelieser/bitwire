@@ -73,6 +73,7 @@ async fn start(data: &Path, folder: &Path) -> Engine {
         random: Arc::new(SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+        instance: bw_testkit::fakes::TEST_INSTANCE,
     };
     let settings = Settings::new(folder.to_owned());
     Engine::start(ports, settings, Layers::default())

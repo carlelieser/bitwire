@@ -103,6 +103,13 @@ pub enum ErrorField {
     /// manual, or on the blocked-port list.
     #[serde(rename = "proxy.manual.port")]
     ProxyManualPort,
+    /// The setting `proxy.manual.user`: unset while `proxy.setPassword`
+    /// needs it.
+    #[serde(rename = "proxy.manual.user")]
+    ProxyManualUser,
+    /// `proxy.setPassword`'s `password`.
+    #[serde(rename = "password")]
+    Password,
 }
 
 impl From<ProxyField> for ErrorField {

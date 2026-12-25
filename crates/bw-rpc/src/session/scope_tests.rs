@@ -38,6 +38,7 @@ async fn session_on(scope: Scope, drives: Arc<dyn DrivesPort>) -> (Session, mpsc
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         drives,
+        instance: bw_testkit::fakes::TEST_INSTANCE,
     };
     let folder = std::env::temp_dir().join("bitwire-rpc-scopes");
     let engine = Engine::start(ports, Settings::new(folder), Layers::default())

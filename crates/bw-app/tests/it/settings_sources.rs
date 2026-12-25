@@ -4,7 +4,7 @@ use crate::support;
 
 use crate::support::{Fixture, GatedProtocol, Setup};
 use bw_app::{ConfigFile, Layers};
-use bw_core::api::settings::{SettingLayer, SettingSource, SettingsPatch, SettingsView};
+use bw_core::api::settings::{READ_ONLY_KEYS, SettingLayer, SettingSource, SettingsPatch, SettingsView};
 use serde_json::{Value, json};
 
 const FILE_KEY: &str = "retry.cap";
@@ -77,7 +77,8 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
     let Value::Object(shown) = serde_json::to_value(&view).expect("serializes") else {
         unreachable!("an object");
     };
-    let keys: Vec<&String> = shown.keys().filter(|key| *key != "sources").collect();
+    let is_setting = |key: &&String| *key != "sources" && !READ_ONLY_KEYS.contains(&key.as_str());
+    let keys: Vec<&String> = shown.keys().filter(is_setting).collect();
     let sourced: Vec<&String> = view.sources.keys().collect();
     assert_eq!(sourced, keys, "one entry per setting");
 }

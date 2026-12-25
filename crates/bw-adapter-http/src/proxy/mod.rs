@@ -179,8 +179,7 @@ impl Connector {
             return Ok(socks::Destination::Name(name.clone()));
         }
         let addresses = self.lookup.lookup(name).await.map_err(Unresolved)?;
-        let first = connectable(name, addresses)?.first().copied();
-        let address = first.ok_or_else(|| Unresolved(std::io::ErrorKind::NotFound.into()))?;
-        Ok(socks::Destination::Address(address))
+        let connectable = connectable(name, addresses)?;
+        Ok(socks::Destination::Address(connectable.first()))
     }
 }

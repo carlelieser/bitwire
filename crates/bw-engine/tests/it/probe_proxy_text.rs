@@ -55,6 +55,7 @@ async fn engine(folder: &tempfile::TempDir) -> Engine {
         events: Arc::new(RecordingSink::default()),
         net_env: Arc::new(FakeNetEnv::default()),
         drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+        instance: bw_testkit::fakes::TEST_INSTANCE,
         verifiers: Vec::new(),
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),

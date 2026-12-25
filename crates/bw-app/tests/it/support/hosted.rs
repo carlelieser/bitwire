@@ -47,6 +47,7 @@ impl Fakes {
             random: self.random.clone(),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
+            instance: bw_testkit::fakes::TEST_INSTANCE,
         }
     }
 }

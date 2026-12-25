@@ -31,6 +31,8 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "proxy.manual.port": undefined,
   "proxy.remote_dns": true,
   "proxy.manual.user": undefined,
+  "proxy.manual.passwordSaved": false,
+  "proxy.passwordRemoved": undefined,
   "proxy.mode": "system",
   "resume.on_remote_change": "restart",
   "retry.base": "1s",
@@ -49,6 +51,9 @@ export const SETTING_DEFAULTS: SettingsValues = {
 };
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
+
+/** What the engine reports of the proxy's password: read only, with no layer, and no setting to reset. */
+export const READ_ONLY_KEYS: ReadonlySet<string> = new Set(["proxy.manual.passwordSaved", "proxy.passwordRemoved"]);
 
 /** What the layers above the defaults set. */
 const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<SettingsKey, SettingSource>> } = {
@@ -77,7 +82,7 @@ const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<Settin
 };
 
 export function sampleSettings(): SettingsView {
-  const keys = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
+  const keys = (Object.keys(SETTING_DEFAULTS) as SettingsKey[]).filter((key) => !READ_ONLY_KEYS.has(key));
   const sources = Object.fromEntries(keys.map((key) => [key, LAYERED.sources[key] ?? DEFAULT_SOURCE]));
   return { ...SETTING_DEFAULTS, ...LAYERED.values, sources } as SettingsView;
 }

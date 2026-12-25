@@ -25,10 +25,12 @@ mod config;
 mod folder;
 mod full;
 mod kind;
+mod password;
 mod unsupported;
 
 pub use config::ConfigRefusal;
 pub use folder::FolderRefusal;
+pub use password::PasswordRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -89,6 +91,8 @@ pub enum AppError {
         field: ProxyField,
         reason: String,
     },
+    /// A proxy password `proxy.setPassword` refused.
+    Password(PasswordRefusal),
     /// A write that leaves two settings checked together disagreeing, with
     /// the other one and where its value comes from.
     Pair {
@@ -193,6 +197,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
+            Self::Password(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => locked(formatter, key, origin),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
