@@ -105,7 +105,11 @@ async function mount({ scenario, prepare, isConnecting, channel, refusedNames, e
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
   const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", refusedNames, emptyNames, elsewhereNames, updateResult: scenario.updateResult, openSettings }, shellCalls);
   const pluginsFor = isOverEnginePlugins === true ? (methods: readonly string[]) => engineGateway(transport, methods) : undefined;
-  render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} pluginsFor={pluginsFor} />);
+  /** Made once: as a prop it would be made again at every read, each with its own listener on the channel. */
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <App transport={transport} shell={shell} client={client} pluginsFor={pluginsFor} />;
+  });
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
