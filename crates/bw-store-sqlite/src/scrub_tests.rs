@@ -21,7 +21,13 @@ const PUBLIC: JobId = JobId::from_parts(2, 2);
 /// the shared start of the word before it, which would hide it from a scan.
 const SENTINELS: [&str; 4] = ["lemurname", "marmothost", "ocelotpath", "pumasealed"];
 
-fn job(id: JobId, name: &str, link: &str, is_private: bool) -> JobRecord {
+/// The private job holds the sentinels; the ordinary one holds none.
+fn job(id: JobId, is_private: bool) -> JobRecord {
+    let (name, link) = if is_private {
+        ("lemurname.iso", "https://marmothost.example/ocelotpath")
+    } else {
+        ("kept.iso", "https://example.com/kept.iso")
+    };
     JobRecord {
         name: name.to_owned(),
         created_at: Timestamp(1),
@@ -44,13 +50,7 @@ async fn stored(path: &Path) {
         download_limit: None,
         position: 0,
     };
-    let private = job(
-        PRIVATE,
-        "lemurname.iso",
-        "https://marmothost.example/ocelotpath",
-        true,
-    );
-    let public = job(PUBLIC, "kept.iso", "https://example.com/kept.iso", false);
+    let (private, public) = (job(PRIVATE, true), job(PUBLIC, false));
     let sealed = SealedContext {
         nonce: vec![7; 24],
         ciphertext: b"pumasealed".to_vec(),

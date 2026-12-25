@@ -146,7 +146,7 @@ async fn a_reader_held_across_the_delete_sees_the_wal_emptied_once_it_closes() {
 }
 
 #[tokio::test]
-async fn the_search_index_deletes_securely_on_sqlite_3_44_or_later() {
+async fn the_search_index_has_fts5_secure_delete_set_on_sqlite_3_44_or_later() {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
     let connection = Connection::open(dir.path().join("bitwire.db")).expect("open");
