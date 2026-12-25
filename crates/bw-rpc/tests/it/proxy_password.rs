@@ -40,7 +40,11 @@ async fn a_saved_password_shows_only_as_saved_everywhere() {
     let changed = peer.notification_named("settings.changed").await;
     let got = peer.ok("settings.get", json!(null)).await;
 
-    for (what, view) in [("the result", &result), ("the event", &changed["settings"]), ("settings.get", &got)] {
+    for (what, view) in [
+        ("the result", &result),
+        ("the event", &changed["settings"]),
+        ("settings.get", &got),
+    ] {
         assert_eq!(view[SAVED], true, "{what}: {view}");
         assert_hidden(what, view);
     }
@@ -79,13 +83,20 @@ async fn the_saved_flag_is_read_only_and_a_bad_password_is_refused_without_its_t
     let mut peer = with_user().await;
     let long = "p".repeat(1025);
 
-    let flag = peer.call("settings.patch", json!({ "proxy.manual.passwordSaved": true })).await;
+    let flag = peer
+        .call("settings.patch", json!({ "proxy.manual.passwordSaved": true }))
+        .await;
     let empty = peer.call("proxy.setPassword", json!({ "password": "" })).await;
     let too_long = peer.call("proxy.setPassword", json!({ "password": long })).await;
 
     let refusals = [flag, empty, too_long].map(|response| response.error.expect("refused"));
     for refusal in &refusals {
-        assert_eq!(refusal.data, json!({ "kind": "invalid_input" }), "{}", refusal.message);
+        assert_eq!(
+            refusal.data,
+            json!({ "kind": "invalid_input" }),
+            "{}",
+            refusal.message
+        );
         assert!(!refusal.message.contains("ppp"), "{}", refusal.message);
     }
     assert_eq!(refusals[0].message, "proxy.manual.passwordSaved is read only");

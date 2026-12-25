@@ -88,7 +88,9 @@ fn reference() -> CredentialRef {
 fn store_failure(error: &CredentialError) -> AppError {
     let detail = match error.kind {
         CredentialErrorKind::Unreadable => FailureDetail::CredentialsUnreadable,
-        CredentialErrorKind::Unavailable | CredentialErrorKind::Exists => FailureDetail::CredentialsUnavailable,
+        CredentialErrorKind::Unavailable | CredentialErrorKind::Exists => {
+            FailureDetail::CredentialsUnavailable
+        }
     };
     let message = format!("the proxy password could not be written: {}", error.message);
     let failure = AdapterFailure::new(JobErrorKind::Storage, Retry::Fatal, message).with_detail(detail);
@@ -133,7 +135,11 @@ impl LiveSettings {
 
     /// Deletes the password when `next` unsets the user in effect now,
     /// before `next` is stored; a store that refuses refuses the change.
-    pub(super) async fn forget_password_if_unset(&self, shared: &Shared, next: &Settings) -> Result<(), AppError> {
+    pub(super) async fn forget_password_if_unset(
+        &self,
+        shared: &Shared,
+        next: &Settings,
+    ) -> Result<(), AppError> {
         let is_unset = self.get().proxy.user.is_some() && next.proxy.user.is_none();
         if is_unset {
             shared.proxy_password.forget().await?;

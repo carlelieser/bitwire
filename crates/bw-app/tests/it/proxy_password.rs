@@ -26,7 +26,11 @@ fn user(name: Option<&str>) -> SettingsPatch {
 /// An engine whose proxy user is set and whose password is saved.
 async fn saved() -> Fixture {
     let fixture = Fixture::start(GatedProtocol::open()).await;
-    fixture.engine.patch_settings(&user(Some("person"))).await.expect("user");
+    fixture
+        .engine
+        .patch_settings(&user(Some("person")))
+        .await
+        .expect("user");
     fixture
         .engine
         .set_proxy_password(&Secret::new(PASSWORD))
@@ -62,7 +66,9 @@ async fn a_password_is_kept_in_the_store_and_shown_only_as_saved() {
     assert_eq!(stored(&fixture).as_deref(), Some("an0ther"));
     assert!(!format!("{:?}", fixture.state).contains(PASSWORD));
     let changes = fixture.events.events();
-    let settings_changes = changes.iter().filter(|event| **event == DomainEvent::SettingsChanged);
+    let settings_changes = changes
+        .iter()
+        .filter(|event| **event == DomainEvent::SettingsChanged);
     assert_eq!(settings_changes.count(), 3, "the user and each password");
 }
 
@@ -84,10 +90,22 @@ async fn a_password_without_a_user_empty_or_too_long_is_refused_without_its_text
     let long = "p".repeat(1025);
 
     let without_user = refusal(fixture.engine.set_proxy_password(&Secret::new(PASSWORD)).await);
-    fixture.engine.patch_settings(&user(Some("person"))).await.expect("user");
+    fixture
+        .engine
+        .patch_settings(&user(Some("person")))
+        .await
+        .expect("user");
     let empty = refusal(fixture.engine.set_proxy_password(&Secret::new("")).await);
-    let too_long = refusal(fixture.engine.set_proxy_password(&Secret::new(long.as_str())).await);
-    let longest = fixture.engine.set_proxy_password(&Secret::new("p".repeat(1024))).await;
+    let too_long = refusal(
+        fixture
+            .engine
+            .set_proxy_password(&Secret::new(long.as_str()))
+            .await,
+    );
+    let longest = fixture
+        .engine
+        .set_proxy_password(&Secret::new("p".repeat(1024)))
+        .await;
 
     assert_eq!(without_user, "proxy.manual.user is not set");
     assert_eq!(empty, "password is empty");

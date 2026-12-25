@@ -46,11 +46,12 @@ async fn patch(engine: &Engine, params: Value) -> Outcome {
 
 /// A key `settings.get` shows but no client sets, named as such.
 fn refuse_read_only(params: &Value) -> Result<(), RpcError> {
-    let named = READ_ONLY_KEYS
-        .into_iter()
-        .find(|key| params.get(key).is_some());
+    let named = READ_ONLY_KEYS.into_iter().find(|key| params.get(key).is_some());
     match named {
-        Some(key) => Err(RpcError::new(ErrorKind::InvalidInput, format!("{key} is read only"))),
+        Some(key) => Err(RpcError::new(
+            ErrorKind::InvalidInput,
+            format!("{key} is read only"),
+        )),
         None => Ok(()),
     }
 }
@@ -110,7 +111,10 @@ pub async fn proxy(engine: &Engine, method: &str, params: Value) -> Outcome {
 
 async fn set_proxy_password(engine: &Engine, params: Value) -> Outcome {
     let params: SetProxyPasswordParams = parse(params)?;
-    let view = engine.set_proxy_password(&params.password).await.map_err(app_error)?;
+    let view = engine
+        .set_proxy_password(&params.password)
+        .await
+        .map_err(app_error)?;
     reply(&view)
 }
 

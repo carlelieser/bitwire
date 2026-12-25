@@ -214,7 +214,9 @@ fn assert_unstored(data: &Path, secret: &str) {
     for entry in std::fs::read_dir(data).expect("data folder") {
         let path = entry.expect("entry").path();
         let bytes = std::fs::read(&path).expect("a file of the store");
-        let holds = bytes.windows(secret.len()).any(|window| window == secret.as_bytes());
+        let holds = bytes
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes());
         assert!(!holds, "{} holds the proxy password", path.display());
     }
 }
@@ -226,7 +228,10 @@ async fn a_proxied_refusal_and_the_proxy_password_reach_no_line_or_file() {
     let proxy = FakeProxy::start(ProxyProtocol::Http, unused, ProxyAnswer::Status(407)).await;
     let run = Run::start(&scene.data, &scene.folder).await;
     let password = Secret::new(format!("{SENTINEL}-proxy-password"));
-    run.engine.patch_settings(&manual(&proxy)).await.expect("manual proxy");
+    run.engine
+        .patch_settings(&manual(&proxy))
+        .await
+        .expect("manual proxy");
     run.engine.set_proxy_password(&password).await.expect("saved");
     let link = format!("https://{SENTINEL}.example/{SENTINEL}/{SENTINEL}.bin");
 
