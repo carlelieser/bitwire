@@ -10,6 +10,10 @@ import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
 import { CATEGORY_WAIT_SCENARIOS } from "./categoryWaits.ts";
 import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
+import { DETAIL_SCENARIOS } from "./detailPane.ts";
+import { CRASH_REPORT_SCENARIOS } from "./crashReports.ts";
+import { PROXY_SCENARIOS } from "./proxies.ts";
+import { PROXY_FAILURE_SCENARIOS } from "./proxyFailures.ts";
 import { LAUNCHER_START_SCENARIOS } from "./launcherStart.ts";
 import { LIST_SCENARIOS } from "./list.ts";
 import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
@@ -53,6 +57,10 @@ export const SCENARIOS: readonly Scenario[] = [
   ...INTEGRITY_SCENARIOS,
   ...REMOVE_SCENARIOS,
   ...CLI_SCENARIOS,
+  ...DETAIL_SCENARIOS,
+  ...CRASH_REPORT_SCENARIOS,
+  ...PROXY_SCENARIOS,
+  ...PROXY_FAILURE_SCENARIOS,
   ...LIST_SCENARIOS,
   ...LIST_COUNT_SCENARIOS,
   ...SETTINGS_SCENARIOS,

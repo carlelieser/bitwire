@@ -7,9 +7,9 @@ Milestones (ROADMAP): the Tier column is the milestone a row belongs to. `MVP` i
 <!-- counts:start -->
 | Milestone | Platform | Rows | With a verdict | Passing | Failing |
 | --- | --- | --- | --- | --- | --- |
-| v0.1 | macOS | 36 | 1 | 0 | 0 |
-| v0.1 | Windows | 36 | 1 | 0 | 0 |
-| v0.1 | Linux | 36 | 28 | 20 | 6 |
+| v0.1 | macOS | 36 | 0 | 0 | 0 |
+| v0.1 | Windows | 36 | 0 | 0 | 0 |
+| v0.1 | Linux | 36 | 28 | 21 | 6 |
 | v0.2 | macOS | 8 | 8 | 0 | 0 |
 | v0.2 | Windows | 8 | 8 | 0 | 0 |
 | v0.2 | Linux | 8 | 8 | 0 | 0 |
@@ -25,7 +25,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-1.1 | Add from URL | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03 | — | — | PASS | — |
 | FEATURES §F-1.2 | Clipboard monitor | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-1.3 | Drag and drop | MVP | current (MVP) | UNTESTED | — | — | — | — |
-| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT (to be written with the extension, P-44) | — | — | NOT BUILT | — |
+| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT-01 to QA-EXT-09 ([browser-capture.md](scenarios/browser-capture.md); written 2026-12-25 from FEATURES ahead of the capture slices, none run) | — | — | NOT BUILT | — |
 | FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.7 | Feeds and watch folders | Later | pending (later tier) | — | — | — | — | — |
@@ -33,7 +33,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-2.2 | Resume | MVP | current (MVP) | QA-CTL-01, QA-RES-01, QA-RES-02, QA-RTY-01 | — | — | PASS | — |
 | FEATURES §F-2.3 | Retries and backoff | MVP | current (MVP) | QA-RTY-01, QA-RTY-02, QA-NET-01 | — | — | PASS | — |
 | FEATURES §F-2.4 | Bandwidth limits | MVP | current (MVP) | QA-LIM-01 2.1–2.3 (a cap set from the status bar while FX-LARGE downloads, its rate measured from the engine): [T0508](reports/2026-12-25T0508-linux-65184a34.md) on main 65184a34; [T0529](reports/2026-12-25T0529-linux-65184a34.md) the same | — | — | PASS for what the guest can show: 2 MB/s held to 2.018 MB/s over 30 s, and a change to 1 MB/s gave 0.999 MB/s from 1 s on; the 10 MB/s figure BLOCKED (the guest's link carries about 4 MB/s) | — |
-| FEATURES §F-2.5 | Proxies | MVP | not built (F-2.5: "Proxies are decided as this section says, but not built yet"); #294 is slice 1 | UNTESTED | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-2.5 | Proxies | MVP | built in part (F-2.5: "for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set`… with the bypass list… without a sign-in"); system proxy, PAC, sign-in, Settings → Proxies and the update check through the proxy not built (TODO) | QA-PRX-01..04 ([proxies.md](scenarios/proxies.md): HTTP proxy, loopback and bypass direct, redirects by hop; SOCKS5 remote DNS on and off; a proxy that is gone or refuses, retried and never direct; refusals in the engine's words): [T0608](reports/2026-12-25T0608-linux-8d9be821.md) on main 8d9be821 | — | — | PASS for what is built: 16/16 (PRX-01 4/4, 02 3/3, 03 5/5, 04 4/4). Not covered: an https target through CONNECT, a proxy of type HTTPS, sign-in, system and PAC (not built) | — |
 | FEATURES §F-2.6 | Custom request options | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-2.7 | HTTP/3 | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-2.8 | Mirrors and multi-source | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
@@ -63,7 +63,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-5.1 Status bar | Desktop app: Status bar | MVP | current (MVP) | QA-LIM-01 1.1–1.5, 4.1 (the speed limit control: its words, the popover's choices and arrow keys, a preset, a custom value, a refused one, disabled while the engine is away): [T0508](reports/2026-12-25T0508-linux-65184a34.md) on main 65184a34, 6/6 | — | — | PASS (the only part of the status bar built, as the docs say) | — |
 | FEATURES §F-5.1 Feedback components | Desktop app: Feedback components | MVP | current (MVP) | QA-FBK-01 (written, not yet run) | — | — | — | — |
 | FEATURES §F-5.1 Job list | Desktop app: Job list | MVP | current (MVP) | QA-LST-01 (view title, search field, Filter by state only); QA-LSU-02 by QA B on main ff4e8056 (the context menu and shortcuts above 1,000 selected: [T1757](reports/2026-12-24T1757-linux-ff4e8056.md)) | — | — | PASS | — |
-| FEATURES §F-5.1 Detail pane | Desktop app: Detail pane | MVP | current (MVP) | QA-LSU-02 check 2.2 by QA B on main ff4e8056 (the pane with several downloads selected only; the rest of the pane is UNTESTED): [T1757](reports/2026-12-24T1757-linux-ff4e8056.md) | — | — | FAIL (QA-DB5, #299) | — |
+| FEATURES §F-5.1 Detail pane | Desktop app: Detail pane | MVP | current (MVP); Sources tab not built (TODO) | QA-DET-01 (one job's pane: hidden with nothing selected, header, width, tabs, Overview, Connections, Integrity, Log, Request, focus keys, last tab kept, a completed job): [T0629](reports/2026-12-25T0629-linux-8ebf371d.md) on main 8ebf371d, PARTIAL 14/15, Sources NOT BUILT; QA-LSU-02 check 2.2 by QA B on main ff4e8056 (several downloads selected): [T1757](reports/2026-12-24T1757-linux-ff4e8056.md) | — | — | FAIL (QA-DB5, #299; QA-D6, #485: no Category row and no Reveal in Details) | — |
 | FEATURES §F-5.1 Tray and menu bar | Desktop app: Tray and menu bar | MVP | current (MVP) | QA-RES-01 (Stop downloads and quit); QA-LIM-01 3.1–3.3 (Speed limit ▸ and its Custom… window, the menu read and chosen over D-Bus): [T0508](reports/2026-12-25T0508-linux-65184a34.md) on main 65184a34 | — | — | FAIL (S3, QA-D5, #475): the menu catches up with a changed limit up to about 1 s late and shows two limits checked meanwhile (P-123); the submenu's items, the Custom… window's size and value, and Stop downloads and quit PASS | — |
 | FEATURES §F-5.1 Settings | Desktop app: Settings | MVP | current (MVP); Proxies, Browser integration, Privacy, Plugins sections NOT BUILT (TODO) | QA-SET-00, QA-SET-40, QA-SET-43, QA-SET-44, QA-SET-01, QA-SET-02, QA-SET-03 (sections, defaults, the window coming forward, Keep history by items, Categories; a changed value, a wrong value, Restore defaults and the stopped engine are QA-SET-41/42, not yet run); QA-SET-45 by QA B on main d2fd7b26, [T2342](reports/2026-12-24T2342-linux-d2fd7b26.md), 7/10 (Keep history: + and − save nothing, Enter, leaving the field, Esc, the question asked once, Keep current setting, a change confirmed while the engine is held; fails 3.2, 5.2 and 6.1, ruled defects in P-101, issue #380: a key just after the one that opened the question moves the focus to Remove from history, the field behind the question shows another number than the one asked about, and no control has the focus while the change is under way; not run: a value refused after the question, the arrow keys, Days…) | — | — | FAIL (QA-SET-45 3.2, 5.2, 6.1, #380; QA-SET-43 3.1 failed up to main d2fd7b26 and since #251 passes in two runs of three: [T2355](reports/2026-12-24T2355-linux-1ae97d66.md) 3/3 on main 1ae97d66, [T0042](reports/2026-12-25T0042-linux-9117abac.md) 2/3 and [T0046](reports/2026-12-25T0046-linux-9117abac.md) 3/3 on main 9117abac, #261 stays open), QA B runs on main 60c83a1c: [T1407](reports/2026-12-24T1407-linux-60c83a1c.md) (QA-SET-00 3/3, QA-SET-40 11/11, QA-SET-03 5/5), [T1421](reports/2026-12-24T1421-linux-60c83a1c.md) (QA-SET-43 2/3); on main bba7aaed: [T1433](reports/2026-12-24T1433-linux-bba7aaed.md) (QA-SET-44 6/6, QA-SET-40 11/11, QA-SET-00 3/3); QA-SET-01 8/8 and QA-SET-02 6/6 on 216b7b73: [T1239](reports/2026-12-24T1239-linux-216b7b73.md), [T1245](reports/2026-12-24T1245-linux-216b7b73.md) | QA-DB3 (QA-DB1, QA-DB2 fixed) |
 | FEATURES §F-5.1 Job editor | Desktop app: Job editor | MVP | current (MVP) | UNTESTED | — | — | — | — |
@@ -80,7 +80,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only) | — | — | FAIL | QA-D2 |
+| FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only); QA-CRH-04 by QA B on main 8ebf371d, [T0604](reports/2026-12-25T0604-linux-8ebf371d.md), 6/6 (#245: crash reports off by default, on and off through `bitwire config set`, no report while off, nothing sent; with it on a process ended by SIGABRT or SIGSEGV leaves no report, #479, so a report's text and the cap of 10 are NOT REACHABLE by hand until the QA crash trigger; the row verdict is not changed by it) | — | — | FAIL | QA-D2 |
 | SPEC §8 (A-74) | Success metrics: crash-free sessions, downloads completing without manual retry | Release gate | per A-74 (SPEC text pending) | QA-SOAK-01, QA-SOAK-02 (planned, not built) | — | — | — | — |
 
 Other documents, not yet broken into rows: SPEC §6 non-functional requirements (NFR-P/R/S/C), DESIGN §2–§4 rules, PLUGINS (v0.2), ARCHITECTURE (mechanism; QA scores only what a person can observe). All UNTESTED.
