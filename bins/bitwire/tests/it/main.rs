@@ -9,6 +9,8 @@ mod add_batches;
 mod add_follow;
 mod add_real;
 #[cfg(unix)]
+mod add_timeout;
+#[cfg(unix)]
 mod config_bad_reply;
 mod config_change;
 mod config_documents;
