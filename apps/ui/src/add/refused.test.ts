@@ -123,7 +123,7 @@ describe("files a start, a second start or a drop gave whose path isn't valid te
   afterEach(() => vi.useRealTimers());
 
   const ONE = "A file passed to Bitwire has characters Bitwire can't read in its name, or in a folder above it, so Bitwire didn't open it. Rename it, then open it again.";
-  const TWO = "\u20682\u2069 files passed to Bitwire have characters Bitwire can't read in their names, or in folders above them, so Bitwire didn't open them. Rename them, then open them again.";
+  const TWO = "2 files passed to Bitwire have characters Bitwire can't read in their names, or in folders above them, so Bitwire didn't open them. Rename them, then open them again.";
 
   it("are told in one info toast with no action for each start, counting its files and naming none", () => {
     const { messages } = shown(shell([], [], [1, 2]).source);
