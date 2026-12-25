@@ -2,9 +2,6 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
-// The app owns its process: what the window cannot show goes to its stderr.
-#![allow(clippy::print_stderr)]
-
 pub mod activation;
 pub mod add;
 mod appearance;
@@ -159,10 +156,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
-    let builder = qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
-        eprintln!("bitwire: {error}");
-        std::process::exit(2)
-    });
+    let builder = with_qa_webdriver(builder);
     builder
         .build(context)
         .expect("the Bitwire window failed to start")
@@ -217,6 +211,22 @@ fn this_start(given: activation::Given) -> FirstAppearance {
     FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
 }
 
+/// The builder with the QA WebDriver server its arguments ask for; the
+/// process ends when they ask for it wrongly. Its line is fixed words, as
+/// the error's own text quotes what followed the argument.
+#[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+fn with_qa_webdriver<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    use qa_webdriver::PortArgumentError;
+    qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
+        let why = match error {
+            PortArgumentError::NotAPort { .. } => "--qa-webdriver-port needs a port from 1 to 65535",
+            PortArgumentError::Repeated { .. } => "--qa-webdriver-port is given more than once",
+        };
+        logged::failed("can't start the QA WebDriver server", logged::Why::Said(why));
+        std::process::exit(2)
+    })
+}
+
 /// Writes this start's line when it refused its token, then hands the start
 /// over to a running instance if there is one.
 /// It acts, though named as a question: `true` once a running instance took the start.
@@ -226,7 +236,7 @@ fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
         // Before the hand-over: a second start ends in the single-instance
         // plugin's exit(0), which runs no destructors. stderr is unbuffered,
         // so the line is out; a buffered log writer (#260) must flush here.
-        eprintln!("bitwire: {line}");
+        logged::said(line);
     }
     activation::hand_over(identifier, given)
 }
