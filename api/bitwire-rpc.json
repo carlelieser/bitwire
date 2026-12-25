@@ -5176,6 +5176,13 @@
             "description": "The layer each setting above comes from, by its key.",
             "type": "object"
           },
+          "startWarnings": {
+            "description": "What the engine's start left out, each once; absent when nothing.",
+            "items": {
+              "$ref": "#/components/schemas/StartWarning"
+            },
+            "type": "array"
+          },
           "storage.conflict": {
             "$ref": "#/components/schemas/ConflictPolicy",
             "description": "What a job does when a file already has its name."
@@ -5362,6 +5369,31 @@
             "const": "position",
             "description": "The place in the queues' order, as `position`: a queue starts its\nlowest first.",
             "type": "string"
+          }
+        ]
+      },
+      "StartWarning": {
+        "description": "What the engine's start left out of the settings, as typed data for a\nclient to word (ARCHITECTURE §12.4).",
+        "oneOf": [
+          {
+            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default.",
+            "properties": {
+              "keys": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "settings_pair_refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "keys"
+            ],
+            "type": "object"
           }
         ]
       },

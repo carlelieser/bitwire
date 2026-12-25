@@ -126,6 +126,17 @@ pub struct PolicyView {
     pub ignored_keys: Vec<IgnoredSetting>,
 }
 
+/// What the engine's start left out of the settings, as typed data for a
+/// client to word (ARCHITECTURE §12.4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StartWarning {
+    /// Keys checked together disagreed with their stored values in
+    /// effect, so none of those is: each of `keys` has its value from
+    /// another layer, or its default.
+    SettingsPairRefused { keys: Vec<String> },
+}
+
 /// Where each setting comes from, by its key.
 pub type SettingSources = BTreeMap<String, SettingSource>;
 

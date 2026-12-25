@@ -7,6 +7,7 @@ use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
 use super::layers::Resolved;
+use super::pairs::{Broken, PAIRS};
 use crate::error::ConfigRefusal;
 use crate::{AppError, Settings};
 
@@ -20,61 +21,20 @@ pub(super) struct Conflict {
     pub field: Option<ProxyField>,
 }
 
-impl Conflict {
-    fn involves(&self, name: &str) -> bool {
-        self.first == name || self.second == name
-    }
-
-    fn other(&self, name: &str) -> &'static str {
-        if self.first == name {
-            self.second
-        } else {
-            self.first
-        }
-    }
-}
-
-/// The first pair of keys in `settings` that disagree, but for the
-/// proxy's, which only a change is refused for.
+/// The first pair of keys in `settings` that disagree, of the rules
+/// checked at start.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
-    if settings.retry_base > settings.retry_cap {
-        return Some(Conflict {
-            first: "retry.base",
-            second: "retry.cap",
-            reason: "is longer than",
-            field: None,
-        });
-    }
-    if settings.stall_after >= settings.read_timeout {
-        return Some(Conflict {
-            first: "connections.stall_after",
-            second: "connections.read_timeout",
-            reason: "is not shorter than",
-            field: None,
-        });
-    }
-    None
+    PAIRS
+        .iter()
+        .filter(|pair| pair.is_checked_at_start)
+        .filter_map(|pair| (pair.broken)(settings))
+        .find_map(|broken| match broken {
+            Broken::Conflict(conflict) => Some(conflict),
+            Broken::Category(_) => None,
+        })
 }
 
 impl Resolved {
-    /// Refuses a change of the `changed` keys that leaves manual mode
-    /// without the proxy's host or port, when one of them takes part in
-    /// that; a change of any other key stands, and the proxy fails closed.
-    pub(super) fn check_proxy_change<'a>(
-        &self,
-        next: &Settings,
-        stored: &Map<String, Value>,
-        mut changed: impl Iterator<Item = &'a str>,
-    ) -> Result<(), AppError> {
-        let Some(conflict) = super::proxy::conflict(next) else {
-            return Ok(());
-        };
-        if changed.any(super::proxy::takes_part) {
-            return Err(self.conflict_error(&conflict, stored));
-        }
-        Ok(())
-    }
-
     /// Drops the values of lower layers that disagree with a key the policy
     /// fixes, topmost layer first, and lists them: the policy wins and the
     /// engine starts. Two keys the policy fixes that disagree, or two
@@ -94,16 +54,16 @@ impl Resolved {
         }
     }
 
-    /// Lists a stored value `stored` holds for `name` that disagrees with a
-    /// key the policy fixes, so it is left out.
-    pub(super) fn note_overridden(&mut self, name: &str, stored: &Map<String, Value>) {
-        let Ok(settings) = self.build(stored) else {
-            return;
-        };
-        let is_overridden = find(&settings)
-            .filter(|conflict| conflict.involves(name))
-            .is_some_and(|conflict| self.is_fixed(conflict.other(name)));
-        if is_overridden {
+    /// Lists each value `stored` holds for one of `keys`, which are
+    /// checked together and left out, while the policy fixes another.
+    pub(super) fn note_overridden(&mut self, keys: &[&str], stored: &Map<String, Value>) {
+        let is_fixed_beside = |name: &str| keys.iter().any(|other| *other != name && self.is_fixed(other));
+        let overridden: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|name| stored.contains_key(*name) && is_fixed_beside(name))
+            .collect();
+        for name in overridden {
             self.policy.ignore(name, SettingLayer::Stored);
         }
     }

@@ -85,14 +85,9 @@ pub(super) const BYPASS: Key = Key {
     },
 };
 
-/// Whether `name` is one of the keys manual mode's need of a host and
-/// port is about.
-pub(super) fn takes_part(name: &str) -> bool {
-    [MODE.name, HOST.name, PORT.name].contains(&name)
-}
-
-/// Manual mode needs the proxy's host and port. Checked on a change of a
-/// key that [`takes_part`] only: without them, the proxy fails closed.
+/// Manual mode needs the proxy's host and port. Checked on a change of
+/// the mode, the host or the port only: without them, the proxy fails
+/// closed.
 pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
     let keys = &settings.proxy;
     if keys.mode != ProxyMode::Manual {
