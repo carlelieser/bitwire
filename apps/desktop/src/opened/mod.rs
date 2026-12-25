@@ -35,6 +35,9 @@ pub fn text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> String {
     dropped(urls, read).text
 }
 
+/// Names of the lists read whose every link is on another host, as found.
+type Elsewhere = Vec<String>;
+
 /// What a drop on the Dock icon gives the dialog.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Dropped {
@@ -43,6 +46,11 @@ pub struct Dropped {
     /// The names of the lists read that hold no link, each left out of
     /// `text`: the person is told about each, never given an empty dialog.
     pub empty_lists: Vec<String>,
+    /// The names of the lists read whose every link is on another host,
+    /// each left out of `text` (P-149).
+    pub elsewhere_lists: Elsewhere,
+    /// How many lines of the lists read were on another host.
+    pub network_lines: usize,
     /// How many files dropped have a path that isn't valid text: none is in
     /// `text`, and nothing of their paths goes on (#617).
     pub not_unicode: usize,
@@ -50,21 +58,28 @@ pub struct Dropped {
 
 /// [`text`], with the names of the lists that held nothing to add.
 pub fn dropped(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Dropped {
+    let network_lines = Cell::new(0);
+    let drives = Remembered::new(&network::SystemDrives);
+    let local = |text: &str| local_lines(text, &drives, &network_lines);
     let mut entries = Vec::new();
-    let mut empty_lists = Vec::new();
-    let mut not_unicode = 0;
-    for entry in urls.iter().filter_map(|url| entry(url, &read, &str::to_owned)) {
+    let mut dropped = Dropped {
+        text: String::new(),
+        empty_lists: Vec::new(),
+        elsewhere_lists: Vec::new(),
+        network_lines: 0,
+        not_unicode: 0,
+    };
+    for entry in urls.iter().filter_map(|url| entry(url, &read, &local)) {
         match entry {
             Entry::Text(text) => entries.push(text),
-            Entry::EmptyList(name) => empty_lists.push(name),
-            Entry::NotUnicode => not_unicode += 1,
+            Entry::EmptyList(name) => dropped.empty_lists.push(name),
+            Entry::ElsewhereList(name) => dropped.elsewhere_lists.push(name),
+            Entry::NotUnicode => dropped.not_unicode += 1,
         }
     }
-    Dropped {
-        text: entries.join("\n"),
-        empty_lists,
-        not_unicode,
-    }
+    dropped.text = entries.join("\n");
+    dropped.network_lines = network_lines.get();
+    dropped
 }
 
 /// What a start's arguments give the dialog.
@@ -80,6 +95,9 @@ pub struct StartText {
     /// The names of the lists read that hold no link, none of them in
     /// `text`.
     pub empty_lists: Vec<String>,
+    /// The names of the lists read whose every link is on another host,
+    /// none of them in `text` (P-149).
+    pub elsewhere_lists: Elsewhere,
     /// How many `file:` links name a path that isn't valid text, as
     /// [`Dropped`]'s.
     pub not_unicode: usize,
@@ -112,6 +130,7 @@ pub fn start_text_on(
         match entry(url, &read, &local) {
             None => {}
             Some(Entry::EmptyList(name)) => gathered.empty_lists.push(name),
+            Some(Entry::ElsewhereList(name)) => gathered.elsewhere_lists.push(name),
             Some(Entry::Text(entry)) => gathered.push(entry),
             Some(Entry::NotUnicode) => gathered.not_unicode += 1,
         }
@@ -126,6 +145,7 @@ struct Gathered {
     size: usize,
     ignored: usize,
     empty_lists: Vec<String>,
+    elsewhere_lists: Elsewhere,
     not_unicode: usize,
 }
 
@@ -148,16 +168,17 @@ impl Gathered {
             ignored: self.ignored,
             network_lines,
             empty_lists: self.empty_lists,
+            elsewhere_lists: self.elsewhere_lists,
             not_unicode: self.not_unicode,
         }
     }
 }
 
-/// `text`'s lines, without those on another host, counted in `dropped`:
-/// the lines the rule judges are the rows the dialog gets.
+/// `text`'s lines, without comments and those on another host, counted in
+/// `dropped`: the lines the rule judges are the rows the dialog gets.
 fn local_lines(text: &str, drives: &dyn DrivesPort, dropped: &Cell<usize>) -> String {
-    let (network, local): (Vec<&str>, Vec<&str>) =
-        list_lines(text).partition(|line| is_network_location(line, drives));
+    let links = list_lines(text).filter(|line| !line.starts_with(COMMENT));
+    let (network, local): (Vec<&str>, Vec<&str>) = links.partition(|line| is_network_location(line, drives));
     dropped.set(dropped.get() + network.len());
     local.join("\n")
 }
@@ -205,6 +226,8 @@ enum Entry {
     Text(String),
     /// A list with no link in it, by its file's name.
     EmptyList(String),
+    /// A list whose every link is on another host, by its file's name.
+    ElsewhereList(String),
     /// A `file:` link whose path isn't valid text: counted, never shown.
     NotUnicode,
 }
@@ -224,7 +247,10 @@ fn entry(
             let list = is_list(&path).then(|| read(&path)).flatten();
             Some(match list {
                 Some(text) if !has_link(&text) => Entry::EmptyList(file_name(&path)),
-                Some(text) => Entry::Text(refine(&text)),
+                Some(text) => match refine(&text) {
+                    kept if kept.is_empty() => Entry::ElsewhereList(file_name(&path)),
+                    kept => Entry::Text(kept),
+                },
                 None => Entry::Text(shown.to_owned()),
             })
         }

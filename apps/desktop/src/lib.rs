@@ -116,6 +116,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         add::window::take_add_text,
         refusals::take_start_refusals,
         refusals::take_start_empty,
+        refusals::take_start_elsewhere,
         refusals::take_start_not_unicode,
         add::window::close_add,
         choose_folder,

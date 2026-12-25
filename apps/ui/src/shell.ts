@@ -92,6 +92,8 @@ export interface Shell {
   onStartRefused(listener: (names: string[]) => void): () => void;
   /** Lists of links with no link in them, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for, by each file's own name, taken as `onStartRefused`'s are. */
   onStartEmpty(listener: (names: string[]) => void): () => void;
+  /** Lists of links whose every link names a file not on this computer's own drives, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for (P-149), by each file's own name, taken as `onStartRefused`'s are. */
+  onStartElsewhere(listener: (names: string[]) => void): () => void;
   /** How many files of each start, second start or drop on the Dock icon had a path that isn't valid text, which Bitwire didn't open (P-151): one count per start or drop, never a path, taken as `onStartRefused`'s are. */
   onStartNotUnicode(listener: (counts: number[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
@@ -167,6 +169,7 @@ export const tauriShell: Shell = {
   closeAddWindow: () => invoke("close_add"),
   onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
   onStartEmpty: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-empty", heard), take: () => invoke<string[]>("take_start_empty") }, listener),
+  onStartElsewhere: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-elsewhere", heard), take: () => invoke<string[]>("take_start_elsewhere") }, listener),
   onStartNotUnicode: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-not-unicode", heard), take: () => invoke<number[]>("take_start_not_unicode") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
