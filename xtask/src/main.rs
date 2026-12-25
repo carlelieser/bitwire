@@ -6,7 +6,9 @@ use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
 use xtask::vendor::{self, Origin, Outcome};
-use xtask::{bridge_symbols, feed, msi, own_paths, release_features, release_git, test_time, version};
+use xtask::{
+    bridge_symbols, bundled_binaries, feed, msi, own_paths, release_features, release_git, test_time, version,
+};
 
 mod fuzzing;
 
@@ -14,6 +16,7 @@ const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
   cargo xtask check-release-features
+  cargo xtask check-bundled-binaries
   cargo xtask check-bridge-symbols [<profile folder>]
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
@@ -29,6 +32,7 @@ fn main() -> ExitCode {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
         Some((task, [])) if task == "check-release-features" => run_check_release_features(),
+        Some((task, [])) if task == "check-bundled-binaries" => run_check_bundled_binaries(),
         Some((task, rest)) if task == "check-bridge-symbols" => run_check_bridge_symbols(rest),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
@@ -104,15 +108,25 @@ fn run_check_test_time() -> Result<(), Failure> {
 
 /// Fails when a release build would turn on a QA-only feature (ADR-0014).
 fn run_check_release_features() -> Result<(), Failure> {
-    let findings = release_features::check(&repo_root(), release_features::QA_FEATURES)
-        .map_err(|error| format!("check-release-features: {error}"))?;
+    let findings = release_features::check(&repo_root(), release_features::QA_FEATURES);
+    report("check-release-features", findings)
+}
+
+/// Fails when the release bundle leaves out a binary ARCHITECTURE §15 lists.
+fn run_check_bundled_binaries() -> Result<(), Failure> {
+    report("check-bundled-binaries", bundled_binaries::check(&repo_root()))
+}
+
+/// Prints each finding of a check and fails when there is one.
+fn report<F: std::fmt::Display>(task: &str, found: Result<Vec<F>, String>) -> Result<(), Failure> {
+    let findings = found.map_err(|error| format!("{task}: {error}"))?;
     for finding in &findings {
-        eprintln!("check-release-features: {finding}");
+        eprintln!("{task}: {finding}");
     }
     if !findings.is_empty() {
-        return Err(format!("check-release-features: {} finding(s)", findings.len()).into());
+        return Err(format!("{task}: {} finding(s)", findings.len()).into());
     }
-    println!("check-release-features: ok");
+    println!("{task}: ok");
     Ok(())
 }
 

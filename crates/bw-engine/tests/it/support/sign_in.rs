@@ -54,6 +54,7 @@ impl Setup {
             verifiers: Vec::new(),
             credentials: Arc::new(MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = Settings::new(folder.path().to_owned());
         let engine = Engine::start(ports, settings, Layers::default())

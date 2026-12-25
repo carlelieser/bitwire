@@ -227,6 +227,13 @@ impl StatePort for FaultyState {
         self.inner.jobs_with_inputs(inputs).await
     }
 
+    async fn jobs_sharing_hashes(
+        &self,
+        hashes: &[bw_core::torrent::InfoHashes],
+    ) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs_sharing_hashes(hashes).await
+    }
+
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
         self.log_read().await;
         self.inner.job_log(job, after).await

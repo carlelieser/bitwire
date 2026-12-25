@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bw_adapter_digest::DigestVerifier;
 use bw_adapter_fs::FsStorage;
-use bw_adapter_http::HttpProtocol;
+use bw_adapter_http::{HttpProtocol, TrackerClient};
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Ports, Settings};
 use bw_core::own_path::OwnPath;
@@ -30,6 +30,8 @@ pub async fn app(
     let layers::Read { layers, file } = read;
     let clock: Arc<dyn ClockPort> = Arc::new(TokioClock);
     let http = HttpProtocol::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
+    let trackers =
+        TrackerClient::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
     let events = BroadcastEvents::new();
     let subscribe: Subscribe = {
         let events = events.clone();
@@ -53,6 +55,7 @@ pub async fn app(
         credentials: Arc::new(Keychain::native(KEYCHAIN_SERVICE)),
         random: Arc::new(bw_app::SystemRandom),
         plugins,
+        trackers: Arc::new(trackers),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await

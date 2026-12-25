@@ -13,6 +13,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
+use crate::removals::Files;
 use crate::undo::{Removed, Restored};
 use crate::{AppError, Engine, category, jobs};
 
@@ -76,9 +77,9 @@ impl Engine {
         }
         let mut back = HashSet::new();
         let mut files_not_restored = Vec::new();
-        for (job, target, trashed) in &files {
+        for (job, job_files) in &files {
             // Past a stop's bound the rest stay held, their files unknown or untouched.
-            let Some(is_back) = self.untrash_until_stop(target, trashed.as_ref()).await else {
+            let Some(is_back) = self.untrash_all_until_stop(job_files).await else {
                 break;
             };
             if is_back {
@@ -94,7 +95,10 @@ impl Engine {
         // A file back in its folder stays there whatever the commit does.
         removals.peek(id, count, |records| {
             let returned = records.iter_mut().filter(|one| back.contains(&one.job.id));
-            returned.for_each(|one| one.trashed = None);
+            returned.for_each(|one| {
+                one.trashed = None;
+                one.files.clear();
+            });
         });
         let jobs = self.put_back(id, count).await?;
         Ok(Some(Restored {
@@ -145,6 +149,16 @@ impl Engine {
                 job
             })
             .collect()
+    }
+
+    /// Whether every one of a job's files is back, within a stop's bound:
+    /// `None` past it.
+    async fn untrash_all_until_stop(&self, files: &Files) -> Option<bool> {
+        let mut is_back = true;
+        for (target, trashed) in files {
+            is_back &= self.untrash_until_stop(target, trashed.as_ref()).await?;
+        }
+        Some(is_back)
     }
 
     /// [`Engine::untrash`] within a stop's bound: `None` past it, when the

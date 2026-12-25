@@ -59,7 +59,7 @@ describe("startWithDefaultSettings", () => {
 
     expect(why).toBeUndefined();
     expect(queue.items[0]?.message).toBe(defaultSettingsMessage("config.toml.broken-2026-12-21"));
-    expect(queue.items[0]?.message).toBe("Started with default settings. Your previous settings were saved as config.toml.broken-2026-12-21.");
+    expect(queue.items[0]?.message).toBe("Started with default settings. Your previous settings were saved as \u2068config.toml.broken-2026-12-21\u2069.");
     expect(queue.items[0]?.action?.label).toBe("Reveal");
     queue.items[0]?.action?.onClick();
     expect(revealed).toEqual(["config.toml.broken-2026-12-21"]);

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
+use crate::activation::{self, Activation, Trigger};
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
@@ -34,20 +35,31 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 /// Opens the main window, or brings it forward.
-pub fn show<R: Runtime>(app: &AppHandle<R>) {
+pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     with_main(app, |window| {
         set_dock(app, true)?;
         window.unminimize()?;
         window.show()?;
-        window.set_focus()
+        activation::bring_forward(window, activation)
     });
+}
+
+/// A second start of the app brings the main window forward, with the
+/// activation token it passed on; its other arguments are unused.
+pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
+    let start = activation::second_start(argv);
+    show(app, &start.activation);
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let is_open = main(app).is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
     });
-    if is_open { hide(app) } else { show(app) }
+    if is_open {
+        hide(app);
+    } else {
+        show(app, &Activation::by(Trigger::Tray));
+    }
 }
 
 fn hide<R: Runtime>(app: &AppHandle<R>) {
@@ -57,9 +69,13 @@ fn hide<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// Keeps the window when the user closes it: hidden, or minimized where no
-/// tray icon could bring it back.
-pub fn on_event(window: &Window, event: &WindowEvent) {
+/// A window that gains focus stops asking for attention. Keeps the main
+/// window when the user closes it: hidden, or minimized where no tray icon
+/// could bring it back.
+pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::Focused(true) = event {
+        stop_asking_for_attention(window);
+    }
     if window.label() != MAIN {
         return;
     }
@@ -77,6 +93,18 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
         }
         WindowEvent::Focused(true) | WindowEvent::ThemeChanged(_) => app.state::<Tray>().refresh(),
         _ => {}
+    }
+}
+
+fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
+    let Some(window) = window.app_handle().get_webview_window(window.label()) else {
+        return;
+    };
+    if activation::on_focused(&window).is_err() {
+        eprintln!(
+            "bitwire: the {} window can't stop asking for attention",
+            window.label()
+        );
     }
 }
 

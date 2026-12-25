@@ -4,6 +4,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import type { Shell } from "../shell";
 
 export type UpdateStatus =
@@ -19,24 +20,23 @@ export function resultText(status: UpdateStatus): string | undefined {
     case "failed":
       return undefined;
     case "unavailable":
-      return "This build doesn't get updates.";
+      return message("update-unavailable");
     case "checking":
-      return "Checking for updates…";
+      return message("update-checking");
     case "upToDate":
-      return "Bitwire is up to date.";
+      return message("update-up-to-date");
     case "downloading":
       return downloadText(status);
     case "ready":
-      return `Bitwire ${status.version} is ready. It installs the next time Bitwire starts.`;
+      return message("update-ready", { version: status.version });
   }
 }
 
-/** "Downloading Bitwire {version}…", with the percentage once the size is known. */
+/** "Downloading Bitwire {version}…", with the whole percentage received once the size is known. */
 function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): string {
-  const text = `Downloading Bitwire ${status.version}…`;
-  const { total } = status;
-  if (total === null || total <= 0) return text;
-  return `${text} ${Math.min(100, Math.floor((status.received * 100) / total))}%`;
+  const { total, version } = status;
+  if (total === null || total <= 0) return message("update-downloading", { version });
+  return message("update-downloading-share", { version, done: Math.min(100, Math.floor((status.received * 100) / total)) / 100 });
 }
 
 /** Whether **Check now** would start anything. */

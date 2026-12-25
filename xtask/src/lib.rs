@@ -3,6 +3,7 @@
 
 pub mod bench;
 pub mod bridge_symbols;
+pub mod bundled_binaries;
 pub mod feed;
 mod layers;
 mod library_time;

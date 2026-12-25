@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { ToastQueue } from "../components/toasts";
 import { EngineError } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { SettingsTrigger } from "../shell";
 import { paletteActions } from "./actions";
 
-function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: string) => Promise<void>; checkForUpdate?: () => Promise<void> } = {}) {
+function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: string, trigger?: SettingsTrigger) => Promise<void>; checkForUpdate?: () => Promise<void> } = {}) {
   const queue = new ToastQueue();
   const patches: unknown[] = [];
   const shown: string[] = [];
@@ -101,14 +102,14 @@ describe("paletteActions", () => {
   });
 
   it("opens the settings at a section, and changes client settings", async () => {
-    const opened: (string | undefined)[] = [];
-    const { actions, patches } = setup({}, { openSettings: (section) => (opened.push(section), Promise.resolve()) });
+    const opened: [string | undefined, SettingsTrigger | undefined][] = [];
+    const { actions, patches } = setup({}, { openSettings: (section, trigger) => (opened.push([section, trigger]), Promise.resolve()) });
 
     await actions.openSettings("appearance");
     await actions.openSettings();
     actions.patchSettings({ theme: "dark" });
 
-    expect(opened).toEqual(["appearance", undefined]);
+    expect(opened).toEqual([["appearance", "menu"], [undefined, "menu"]]);
     expect(patches).toEqual([{ theme: "dark" }]);
   });
 

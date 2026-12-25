@@ -16,6 +16,8 @@ use bw_core::setting_rules::SettingRefusal;
 use bw_core::text_bounds::TooLong;
 use bw_core::time::Timestamp;
 
+use crate::torrent::TorrentRefusal;
+
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
 /// the error's code and data (ARCHITECTURE §9.3).
@@ -69,6 +71,8 @@ pub enum AppError {
     NameTaken(String),
     /// This job already has the input.
     Duplicate(JobId),
+    /// A torrent that cannot be added, with why.
+    Torrent(TorrentRefusal),
     /// The key of the add's row at `row`, which an earlier row gave or a
     /// job holds for another row.
     AddKey {
@@ -154,6 +158,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
+            Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
@@ -225,6 +230,7 @@ impl AppError {
             | Self::Retention(_)
             | Self::Setting(_)
             | Self::NameTaken(_)
+            | Self::Torrent(_)
             | Self::Adapter(_) => ErrorKind::InvalidInput,
             Self::Unsupported { .. } => ErrorKind::UnsupportedLocator,
             Self::Storage(_) | Self::Credentials(_) => ErrorKind::Storage,

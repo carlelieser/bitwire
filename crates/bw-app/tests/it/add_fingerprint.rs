@@ -4,9 +4,9 @@
 //! gives every field the form holds, so a change to any changes the hash.
 
 use crate::support::{Fixture, GatedProtocol, URL, folder};
-use bw_app::{AddJob, NewJob};
+use bw_app::{AddJob, Batch, Facts, NewJob};
 use bw_core::add_key::{AddKey, Fingerprint, folder_form};
-use bw_core::api::add::OnDuplicate;
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
@@ -128,4 +128,41 @@ async fn plugin_values_count_by_their_fields_and_never_their_values() {
         high, none,
         "a row that sends plugin values is not one that sends none"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rows_facts_and_starting_paused_enter_its_canonical_form() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let key = AddKey::parse("20000000000000000000000000000001").expect("a key");
+    let job = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: Some(folder()),
+        queue: None,
+    };
+    let facts = Facts {
+        mime: Some("application/zip".to_owned()),
+        size: Some(12),
+        suggested_name: Some("a.zip".to_owned()),
+    };
+    let row = NewJob {
+        facts,
+        key: Some(key.clone()),
+        ..job.into()
+    };
+    let batch = Batch {
+        on_duplicate: OnDuplicate::Error,
+        start: AddStart::Paused,
+    };
+
+    fixture.engine.add_batch(vec![row], batch).await.expect("add");
+
+    let directory = folder_form(&folder());
+    let facts = r#"{"mime":"application/zip","size":12,"suggestedName":"a.zip"}"#;
+    let request = r#"{"answers":[],"headers":[]}"#;
+    let form = format!(
+        r#"{{"checksums":[],"directory":"{directory}","facts":{facts},"input":"{URL}","paused":true,"request":{request}}}"#
+    );
+    let held = fixture.state.held_keys(&[key]).await.expect("read");
+    let stored: Vec<Fingerprint> = held.iter().map(|held| held.fingerprint).collect();
+    assert_eq!(stored, [Fingerprint::of(form.as_bytes())]);
 }

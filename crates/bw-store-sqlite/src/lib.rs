@@ -30,6 +30,7 @@ mod search_index;
 #[cfg(test)]
 mod search_index_tests;
 mod swarm_options;
+mod torrent_hashes;
 mod torrents;
 
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
-use bw_core::torrent::{TorrentProgress, TorrentRecord};
+use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 use rusqlite::Connection;
 
 pub use marks::{ENGINE_MARKS, ENGINE_MARKS_AT_V26};
@@ -243,6 +244,12 @@ impl StatePort for SqliteStore {
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
         let inputs = inputs.to_vec();
         self.run(move |connection| jobs::with_inputs(connection, &inputs))
+            .await
+    }
+
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
+        let hashes = hashes.to_vec();
+        self.run(move |connection| torrent_hashes::sharing(connection, &hashes))
             .await
     }
 
