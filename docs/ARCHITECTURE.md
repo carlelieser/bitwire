@@ -2004,12 +2004,18 @@ never hides behind them. Then the folder itself:
   `LA`, is the user too.
 - The user's, and others could only read it: it is made owner-only, keeping
   its owner and taking nothing from the user: on Unix the group's and others'
-  bits are dropped, and an extended access list (macOS) or a named and default
-  one (Linux) is removed; on Windows the owner-only access list above is set on
-  it (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
-  inherited list removed the same way. The engine's log gets one line, with no
-  path. If the folder cannot be read, or the repair fails, the engine does not
-  start; a list that cannot be removed gets the drive refusal (82).
+  bits are dropped, and its extended access list is removed: on macOS the
+  whole extended list, on Linux both its access list
+  (`system.posix_acl_access`) and its default list
+  (`system.posix_acl_default`), so nothing made in it inherits an entry
+  (#586); on Windows the owner-only access list above is set on it
+  (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  inherited list removed the same way. A level made above keeps any inherited
+  entries, but its mask is `r-x`, so they grant no write. The engine's log
+  gets one line, with no path. If the folder cannot be read, or the repair
+  fails, the engine does not start; a list that cannot be removed, the
+  default one as the access one, gets the drive refusal (82), and a volume
+  that keeps no lists (`ENOTSUP`) has none to remove.
 - Owner-only already, or tighter: left as it is, and nothing is logged.
 
 What is made or repaired is then read back, the mode on Unix and the owner and
