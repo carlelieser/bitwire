@@ -2563,7 +2563,7 @@ Linux shows neither; no standard interface covers them.
 | --- | --- | --- | --- |
 | Download folder | Path, **Choose…** | OS Downloads folder | `storage.default_dir` |
 | Sort into category folders | Switch | Off | `storage.sort_by_category` |
-| Launch at login | Switch | Off | client |
+| Launch at login | Switch | Off | `system.launchAtLogin`, the system's own item |
 | Skip the add dialog | Switch | Off | client |
 | Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
@@ -2583,6 +2583,12 @@ switch is on. A newer release downloads by itself; then the status bar says
 | Built without an update key | "This build doesn't get updates." |
 
 The offer shows the version's release notes as plain text, their first 12 lines, then **Full release notes**, which opens the release's page; a version without notes shows the link alone. This is not built yet: until it is, the offer shows no release notes.
+
+Launch at login: the switch shows the system's own login item, read from the system each time Settings opens, never a stored setting ([ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)). The shell reads, sets and opens it; the row and these texts are not built yet and land with the welcome flow's startup step (W5):
+
+- macOS, under the switch: "macOS lists this in System Settings → General → Login Items, under Allow in the Background."
+- macOS, when macOS still needs the person's approval after they turn the switch on: the switch stays off, and under it, in the info style: "macOS needs you to allow Bitwire in Login Items before it can start at login." with the button **Open Login Items**, which opens that pane. The line goes once the switch next reads on.
+- Windows, when Windows refuses to clear Task Manager's "disabled" mark as the switch turns on: the switch stays off, and under it, in the info style: "Windows is keeping Bitwire from starting at login. Turn it on in Task Manager → Startup apps." No button.
 
 **Appearance** (client)
 
