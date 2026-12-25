@@ -7,12 +7,36 @@ pub(super) use macos::read;
 #[cfg(target_os = "linux")]
 pub(super) use linux::read;
 
+#[cfg(target_os = "macos")]
+pub(super) use macos::filesystem;
+
+#[cfg(target_os = "linux")]
+pub(super) use linux::filesystem;
+
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(super) fn read(_pid: u32) -> std::io::Result<super::Usage> {
-    Err(std::io::Error::new(
+    Err(unsupported())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(super) fn filesystem(_path: &std::path::Path) -> std::io::Result<String> {
+    Err(unsupported())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn unsupported() -> std::io::Error {
+    std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "the sampler reads macOS and Linux processes only",
-    ))
+    )
+}
+
+/// `path` as the C string a system call takes.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn c_path(path: &std::path::Path) -> std::io::Result<std::ffi::CString> {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))
 }
 
 #[cfg(target_os = "macos")]
@@ -58,11 +82,25 @@ mod macos {
         // `PROC_PIDTASKINFO` writes, and outlives the call.
         let filled =
             unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTASKINFO, 0, info.as_mut_ptr().cast(), size) };
-        if filled != size {
-            return Err(io::Error::last_os_error());
-        }
+        super::super::check_filled(filled, size)?;
         // SAFETY: the kernel wrote all `size` bytes of the struct.
         Ok(unsafe { info.assume_init() })
+    }
+
+    pub(in super::super) fn filesystem(path: &std::path::Path) -> io::Result<String> {
+        let path = super::c_path(path)?;
+        let mut info = MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: `path` is a NUL-terminated string and `info` has room for
+        // the `statfs` the call fills in; both outlive the call.
+        let status = unsafe { libc::statfs(path.as_ptr(), info.as_mut_ptr()) };
+        if status != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the call succeeded, so the kernel wrote the whole struct.
+        let info = unsafe { info.assume_init() };
+        // SAFETY: `f_fstypename` is a NUL-terminated array the kernel filled.
+        let name = unsafe { std::ffi::CStr::from_ptr(info.f_fstypename.as_ptr()) };
+        Ok(name.to_string_lossy().into_owned())
     }
 
     /// Nanoseconds a Mach tick lasts, as a fraction; not 1 on Apple silicon.
@@ -101,5 +139,20 @@ mod linux {
         // SAFETY: `sysconf` reads a system value and touches no memory of ours.
         let value = unsafe { libc::sysconf(name) };
         u32::try_from(value).map_err(|_| io::Error::last_os_error())
+    }
+
+    pub(in super::super) fn filesystem(path: &std::path::Path) -> io::Result<String> {
+        let path = super::c_path(path)?;
+        let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: `path` is a NUL-terminated string and `info` has room for
+        // the `statfs` the call fills in; both outlive the call.
+        let status = unsafe { libc::statfs(path.as_ptr(), info.as_mut_ptr()) };
+        if status != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the call succeeded, so the kernel wrote the whole struct.
+        let info = unsafe { info.assume_init() };
+        let magic = u64::try_from(info.f_type).map_err(io::Error::other)?;
+        Ok(super::super::filesystem_name(magic))
     }
 }
