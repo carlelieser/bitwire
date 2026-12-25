@@ -10,6 +10,10 @@ use url::{Host, Url};
 
 use crate::torrent::{Magnet, MagnetErrorKind};
 
+mod network;
+
+pub use network::check_local;
+
 /// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Locator {
@@ -46,8 +50,9 @@ pub enum LocatorErrorKind {
     /// not one, or two hashes of one version that differ.
     InvalidMagnet(MagnetErrorKind),
     NotAnAbsolutePath,
-    /// A `file:` URL naming another machine; only local files are locators.
-    RemoteFile,
+    /// A file on another machine: a `file:` URL with a host, a UNC path,
+    /// or a path on a network drive. Only local files are locators.
+    NetworkPath,
 }
 
 /// An input that is not a usable locator.
@@ -66,7 +71,7 @@ impl fmt::Display for LocatorError {
             LocatorErrorKind::MagnetWithoutInfoHash => "magnet link without an info hash",
             LocatorErrorKind::InvalidMagnet(kind) => kind.reason(),
             LocatorErrorKind::NotAnAbsolutePath => "not an absolute path",
-            LocatorErrorKind::RemoteFile => "file URL on another machine",
+            LocatorErrorKind::NetworkPath => "a file on another machine",
         };
         write!(formatter, "invalid locator {:?}: {reason}", self.input)
     }
@@ -95,6 +100,9 @@ pub enum LocatorRule {
     /// Its host is `0.0.0.0` or `::`, which names no host: direct it
     /// reaches this machine, and through a proxy the proxy's (A-141).
     UnspecifiedAddress,
+    /// It names a file on another machine, which opening would send the
+    /// person's sign-in to (#464).
+    NetworkPath,
 }
 
 /// Whether `url`'s host is an unspecified address: `0.0.0.0`, `::`, or
@@ -150,7 +158,7 @@ impl Locator {
             // `to_file_path` panics on some hosts on Windows, so hosts are
             // refused before it runs.
             "file" if !matches!(url.host_str(), None | Some("" | "localhost")) => {
-                Err(error(LocatorErrorKind::RemoteFile))
+                Err(error(LocatorErrorKind::NetworkPath))
             }
             "file" => url
                 .to_file_path()

@@ -58,7 +58,9 @@ impl ManualClock {
 
     /// Runs `work` to its end in this task. Whenever it is waiting while a
     /// sleep on this clock is pending, `before` sees the time the earliest
-    /// one ends, and then the clock moves there. Nothing else moves it.
+    /// one ends, and then the clock moves there. Nothing else moves it. After
+    /// each move this task yields, so on a runtime of one thread what the
+    /// move woke runs before the clock can move again.
     pub async fn run<F: Future>(&self, work: F, mut before: impl FnMut(Duration)) -> F::Output {
         tokio::pin!(work);
         loop {
@@ -68,6 +70,7 @@ impl ManualClock {
                 wake = self.next_wake() => {
                     before(wake);
                     self.state.send_modify(|state| state.elapsed = wake);
+                    tokio::task::yield_now().await;
                 }
             }
         }

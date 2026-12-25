@@ -45,6 +45,8 @@ pub struct Tray {
     known: Mutex<Known>,
     limits: watch::Sender<Limits>,
     changed: Notify,
+    /// A change the person must see at once, such as the limit (P-123).
+    urgent: Notify,
 }
 
 impl Default for Tray {
@@ -53,6 +55,7 @@ impl Default for Tray {
             known: Mutex::default(),
             limits: watch::channel(Limits::default()).0,
             changed: Notify::new(),
+            urgent: Notify::new(),
         }
     }
 }
@@ -101,19 +104,40 @@ impl Tray {
 
     fn set_limits(&self, limits: Limits) {
         self.limits.send_replace(limits);
-        self.refresh();
+        self.refresh_now();
     }
 
     /// Takes in what an engine notification says of the limits.
     pub fn follow_limits(&self, event: &Request) {
         if self.limits.send_if_modified(|limits| limits.apply(event)) {
-            self.refresh();
+            self.refresh_now();
         }
     }
 
     /// Looks again, such as after the main window came forward.
     pub fn refresh(&self) {
         self.changed.notify_one();
+    }
+
+    /// Looks again without waiting for [`REFRESH`]: for the limit, which
+    /// shows within 100 ms of the engine's word (P-123), and to set the
+    /// checks right after a click, which a native item checks by itself.
+    pub fn refresh_now(&self) {
+        self.urgent.notify_one();
+    }
+
+    /// Returns when the tray should be drawn again: at once for an urgent
+    /// change, else after [`REFRESH`] and a change, or [`AGING`].
+    pub async fn next_look(&self) {
+        let paced = async {
+            tokio::time::sleep(REFRESH).await;
+            // Running out of time is the signal to write the times anew.
+            let _ = tokio::time::timeout(AGING, self.changed.notified()).await;
+        };
+        tokio::select! {
+            () = self.urgent.notified() => {}
+            () = paced => {}
+        }
     }
 
     /// Whether a job has `input`, as far as the tray knows the jobs.
@@ -170,9 +194,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
             if shown.update(&app, &face, shows_speed).is_err() {
                 logged::said("can't update the tray icon");
             }
-            tokio::time::sleep(REFRESH).await;
-            // Running out of time is the signal to write the times anew.
-            let _ = tokio::time::timeout(AGING, app.state::<Tray>().changed.notified()).await;
+            app.state::<Tray>().next_look().await;
         }
     });
     Ok(())

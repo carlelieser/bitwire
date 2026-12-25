@@ -4,16 +4,20 @@
 
 pub mod activation;
 pub mod add;
+mod appearance;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
 pub mod crash_reports;
 mod data_folder;
+mod first_showing;
 pub mod job_file;
+pub mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
 pub mod logged;
+pub mod login_item;
 pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -23,14 +27,22 @@ pub mod settings_file;
 pub mod settings_window;
 pub mod shell_settings;
 pub mod tray;
-#[cfg(target_os = "linux")]
-mod tray_host;
+pub mod tray_host;
+pub mod tray_watch;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, on_second_start, on_window_event, run_setup_again};
+pub use appearance::{FirstAppearance, SHOWING_PATIENCE};
+pub use first_showing::{
+    before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
+    waits_for_first_appearance,
+};
+pub use tray_host::{SystemTrayHost, TrayHost};
+pub use tray_watch::TrayWatch;
+pub use window::{Dock, on_second_start, on_window_event, run_setup_again, toggle};
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -73,6 +85,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
             std::sync::Arc::new(link::TokioClock),
@@ -108,6 +121,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::has_tray,
         window::view_shown,
         window::show_welcome,
+        login_item::system_view,
+        login_item::set_launch_at_login,
+        login_item::open_login_items,
         tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
@@ -136,23 +152,11 @@ pub fn run() {
     if is_handed_over(&context.config().identifier, &given) {
         return;
     }
+    #[cfg(not(target_os = "linux"))]
+    let given = activation::Given::None;
     // A panic on this path, the event loop's, ends the app.
     let _main = bw_crash::fatal_here();
-    let keeping = crash_reports::install();
-    let builder = with_commands(with_state(tauri::Builder::default().manage(keeping)))
-        // First, so a second start ends before it does anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            window::on_second_start(app, argv);
-        }))
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(start_services)
-        .on_window_event(window::on_window_event)
-        .on_page_load(|webview, payload| {
-            tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
-        })
-        .on_menu_event(on_menu_event);
+    let builder = builder_for(given);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -163,12 +167,53 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Starts what runs beside the windows, once the app is set up.
+/// The app this start builds: its state, commands, plugins and handlers,
+/// with the crash reports kept from here on.
+fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
+    let keeping = crash_reports::install();
+    with_commands(with_state(tauri::Builder::default().manage(keeping)))
+        .manage(this_start(given))
+        // First, so a second start ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            window::on_second_start(app, argv);
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(start_services)
+        .on_window_event(window::on_window_event)
+        .on_page_load(on_page_load)
+        .on_menu_event(on_menu_event)
+}
+
+/// Starts what runs beside the windows, once the app is set up, after
+/// setting this start's first showing of the main window going.
 fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
+    login_item::refresh_at_start(app.handle());
     update::start(app.handle());
     notify::start(app.handle());
     clipboard::start(app.handle());
     Ok(tray::start(app.handle())?)
+}
+
+/// The main window first shows once its page has loaded; this runs on the
+/// main thread.
+fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
+    let app = webview.app_handle();
+    tray::plugins::on_page_load(app, webview.label(), payload.event());
+    if first_showing::is_first_showing_signal(webview.label(), payload.event()) {
+        first_showing::on_first_load(app);
+    }
+}
+
+/// This start's request for the main window: its arguments, read after
+/// any hand-over, and the activation token it was given.
+fn this_start(given: activation::Given) -> FirstAppearance {
+    let argv: Vec<String> = std::env::args_os()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
 }
 
 /// The builder with the QA WebDriver server its arguments ask for; the

@@ -1,8 +1,10 @@
 [package]
-name = "shell"
+name = "bitwire-desktop"
 version = "0.0.0"
 edition = "2024"
 publish = false
 
 [dependencies]
 bw-app = { path = "../../crates/bw-app" }
+bw-adapter-http = { path = "../../crates/bw-adapter-http" }
+bw-integrate = { path = "../../crates/bw-integrate" }
