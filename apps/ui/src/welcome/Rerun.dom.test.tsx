@@ -2,10 +2,9 @@
 // it starts from the current values, changes only what the person changes, and
 // ends on the view and selection the person had.
 
-import { fireEvent, screen, within } from "@solidjs/testing-library";
+import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { RECONNECT_DELAYS_MS } from "../engine/reconnect";
 import type { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { RERUN_FOLDER } from "../preview/welcomeSettings";
@@ -197,20 +196,27 @@ describe("the flow, run again, when the engine refuses or stops", () => {
     expect(screen.queryByRole("button", { name: "Open Bitwire anyway" })).toBeNull();
   });
 
-  it("returns to the person's view with Keep current settings, writing nothing", async () => {
+  it("returns to the person's view, selection and search with Keep current settings, writing nothing", async () => {
     const { shellCalls, runSetup, engine } = await mountMainWindow(RERUN, (fake) => (PAUSED(), refusing(fake)));
+    await person().type(screen.getByRole("searchbox", { name: "Search downloads" }), "paused-d");
+    await settleReads();
+    await redrawn();
+    await person().click(within(screen.getByRole("grid", { name: "Downloads" })).getAllByRole("row")[1] as HTMLElement);
+    const before = selectedRows().map((row) => row.textContent);
+    const patch = vi.spyOn(engine, "settingsPatch");
     runSetup();
     await settleReads();
     await press("Get started");
     await chooseFolder();
     await press("Done");
-    const settingsGet = await engine.settingsGet();
+    patch.mockClear();
 
     await pressAndBack("Keep current settings");
 
-    expect(screen.getByRole("grid", { name: "Downloads" })).toBeTruthy();
+    expect(patch).not.toHaveBeenCalled();
+    expect((screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement).value).toBe("paused-d");
     expect(lastView(shellCalls)).toBe("viewShown state:paused");
-    expect((await engine.settingsGet())["storage.default_dir"]).toBe(settingsGet["storage.default_dir"]);
+    expect(selectedRows().map((row) => row.textContent)).toEqual(before);
   });
 
   it("ends the flow with Try again once the engine takes the write", async () => {
@@ -228,20 +234,5 @@ describe("the flow, run again, when the engine refuses or stops", () => {
 
     expect(screen.getByRole("grid", { name: "Downloads" })).toBeTruthy();
     expect((await engine.settingsGet())["storage.default_dir"]).toBe(CHOSEN);
-  });
-
-  it("goes to Start failed in place, and Restart engine returns to the flow", async () => {
-    const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
-    const { runSetup } = await mountMainWindow({ ...RERUN, connection });
-    runSetup();
-    await settleReads();
-
-    await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
-    expect(screen.getByRole("heading", { level: 1, name: "Bitwire couldn't start the engine." })).toBeTruthy();
-    expect(flow()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
-    await settleReads();
-
-    expect(screen.getByRole("heading", { level: 1, name: "Welcome to Bitwire" })).toBeTruthy();
   });
 });

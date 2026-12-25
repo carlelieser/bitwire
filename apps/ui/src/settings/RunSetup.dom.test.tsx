@@ -62,6 +62,19 @@ describe("Settings → General's Run setup again", () => {
     expect(screen.getByText(/^Bitwire couldn't open setup: \u2068no window\u2069\.$/)).toBeTruthy();
   });
 
+  it("keeps an earlier refusal from hiding the line that Start failed brings", async () => {
+    const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
+    await open((shell) => ({ ...shell, runSetupAgain: () => Promise.reject(new Error("no window.")) }), { ...SCENARIOS.all, connection });
+    await person().click(screen.getByRole("button", { name: "Run setup again" }));
+    await settleReads();
+    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
+
+    expect(screen.getByText("Restart the engine first, then run setup again.")).toBeTruthy();
+    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeNull();
+  });
+
   it("says to restart the engine first while Start failed shows, and goes when the engine answers", async () => {
     const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
     const calls = await open((shell) => shell, { ...SCENARIOS.all, connection });

@@ -1,6 +1,6 @@
 // The settings that are buttons: restart, clear, reveal, and reset.
 
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import { message } from "../i18n";
@@ -82,13 +82,17 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
   );
 }
 
-/** While Start failed shows, the main window cannot open the flow, so the button waits for the engine and says so. */
+/** While Start failed shows, here or in the main window, which tells this one, the flow cannot open, so the button says to restart the engine first. */
 export function RunSetup(props: { shell: Shell; connection: EngineConnection; label: string }) {
   const [problem, setProblem] = createSignal<string>();
+  const [isRefused, setIsRefused] = createSignal(false);
+  onCleanup(props.shell.onSetupRefused?.(() => setIsRefused(true)) ?? (() => undefined));
   const isFailed = () => props.connection.connection().kind === "failed";
+  const isWaiting = () => isFailed() || isRefused();
+  const ask = () => (setIsRefused(false), void runSetupAgain(props.shell).then(setProblem));
   return (
-    <Row label={props.label} messageId="run-setup-message" problem={problem()} note={isFailed() ? message("settings-run-setup-restart-first") : undefined}>
-      <Button disabled={isFailed()} onClick={() => void runSetupAgain(props.shell).then(setProblem)}>
+    <Row label={props.label} messageId="run-setup-message" problem={isWaiting() ? undefined : problem()} note={isWaiting() ? message("settings-run-setup-restart-first") : undefined}>
+      <Button disabled={isFailed()} onClick={ask}>
         {props.label}
       </Button>
     </Row>

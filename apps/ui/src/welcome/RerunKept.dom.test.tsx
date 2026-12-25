@@ -27,7 +27,6 @@ const press = async (name: string) => {
   await redrawn();
 };
 const welcome = () => screen.queryByRole("heading", { name: "Welcome to Bitwire" });
-const lastView = (calls: string[]) => calls.filter((call) => call.startsWith("viewShown ")).at(-1);
 /** The three automatic reconnects fail, and the person's Restart engine, the fourth try, answers. */
 const FAILING = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
 const startFailed = async () => {
@@ -88,27 +87,6 @@ describe("the search and the selection across a reconnect and Start failed", () 
     await settleReads();
     await redrawn();
 
-    expect(selectedRows().map((row) => row.textContent)).toEqual(before);
-  });
-});
-
-describe("the flow, run again, after Start failed and Restart engine", () => {
-  it("comes back as a re-run, and ending it returns to the earlier view and selection with nothing written", async () => {
-    const { runSetup, shellCalls, engine } = await mountMainWindow({ ...RERUN, connection: FAILING }, STORED_VIEW);
-    await person().click(rows()[1] as HTMLElement);
-    const before = selectedRows().map((row) => row.textContent);
-    const patch = vi.spyOn(engine, "settingsPatch");
-    runSetup();
-    await settleReads();
-    await startFailed();
-    fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
-    await settleReads();
-    expect(welcome()).not.toBeNull();
-
-    await press("Skip setup");
-
-    expect(patch).not.toHaveBeenCalled();
-    expect(lastView(shellCalls)).toBe("viewShown state:paused");
     expect(selectedRows().map((row) => row.textContent)).toEqual(before);
   });
 });

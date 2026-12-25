@@ -23,7 +23,10 @@ export async function redrawn(): Promise<void> {
   await vi.advanceTimersByTimeAsync(REFRESH_MS);
 }
 
-const CHANNEL = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
+/** What the windows of one app say to each other. */
+export type Channel = Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
+
+const CHANNEL: Channel = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
 
 /** jsdom has no layout, so nothing resizes; the list reads its box once, as 0 by 0. */
 class StillObserver {
@@ -45,19 +48,20 @@ interface Mounting {
   prepare: (engine: FakeEngine) => void;
   /** Leaves the connection pending for good. */
   isConnecting: boolean;
+  channel: Channel;
 }
 
 /** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `settingsOpened` is each section and trigger it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
-export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
-  return mount({ scenario, prepare, isConnecting: false });
+export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined, channel: Channel = CHANNEL) {
+  return mount({ scenario, prepare, isConnecting: false, channel });
 }
 
 /** The window over an engine that never answers `api.hello`. */
 export function mountMainWindowConnecting(scenario: Scenario = SCENARIOS.all) {
-  return mount({ scenario, prepare: () => undefined, isConnecting: true });
+  return mount({ scenario, prepare: () => undefined, isConnecting: true, channel: CHANNEL });
 }
 
-async function mount({ scenario, prepare, isConnecting }: Mounting) {
+async function mount({ scenario, prepare, isConnecting, channel }: Mounting) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
@@ -69,7 +73,7 @@ async function mount({ scenario, prepare, isConnecting }: Mounting) {
   const shellCalls: string[] = [];
   const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
-  const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
+  const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();

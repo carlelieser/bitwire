@@ -48,7 +48,7 @@ export function App(props: AppProps) {
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
   createSettingsShortcut(props.shell, welcome.gate);
-  const stopRunSetup = props.shell.onRunSetup?.(welcome.runAgain);
+  const stopRunSetup = props.shell.onRunSetup?.(() => welcome.runAgain() && props.shell.refuseSetup?.());
   onCleanup(() => stopRunSetup?.());
   /** Made here, as the gate is, so the window starts again from it after the flow run again. */
   const memory = createWindowMemory();

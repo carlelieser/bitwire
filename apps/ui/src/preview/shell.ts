@@ -28,6 +28,7 @@ export interface ShellDeps {
 
 const CLIENT_SETTINGS = "client-settings";
 const SHOW_WELCOME = "show-welcome";
+const SETUP_REFUSED = "setup-refused";
 const NOT_CHECKED: UpdateStatus = { kind: "idle" };
 const FOLDER = "/Users/preview/Downloads/Chosen";
 const SET_ASIDE = "config.toml.bak";
@@ -97,6 +98,12 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       deps.channel.addEventListener("message", hear);
       setupListeners.add(listener);
       return () => (deps.channel.removeEventListener("message", hear), void setupListeners.delete(listener));
+    },
+    refuseSetup: () => deps.channel.postMessage(SETUP_REFUSED),
+    onSetupRefused: (listener) => {
+      const hear = (event: Event) => (event as MessageEvent).data === SETUP_REFUSED && listener();
+      deps.channel.addEventListener("message", hear);
+      return () => deps.channel.removeEventListener("message", hear);
     },
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
     choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
