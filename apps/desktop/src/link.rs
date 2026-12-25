@@ -198,7 +198,7 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
         version: env!("CARGO_PKG_VERSION").into(),
     };
     let hello = client.hello(&token, me).await.map_err(|error| match error {
-        ClientError::Io(_) => Unwelcome::Gone(error),
+        ClientError::Io(_) | ClientError::NotSent(_) => Unwelcome::Gone(error),
         refused => Unwelcome::Failed(format!("The engine refused the connection: {refused}.")),
     })?;
     let info = EngineInfo {

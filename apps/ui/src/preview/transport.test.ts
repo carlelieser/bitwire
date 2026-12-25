@@ -46,6 +46,20 @@ describe("FakeTransport", () => {
     expect(queues.queues.map((queue) => queue.name)).toContain("Overnight");
   });
 
+  it("holds a change until the connection drops, then rejects it as lost with an unknown outcome, while reads are answered", async () => {
+    const { timers, fire } = manualTimers();
+    const transport = transportFor("unknown-outcome", timers);
+    await transport.connect();
+    const api = new EngineApi(transport);
+
+    const paused = api.jobPause({ ids: ["a"] });
+    const queues = await api.queueList();
+    fire();
+
+    expect(queues.queues.length).toBeGreaterThan(0);
+    await expect(paused).rejects.toMatchObject({ isOutcomeUnknown: true, generation: 1 });
+  });
+
   it("rejects as the shell does when the engine is not connected", async () => {
     await expect(transportFor("all").call("job.list")).rejects.toEqual(new LinkError({ kind: "notConnected" }));
   });

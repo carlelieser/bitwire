@@ -7,6 +7,7 @@ import { PROBE_DELAY_MS } from "./prober";
 import { AddDialog } from "./AddDialog";
 
 const WALLED = "https://files.example/needs-sign-in.iso";
+const PLAIN = "http://files.example/needs-sign-in.iso";
 const BROKEN = "https://files.example/broken.iso";
 const SECRET = "pa55-s3cret-w0rd";
 
@@ -102,6 +103,22 @@ describe("a link that needs a sign-in", () => {
     await user.type(field("User agent"), "B");
     await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
     expect(probes(calls).at(-1)?.options?.credentials).toBeUndefined();
+  });
+});
+
+describe("a sign-in refused for an http link", () => {
+  it("is let through by Allow sending it unencrypted: the row probes again with it and can be added", async () => {
+    const { user, calls } = await open(PLAIN);
+    await typeSignIn(user);
+
+    fireEvent.focusOut(field("Password"));
+    await user.click(screen.getByRole("checkbox", { name: "Allow sending it unencrypted" }));
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
+    await settleReads();
+
+    expect(probes(calls).at(-1)?.options?.credentials).toMatchObject({ userName: "ann", allowUnencrypted: true });
+    expect(within(row()).queryByText("Options refused")).toBeNull();
+    expect(isUnavailable(download())).toBe(false);
   });
 });
 

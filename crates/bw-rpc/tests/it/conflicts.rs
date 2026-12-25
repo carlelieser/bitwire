@@ -67,7 +67,9 @@ async fn an_entry_that_skips_fails_with_file_exists() {
 #[tokio::test(start_paused = true)]
 async fn the_shared_policy_applies_to_each_entry_that_gives_none_of_its_own() {
     let (mut peer, queue) = with_a_file_of_its_name().await;
-    let inputs = json!([URL, { "input": URL, "options": { "conflict": "rename" } }]);
+    let other = format!("{URL}?row=1");
+    peer.serve(&other, BODY);
+    let inputs = json!([URL, { "input": other, "options": { "conflict": "rename" } }]);
     let params = json!({ "inputs": inputs, "options": { "conflict": "fail" }, "onDuplicate": "add" });
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;

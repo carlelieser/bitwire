@@ -45,7 +45,7 @@ pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Sessi
         Ok(Err(ClientError::Rpc(rpc))) if rpc.kind() == Some(ErrorKind::Unauthorized) => {
             Err(Missed::Refused(endpoint))
         }
-        Ok(Err(ClientError::Io(_))) => Err(Missed::Gone),
+        Ok(Err(ClientError::Io(_) | ClientError::NotSent(_))) => Err(Missed::Gone),
         Ok(Err(error)) => Err(Missed::Failed(Failure::at_hello(&error))),
         Err(_) => Err(Missed::Failed(silent(&endpoint, deadlines.connect))),
     }

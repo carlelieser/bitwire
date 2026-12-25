@@ -3073,7 +3073,8 @@ Conventions:
   with `onDuplicate` `skip`, `replace`, or `error` (`Engine::settle_duplicates`),
   asked before the add: links compare as the engine stores them, without
   the login either holds, and only the first row of a link is kept; with
-  `add` every row is added whatever this says. An input the add refuses
+  `add` the rows jobs have are added, and a repeat is left out all the same
+  (P-98: one add makes one download of a link). An input the add refuses
   (`unsupported_locator`, or a login that could not be sent, with
   `data.path` `inputs[N]`) refuses the whole call as the add does. The
   scope is `read`: it says only which jobs exist, as `job.list` does. The
@@ -3271,9 +3272,24 @@ deltas rather than full snapshots:
   yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
-    yielding the store between rounds. It applies an event about a job by
-    reading the job as it is now and testing it against the query, so
-    applying one twice changes nothing.
+    yielding the store between rounds (whole rows for now, each round's
+    kept as keys as it is read, until #467 measures; A-108 addendum (2)).
+    A job a later round meets again keeps that later read; one whose key
+    moved behind the cursor comes by its event. Four views at most read
+    whole at once, on turns the engine alone makes and every view shares;
+    the rest wait their turn. A view waiting its turn takes the events
+    that come and drops them, a loss among them too, since the read that
+    follows covers them; it takes events in, and counts a loss, from the
+    read's first round on, and reads the selected jobs it does not match
+    again after it. So a view reads whole once per turn, however long it
+    waits. It applies an event about a job by reading the job as it is now
+    and testing it against the query, so applying one twice changes
+    nothing; it names the store at most 500 jobs at a time (#471), its own
+    ids too, and past 10,000 jobs touched at once it reads the view whole
+    and sends `view.reset` instead.
+  - A sort by speed or connections reads the engine's latest measure of
+    each job; a job not measured yet (all of them until #466) sorts after
+    every measured one, in either direction.
   - It writes its replies and its notifications to the connection in one
     sequence. A reply carries the version it reflects, each `view.changed`
     has `version` = `base` + 1, and a client applies one only when `base`
@@ -3284,11 +3300,43 @@ deltas rather than full snapshots:
     that entered the window, and those in it before and after that
     changed, moved or not (each job once); a change that moved nothing but
     changed rows in the window is sent with no `ops`, and a change that
-    touched nothing shown is not sent.
-  - Changes are sent at most every 100 ms on the engine clock. More than
+    touched nothing shown is not sent, except a change to the selection's
+    totals, which is sent with no rows, at most once a second when only
+    bytes changed (A-118).
+  - Changes are sent at most every 100 ms on the engine clock, and a flood
+    of events holds none back: the actor takes in at most 256 in a row
+    before it sends what is due. A request waits for the events before it,
+    so a steady flood holds it up to the event channel's 1,024. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
     is lost without a reset.
+  - While the connection's queue is full, the actor goes on applying
+    events and holds what it could not send; requests wait, up to 16 a
+    view (one more is `busy`), and are answered in order once it has room.
+    A read of the store that fails while applying events counts as that
+    lag, tried again after 100 ms, then a wait that doubles up to 30 s,
+    cut by up to half at random; the engine logs a run of failures once
+    as it begins and once as it ends. A request during such a run is
+    answered on the view as it is, and does not try sooner. A request
+    whose read fails is answered with the store's error; a `view.window`
+    whose jobs cannot be read is then sent as a `view.reset` over the new
+    window. A reset lands its window as `view.window` does, ending at the
+    last row.
+  - A request is answered after the events that arrived before it are
+    applied, and after the change they made is sent, so its reply carries
+    the version it describes. A change it closes (`view.window`) or causes
+    (`view.update`) is sent before its reply too. A row the client already
+    holds as it is, such as one only a job's speed changed, is not sent
+    again. A select whose reads lose more than 10,000 touched jobs twice
+    is answered with the second pass's totals, which the next change, at
+    most 100 ms on, makes exact.
+  - The view ends when its connection does, or its handle is closed. The
+    close comes before anything else, even while the connection's queue
+    is full or the view waits its turn to read whole, which it then gives
+    up: nothing is sent after it, the requests still queued are not
+    served, and what it held is dropped. An actor that panics ends its
+    view, so a later request is told it ended, and the engine logs one
+    line that names nothing of the view.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
@@ -3749,6 +3797,71 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
+- Connection generations (#373). The shell numbers each engine connection
+  it opens, its generation: 1 for the first in each run of the shell and
+  one more for each after it, so a number never repeats or goes back; a
+  start that fails numbers nothing. `engine_connect`, `engine_restart`, and
+  each `connected` change give it beside the engine's hello, as
+  `generation`. Every failed `engine_call` carries the generation of the
+  connection it was sent on, taken when the call took the session's
+  client, never when it failed. A call made while no session is open fails
+  `notConnected` at once, as before, with the generation of the last
+  connection opened (0 before the first); one made while a session opens
+  waits for it and is sent on it. A generation ends, and its pending calls
+  are rejected, only when its connection has actually closed; a live
+  connection's calls are never cancelled. So the shell gives a session up
+  only once its engine was seen to stop:
+  - Restart engine, Restart to update with an update to install, and Stop
+    engine stop the engine first (it exits, or the data folder's lock is
+    released) and only then end the session. A restart, or an update, tells
+    the windows `restarting` before the stop. A stop that fails keeps the
+    session, its generation, and the calls out on it; a restart or an
+    update then tells the windows `connected` again with the same session
+    and generation, and is refused with the reason `notStopped`, so a
+    window stays as it was and says the engine still runs. A restart
+    pressed while one is under way does nothing but answer with the
+    session it leaves.
+  - Restart to update with nothing to install (no update kept, or a damaged
+    one) stops nothing and keeps the session.
+  - The events stream ending alone ends nothing: the shell opens it again on
+    the same session, at once and then after 1, 2 and 4 s, as a window
+    reconnects, then sends the windows `events.resync` with `seq: 0`
+    (A-130), so nothing missed stays missed and the new stream's numbers,
+    which start again at 1, are taken; the generation is unchanged. The
+    shell's own followers of the settings (crash reports, the clipboard
+    watch) read them again on it, and the tray follows
+    again whenever its stream ends. The waits carry over from one reopen to
+    the next and start again only once a stream has stayed open 30 s, so a
+    stream that keeps ending is not reopened at once each time; the log
+    says so once each such streak. The session, and its generation, end
+    only when the stream cannot be opened again or the call connection has
+    closed too; calls still out on it are then rejected when the next
+    connection opens, as any older connection's are.
+  - Otherwise a generation ends when the call connection closes: the engine
+    stopped, or the connection broke.
+
+  A new connection is announced only once every call sent on an older one
+  has failed: one whose connection broke with that connection's `closed`
+  cause, and one still waiting for its reply as `closed` with the cause
+  `connection aborted`, though the engine may have carried it out. Every
+  `closed` rejection of a call that was sent carries `outcome: "unknown"`,
+  so a window never says such a call failed (FEATURES §5.1 "Feedback
+  components"). A refusal carries none, and neither does a call never sent,
+  because the client had already closed or its write failed
+  (`ClientError::NotSent`): that one was certainly not done.
+  The UI may see a reconnection before a failure of a call sent on the old
+  connection; both carry the connection's generation.
+  Each window's transport keeps the newest generation it has been told of,
+  by an answer or a change, never an older one after it, and a `LinkError`
+  of a call sent on an older one is stale (`isStale`): lost with that
+  connection, never a failure of the one the window has now. A consumer
+  that keeps calls in flight keys them by item and generation: the add
+  dialog's duplicate check asks again, on the engine's return, a row whose
+  ask is out on an older connection, unless a newer ask for that row is
+  out, and an ask on an older connection settles neither the alert nor its
+  retry; the job list loads again at once, showing no failure, when a load
+  fails stale; and the Settings window, which a reconnection does not
+  remount, shows no failure of a settings load that fails stale.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
@@ -3766,7 +3879,8 @@ deltas rather than full snapshots:
     tested and mutated. Usage errors and the CLI's own checks of what it
     was given exit 2 directly. The wording comes from the error's typed
     data, never its text.
-    - invalid params, a validation refusal, or an unknown reference → 2;
+    - invalid params, a validation refusal (`unsupported_locator`
+      included), or an unknown reference → 2;
     - a connection lost or not answered mid-command, a hello failure, or
       a call timeout (F-5.2's 30 s) → 3;
     - a checksum mismatch at completion (`get` only) → 4;
@@ -3779,8 +3893,14 @@ deltas rather than full snapshots:
     get`/`set`, `rm`, `limit`) are versioned with the CLI under the same
     rule, each with a JSON Schema in `api/cli/` that the tests validate
     against.
-  - NDJSON for streaming commands, `add`'s and `get`'s add key, `get`
-    with Ctrl-C, `watch`, and `completions` come with those commands.
+  - `add`'s add key: each row's `key` is 128 bits from the system's
+    random source (`getrandom::fill`), made before anything is sent;
+    a source that fails ends the command, exit 1, and no weaker key
+    stands in. A `job.add` whose connection is lost before its answer
+    is sent once more on a new connection with the same rows and keys,
+    so the engine answers it as the same add (`sameAdd`).
+  - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
+    `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
   `settings.patch`, and `settings.reset`. The CLI turns a value's text into
   JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
@@ -4154,7 +4274,10 @@ and is treated as the target's (`Proxy-Status` is not read in v0.1,
 the proxy's. A request in absolute form never holds a user name or
 password (RFC 9110 §4.2.4). The route is decided on the target's name or
 address before any lookup, so a bypass entry that names an address does
-not match a name that resolves to it. `localhost` and the names under
+not match a name that resolves to it. Manual mode without a host or port
+routes nowhere: every request fails as `network` / `proxy_unreachable`
+before any connection or lookup, a bypassed or loopback target's included
+([§12.4](#124-configuration)). `localhost` and the names under
 it, a target's or the proxy's own, are this machine (RFC 6761) in every
 proxy mode: they are never looked up, so a hosts-file entry for one is
 ignored, and connect to `127.0.0.1`, then `::1`, so no resolver can send
@@ -4250,7 +4373,7 @@ folder nor the file, so there is nothing it creates to make owner-only.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set. A change of the mode, the host or the port that leaves `manual` without them is refused; set without them by a layer no change writes (the file, a variable, a flag, the policy), it fails closed: every connection fails as `network` / `proxy_unreachable` without connecting, never through the system proxy and never direct. `system` is not built yet (F-2.5): it connects directly |
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
@@ -4355,7 +4478,13 @@ that value is left out, the topmost layer's first, and listed in
 (and in the start warning). Two keys the policy fixes that disagree refuse
 the start, naming the policy and both keys. Any other disagreement, between
 layers below the policy or in a change, is `invalid_input` naming both keys
-and where each value comes from.
+and where each value comes from. A change is refused for a disagreement
+only if it changes a key that takes part in it: one a variable, a flag or
+the policy made never refuses a change to another key. `proxy.mode`
+`manual` without `proxy.manual.host` or `.port` is such a rule for those
+three keys alone (`proxy.manual.type` and `proxy.remote_dns` take no part
+in it), checked on a change only, never at the start, and fails closed
+(the table above).
 
 ## 13. Key dependencies
 
