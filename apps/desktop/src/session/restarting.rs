@@ -3,48 +3,32 @@
 //! engine was seen to stop; a stop that fails keeps the session, its
 //! generation, and the calls out on it (ARCHITECTURE §10.1).
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::change::{Change, SessionInfo, announce};
 use super::slot::Held;
 use super::stopping::stop_engine;
+use super::under_way::Press;
 use super::{Connection, Session, close, joined, numbered, open};
 use crate::link::{Failure, Reason};
 use crate::update::{Installation, Kept, KeptPackage, Taken};
 
-/// Whether a restart is under way: one pressed meanwhile does nothing.
-#[derive(Default)]
-pub(super) struct Restarts(AtomicBool);
-
-/// A restart under way, until it is dropped.
-struct Turn<'a>(&'a AtomicBool);
-
-impl Restarts {
-    fn turn(&self) -> Option<Turn<'_>> {
-        let was_under_way = self.0.swap(true, Ordering::SeqCst);
-        (!was_under_way).then_some(Turn(&self.0))
-    }
-}
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-}
-
 /// Stops the engine and starts it again. Every window is told it restarts
 /// first. A stop that fails comes back as [`Reason::NotStopped`], the
 /// session kept and told again with its generation (A-5). A restart pressed
-/// while one is under way does nothing but hear the session that one leaves.
+/// while the person's own is under way does nothing but hear the session
+/// that one leaves; one pressed during the shell's automatic restart starts
+/// the count again and joins it (#652).
 pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
-    let Some(_turn) = connection.restarts.turn() else {
+    let Press::Restart(turn) = connection.restarts.press(&connection.current) else {
         let session = connection.session.lock().await;
         return joined(&connection, &session);
     };
     let mut session = connection.session.lock().await;
+    if turn.is_joined() {
+        return joined(&connection, &session);
+    }
     announce(app, Change::Restarting);
     if let Err(cause) = stop_engine(app).await {
         announce_kept(app, &connection, &session);

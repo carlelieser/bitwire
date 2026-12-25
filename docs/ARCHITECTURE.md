@@ -4122,9 +4122,14 @@ deltas rather than full snapshots:
     session, its generation, and the calls out on it; a restart or an
     update then tells the windows `connected` again with the same session
     and generation, and is refused with the reason `notStopped`, so a
-    window stays as it was and says the engine still runs. A restart
-    pressed while one is under way does nothing but answer with the
-    session it leaves.
+    window stays as it was and says the engine still runs. A press during
+    a restart depends on whose restart it is (#652). If the restart under
+    way is the person's own, from any window, the press does nothing but
+    answer with the session it leaves. If it is the shell's automatic
+    restart (a window's reconnect that starts the engine), the press
+    resets the count to 0 and joins the restart under way. It starts no
+    second one. A press that waits for the session while such a restart
+    begins joins it the same way.
   - Restart to update with nothing to install (no update kept, a damaged
     one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
@@ -4222,7 +4227,8 @@ deltas rather than full snapshots:
   and Start failed after 3 failures in a row), and a single early end after
   the press is not Start failed at once. A press that is skipped or
   refused leaves the count as it was. The shell's own automatic restarts
-  never reset it. When the third failure is a session's end,
+  never reset it, but a **Restart engine** press during one does, and
+  joins it rather than starting a second. When the third failure is a session's end,
   Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:

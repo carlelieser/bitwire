@@ -26,19 +26,20 @@ mod slot;
 mod starting;
 mod stopping;
 mod stops;
+mod under_way;
 
 pub use calls::{call, request, settings};
 use change::{Change, announce};
 pub use change::{NotOpen, SessionInfo, StartFailed};
 use current::Current;
 pub use learning::settings_learned;
-use restarting::Restarts;
 pub use restarting::{restart, stop, update, update_from};
 pub use slot::{Held, OnClient, Slot};
 pub use starting::{LinkStart, StartEngine, Starting};
 pub use stopping::{LinkStop, StopEngine, Stopping};
 use stops::ended;
 pub use stops::{EndedBy, KeepsStopping};
+use under_way::Restarts;
 
 use learning::learn_settings;
 
@@ -166,6 +167,8 @@ pub async fn connect_from<R: Runtime>(
     if let Some(_turn) = turn {
         install_kept(app, connection, kept).await;
     }
+    // Until the failure, if any, is counted: a press meanwhile joins it.
+    let _automatic = connection.restarts.automatic(&connection.current);
     let started = open(app, &mut session).await;
     started.map_err(|failure| start_refused(app, connection, failure))
 }
