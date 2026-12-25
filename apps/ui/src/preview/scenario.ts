@@ -13,6 +13,7 @@ import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
+import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
@@ -82,8 +83,8 @@ export interface Scenario {
   listing?: Listing;
   /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */
   clockWatch?: ClockWatch;
-  /** The first this many reads of `job.counts` fail, as an engine that is not ready does. */
-  failedCountReads?: number;
+  /** The first this many reads of each thing the main window loads fail, as an engine that is not ready does. */
+  failedReads?: FailedReads;
   /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
   duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
 }
@@ -183,7 +184,8 @@ export const SCENARIOS = {
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
-  "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedCountReads: 3 },
+  "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedReads: { counts: 3 } },
+  "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s).", failedReads: { downloads: 1, queues: 2, categories: 2, history: 3, counts: 4 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
   "connection-refused": {
     ...EVERYTHING,
