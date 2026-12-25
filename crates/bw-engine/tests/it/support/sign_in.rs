@@ -149,12 +149,19 @@ pub fn password(secret: &str) -> Credentials {
     }
 }
 
-/// Every file of the data folder, as bytes: the database and its journals.
+/// Every file anywhere in the data folder, as bytes: the database, its
+/// journals, and whatever a subfolder such as `logs/` holds.
 pub fn stored_bytes(data: &Path) -> Vec<u8> {
-    let entries = std::fs::read_dir(data).expect("data folder");
-    entries
-        .flat_map(|entry| std::fs::read(entry.expect("entry").path()).expect("readable"))
-        .collect()
+    let mut bytes = Vec::new();
+    for entry in std::fs::read_dir(data).expect("data folder") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            bytes.extend(stored_bytes(&path));
+        } else {
+            bytes.extend(std::fs::read(&path).expect("readable"));
+        }
+    }
+    bytes
 }
 
 pub fn holds(haystack: &[u8], needle: &str) -> bool {

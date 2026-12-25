@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, MutexGuard};
 
 use crate::call_failure::CallFailure;
 use crate::link::{self, EngineInfo, Failure, Folders};
+use crate::logged;
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
 use crate::{clipboard, notify, settings_file};
@@ -264,7 +265,8 @@ async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
         Ok(view) => app
             .state::<clipboard::Watching>()
             .learned(clipboard::watched_of(&view), asked_after),
-        Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
+        // By its kind: its text is for a person and can quote the engine's.
+        Err(failure) => logged::failed("can't read the engine's settings", logged::Why::from(&failure)),
     }
 }
 

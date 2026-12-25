@@ -16,6 +16,6 @@ fn a_relative_data_folder_variable_is_read_against_the_working_folder() {
     let found = location::this_user(None).expect("a location");
 
     let expected = std::env::current_dir().expect("working folder").join("moved");
-    assert!(found.data.is_absolute(), "{}", found.data.display());
-    assert_eq!(found.data, expected);
+    assert!(found.data().is_absolute(), "{}", found.data().display());
+    assert_eq!(found.data(), expected);
 }

@@ -33,7 +33,7 @@ function extensionsOf(list: ListKey, index: number, given: readonly string[] | u
   const kept = words.map((word) => word.trim().replace(/^\.+/, "").toLowerCase());
   const wrong = kept.findIndex((word) => !/^[a-z0-9]{1,16}$/.test(word));
   if (wrong >= 0) {
-    refuse(list, `[${index}].extensions`, `has ${JSON.stringify(words[wrong])}, which is not a file extension`);
+    refuse(list, `[${index}].extensions`, `has entry ${wrong + 1}, which is not a file extension`);
   }
   return [...new Set(kept)];
 }

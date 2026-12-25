@@ -77,17 +77,17 @@ async fn a_malformed_entry_is_refused_and_changes_nothing() {
     let refusals = [
         (
             listing(&["ok.example", "*.example.com"]),
-            "tls.insecure_hosts \"*.example.com\" is a wildcard; list each host name",
+            "tls.insecure_hosts entry 2 is a wildcard; list each host name",
         ),
         (
             listing(&["example.com:8443"]),
-            "tls.insecure_hosts \"example.com:8443\" is not a host name alone, without a scheme, port, or path",
+            "tls.insecure_hosts entry 1 is not a host name alone, without a scheme, port, or path",
         ),
         (
             listing(&["192.168.0.0/16"]),
-            "tls.insecure_hosts \"192.168.0.0/16\" is not a host name alone, without a scheme, port, or path",
+            "tls.insecure_hosts entry 1 is not a host name alone, without a scheme, port, or path",
         ),
-        (listing(&[""]), "tls.insecure_hosts \"\" is empty"),
+        (listing(&[""]), "tls.insecure_hosts entry 1 is empty"),
     ];
     for (patch, expected) in refusals {
         let error = fixture.engine.patch_settings(&patch).await.expect_err("refused");
@@ -106,18 +106,19 @@ async fn a_list_that_is_not_a_list_of_names_is_refused_in_the_file() {
     values.insert(KEY.to_owned(), json!("nas.local"));
     let path = PathBuf::from("/etc/bitwire/config.toml");
     let layers = Layers {
-        file: Some(ConfigFile { path, values }),
+        file: Some(ConfigFile {
+            path,
+            values,
+            ..ConfigFile::default()
+        }),
         ..Layers::default()
     };
 
-    let Err(AppError::InvalidInput(reason)) = start(layers).await else {
+    let Err(AppError::InvalidConfigFile(refusal)) = start(layers).await else {
         panic!("a text value is not a list");
     };
 
-    assert_eq!(
-        reason,
-        "/etc/bitwire/config.toml: tls.insecure_hosts must be a list of host names"
-    );
+    assert_eq!(refusal.message, "tls.insecure_hosts must be a list of host names");
 }
 
 #[tokio::test(start_paused = true)]
@@ -156,6 +157,7 @@ async fn an_empty_flag_clears_the_list_from_the_file() {
         file: Some(ConfigFile {
             path: PathBuf::from("/etc/bitwire/config.toml"),
             values,
+            ..ConfigFile::default()
         }),
         flags: vec![(KEY.to_owned(), String::new())],
         ..Layers::default()

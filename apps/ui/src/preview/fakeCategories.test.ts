@@ -37,6 +37,13 @@ describe("the fake engine's category lists", () => {
     expect(refused?.data).toMatchObject({ kind: "invalid_input", field: "categories.user", path: "categories.user[1].name" });
   });
 
+  it("refuses an extension that is not one by its place, never quoting it", async () => {
+    const refused = await refusal({ "categories.user": [{ ...comics, extensions: ["cbz", "S3NT 1NEL"] }] });
+
+    expect(refused?.data).toMatchObject({ kind: "invalid_input", field: "categories.user", path: "categories.user[0].extensions" });
+    expect(refused?.message).toBe("categories.user[0].extensions has entry 2, which is not a file extension");
+  });
+
   it("refuses a name another category has, ignoring case, in its own list and across the two", async () => {
     const within = await refusal({ "categories.user": [comics, { id: "more", name: "COMICS" }] });
     const across = await refusal({ "categories.user": [{ id: "films", name: "video" }] });
