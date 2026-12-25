@@ -1,7 +1,7 @@
 // The engine's settings in the settings window: read once connected, kept
 // current from `settings.changed`, and changed one key at a time.
 
-import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
 import { isOutcomeUnknown, isStale, reasonOf, unknownOutcome } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
@@ -43,6 +43,7 @@ export function describeSetupRefusal(error: unknown, changes: SettingsPatchParam
 }
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
+  const owner = getOwner();
   const [view, setView] = createSignal<SettingsView>();
   const [failure, setFailure] = createSignal<string>();
   const load = () => {
@@ -85,6 +86,14 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   return {
     view,
     failure,
+    /** Makes what a section keeps for the whole window: it is owned by this store, so it goes when the window does. */
+    own: <Made>(make: () => Made): Made => {
+      let made!: Made;
+      runWithOwner(owner, () => {
+        made = make();
+      });
+      return made;
+    },
     /** Whether the settings can be changed now. */
     isReady,
     /** Why `key` cannot be changed, when a variable, a flag, or the policy sets it. */
