@@ -167,6 +167,26 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     assert!(Package::restore(updated.handle(), &kept).is_none());
 }
 
+/// The engine makes the data folder, owner-only; the shell never does
+/// (ARCHITECTURE §9.1).
+#[tokio::test]
+async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made() {
+    let server = UpdateServer::start().await;
+    server.publish("stable", &signed("1.1.0"));
+    let app = app(server.config());
+    let folder = tempfile::tempdir().expect("folder");
+    let data = folder.path().join("data");
+    let package = downloaded(&app).await.expect("download");
+
+    let saved = package.save(&data.join("updates"));
+
+    assert_eq!(
+        saved.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::NotFound)
+    );
+    assert!(!data.exists(), "the shell made the data folder");
+}
+
 #[tokio::test]
 async fn a_kept_package_that_changed_on_disk_is_not_used() {
     let server = UpdateServer::start().await;

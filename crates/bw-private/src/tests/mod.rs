@@ -1,0 +1,176 @@
+//! Fail closed, on every system: a thing whose protection cannot be had is
+//! not made; a folder already there is repaired, left or refused; and what
+//! does not read back private is refused. The fake keeps a folder's mode
+//! in memory, so another owner, a failed repair and a volume that keeps no
+//! modes can be had without them.
+
+use std::cell::Cell;
+
+use super::*;
+
+mod made;
+mod refused;
+
+/// A system that cannot build the protection, but would make the thing
+/// with the access it inherits if asked.
+struct Unprotectable;
+
+impl Maker for Unprotectable {
+    type Protection = ();
+
+    fn protection(&self, object: Object) -> io::Result<()> {
+        Err(io::Error::other(format!("no access list for a {object:?}")))
+    }
+
+    fn make_dir(&self, path: &Path, (): &()) -> io::Result<()> {
+        std::fs::create_dir(path)
+    }
+
+    fn set_made(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn make_above(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
+        File::create_new(path)
+    }
+
+    fn folder(&self, _: &Path, (): &()) -> io::Result<Found> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn is_private_file(&self, _: &File, (): &()) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn repair(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+}
+
+/// One folder's owner and mode, kept here; the folder itself is real, so
+/// it is there or not.
+struct Fake {
+    owner: Owner,
+    /// The owner of the link the path ends in; none for no link.
+    link: Option<Owner>,
+    /// No folder above lets others replace it.
+    is_safe_above: bool,
+    mode: Cell<u32>,
+    /// The volume keeps the modes it is given.
+    keeps: bool,
+    /// A folder missing above is made by another process as this one
+    /// makes it.
+    made_meanwhile: bool,
+    repair_fails: bool,
+    repairs: Cell<u32>,
+    /// The read of the folder that fails, counted from 1; none never.
+    failing_read: Option<u32>,
+    reads: Cell<u32>,
+}
+
+impl Fake {
+    /// A folder already at the path, with `mode`, of the user's.
+    fn with(mode: u32) -> Self {
+        Self {
+            owner: Owner::User,
+            link: None,
+            is_safe_above: true,
+            mode: Cell::new(mode),
+            keeps: true,
+            made_meanwhile: false,
+            repair_fails: false,
+            repairs: Cell::new(0),
+            failing_read: None,
+            reads: Cell::new(0),
+        }
+    }
+}
+
+const FOLDER: u32 = 0o700;
+/// What a volume that keeps no modes answers for everything.
+const OPEN: u32 = 0o777;
+
+impl Maker for Fake {
+    type Protection = u32;
+
+    fn protection(&self, _: Object) -> io::Result<u32> {
+        Ok(FOLDER)
+    }
+
+    fn make_dir(&self, path: &Path, mode: &u32) -> io::Result<()> {
+        std::fs::create_dir(path)?;
+        self.mode.set(if self.keeps { *mode } else { OPEN });
+        Ok(())
+    }
+
+    fn set_made(&self, _: &Path, _: &u32) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// Read back as the volume keeps it.
+    fn make_above(&self, path: &Path) -> io::Result<bool> {
+        std::fs::create_dir(path)?;
+        if self.made_meanwhile {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        Ok(self.keeps)
+    }
+
+    fn make_file(&self, path: &Path, _: &u32) -> io::Result<File> {
+        File::create_new(path)
+    }
+
+    fn folder(&self, _: &Path, mode: &u32) -> io::Result<Found> {
+        self.reads.set(self.reads.get() + 1);
+        if self.failing_read == Some(self.reads.get()) {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(Found {
+            owner: self.owner,
+            is_private: is_owner_only_mode(self.mode.get(), *mode),
+            others_can_write: self.mode.get() & 0o022 != 0,
+        })
+    }
+
+    fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
+        Ok(self.link)
+    }
+
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
+        Ok(self.is_safe_above)
+    }
+
+    fn is_private_file(&self, _: &File, _: &u32) -> io::Result<bool> {
+        Ok(self.keeps)
+    }
+
+    fn repair(&self, _: &Path, mode: &u32) -> io::Result<()> {
+        self.repairs.set(self.repairs.get() + 1);
+        if self.repair_fails {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        if self.keeps {
+            self.mode.set(self.mode.get() & mode);
+        }
+        Ok(())
+    }
+}
+
+fn existing() -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data");
+    std::fs::create_dir(&path).expect("the folder already there");
+    (dir, path)
+}

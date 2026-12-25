@@ -4,6 +4,7 @@
 //! is touched, so a second engine fails without rotating the token or
 //! opening the database.
 
+mod data_folder;
 mod layers;
 mod notices;
 mod plugins;
@@ -12,7 +13,7 @@ mod token;
 mod wiring;
 
 use std::ffi::OsString;
-use std::fs::{self, File, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,12 +23,14 @@ use bw_core::location::{self, Location, Surroundings};
 use bw_core::own_path::{Home, OwnPath, Roots};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::PolicyPort;
+use bw_private::Folder;
 use bw_rpc::{Bounds, Listener, ServerConfig};
 /// The engine's own database, which a test opens to give an engine jobs.
 pub use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use self::data_folder::FolderRefusal;
 pub use self::notices::{Listening, OldConfig};
 use self::plugins::Plugins;
 use self::start_error::io_error;
@@ -154,15 +157,18 @@ pub struct Engine {
     shutdown: watch::Sender<bool>,
     server: JoinHandle<()>,
     plugins: Option<Plugins>,
+    data_folder: Folder,
+    /// The data folder as checked: its resolved path.
+    data_dir: PathBuf,
     _lock: File,
 }
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
+        let (data_folder, config) = data_folder::checked(config)?;
         let data_dir = config.data_dir();
         let roots = config.roots();
         let own = roots.data();
-        create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
         let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
@@ -191,8 +197,16 @@ impl Engine {
             shutdown,
             server,
             plugins: lifecycle.map(Plugins::resume),
+            data_folder,
+            data_dir: data_dir.to_path_buf(),
             _lock: lock,
         })
+    }
+
+    /// The one line for the process that runs the engine to log when the
+    /// data folder was open to others and is now owner-only: no path.
+    pub fn data_folder_notice(&self) -> Option<&'static str> {
+        (self.data_folder == Folder::Repaired).then_some(data_folder::REPAIRED)
     }
 
     /// What the engine left out of the managed policy, one line each, for
@@ -216,6 +230,12 @@ impl Engine {
 
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
+    }
+
+    /// The data folder the engine checked and uses, by its resolved path
+    /// (ARCHITECTURE §9.1): where the process running it may write.
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     /// Returns once the engine is asked to stop: by a client
@@ -259,14 +279,4 @@ fn lock_data_dir(data_dir: &OwnPath) -> Result<File, StartError> {
             source,
         }),
     }
-}
-
-fn create_private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }

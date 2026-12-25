@@ -14,6 +14,7 @@ mod forget_scan;
 mod idle_exit;
 mod insecure_hosts;
 mod link_logins;
+mod owner_only;
 mod privacy_scan;
 mod refreshed_origin;
 mod request_changes;
