@@ -147,6 +147,15 @@ pub fn is_trusted_owner(uid: u32, user: u32) -> bool {
     uid == ROOT || uid == user
 }
 
+/// A Windows owner, as `S-1-…`, that may own a link above the data folder:
+/// the user (`user`), SYSTEM, or the Administrators group, which may take
+/// any folder's ownership anyway.
+pub fn is_trusted_link_owner(owner: &str, user: &str) -> bool {
+    const SYSTEM: &str = "S-1-5-18";
+    const ADMINISTRATORS: &str = "S-1-5-32-544";
+    owner == user || owner == SYSTEM || owner == ADMINISTRATORS
+}
+
 /// Who may write in a Windows folder without making it others': the
 /// system, the Administrators group, which may take any folder's ownership
 /// anyway, and the owner and creator-owner entries, which are the user's.

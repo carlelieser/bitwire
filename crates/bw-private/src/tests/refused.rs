@@ -169,6 +169,10 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }

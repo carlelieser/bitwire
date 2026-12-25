@@ -10,6 +10,7 @@
 //! refused when the system did not keep it private.
 
 mod check;
+mod checked;
 mod entries;
 mod long_path;
 #[cfg(unix)]
@@ -23,9 +24,10 @@ use std::path::{Path, PathBuf};
 
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
-    is_owner_only_mode, is_private_group, is_safe_above, is_trusted_owner, lets_others_write_list,
-    lets_others_write_unix, trusted_sids,
+    is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
+    lets_others_write_list, lets_others_write_unix, trusted_sids,
 };
+pub use checked::CheckedFolder;
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
 #[cfg(unix)]
@@ -125,6 +127,10 @@ trait Maker {
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
     /// The owner of the link at `path` itself; none when it is no link.
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
+    /// Whether what is at `path`, above the data folder, keeps it from
+    /// others: no link, nothing at all, or a link the user or the system
+    /// owns ([`is_trusted_owner`], [`is_trusted_link_owner`]).
+    fn is_trusted_link(&self, path: &Path) -> io::Result<bool>;
     /// Neither the folder `path`, a path with no link in it, nor any folder
     /// above it lets another user replace what it holds.
     fn is_safe_from(&self, path: &Path) -> io::Result<bool>;
@@ -142,6 +148,7 @@ fn create_dir_with(maker: &impl Maker, path: &Path) -> io::Result<()> {
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
+    refuse_foreign_links_above(maker, &path)?;
     if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
         is_safe_from(maker, above)?;
     }
@@ -172,6 +179,17 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
         Verdict::Leave => Ok(Folder::Repaired),
         Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
     }
+}
+
+/// Refused as another user's when a link on `path`, above its last part,
+/// is neither the user's nor the system's: its owner could re-point it.
+fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
+    for above in path.ancestors().skip(1) {
+        if !maker.is_trusted_link(above).map_err(Refusal::NotPrivate)? {
+            return Err(Refusal::ForeignOwner);
+        }
+    }
+    Ok(())
 }
 
 /// Refused when `path` ends in a link of another user's, or in one with no

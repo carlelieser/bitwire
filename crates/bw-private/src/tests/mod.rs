@@ -8,6 +8,7 @@ use std::cell::Cell;
 
 use super::*;
 
+mod checked;
 mod made;
 mod refused;
 
@@ -46,6 +47,10 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
@@ -65,6 +70,8 @@ struct Fake {
     owner: Owner,
     /// The owner of the link the path ends in; none for no link.
     link: Option<Owner>,
+    /// A link above the folder is another user's.
+    is_foreign_above: bool,
     /// No folder above lets others replace it.
     is_safe_above: bool,
     mode: Cell<u32>,
@@ -83,6 +90,7 @@ impl Fake {
         Self {
             owner: Owner::User,
             link: None,
+            is_foreign_above: false,
             is_safe_above: true,
             mode: Cell::new(mode),
             keeps: true,
@@ -137,6 +145,10 @@ impl Maker for Fake {
 
     fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
         Ok(self.link)
+    }
+
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
+        Ok(!self.is_foreign_above)
     }
 
     fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
