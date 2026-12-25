@@ -34,5 +34,7 @@ detail-resumable = Resumable
 detail-folder = Folder
 # The Folder row's button: shows the file in the file manager.
 detail-reveal = Reveal
+# Describes the Folder row's Reveal while it is off: the file isn't finished, or the job has no folder yet (P-113, P-137).
+detail-reveal-off = Available once the download has finished.
 # The URL row's button: copies the link.
 detail-copy = Copy
