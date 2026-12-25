@@ -53,13 +53,13 @@ pub use records::{
     Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
     ResourceRecord, SealedContext,
 };
-pub use removal_work::{FileWork, MAX_STARTUP_WORK, RemovalWork};
+pub use removal_work::{FileAction, FileState, FileWork, MAX_STARTUP_WORK, RemovalFile, RemovalWork};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
-    FileIdentity, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault,
-    StoragePort, Trashed, placed_names,
+    Beneath, FileIdentity, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind,
+    StorageFault, StoragePort, Trashed, placed_names,
 };
 pub use swarm::{MAX_ADDED_PEERS, StoreSlots, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use tracker::TrackerPort;

@@ -724,7 +724,11 @@ pub struct SwarmJob {
   its folder with the job's name as their first component (so a name the
   add numbered moves every file), and keeps each placed path in
   `TorrentRecord::placed`, which later changes to name cleaning never
-  move; its part store is `<job name>.parts` beside them. It refuses to
+  move; its part store is `<job name>.parts` beside them, and the folder
+  and the store are one claim no other job shares
+  ([§7.5](#75-disk-io)). Parts and files below a job's folder are opened
+  through `StoragePort` beneath that folder, never through a link
+  (`prepare_beneath`, [§6.4](#64-storageport)). It refuses to
   join, pausing with `disk_full`, when the volume cannot hold the selected
   bytes not yet verified. The bitfield is checkpointed on the job's
   checkpoint interval and whenever the attempt ends. An attempt that
@@ -783,6 +787,7 @@ pub struct SwarmJob {
 #[async_trait]
 pub trait StoragePort: Send + Sync {
     async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    async fn prepare_beneath(&self, file: &Beneath, size: Option<u64>, preallocate: Preallocate) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
@@ -813,12 +818,48 @@ and no other volume does; rather than learn those names, the sanitizer
 never lets a name take that shape (§12.3), so a new name never opens an
 existing file through its short name.
 
+`prepare_beneath` opens a part as `prepare` does, at a path given
+beneath a folder, and `create_part` makes a part store the same way: it
+never resolves outside the folder and never follows a link beneath it.
+The folder itself is opened by its path once, following links, since
+the download folder (a category's or the job's chosen folder) is the
+person's choice and is often a link the system or they made; it is the
+containment root, and the open handle is what every later step uses.
+Beneath it, every folder on the way is made and opened one name at a
+time with no link followed (`cap-fs-ext`'s `open_dir_nofollow`), each
+beneath the last, and the part's own name is opened with
+`FollowSymlinks::No`; a torrent's metainfo never makes a link, so a link
+anywhere in its tree came from outside. A `..`, an absolute path, or an
+empty name fails with `NotFound`, and a link at any folder on the way or
+at the part's own name fails with `PermissionDenied`, wherever it
+points; so the torrent's own folder beneath the download folder is never
+a link, and a link there is `file_in_the_way` (§7.5). A torrent fails
+only where it would open that part: a link at a skipped file's part is
+left alone as it resumes, never opened or followed, and that file's
+bytes go to the part store, while one at a wanted file's part stops the
+resume with `storage` (A-113). A new part is
+created exclusively (`create_new`), so it is never an existing hard
+link, and a name already there is a reopen; a reopened part with more
+than one link, read from the open handle (`nlink` on Unix,
+`nNumberOfLinks` from `GetFileInformationByHandle` on Windows), is never
+written and fails with `part_linked`, since the engine has no path yet
+that fetches a lost torrent part again. `bw-adapter-fs` builds it on
+`cap-std` and `cap-fs-ext`; `bw_testkit::contract::storage::beneath`
+holds the cases both it and `MemoryStorage` pass, on Windows with
+directory junctions for folder links.
+
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
 refused finalize keeps the part, which `prepare` on the same target
 reopens with its bytes, as after `close`.
 `trash` takes a link itself, never what it points to, and refuses a
-folder with `IsFolder` (`is_folder` on the wire).
+folder with `IsFolder` (`is_folder` on the wire). `remove_dir_if_empty`
+removes a folder only when it holds nothing: it is a non-recursive
+removal, and the system's refusal of a folder that is not empty
+(`NotEmpty`, `not_empty` on the wire) is the check, so nothing in it is
+ever removed. One already gone needs nothing, and a link or a file at
+its name fails with `PermissionDenied`, never followed. No folder goes
+to the Trash (A-113).
 
 `trash` says how the file can come back: `Restorable` with a handle that
 names where the Trash put it and a stamp telling it from a later file the
@@ -1208,18 +1249,39 @@ when it moves to another queue.
   A name a file has is numbered at add, and again after the probe, only
   under `Rename`. The policy applies to the wanted name alone: a numbered
   name (`name (1).ext` on) skips every file and every other job's name
-  under every policy. Names are compared as the target volume compares
-  them (`StoragePort::name_folding`), so a downloading `report.pdf` and a
-  new `Report.pdf` are one name on a volume that ignores case. Anything
+  under every policy. Anything
   at a name holds it, a link included, even one that points nowhere: the
   check never follows a link. A job's
   name also holds its part's, `<name>.bwpart`: no job takes another's
   part name, nor a name whose part name another job holds, and a name
   whose part name a file already has is numbered, so a new job never
   opens or deletes that file as a stale part; these hold under every
-  policy. `job.add` leaves out an entry under `Skip` whose own name a
-  file has, listing it in `notAdded` (reason `file_exists`). Under `Skip`
-  and `Fail`, each attempt checks the name after the probe and, when a
+  policy. A torrent job holds one claim set as long as it exists,
+  finished or not: its folder (or single file) with every path below it,
+  and its part store `<name>.parts` with that store's part. A job whose
+  own name or part would fall in a torrent's set is numbered around it,
+  a torrent whose folder would hold another job's name or part is
+  numbered, and a job whose folder lies inside a torrent's folder is
+  refused (`invalid_input`, `data.field` `directory`, `data.path` where
+  the params give the folder, `data.jobId` the torrent), since no
+  numbered name is free there. Numbering stops at `(9999)`: past it an
+  add is refused, and a torrent's root at its first run fails the job
+  with `file_exists` and `names_exhausted`. A torrent's root is settled again
+  at its first run, in the folder its category gives it then, which is
+  fixed from that moment, so its claims and its writes name one place. A
+  removed torrent keeps its set while Undo can bring it back, and a
+  torrent's set holds the files it placed outside its root too. Claims compare paths component by component, each folded by
+  `NameFolding::STRICTEST`, whatever the volume: two jobs never write
+  paths that any volume would hold as one. A check against a file
+  already on disk folds by the volume's own rule. A torrent's conflict policy applies to its root as to a file's name:
+  Skip skips the job, Fail refuses it, Rename numbers the root at first
+  run, and Overwrite writes into an existing folder, replacing only the
+  files the torrent places; a link or a non-folder at the root is refused
+  under every policy, with `file_exists` and the detail
+  `file_in_the_way`, at the first run and at every run after it. Parts and files below a job's folder are opened
+  through `StoragePort` beneath that folder, never through a link. `job.add`
+  leaves out an entry under `Skip` whose own name a file has, listing it
+  in `notAdded` (reason `file_exists`). Under `Skip` and `Fail`, each attempt checks the name after the probe and, when a
   file has it, fails the job with `file_exists` before fetching; under
   `Skip` the attempt checks again at each progress sample and stops
   fetching once a file has the name. Finalize applies the policy again,
@@ -1250,7 +1312,11 @@ when it moves to another queue.
   has two owners: the job is marked `fileReplaced` (stored in its options
   JSON, so no migration), and removing it with its data, **Open**, and
   **Reveal** leave the new file alone. When the file stays (a folder, or
-  a Trash that will not take it), the mark is taken back.
+  a Trash that will not take it), the mark is taken back. A torrent job
+  that replaces a finished job's file marks that job the same way, and a
+  finished torrent job one of whose selected files another job replaces
+  is marked as a whole: removing it with its data then trashes none of
+  its files, since which ones are still its own is not recorded per file.
 - Finalize renames without clobbering under every policy
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
@@ -1561,7 +1627,8 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
-| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, the target path, and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
+| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash`, `discard`, or `torrent`, the target path (a torrent's: the job's folder), and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
+| `removal_work_files` | A torrent removal's file work, one row a file (§9.2, A-113, schema v28): the job's id, the file's ordinal, its path as the system's own bytes tagged by their encoding, its `action` (`trash` or `delete`), its state (`pending`, `trashed`, `deleted`), and `trash_ref`, what the Trash named it. Written `pending` with its `removal_work` row, each set in a transaction of its own as its work returns, and deleted with that row |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `torrents`      | A torrent job's torrent (schema v24): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only from the swarm port's `durable { pieces }` event, which follows a flush of its bytes to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
@@ -2520,8 +2587,38 @@ Conventions:
   of each job it brings back, and rows the store would not delete go
   with the next removal's commit. A torrent job's file work (its
   selected files to the Trash, its parts and part store deleted, §6.3)
-  is not stored yet, as a row holds one path: a crash or a stop part-way
-  leaves the rest where it is. A crash after a batch's commit and
+  is journaled file by file (A-113): its `removal_work` row, of kind
+  `torrent`, stays the unit of work, its path the job's folder, and each
+  file has a row in `removal_work_files` (schema v28) with its ordinal,
+  its path as the system's own bytes tagged by their encoding (`u:` and
+  the bytes on Unix, `w:` and the UTF-16 units on Windows), its `action`
+  (`trash` or `delete`, set as the row is written by the removal's rule
+  for that file and never read from its name, which a person's file can
+  share), and its state: `pending`, `trashed` with what the Trash named
+  it (`trash_ref`), or `deleted`. Every file's row is written `pending`
+  in the transaction that takes the job off the list, and each is set in
+  a short transaction of its own once its file's work returns, so a crash
+  between the two leaves it `pending`. Then the folders of its files go,
+  deepest first, the torrent's own root last, each through
+  `remove_dir_if_empty` (§6.4), whose refusal of a folder that is not
+  empty is the check that nothing the torrent did not make is in it; the
+  job's folder itself never goes, and no folder goes to the Trash. A
+  start works through a torrent's pending files in ordinal order, each
+  checked at its path first, so a file already gone is done, doing the
+  row's `action`; then its folders, once empty; and deletes its row, with
+  the files' rows, only once no file is left `pending`. A refusal leaves
+  the row for the next start, one attempt more, as for any row. While the
+  engine runs, a file the disk refuses is reported as below, and its row
+  goes with the job's once the work ends, so no later start moves what
+  the person was told stayed; a stop that cuts the work short leaves the
+  rest owed. Undo stays in memory and brings back only the files that
+  went to the Trash: a file still `pending` never left, and one
+  `deleted` cannot come back. Each of its entries is dealt with on its
+  own: one that is not the job's, as a link planted at a part's or a
+  file's name is, is left as it is, never deleted, and the job is listed
+  in `dataKept`; so is a folder left because it is not empty
+  (`not_empty`), which holds the person's own files or such a link; the
+  rest goes, and the removal succeeds. A crash after a batch's commit and
   before its file work ends, or a stop that passes its bound there,
   leaves those rows, and the next start works through them before any job
   runs: each file goes to the Trash and each part is deleted, and one
@@ -2803,7 +2900,7 @@ the frame limit (§9.2).
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |

@@ -1,8 +1,9 @@
-import { createMemo, Match, onCleanup, Show, Switch } from "solid-js";
+import { type Accessor, createMemo, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
-import { type Connection, isListDimmed } from "./engine/connection";
+import { isListDimmed } from "./engine/connection";
 import { ConnectionBanner } from "./engine/ConnectionBanner";
+import { StatusText } from "./engine/StatusText";
 import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { EngineApi } from "./engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "./engine/scheduler";
@@ -16,13 +17,20 @@ import { followTray } from "./plugins/followTray";
 import { engineJobs } from "./plugins/signInRetry";
 import type { PluginGateway } from "./plugins/gateway";
 import { createSpeedLimit } from "./limits/speedLimit";
+import { createEngineSettings, type EngineSettingsStore } from "./settings/engine";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
 import { reportShownView } from "./sidebar/shownView";
 import { createSidebarState } from "./sidebar/state";
+import type { View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
+import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests } from "./welcome/beforeWindow";
+import { createWelcomeGate, type WelcomeGate, type WelcomeGateStore } from "./welcome/gate";
+import { BUILT_STEPS } from "./welcome/steps";
+import { WelcomeFlow } from "./welcome/WelcomeFlow";
+import { WindowSkeleton } from "./welcome/WindowSkeleton";
 
 export interface AppProps {
   transport: EngineTransport;
@@ -37,12 +45,16 @@ export interface AppProps {
 /** The window draws at once; the engine connection fills in (FEATURES §5). */
 export function App(props: AppProps) {
   const engine = createConnection(props.transport);
-  createSettingsShortcut(props.shell);
+  const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
+  const welcome = createWelcomeGate(settings, engine.connection);
+  createSettingsShortcut(props.shell, welcome.gate);
+  /** Made here, not in `FirstScreen`, which Start failed unmounts, so a request held during the flow survives Start failed and Restart. */
+  const shell = replayEarlyRequests(props.shell, welcome.gate);
   return (
     <Switch
       fallback={
         <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
-          <Window {...props} engine={engine} />
+          <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} />
         </PluginsProvider>
       }
     >
@@ -53,21 +65,58 @@ export function App(props: AppProps) {
   );
 }
 
-/** ⌘, or Ctrl+, opens the settings; on macOS the app menu also has it. */
-function createSettingsShortcut(shell: Shell) {
+interface FirstScreenProps extends AppProps {
+  engine: EngineConnection;
+  settings: EngineSettingsStore;
+  welcome: WelcomeGateStore;
+}
+
+/** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
+function FirstScreen(props: FirstScreenProps) {
+  const { isAfterFlow, landing } = followFlowEnd(props.welcome);
+  return (
+    <Switch>
+      <Match when={props.welcome.gate() === "unread"}>
+        <WindowSkeleton connection={props.engine.connection()} onRestart={props.engine.restart} />
+      </Match>
+      <Match when={props.welcome.gate() === "flow"}>
+        <WelcomeFlow
+          steps={BUILT_STEPS}
+          engine={props.settings}
+          shell={props.shell}
+          connection={props.engine.connection()}
+          onRestartEngine={props.engine.restart}
+          isMarkFixed={props.welcome.isMarkFixed}
+          onFinish={props.welcome.leave}
+          onEnding={props.welcome.setEnding}
+          onLeave={props.welcome.leave}
+        />
+      </Match>
+      <Match when={props.welcome.gate() === "window"}>
+        <Window {...props} landing={landing()} isAfterFlow={isAfterFlow()} />
+      </Match>
+    </Switch>
+  );
+}
+
+/** ⌘, or Ctrl+, opens the settings, after the welcome flow when it is open; on macOS the app menu also has it. */
+function createSettingsShortcut(shell: Shell, gate: Accessor<WelcomeGate>) {
   const isMac = /mac/i.test(navigator.platform);
+  const open = afterFlow(gate, () => void shell.openSettings(undefined, "shortcut"));
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "," && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault();
-      void shell.openSettings(undefined, "shortcut");
+      open();
     }
   };
   document.addEventListener("keydown", onKey);
   onCleanup(() => document.removeEventListener("keydown", onKey));
 }
 
-function Window(props: AppProps & { engine: EngineConnection }) {
+function Window(props: AppProps & { engine: EngineConnection; landing: View | undefined; isAfterFlow: boolean }) {
+  let content: HTMLElement | undefined;
   const sidebar = createSidebarState(localStorage);
+  followLanding(sidebar, props, () => content);
   const searchInput = createSearchInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
@@ -86,7 +135,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
     <div class="window">
       <ToastHost queue={toasts} />
       <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
-      <main class="content">
+      <main class="content" tabindex="-1" ref={content}>
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
           <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={searchInput} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
@@ -98,23 +147,5 @@ function Window(props: AppProps & { engine: EngineConnection }) {
         <UpdateNotice shell={props.shell} />
       </footer>
     </div>
-  );
-}
-
-function StatusText(props: { connection: Connection }) {
-  return (
-    <Switch fallback={<span>Connecting…</span>}>
-      <Match when={props.connection.kind === "stopped"}>Not connected</Match>
-      <Match when={props.connection.kind === "connected" && props.connection}>
-        {(connected) => {
-          const info = () => (connected() as Extract<Connection, { kind: "connected" }>).info;
-          return (
-            <span>
-              Connected · engine <span class="numeric">{info().engine}</span>, API <span class="numeric">{info().apiVersion}</span>
-            </span>
-          );
-        }}
-      </Match>
-    </Switch>
   );
 }

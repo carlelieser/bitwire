@@ -255,3 +255,15 @@
 .add-plugin-title .bw-sheet-source {
   margin-bottom: 0;
 }
+
+/* The line beside Download, which takes the footer's free room and ends at the buttons. */
+.add-footer-note {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  text-align: end;
+}
+
+.add-footer-note .bw-field-message {
+  margin: 0;
+}

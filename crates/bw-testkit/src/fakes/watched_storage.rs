@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
 };
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -162,8 +162,17 @@ impl StoragePort for WatchedStorage {
         self.inner.prepare(target, size, mode).await
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        self.inner.create_part(target, head).await
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        mode: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        self.inner.prepare_beneath(file, size, mode).await
+    }
+
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.inner.create_part(file, head).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -240,6 +249,10 @@ impl StoragePort for WatchedStorage {
 
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
         self.inner.open_finished(folder, placed).await
+    }
+
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.inner.remove_dir_if_empty(folder).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

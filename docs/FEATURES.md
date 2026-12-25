@@ -627,11 +627,7 @@ Details the table leaves open.
   info dictionary, so two links that share one name one torrent. The
   trackers and peers it was given with are kept with the job. The job is
   named after the torrent, else the link's `dn`, else its hash in hex,
-  and numbered like any job's name; its files go below that name. A
-  duplicate is settled as F-1.1 settles any, and the existing job stays
-  as it is: nothing of the new input is merged into it, neither a hash it
-  adds (a hybrid `.torrent` added after a v1 link of it), nor trackers,
-  peers, or web seeds. A link that takes one hash from each of two
+  and numbered like any job's name; its files go below that name. A duplicate is settled as F-1.1 settles any, with the treatments in **Added again** below. A hash the new input adds (a hybrid `.torrent` added after a v1 link of it) and the peers it names are never merged into the existing job. Its trackers and web seeds, and a waiting magnet link's metadata, are merged under **Skip**, but not yet: until that merge is built, **Skip** leaves the existing job as it is. A link that takes one hash from each of two
   torrents other jobs have is refused whatever the add does with
   duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
@@ -652,6 +648,9 @@ Details the table leaves open.
   `file_exists` before it fetches a byte. The part store stays as long as
   the job does, finished or not, since the pieces it completes are seeded
   from it; removing the job removes it.
+- **Its folder and other downloads.** A torrent job's folder (or single file) and its part store belong to it as long as the job exists, finished or not, and while Undo can bring it back: another download's name is numbered around them, and a download whose folder lies inside a torrent's folder is refused at its Folder field, naming the torrent, since every name there may be the torrent's. Its conflict policy applies to its folder as to a file's name: **Rename** numbers the folder (`album (1)`), **Skip** skips the job, **Fail** fails it, and **Overwrite** writes into the existing folder, replacing only the files the torrent places and leaving everything else in it; a file or a link where the folder should be is refused under every policy. An existing folder is never refused at add: **Skip** and **Fail** act on it at the first start, after its files are checked (**Existing files**), and only when none of them is the torrent's; the add dialog says such a folder exists and will be checked. These apply to the folder only when it holds no file the torrent can prove is its own; one that does is the torrent's folder, and its other files are settled one by one (**Existing files** below).
+- **Existing files.** When a torrent job first starts (a magnet link once its metadata arrives), before anything is fetched, each selected file already at its path at its exact size is checked against the torrent's pieces, while the job shows `Verifying`; one check runs at a time, and a job waiting for one says so, but not yet: until that check is built, the job's conflict policy applies to an existing folder at its first start without it. A file a verified piece covers is the torrent's own: it is kept with its verified pieces, and what fails in it is fetched again in place. Any other file at one of its paths is another's, and the job's conflict policy applies to it as to any file. So a torrent whose files are all on disk downloads nothing again, and no file the torrent cannot prove is its own is rewritten. The log says how much was found on disk.
+- **Removing it with its data** trashes every file still its own and leaves alone a file another download replaced, as for any download (F-4.2); until seeding is built, a torrent job one of whose files was replaced leaves all of its files, and the confirmation says so.
 - **Moving and renaming.** A torrent job's folder and name change as any
   job's do (F-3.2 **Edit**): saving pauses it, moves every file it placed,
   its parts, and its part store, keeps its verified pieces, and resumes
@@ -1417,7 +1416,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   A job's policy is fixed when it is added (its own, else the setting as
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.
-  Results: rename saves under the first free numbered name; overwrite
+  Results: rename saves under the first free numbered name, up to `(9999)`; with every number taken, the job fails (`names_exhausted`); overwrite
   replaces the file once the download is complete and verified, by moving
   the old file to the Trash and then saving the download under its name;
   it never replaces a folder ("Failed · a folder has this name") and
@@ -1436,11 +1435,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   under skip and "Failed · stopped, a file has this name" under fail
   (detail `conflict_skip`, `conflict_fail`). A name
   another job holds is numbered under every policy, and a numbered name
-  never lands on an existing file. Names are compared as the folder's
-  volume compares them, so `Report.pdf` clashes with `report.pdf` where
-  case is ignored. A file that appears
+  never lands on an existing file. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
+- Two downloads never write paths that any volume would hold as one: their paths are compared folder by folder, ignoring letter case and Unicode form, so a download to `Album` while another owns `album` is numbered or refused as any clash is, also on a volume that tells them apart. A file already on disk is compared by its own volume's rule.
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
@@ -1522,11 +1520,10 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
-This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.
+The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them; it can't be run again from Settings → General yet.
 
 Shown on first launch, before the main window's content. Every step has a
-default and a **Skip**; **Skip setup** on any step applies the defaults for
-the remaining steps. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
+default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
 It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
@@ -1537,13 +1534,19 @@ It shows on the first launch with a new data folder; a data folder in which a do
 | 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
 | 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
-Finishing lands on the **All** view with its first-run empty state.
+Finishing the first run lands on the **All** view with its first-run empty state; finishing a re-run returns to the view the person was on. Every way the first run ends lands on **All**: **Done**, **Skip**, **Skip setup**, **Open Bitwire anyway**, and the flow closing because another window set it up. The one exception is a request made while the flow was open for a view or a download to show, which is carried out after the flow and so decides where the window lands; the add dialog opens over **All**.
+
+While the engine has not said whether the data folder is set up, the window shows its skeleton, with the connection banner and status text as the window has them. When the answer cannot be read, or the engine stops first, the main window shows and the flow shows again at the next start. Once the main window shows it stays, even if the mark is cleared meanwhile. A mark that a variable, a flag or the policy fixes is final and the flow never writes it: fixed at the current version or above, there is no flow; fixed below it, the flow shows and **Done**, **Skip** and **Skip setup** close it for this run without writing the mark (a step's held choices are still written, in one write, without it). A settings answer without the mark counts as set up. If the mark is set from another window while the flow is open, the flow closes to the main window, nothing from the flow is saved, and a toast says "Bitwire was set up from another window, so setup closed."
+
+If the engine refuses the last write (from **Continue**, **Done** or **Skip setup**) and the refusal is not about a field, the step stays and an alert shows "Bitwire couldn't save your setup: {reason}." with **Try again**, which sends what the step holds then, **Open Bitwire anyway**, which opens the main window and keeps nothing from the flow, and the line "Setup will show again the next time Bitwire starts." The alert stays, with **Try again** busy and keeping focus, until the retry has an answer; a second refusal is a new alert, which is announced. Only a refusal about the download folder shows under the folder field, never in the alert, and focus moves to the field: that is a plain `invalid_input` that names no other setting, and it reads "Choose a folder that exists and that Bitwire can save to."; a path that is not full reads "Enter a full folder path." Every other refusal, whatever its kind, raises the alert with the engine's own reason, even when the write holds the folder. (Settings → General words any other refusal of the folder as "Bitwire couldn't use that folder: {reason}."; a plain `invalid_input` reads "Choose a folder that exists and that Bitwire can save to." there too.) Until the engine names the rule for a refused folder (issue #400), another stored setting that fails the engine's check on a write comes back as the same plain refusal and reads as the folder's. **Continue** and **Done** wait while a field holds text that fails its check, or the folder the engine refused, with the field's message showing, until the field is edited or another folder is chosen; clearing the folder field returns it to the folder in effect.
+
+Each step shows "Step {n} of {m}" under its title. {m} counts the steps that are built. Focus moves to the step's title when it opens, and finishing moves focus to the main window. A request from the tray, a notification, or a shortcut made while the flow is open brings the flow forward and is carried out when it ends. This holds for the add dialog, a view or a download to show, and the Settings shortcut (`⌘,` / `Ctrl+,`). It is not built yet for what the shell opens at once: the tray's **Settings…**, the macOS app menu's **Settings…**, and **Add download…** while the main window is hidden or minimized each open their own window at once, over the flow (issue #401). The flow stays open behind them.
+
+Step texts: 1: "Welcome to Bitwire", "Downloads that resume, run on schedule, and keep going when the window is closed.", **Get started**, **Skip setup**. 2: "Where should downloads go?", with Settings → General's folder row and sorting switch. 4: "Start with your computer", with Settings' **Launch at login** switch and "Bitwire keeps scheduled and active downloads running while its window is closed."; a refused change shows "Bitwire couldn't change the login item: {reason}." under the switch, which goes back. Buttons **Back**, **Skip**, **Skip setup**, **Continue**, and **Done** on the last step.
 
 - **Accept:** each step is completable by keyboard alone; choosing **Skip
   setup** on step 1 leaves every setting at the defaults above; the flow does
   not appear on the second launch.
-
-This flow is not built yet: until it is, the first launch opens on the main window.
 
 #### Sidebar
 
@@ -1946,7 +1949,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2139,6 +2142,8 @@ are not updated until scrolled into view.
    | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
    | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
    | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: file_in_the_way` | "A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry." | **Retry** |
+   | `file_exists`, `detail: names_exhausted` | "Every numbered name up to {name} (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry." (a torrent job leaves out "or rename this download with Edit…" while its rename is not built) | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
@@ -2575,6 +2580,8 @@ Linux shows neither; no standard interface covers them.
 | Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
 | Run setup again | Button | — | — |
+
+A refused download folder reads "Choose a folder that exists and that Bitwire can save to." for a plain refusal of the value, "Bitwire couldn't use that folder: {reason}." for any other refusal of the folder, or, for a path that is not full, "Enter a full folder path.", under the field and never with the setting's key.
 
 Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says
@@ -3962,6 +3969,7 @@ by the name `/Volumes` lists.
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})", {state} the State column's name for the job's state in lowercase, without its detail ("completed", "paused") | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | The duplicate check failed (`job.checkDuplicates` refused) | Inline alert, info | Below the list | "Bitwire couldn't check these links against your downloads, so one you already have may be added again." | — | Enabled; the check runs again at once when the rows change or the engine returns, and otherwise after 1 s, doubling up to 30 s; any failure other than the engine being away shows this alert; it goes when a check answers |
+| Nothing to add (no checked row would add a download or change one: every checked row is a skipped duplicate, no link is there, none can be downloaded, or none is checked) | Field message, info | Beside **Download** | "Nothing to add: these links are already in downloads." when every checked row is a skipped duplicate; otherwise the line below the table | — | Disabled; a torrent row on **Skip** that gives its job trackers or web seeds counts as changing it, and **Download** stays enabled |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
@@ -3975,6 +3983,7 @@ by the name `/Volumes` lists.
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
 | A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
+| Folder inside a torrent's folder (`invalid_input`, `data.path` `options.directory` or `inputs[N]`, `data.jobId` the torrent) | Field message, error | Under the Folder field the path names: the shared one, or the row's own (its Advanced section opens) | "This folder is inside the folder of {torrent}, which holds that download's files. Choose another folder." ({torrent} the job's name, isolated; "another download" when it can't be read); each row it applies to reads "Folder refused", "See Folder" below | — | Disabled until the folder is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
@@ -3991,6 +4000,8 @@ by the name `/Volumes` lists.
 | Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
+
+Beside a disabled **Download**: with no links, "Paste or type a link to download."; with only links that can't be downloaded, "None of these links can be downloaded yet."; otherwise, with none checked, "Select a link to download."
 
 Free space is checked when the dialog opens, when the folder changes, and
 when rows are checked or unchecked.
