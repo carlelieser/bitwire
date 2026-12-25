@@ -25,6 +25,13 @@ impl View {
         if self.is_unchanged_by(&query) {
             return false;
         }
+        self.reload(query, members);
+        true
+    }
+
+    /// Takes `query` and `members`, the jobs it matches now, in whole,
+    /// whatever the view held, and makes the next change a reset.
+    pub fn reload(&mut self, query: ViewQuery, members: &[Member<'_>]) {
         let shown = self.rows(0, usize::MAX);
         let selected_rows: Vec<JobId> = shown.into_iter().filter(|id| self.is_selected(*id)).collect();
         self.query = query;
@@ -41,7 +48,6 @@ impl View {
             self.note_facts(member.job.id, Facts::of(member.job));
         }
         self.pending.reset();
-        true
     }
 
     /// Makes `members` the view's members, at their keys now.
