@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use bw_rpc_client::location::CheckedFolder;
+use bw_private::CheckedFolder;
 use serde::{Deserialize, Serialize};
 
 use super::face::FAILED_VIEW;

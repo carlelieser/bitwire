@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use bw_core::api::settings::UpdateChannel;
-use bw_rpc_client::location::CheckedFolder;
+use bw_private::CheckedFolder;
 use serde_json::Value;
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
