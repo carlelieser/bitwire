@@ -7,6 +7,7 @@ pub mod bundled_binaries;
 pub mod feed;
 mod layers;
 mod library_time;
+pub mod measure;
 mod metadata;
 pub mod msi;
 pub mod own_paths;
