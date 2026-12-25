@@ -13,6 +13,16 @@ add-folder-inside-torrent = This folder is inside the folder of { $torrent }, wh
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
 
+## An add whose connection closed before the engine answered (P-122).
+
+# $name (file name) The one download's name.
+add-unknown-outcome-named = Bitwire lost its connection to the engine before hearing back, so { $name } may or may not have been added. Check the list once it reconnects, before adding them again.
+# $count (number) How many downloads were being added.
+add-unknown-outcome = { $count ->
+    [one] Bitwire lost its connection to the engine before hearing back, so { $count } download may or may not have been added. Check the list once it reconnects, before adding them again.
+   *[other] Bitwire lost its connection to the engine before hearing back, so { $count } downloads may or may not have been added. Check the list once it reconnects, before adding them again.
+}
+
 ## The second line of a row whose probe was told to sign in (FEATURES §5 "Add dialog", "Messages").
 
 # The server's answer to the probe.

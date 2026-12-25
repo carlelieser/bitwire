@@ -8,7 +8,7 @@ import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
 
-export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire", methods: MAIN_PLUGIN_METHODS };
+export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire", methods: MAIN_PLUGIN_METHODS, generation: 1 };
 
 type Listener = (notification: EngineNotification) => void;
 type Handler = (params?: unknown) => Promise<unknown>;
@@ -37,6 +37,9 @@ function checkSize(method: string, params: unknown): void {
 
 const REAL_TIMERS: Timers = { after: (run, ms) => void setTimeout(run, ms) };
 
+/** The changes a `holdsChanges` plan keeps unanswered until the connection drops; reads are answered, so the windows still load. */
+const HELD: ReadonlySet<string> = new Set(["job.add", "job.pause", "job.resume", "job.retry", "job.remove", "job.move", "settings.patch", "settings.reset"]);
+
 export class FakeTransport implements EngineTransport {
   private readonly engine: FakeEngine;
   private readonly plan: ConnectionPlan;
@@ -44,6 +47,10 @@ export class FakeTransport implements EngineTransport {
   private readonly watchers = new Set<(change: EngineChange) => void>();
   private isUp = false;
   private attempts = 0;
+  /** Each connection the fake opens is the next, as the shell numbers them. */
+  private connections = 0;
+  /** Changes waiting unanswered, rejected when the connection drops (`holdsChanges`). */
+  private readonly held = new Set<(error: LinkError) => void>();
 
   constructor(engine: FakeEngine, plan: ConnectionPlan, timers: Timers = REAL_TIMERS) {
     this.engine = engine;
@@ -60,14 +67,23 @@ export class FakeTransport implements EngineTransport {
     if (this.attempts > 1 && !this.isRecovered()) {
       throw new Error("The engine is not running.");
     }
+    if (!this.isUp) {
+      this.connections += 1;
+    }
     this.isUp = true;
     if (this.plan.kind === "drops" && this.attempts === 1) {
       this.timers.after(() => this.drop(), this.plan.afterMs);
     }
-    return { ...ENGINE_INFO, methods: this.engine.methods };
+    return { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections };
   }
 
   async restart(): Promise<EngineInfo> {
+    if (this.plan.kind === "up" && this.plan.stopFails === true) {
+      // As the shell does when the stop fails: the session is kept and told again (A-5).
+      this.announce({ kind: "restarting" });
+      this.announce({ kind: "connected", info: { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections } });
+      throw { cause: "The engine didn't stop in time.", reason: "notStopped" };
+    }
     this.isUp = false;
     this.announce({ kind: "restarting" });
     this.attempts = 0;
@@ -83,7 +99,7 @@ export class FakeTransport implements EngineTransport {
 
   async call(method: string, params?: unknown): Promise<unknown> {
     if (!this.isUp) {
-      throw new LinkError({ kind: "notConnected" });
+      throw new LinkError({ kind: "notConnected" }, { generation: this.connections, isStale: false });
     }
     if (method.startsWith("plugin.") && !this.engine.methods.includes(method)) {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
@@ -93,7 +109,14 @@ export class FakeTransport implements EngineTransport {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     checkSize(method, params);
+    if (this.plan.kind === "drops" && this.plan.holdsChanges === true && HELD.has(method)) {
+      return new Promise((_, reject) => this.held.add(reject));
+    }
     return handler.call(this.engine, params);
+  }
+
+  generation(): number {
+    return this.connections;
   }
 
   listen(listener: Listener): () => void {
@@ -107,6 +130,10 @@ export class FakeTransport implements EngineTransport {
 
   private drop(): void {
     this.isUp = false;
+    // As the shell does: the calls out on the connection are rejected before its end is announced.
+    const lost = new LinkError({ kind: "closed", cause: "the engine closed the connection", outcome: "unknown" }, { generation: this.connections, isStale: false });
+    this.held.forEach((reject) => reject(lost));
+    this.held.clear();
     this.announce({ kind: "stopped" });
   }
 

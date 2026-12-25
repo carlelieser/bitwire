@@ -2,12 +2,14 @@
 // shown as it was sent; the UI words a case only from its code and data
 // (FEATURES §5 "Engine errors").
 
+import { message } from "../i18n";
 import type { ErrorData, RpcError } from "./rpc.gen";
 
 /** Why a call never got the engine's answer, as the shell says it. */
 export type LinkFailure =
   | { kind: "notConnected" }
-  | { kind: "closed"; cause: string }
+  /** `outcome` is "unknown" when the call may have been carried out before the connection went (P-122). */
+  | { kind: "closed"; cause: string; outcome?: "unknown" }
   | { kind: "badReply"; cause: string }
   /** The call is larger than one message holds; it was not sent, and the connection stays. */
   | { kind: "tooLarge"; bytes: number; limit: number };
@@ -49,15 +51,41 @@ function linkText(failure: LinkFailure): string {
   }
 }
 
+/** The connection a failed call was sent on, as the shell numbers them (ARCHITECTURE §10.1). */
+export interface SentOn {
+  generation: number;
+  /** The window has heard of a newer connection: the call was lost with its own, and says nothing of the one the window has now. */
+  isStale: boolean;
+}
+
+const UNNUMBERED: SentOn = { generation: 0, isStale: false };
+
 /** The call never reached the engine, or its answer never came back. */
 export class LinkError extends Error {
   readonly failure: LinkFailure;
+  readonly generation: number;
+  readonly isStale: boolean;
+  /** The engine may have done what the call asked before the connection closed (P-122): never say it failed. */
+  readonly isOutcomeUnknown: boolean;
 
-  constructor(failure: LinkFailure) {
+  constructor(failure: LinkFailure, sentOn: SentOn = UNNUMBERED) {
     super(linkText(failure));
     this.name = "LinkError";
     this.failure = failure;
+    this.generation = sentOn.generation;
+    this.isStale = sentOn.isStale;
+    this.isOutcomeUnknown = failure.kind === "closed" && failure.outcome === "unknown";
   }
+}
+
+/** P-122's words for such a call where nothing more is said of it: it can't tell whether that worked. */
+export function unknownOutcome(): string {
+  return message("engine-unknown-outcome");
+}
+
+/** Whether `error` is a call the engine may have carried out before its connection closed (P-122). */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return error instanceof LinkError && error.isOutcomeUnknown;
 }
 
 function field(value: unknown, key: string): unknown {
@@ -86,21 +114,29 @@ function isLinkFailure(value: unknown): value is LinkFailure {
   return kind === "notConnected" || hasCause || isTooLarge(value);
 }
 
+/** The generation the shell says the call was sent on, `newest` when it says none, and whether a newer one is known. */
+function sentOn(rejection: unknown, newest: number): SentOn {
+  const told = field(rejection, "generation");
+  const generation = typeof told === "number" ? told : newest;
+  return { generation, isStale: generation < newest };
+}
+
 /**
- * The error a rejected `engine_call` stands for. Text and errors from Tauri
- * itself are passed on as they are; any other value is a reply that made no sense.
+ * The error a rejected `engine_call` stands for, given the newest connection
+ * the window has heard of. Text and errors from Tauri itself are passed on as
+ * they are; any other value is a reply that made no sense.
  */
-export function callError(rejection: unknown): unknown {
+export function callError(rejection: unknown, newest = 0): unknown {
   if (isEngineFailure(rejection)) {
     return new EngineError(rejection.error);
   }
   if (isLinkFailure(rejection)) {
-    return new LinkError(rejection);
+    return new LinkError(rejection, sentOn(rejection, newest));
   }
   if (typeof rejection === "string" || rejection instanceof Error) {
     return rejection;
   }
-  return new LinkError({ kind: "badReply", cause: String(JSON.stringify(rejection)) });
+  return new LinkError({ kind: "badReply", cause: String(JSON.stringify(rejection)) }, sentOn(rejection, newest));
 }
 
 /** The engine's error data, when `error` is a refusal by the engine. */

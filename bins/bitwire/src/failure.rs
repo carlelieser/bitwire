@@ -68,7 +68,7 @@ impl Failure {
 /// person's to change; any other failure is another typed error.
 fn ended(error: &ClientError) -> Ended {
     match error {
-        ClientError::Io(_) => Ended::Unreachable,
+        ClientError::Io(_) | ClientError::NotSent(_) => Ended::Unreachable,
         ClientError::Rpc(rpc) => match rpc.kind() {
             Some(
                 ErrorKind::InvalidInput
@@ -86,10 +86,10 @@ fn ended(error: &ClientError) -> Ended {
 impl From<ClientError> for Failure {
     fn from(error: ClientError) -> Self {
         let message = match &error {
-            ClientError::Io(io) if io.kind() != io::ErrorKind::TimedOut => {
+            ClientError::Io(io) | ClientError::NotSent(io) if io.kind() != io::ErrorKind::TimedOut => {
                 format!("the connection to the engine failed: {io}")
             }
-            ClientError::Io(io) => io.to_string(),
+            ClientError::Io(io) | ClientError::NotSent(io) => io.to_string(),
             other => other.to_string(),
         };
         Self::new(exit::status(ended(&error)), message)

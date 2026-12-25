@@ -3744,6 +3744,71 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
+- Connection generations (#373). The shell numbers each engine connection
+  it opens, its generation: 1 for the first in each run of the shell and
+  one more for each after it, so a number never repeats or goes back; a
+  start that fails numbers nothing. `engine_connect`, `engine_restart`, and
+  each `connected` change give it beside the engine's hello, as
+  `generation`. Every failed `engine_call` carries the generation of the
+  connection it was sent on, taken when the call took the session's
+  client, never when it failed. A call made while no session is open fails
+  `notConnected` at once, as before, with the generation of the last
+  connection opened (0 before the first); one made while a session opens
+  waits for it and is sent on it. A generation ends, and its pending calls
+  are rejected, only when its connection has actually closed; a live
+  connection's calls are never cancelled. So the shell gives a session up
+  only once its engine was seen to stop:
+  - Restart engine, Restart to update with an update to install, and Stop
+    engine stop the engine first (it exits, or the data folder's lock is
+    released) and only then end the session. A restart, or an update, tells
+    the windows `restarting` before the stop. A stop that fails keeps the
+    session, its generation, and the calls out on it; a restart or an
+    update then tells the windows `connected` again with the same session
+    and generation, and is refused with the reason `notStopped`, so a
+    window stays as it was and says the engine still runs. A restart
+    pressed while one is under way does nothing but answer with the
+    session it leaves.
+  - Restart to update with nothing to install (no update kept, or a damaged
+    one) stops nothing and keeps the session.
+  - The events stream ending alone ends nothing: the shell opens it again on
+    the same session, at once and then after 1, 2 and 4 s, as a window
+    reconnects, then sends the windows `events.resync` with `seq: 0`
+    (A-130), so nothing missed stays missed and the new stream's numbers,
+    which start again at 1, are taken; the generation is unchanged. The
+    shell's own followers of the settings (crash reports, the clipboard
+    watch) read them again on it, and the tray follows
+    again whenever its stream ends. The waits carry over from one reopen to
+    the next and start again only once a stream has stayed open 30 s, so a
+    stream that keeps ending is not reopened at once each time; the log
+    says so once each such streak. The session, and its generation, end
+    only when the stream cannot be opened again or the call connection has
+    closed too; calls still out on it are then rejected when the next
+    connection opens, as any older connection's are.
+  - Otherwise a generation ends when the call connection closes: the engine
+    stopped, or the connection broke.
+
+  A new connection is announced only once every call sent on an older one
+  has failed: one whose connection broke with that connection's `closed`
+  cause, and one still waiting for its reply as `closed` with the cause
+  `connection aborted`, though the engine may have carried it out. Every
+  `closed` rejection of a call that was sent carries `outcome: "unknown"`,
+  so a window never says such a call failed (FEATURES §5.1 "Feedback
+  components"). A refusal carries none, and neither does a call never sent,
+  because the client had already closed or its write failed
+  (`ClientError::NotSent`): that one was certainly not done.
+  The UI may see a reconnection before a failure of a call sent on the old
+  connection; both carry the connection's generation.
+  Each window's transport keeps the newest generation it has been told of,
+  by an answer or a change, never an older one after it, and a `LinkError`
+  of a call sent on an older one is stale (`isStale`): lost with that
+  connection, never a failure of the one the window has now. A consumer
+  that keeps calls in flight keys them by item and generation: the add
+  dialog's duplicate check asks again, on the engine's return, a row whose
+  ask is out on an older connection, unless a newer ask for that row is
+  out, and an ask on an older connection settles neither the alert nor its
+  retry; the job list loads again at once, showing no failure, when a load
+  fails stale; and the Settings window, which a reconnection does not
+  remount, shows no failure of a settings load that fails stale.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
