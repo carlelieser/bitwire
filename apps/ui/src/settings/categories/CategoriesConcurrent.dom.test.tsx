@@ -1,22 +1,10 @@
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { flush, isSheetOpen, listed, openCategories } from "../../testing/categoriesSection";
+import { flush, holdPatches, isSheetOpen, listed, openCategories } from "../../testing/categoriesSection";
 
 const sheet = () => within(document.querySelector(".bw-sheet") as HTMLElement);
 const FONTS = { id: "fonts", name: "Fonts", extensions: ["ttf", "otf", "woff2"] };
-
-/** The engine answers each `settings.patch` only when told, in the order they came; `answer(0)` lets the first one through. */
-function holdPatches(engine: Awaited<ReturnType<typeof openCategories>>["engine"]) {
-  const real = engine.settingsPatch.bind(engine);
-  const asked: Parameters<typeof real>[0][] = [];
-  const answers: (() => void)[] = [];
-  vi.spyOn(engine, "settingsPatch").mockImplementation((params) => {
-    asked.push(params);
-    return new Promise((resolve, reject) => answers.push(() => void real(params).then(resolve, reject)));
-  });
-  return { asked, answer: (index: number) => answers[index]?.() };
-}
 
 describe("Settings Categories: a category removed elsewhere while its sheet is open", () => {
   it("is not added back by Save, and the sheet says why", async () => {

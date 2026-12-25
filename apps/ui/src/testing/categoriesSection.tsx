@@ -75,3 +75,21 @@ export function live(): string[] {
 export function isSheetOpen(): boolean {
   return document.querySelector(".category-form") !== null;
 }
+
+/** The engine answers each call of `method` only when told, in the order they came: `answer(0)` lets the first one through, `refuse(0, reason)` refuses it. */
+export function holdCalls(engine: FakeEngine, method: "settingsPatch" | "settingsReset") {
+  const real = (engine[method] as (params: never) => Promise<unknown>).bind(engine);
+  const asked: unknown[] = [];
+  const settles: { answer: () => void; refuse: (reason: Error) => void }[] = [];
+  vi.spyOn(engine, method).mockImplementation(((params: never) => {
+    asked.push(params);
+    return new Promise((resolve, reject) => settles.push({ answer: () => void real(params).then(resolve, reject), refuse: reject }));
+  }) as never);
+  return { asked, answer: (index: number) => settles[index]?.answer(), refuse: (index: number, reason: Error) => settles[index]?.refuse(reason) };
+}
+
+/** `holdCalls` for `settings.patch`, with the params typed. */
+export function holdPatches(engine: FakeEngine) {
+  const held = holdCalls(engine, "settingsPatch");
+  return { ...held, asked: held.asked as Parameters<FakeEngine["settingsPatch"]>[0][] };
+}

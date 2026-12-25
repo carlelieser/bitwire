@@ -3384,6 +3384,8 @@ is deleted.
 | Uninstall a plugin (PLUGINS §7.5) | "Uninstall {plugin}?" | "{plugin} and the data it keeps are removed from this device." | "Keep saved credentials" (off) | **Keep plugin** / **Uninstall** |
 | Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Keep current setting** (the value stays as it was) / **Use Overwrite** |
 
+In Settings → Categories, **Remove** and **Restore** hold the question open while the engine is asked: **Keep** is off and `Esc` does nothing, since closing would not stop the change. A refusal that comes back is shown in the question, and **Keep** works again.
+
 A finished download whose file another download replaced (`fileReplaced`) has
 no file of its own to trash: the engine leaves the new file alone. When every
 finished download removed is such a one, the dialog has no "Move the file to
