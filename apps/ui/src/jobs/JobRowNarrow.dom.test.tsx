@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import type { JobState, JobView } from "../engine/rpc.gen";
 import { SCENARIOS } from "../preview/scenario";
-import { mountMainWindow } from "../testing/mainWindow";
-import { person } from "../testing/user";
+import { mountMainWindow, redrawn } from "../testing/mainWindow";
+import { person, settleReads } from "../testing/user";
 import type { ColumnKey } from "./columns";
 import { JobRow } from "./JobRow";
 import type { Row } from "./table";
@@ -82,7 +82,9 @@ describe("the narrowest list", () => {
     await user.click(downloading);
     expect(within(downloading).queryByRole("button", { name: "Pause" })).toBeNull();
     await user.keyboard(" ");
+    await settleReads();
+    await redrawn();
 
-    await waitFor(() => expect(document.getElementById(id)?.querySelector(".state-word")?.textContent).toBe("Paused"));
+    expect(document.getElementById(id)?.querySelector(".state-word")?.textContent).toBe("Paused");
   });
 });
