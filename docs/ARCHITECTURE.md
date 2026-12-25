@@ -3080,27 +3080,38 @@ deltas rather than full snapshots:
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Start: the main window is created hidden (`visible: false` in
-  `tauri.conf.json`), and one shell function first shows it. The start's own
-  first showing waits for its page to load, so it never shows blank; if the
-  page has not loaded within 10 s, it shows the window anyway. A request
-  that comes earlier (a second start, the tray, the Dock icon, a
-  notification) shows it at once, and the first showing then does nothing.
-  The first showing shows and focuses the window, with the activation token
-  the start took from its environment on Linux, and asks for no attention.
-  While it is due, the main window counts as open for the macOS Dock icon,
-  so a normal start never hides it. A start with `--hidden` leaves the
-  window hidden where a tray icon can bring it back, and on macOS the Dock
-  icon with it, and keeps no 10 s wait. Where no tray icon can (Linux with
-  no StatusNotifierItem host, asked only on a hidden start) it shows the
-  window, so the app never runs with nothing on screen; at login the
-  desktop's tray host may not be up yet, and the window then shows. A
-  hidden start already shown by a later start stays shown. A link or file
-  opened before the first showing (on macOS, one the start was opened with)
-  waits for it and opens in the main window's add dialog; one opened during
-  a `--hidden` start makes the window first show. `--hidden` counts only
-  before a `--` argument. A second start with `--hidden` leaves the window
-  as it is: the running instance takes the argument out, as it does the
-  token, so it is never taken as a link or file.
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once once it exists, and the first
+  showing then does nothing. The first showing shows and focuses the
+  window, with the activation token the start took from its environment on
+  Linux, and asks for no attention. It runs on the main thread, in one
+  step with the end of the first showing, and while it is due the main
+  window counts as open for the macOS Dock icon, so a normal start never
+  hides it. A start with `--hidden` hides the Dock icon at setup and asks
+  the tray host then, once; its page load plays no part. With a host the
+  window stays hidden, and the tray icon brings it back. With none (Linux
+  with no StatusNotifierItem host) it waits 10 s for one, watching the
+  session bus for `org.kde.StatusNotifierWatcher` to get an owner: one
+  that comes keeps the window hidden, and the tray icon registers with it;
+  none, and the window shows, so the app never runs with nothing on
+  screen. That also covers a login start whose desktop's tray host is not
+  up yet. A hidden start already shown by a later start stays shown. On
+  macOS, with *Always show in Dock* on, a `--hidden` start hides the Dock
+  icon at setup and the page shows it again when it applies its settings,
+  since the shell cannot read a client setting before the page loads. A
+  link or file always shows the window and its add dialog: one opened
+  before the first showing (on macOS, one the start was opened with) waits
+  for it and opens in the main window's add dialog, and one opened during a
+  `--hidden` start makes the window first show, then the dialog. The tray's
+  **Add…**, with no text, does the same. `--hidden` counts only exactly,
+  after the program and before a `--` argument. A second start ignores
+  it: the running instance shows its window as for any second start, and
+  takes the argument out, as it does the token, so it is never taken as a
+  link or file.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
