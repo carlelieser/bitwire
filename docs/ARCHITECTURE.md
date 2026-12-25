@@ -2603,6 +2603,23 @@ Conventions:
   input, rising. A link that serves a torrent is only known after its
   probe, so it downloads as a plain file. The store-contract PR removes
   the gate.
+- A folder whose path is not valid Unicode (`Path::to_str` gives none,
+  which covers a Windows unpaired surrogate) is refused wherever it enters,
+  since no text of it names the same folder (#598): `job.add`'s, a queue's
+  or `job.update`'s folder is `invalid_input` with `data.detail`
+  `folder_not_unicode` and `data.field` `directory`; an add with no folder
+  of its own or its queue's while the download folder is such a folder is
+  the same with `data.field` `storage.default_dir`. Neither names a path.
+  Every setting, `config.toml` and the policy hold folders as text, which
+  is Unicode already (a `config.toml` that is not UTF-8 is refused at
+  start, #457), so only the system's own download folder, the built-in
+  default, can be one: the engine then starts, `storage.default_dir` reads
+  empty and the settings view carries `defaultDirUnusable: true` (absent
+  otherwise), and nothing falls back to another folder. The store refuses
+  a write holding a path that is not valid Unicode as `path_not_unicode`
+  and writes nothing of the commit, so no row holds a lossy copy that
+  names another file; a name read back from disk that is not valid
+  Unicode is left as it was, never converted.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
