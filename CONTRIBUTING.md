@@ -234,6 +234,7 @@ cargo xtask check-layers
 cargo xtask check-test-time
 cargo xtask check-release-features
 cargo xtask check-bundled-binaries
+cargo xtask check-fuzz-lock
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked --no-fail-fast
 ```
