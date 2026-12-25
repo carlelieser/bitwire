@@ -32,6 +32,7 @@ import { SETTINGS_RAISE_SCENARIOS } from "./settingsRaise.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
 import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
+import { LIMIT_SCENARIOS } from "./limits.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
@@ -68,4 +69,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,
   ...START_FAILED_SCENARIOS,
+  ...LIMIT_SCENARIOS,
 ];
