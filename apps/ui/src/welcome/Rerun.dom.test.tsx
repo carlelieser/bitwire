@@ -179,8 +179,8 @@ describe("the flow, run again, when the engine refuses or stops", () => {
     engine.settingsPatch = () => Promise.reject(new Error("the disk is full"));
   };
 
-  it("shows the alert of a refused write, and Open Bitwire anyway returns to the person's view", async () => {
-    const { shellCalls, runSetup } = await mountMainWindow(RERUN, (engine) => (PAUSED(), refusing(engine)));
+  it("shows the re-run's own alert, with Try again and Keep current settings, and none of the first run's words", async () => {
+    const { runSetup } = await mountMainWindow(RERUN, refusing);
     runSetup();
     await settleReads();
     await press("Get started");
@@ -188,11 +188,46 @@ describe("the flow, run again, when the engine refuses or stops", () => {
 
     await press("Done");
 
-    expect(screen.getByRole("alert").textContent).toContain("the disk is full");
-    expect(screen.getByRole("alert").textContent).toContain("Bitwire couldn't save your setup:");
-    await pressAndBack("Open Bitwire anyway");
+    const alert = screen.getByRole("alert").textContent ?? "";
+    expect(alert).toContain("Bitwire couldn't save your setup:");
+    expect(alert).toContain("the disk is full");
+    expect(alert).toContain("Your settings haven't changed.");
+    expect(alert).not.toContain("Setup will show again");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Bitwire anyway" })).toBeNull();
+  });
+
+  it("returns to the person's view with Keep current settings, writing nothing", async () => {
+    const { shellCalls, runSetup, engine } = await mountMainWindow(RERUN, (fake) => (PAUSED(), refusing(fake)));
+    runSetup();
+    await settleReads();
+    await press("Get started");
+    await chooseFolder();
+    await press("Done");
+    const settingsGet = await engine.settingsGet();
+
+    await pressAndBack("Keep current settings");
+
     expect(screen.getByRole("grid", { name: "Downloads" })).toBeTruthy();
     expect(lastView(shellCalls)).toBe("viewShown state:paused");
+    expect((await engine.settingsGet())["storage.default_dir"]).toBe(settingsGet["storage.default_dir"]);
+  });
+
+  it("ends the flow with Try again once the engine takes the write", async () => {
+    const { engine, runSetup } = await mountMainWindow(RERUN);
+    const accept = engine.settingsPatch.bind(engine);
+    engine.settingsPatch = () => Promise.reject(new Error("the disk is full"));
+    runSetup();
+    await settleReads();
+    await press("Get started");
+    await chooseFolder();
+    await press("Done");
+    engine.settingsPatch = accept;
+
+    await pressAndBack("Try again");
+
+    expect(screen.getByRole("grid", { name: "Downloads" })).toBeTruthy();
+    expect((await engine.settingsGet())["storage.default_dir"]).toBe(CHOSEN);
   });
 
   it("goes to Start failed in place, and Restart engine returns to the flow", async () => {

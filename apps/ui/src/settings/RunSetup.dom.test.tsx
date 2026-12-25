@@ -1,11 +1,12 @@
 // Settings → General's Run setup again (FEATURES F-5.1): a button that asks
 // the shell to run the welcome flow again, where a shell can.
 
-import { render, screen } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { describe, expect, it, vi } from "vitest";
 
 import { FakeEngine } from "../preview/engine";
-import { SCENARIOS } from "../preview/scenario";
+import { RECONNECT_DELAYS_MS } from "../engine/reconnect";
+import { type Scenario, SCENARIOS } from "../preview/scenario";
 import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
@@ -15,8 +16,7 @@ import { SettingsWindow } from "./SettingsWindow";
 
 const CHANNEL = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
 
-async function open(change: (shell: Shell) => Shell = (shell) => shell) {
-  const scenario = SCENARIOS.all;
+async function open(change: (shell: Shell) => Shell = (shell) => shell, scenario: Scenario = SCENARIOS.all) {
   const transport = new FakeTransport(new FakeEngine(scenario, 1_800_000_000), scenario.connection);
   const calls: string[] = [];
   const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, calls);
@@ -54,11 +54,27 @@ describe("Settings → General's Run setup again", () => {
   });
 
   it("says why the shell could not, under the button", async () => {
-    await open((shell) => ({ ...shell, runSetupAgain: () => Promise.reject(new Error("Bitwire can't open the setup: no window.")) }));
+    await open((shell) => ({ ...shell, runSetupAgain: () => Promise.reject(new Error("no window.")) }));
 
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
 
-    expect(screen.getByText("Bitwire can't open the setup: no window.")).toBeTruthy();
+    expect(screen.getByText(/^Bitwire couldn't open setup: \u2068no window\u2069\.$/)).toBeTruthy();
+  });
+
+  it("says to restart the engine first while Start failed shows, and goes when the engine answers", async () => {
+    const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
+    const calls = await open((shell) => shell, { ...SCENARIOS.all, connection });
+    const say = () => screen.queryByText("Restart the engine first, then run setup again.");
+    expect(say()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
+    expect(say()).toBeTruthy();
+    await person().click(screen.getByRole("button", { name: "Run setup again" }));
+    expect(calls).not.toContain("runSetupAgain");
+    fireEvent.click(screen.getAllByRole("button", { name: "Restart engine" })[0] as HTMLElement);
+    await settleReads();
+
+    expect(say()).toBeNull();
   });
 });

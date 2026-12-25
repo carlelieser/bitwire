@@ -55,7 +55,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
           {row("alwaysInDock", (label) => <SwitchSetting client={props.client} label={label} setting="alwaysInDock" />)}
-          {row("runSetup", (label) => <RunSetup shell={props.shell} label={label} />)}
+          {row("runSetup", (label) => <RunSetup shell={props.shell} connection={props.connection} label={label} />)}
         </Match>
         <Match when={props.section.id === "appearance"}>
           {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}

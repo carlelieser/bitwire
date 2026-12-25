@@ -3,6 +3,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
@@ -81,11 +82,15 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
   );
 }
 
-export function RunSetup(props: { shell: Shell; label: string }) {
+/** While Start failed shows, the main window cannot open the flow, so the button waits for the engine and says so. */
+export function RunSetup(props: { shell: Shell; connection: EngineConnection; label: string }) {
   const [problem, setProblem] = createSignal<string>();
+  const isFailed = () => props.connection.connection().kind === "failed";
   return (
-    <Row label={props.label} messageId="run-setup-message" problem={problem()}>
-      <Button onClick={() => void runSetupAgain(props.shell).then(setProblem)}>{props.label}</Button>
+    <Row label={props.label} messageId="run-setup-message" problem={problem()} note={isFailed() ? message("settings-run-setup-restart-first") : undefined}>
+      <Button disabled={isFailed()} onClick={() => void runSetupAgain(props.shell).then(setProblem)}>
+        {props.label}
+      </Button>
     </Row>
   );
 }

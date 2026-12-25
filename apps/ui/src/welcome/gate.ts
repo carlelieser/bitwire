@@ -1,7 +1,7 @@
 // Whether the main window shows the welcome flow (FEATURES F-5.1): decided
 // from `welcome.version`, which the engine keeps per data folder (A-71).
 
-import { type Accessor, createMemo, createSignal } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { Connection } from "../engine/connection";
 import type { EngineSettingsStore } from "../settings/engine";
@@ -39,6 +39,7 @@ export function gateFor(facts: GateFacts): WelcomeGate {
 export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
   const [isLeft, setIsLeft] = createSignal(false);
   const [again, setAgain] = createSignal<"never" | "open" | "ended">("never");
+  const [isHeld, setIsHeld] = createSignal(false);
   const [isEnding, setIsEnding] = createSignal(false);
   const decide = (): WelcomeGate => {
     const view = settings.view();
@@ -49,16 +50,27 @@ export function createWelcomeGate(settings: EngineSettingsStore, connection: Acc
     return gateFor(facts);
   };
   const gate = createMemo<WelcomeGate>((previous) => (again() === "open" ? "flow" : previous === "window" || isLeft() ? "window" : decide()), "unread");
+  createEffect(() => {
+    if (isHeld() && gate() !== "unread") {
+      setIsHeld(false);
+      untrack(() => gate() === "window" && setAgain("open"));
+    }
+  });
   return {
     gate,
     /** Whether the mark is never written: a variable, a flag or the policy fixes it, or the flow is run again, which finds it at the current version already. */
     isMarkFixed: () => again() === "open" || settings.fixedBy("welcome.version") !== undefined,
     /** Whether the flow is, or was last, run again from Settings, so it started from the person's values and ends where they were. */
     isAgain: () => again() !== "never",
-    /** Settings asked for the flow again; it does nothing while the flow is open, or before the window has shown. */
+    /** Settings asked for the flow again. It is held while the answer to whether a first run is due is on its way, and runs once it is read, unless a first run is due; it does nothing while a flow is open or Start failed shows. */
     runAgain: () => {
+      if (connection().kind === "failed") {
+        return;
+      }
       if (gate() === "window") {
         setAgain("open");
+      } else if (gate() === "unread") {
+        setIsHeld(true);
       }
     },
     /** Whether the flow itself is ending, so its closing is not another client's doing. */

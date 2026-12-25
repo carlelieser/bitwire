@@ -48,8 +48,11 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
 }
 
 /// Brings the main window forward for the welcome flow run again from
-/// Settings → General (FEATURES F-5.1).
+/// Settings → General (FEATURES F-5.1), and tells it so. Raising the window
+/// logs its own failure, as every other raise does, and does not fail the
+/// request; a missing main window or an event that cannot be sent does.
 pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> tauri::Result<()> {
+    main(app).ok_or(tauri::Error::WindowNotFound)?;
     show(app, activation);
     app.emit_to(MAIN, SHOW_WELCOME, ())
 }
@@ -58,7 +61,7 @@ pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) 
 #[tauri::command]
 pub fn show_welcome(app: AppHandle) -> Result<(), String> {
     run_setup_again(&app, &Activation::by(Trigger::Menu))
-        .map_err(|error| format!("Bitwire can't open the setup: {error}."))
+        .map_err(|error| error.to_string())
 }
 
 /// A second start of the app brings the main window forward, with the

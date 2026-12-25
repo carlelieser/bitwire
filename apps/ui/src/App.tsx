@@ -95,6 +95,7 @@ function FirstScreen(props: FirstScreenProps) {
           onFinish={props.welcome.leave}
           onEnding={props.welcome.setEnding}
           onLeave={props.welcome.leave}
+          isAgain={props.welcome.isAgain}
         />
       </Match>
       <Match when={props.welcome.gate() === "window"}>
