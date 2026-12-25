@@ -11,7 +11,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, FailureDetail, Retry};
 use bw_core::text_bounds::MAX_HOST_BYTES;
 use bw_core::units::format_duration;
-use rustls::CertificateError;
+use rustls::{CertificateError, OtherError};
 
 use crate::proxy::{self, ProxyFailure};
 use crate::resolver::Unresolved;
@@ -94,17 +94,26 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
 const APPLE_NOT_TRUSTED: &str = ": -67843";
 
 /// Whether the system's trust store, or the roots given, do not vouch for
-/// the certificate. Linux (webpki) and Windows (`CERT_E_UNTRUSTEDROOT`)
-/// report that as `UnknownIssuer`; macOS as `errSecCreateChainFailed`
-/// (`UnknownIssuer`) or `errSecNotTrusted`.
+/// the certificate. Windows (`CERT_E_UNTRUSTEDROOT`) reports that as
+/// `UnknownIssuer`; macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
+/// or `errSecNotTrusted`; Linux (webpki) as `UnknownIssuer`, or, for a
+/// self-signed certificate marked CA:TRUE as `openssl req -x509` makes it,
+/// `CaUsedAsEndEntity`, which no trust store can overcome.
 fn is_untrusted(error: &rustls::Error) -> bool {
     match error {
         rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
         rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
-            other.to_string().ends_with(APPLE_NOT_TRUSTED)
+            is_ca_as_end_entity(other) || other.to_string().ends_with(APPLE_NOT_TRUSTED)
         }
         _ => false,
     }
+}
+
+fn is_ca_as_end_entity(other: &OtherError) -> bool {
+    matches!(
+        other.0.downcast_ref::<webpki::Error>(),
+        Some(webpki::Error::CaUsedAsEndEntity)
+    )
 }
 
 /// `url` sent nothing for `timeout` while a response or body bytes were due.
@@ -199,3 +208,6 @@ fn chain(error: &(dyn Error + 'static)) -> String {
         .collect::<Vec<_>>()
         .join(": ")
 }
+
+#[cfg(test)]
+mod tests;
