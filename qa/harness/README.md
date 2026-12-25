@@ -13,6 +13,7 @@ real engine in a VM, and writes a scored report (criteria in
 | The engine's own view (evidence and waits only) | [guest/rpc.py](guest/rpc.py), read-only methods |
 | Downloads | The fixture server on the host, reached by the guest at `10.0.2.100:8080` only (QEMU `restrict=on`, `guestfwd`) |
 | Screenshots | The guest framebuffer (QMP `screendump`) and the window (WebDriver) |
+| The welcome flow at a launch (a new data folder shows it since #387) | A scenario's launch leaves it by **Skip setup**, a WebDriver click, and waits for the main window; if that does not come the scenario's checks are BLOCKED. A launch that shows no flow goes straight on. A scenario about the flow sets `isAboutWelcome` and gets the flow as the app shows it. The report's header names the scenarios whose launch skipped it, and any whose launch showed none of the flow, the main window or Start failed within 30 s |
 | While the guest's network link is down (QA-NET-01) | The QEMU guest agent on virtio-serial: engine reads, and WebDriver calls sent to `tauri-driver` from inside the guest |
 
 Every step waits on a stated condition with a bound; nothing is retried. A
