@@ -9,9 +9,12 @@ import { isAbsoluteFolder } from "./model";
 export function createFolderField(onMoved: () => void) {
   const [folder, writeFolder] = createSignal("");
   const [folderFailure, setFolderFailure] = createSignal<string | undefined>(undefined);
+  /** The engine's refusal of the folder, which stands until the folder changes (P-36). */
+  const [folderRefusal, refuseFolder] = createSignal<string | undefined>(undefined);
   const moveTo = (next: string) => {
     if (next !== folder()) {
       onMoved();
+      refuseFolder(undefined);
     }
     writeFolder(next);
   };
@@ -33,5 +36,5 @@ export function createFolderField(onMoved: () => void) {
       setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
     }
   };
-  return { folder, setFolder, folderFailure, isFolderValid, chooseFolder };
+  return { folder, setFolder, folderFailure, folderRefusal, refuseFolder, isFolderValid, chooseFolder };
 }

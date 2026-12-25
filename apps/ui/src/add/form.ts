@@ -7,6 +7,7 @@ import type { EngineApi } from "../engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
+import { folderClaimOf, folderClaimWords } from "./folderClaim";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, canBeDownloaded, toAdd } from "./model";
@@ -30,11 +31,23 @@ export interface PluginRows {
 /** Makes the dialog's plugin sections over its rows; none without plugins. */
 export type PluginsFor = (rows: PluginRows) => AddPlugins;
 
+/** Where a refused folder's words go, and the engine its torrent's name is read from. */
+interface FolderRefuser {
+  api: Pick<EngineApi, "jobGet">;
+  refuse: (text: string) => void;
+}
+
 /** Puts a refused add where it belongs: under a plugin's field, under a row's own field, or in the dialog's alert. */
-function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
+function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathRefusals; folder: FolderRefuser }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
+      return;
+    }
+    const claim = folderClaimOf(error);
+    if (claim !== undefined) {
+      setFailure(null);
+      void folderClaimWords(folder.api, claim).then(folder.refuse);
       return;
     }
     const torrents = torrentRows(error);
@@ -80,6 +93,8 @@ interface Sender {
   plugins: AddPlugins;
   paths: PathRefusals;
   folder: () => string;
+  /** Puts the engine's refusal of the folder under the Folder field. */
+  refuseFolder: (text: string) => void;
   limits: Limits;
   setFailure: (message: string | null) => void;
   setSubmitting: (isSubmitting: boolean) => void;
@@ -92,7 +107,7 @@ interface Sender {
  */
 function createSend(api: EngineApi, deps: Sender) {
   const { list, plugins, limits, setFailure } = deps;
-  const refuse = refuser({ plugins, paths: deps.paths }, list, setFailure);
+  const refuse = refuser({ plugins, paths: deps.paths, folder: { api, refuse: deps.refuseFolder } }, list, setFailure);
   const failed = (error: unknown) => {
     if (error instanceof AddFailure) {
       list.duplicates.own(error.ids);
@@ -153,8 +168,8 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
     return tally.amount("downloadable") === 0 ? "unavailable" : "unchecked";
   };
   const isReady = () => nothingToAdd() === undefined && tally.amount("blocked") === 0 && !plugins.blocksShared();
-  const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  const send = createSend(api, { list, plugins, paths, folder: field.folder, limits, setFailure, setSubmitting });
+  const canSubmit = () => isReady() && field.isFolderValid() && field.folderRefusal() === undefined && !isSubmitting();
+  const send = createSend(api, { list, plugins, paths, folder: field.folder, refuseFolder: field.refuseFolder, limits, setFailure, setSubmitting });
   /** The next row after `after` that keeps Download disabled. */
   const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
   return { ...list, ...selection, ...field, failure, canSubmit, nothingToAdd, send, plugins, paths, tally, isSplit, nextBlocked, count: () => list.order().length };

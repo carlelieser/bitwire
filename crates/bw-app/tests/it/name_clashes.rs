@@ -64,7 +64,9 @@ async fn names_that_differ_only_in_case_clash_where_the_volume_ignores_case() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn names_that_differ_only_in_case_are_two_names_where_the_volume_compares_case() {
+async fn names_that_differ_only_in_case_are_one_name_between_jobs_whatever_the_volume() {
+    // Claims fold by the strictest rule (ARCHITECTURE §7.5), so two jobs
+    // never write names any volume would hold as one.
     let name = second_beside(
         MemoryStorage::default(),
         ConflictPolicy::Rename,
@@ -72,7 +74,7 @@ async fn names_that_differ_only_in_case_are_two_names_where_the_volume_compares_
     )
     .await;
 
-    assert_eq!(name, "Report.pdf");
+    assert_eq!(name, "Report (1).pdf");
 }
 
 #[tokio::test(start_paused = true)]

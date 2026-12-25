@@ -1,6 +1,6 @@
 use bw_adapter_fs::FsStorage;
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
+use bw_core::ports::{Beneath, Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 #[tokio::test]
@@ -16,6 +16,19 @@ async fn fs_storage_meets_the_contract() {
         restored, b"old",
         "the file that came back is not the one trashed first"
     );
+}
+
+#[tokio::test]
+async fn fs_storage_opens_only_beneath_a_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let outside = tempfile::tempdir().expect("outside dir");
+    let sandbox = bw_testkit::contract::storage::beneath::Sandbox {
+        root: dir.path(),
+        outside: outside.path(),
+        link_folder: &link_folder,
+        link_file: &link_file,
+    };
+    bw_testkit::contract::storage::beneath::run(&FsStorage::new(), &sandbox).await;
 }
 
 #[tokio::test]
@@ -173,4 +186,69 @@ async fn a_read_only_folder_is_refused_and_left_clean() {
         );
         assert_eq!(std::fs::read_dir(dir.path()).expect("list").count(), 0);
     }
+}
+
+/// A link to a folder: a symlink on Unix, a directory junction on Windows,
+/// which needs no privilege.
+#[cfg(unix)]
+fn link_folder(at: &std::path::Path, points_to: &std::path::Path) {
+    std::os::unix::fs::symlink(points_to, at).expect("link");
+}
+
+#[cfg(windows)]
+fn link_folder(at: &std::path::Path, points_to: &std::path::Path) {
+    let points_to = at.parent().expect("a link has a folder").join(points_to);
+    let made = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(at)
+        .arg(points_to)
+        .output()
+        .expect("mklink runs");
+    assert!(made.status.success(), "no junction at {}: {made:?}", at.display());
+}
+
+#[cfg(unix)]
+#[expect(clippy::unnecessary_wraps, reason = "Windows may refuse a file link")]
+fn link_file(at: &std::path::Path, points_to: &std::path::Path) -> Result<(), String> {
+    link_folder(at, points_to);
+    Ok(())
+}
+
+/// A file symlink, which Windows makes only with a privilege or Developer
+/// Mode; without one, the cases that need it report that they were skipped.
+#[cfg(windows)]
+fn link_file(at: &std::path::Path, points_to: &std::path::Path) -> Result<(), String> {
+    const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+    match std::os::windows::fs::symlink_file(points_to, at) {
+        Ok(()) => Ok(()),
+        Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => {
+            Err("Windows refused a file symlink: no symlink privilege".to_owned())
+        }
+        Err(error) => panic!("no link at {}: {error}", at.display()),
+    }
+}
+
+/// A part with another name, a hard link to a file elsewhere on the
+/// volume, is never written into, so that file stays as it was (A-70).
+#[tokio::test]
+async fn a_part_that_is_a_hard_link_is_never_written() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let elsewhere = dir.path().join("elsewhere.bin");
+    std::fs::write(&elsewhere, b"SOMEONE ELSE'S").expect("write");
+    let folder = dir.path().join("downloads");
+    std::fs::create_dir(&folder).expect("folder");
+    std::fs::hard_link(&elsewhere, folder.join("f.bin.bwpart")).expect("hard link");
+    let storage = FsStorage::new();
+
+    let opened = storage
+        .prepare_beneath(&Beneath::new(&folder, "f.bin"), Some(4), Preallocate::Full)
+        .await;
+
+    assert_eq!(
+        opened.err().map(|error| error.kind),
+        Some(StorageErrorKind::PartLinked)
+    );
+    assert_eq!(std::fs::read(&elsewhere).expect("read"), b"SOMEONE ELSE'S");
 }

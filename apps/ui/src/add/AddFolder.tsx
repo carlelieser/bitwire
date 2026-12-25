@@ -59,6 +59,10 @@ function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undef
   if (failure !== undefined) {
     return { severity: "danger", text: failure };
   }
+  const refusal = form.folderRefusal();
+  if (refusal !== undefined) {
+    return { severity: "danger", text: refusal };
+  }
   if (form.tally.amount("pathRefused") > 0) {
     return { severity: "danger", text: PATH_TOO_LONG_REASON };
   }

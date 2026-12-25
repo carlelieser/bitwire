@@ -52,38 +52,6 @@ pub(crate) fn open_part(
     })
 }
 
-/// Creates the part file only when there is none, writes `head` at its
-/// start, and makes the file, then its name in the folder, durable.
-pub(crate) fn create_part(target: &Path, head: &[u8]) -> Result<OpenPart, StorageError> {
-    let path = part_path(target);
-    let failed = |error: std::io::Error| storage_error("create_part", &path, &error);
-    let folder = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(folder).map_err(failed)?;
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(failed)?;
-    std::io::Write::write_all(&mut file, head).map_err(failed)?;
-    file.sync_data().map_err(failed)?;
-    sync_folder(folder).map_err(failed)?;
-    Ok(OpenPart {
-        target: target.to_owned(),
-        queue: Arc::new(Queue::new(path, file)),
-        is_finished: false,
-    })
-}
-
-/// Makes the names in `folder` durable. Windows keeps them with the file's
-/// own flush and cannot open a folder to flush it.
-fn sync_folder(folder: &Path) -> std::io::Result<()> {
-    if cfg!(windows) {
-        return Ok(());
-    }
-    std::fs::File::open(folder)?.sync_all()
-}
-
 pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, StorageError> {
     let length = usize::try_from(range.end.saturating_sub(range.start)).map_err(|_| StorageError {
         kind: StorageErrorKind::Other,
@@ -101,8 +69,21 @@ pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, Stora
 pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
     match std::fs::symlink_metadata(part) {
         Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
+        // A link at the part's name is no part, but something is there that
+        // an open beneath its folder refuses (A-70).
+        Ok(metadata) if metadata.file_type().is_symlink() => Ok(Some(0)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(storage_error("part_size", part, &error)),
+    }
+}
+
+/// The refusal of a second open part for one target.
+pub(crate) fn already_open(operation: &'static str, target: &Path) -> StorageError {
+    StorageError {
+        kind: StorageErrorKind::AlreadyExists,
+        operation,
+        path: Some(part_path(target)),
+        message: "another open part already writes to this target".to_owned(),
     }
 }

@@ -24,6 +24,7 @@ mod plugin_kv_tests;
 mod plugin_state;
 mod plugins;
 mod queries;
+mod removal_files;
 mod removal_work;
 mod responses;
 mod search_index;

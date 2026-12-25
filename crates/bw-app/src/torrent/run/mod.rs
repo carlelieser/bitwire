@@ -4,6 +4,7 @@
 
 mod finish;
 mod parts;
+mod root;
 mod session;
 mod store;
 mod tally;
@@ -18,13 +19,17 @@ use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, SwarmPort};
 use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, StoredMetainfo, TorrentRecord};
 
 use super::add::fresh_progress;
+use crate::AppError;
 use crate::actor::Halt;
+use crate::category;
+use crate::claims::{placed_at, torrent_folder};
 use crate::engine::Shared;
-use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, invalid_target, names_exhausted, state_failure, storage_halt};
 use crate::torrent::announce::{AnnounceSources, parse_stored};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
-pub(crate) use parts::{TorrentData, data_of};
+pub(crate) use parts::{PartPlace, TorrentData, data_of};
+use root::has_root_folder;
 use session::Joining;
 use tally::Tally;
 
@@ -72,25 +77,53 @@ impl Attempt<'_> {
     }
 
     fn folder_of(&self, record: &JobRecord) -> PathBuf {
-        let settings = self.shared.settings.get();
-        record
-            .directory
-            .clone()
-            .unwrap_or_else(|| settings.default_dir.clone())
+        torrent_folder(record, &self.shared.settings.get())
     }
 
     /// Places the files below the job's folder once, keeping where they
     /// went, so a later change to how names are cleaned never moves them.
+    /// The folder is the one its claims name: its category's while it
+    /// follows one, fixed from now on, and its name the first there that
+    /// no other job holds.
     async fn lay_out(&self, job: &mut Job, torrent: &Metainfo) -> Result<(), Halt> {
         if !job.torrent.placed.is_empty() {
-            return Ok(());
+            // A root swapped for a link since the last run is refused too.
+            return match has_root_folder(torrent) {
+                true => self.root_folder(&job.record).await.map(drop),
+                false => Ok(()),
+            };
         }
-        job.torrent.placed = parts::placements(torrent, &job.record.name);
+        let mut placed = job.record.clone();
+        category::place_or_keep(&mut placed, &self.shared.settings.get());
+        if has_root_folder(torrent) {
+            self.check_root(&placed).await?;
+        }
+        let _naming = self.shared.naming.lock().await;
+        let root = match self.shared.free_target(&placed, &placed.name).await {
+            Err(AppError::NamesExhausted(_)) => return Err(names_exhausted()),
+            root => root.map_err(invalid_target)?,
+        };
+        let name = root.as_path().file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        job.torrent.placed = parts::placements(torrent, &name);
         let write = StateWrite::PutTorrent {
             job: self.id,
             torrent: Box::new(job.torrent.clone()),
         };
-        self.shared.jobs.commit(vec![write]).await.map_err(app_failure)
+        let settle = |record: &mut JobRecord| {
+            record.name = name;
+            if record.is_folder_by_category {
+                record.directory = placed.directory;
+                record.is_folder_by_category = false;
+            }
+        };
+        let jobs = &self.shared.jobs;
+        job.record = jobs
+            .update(self.id, settle, vec![write])
+            .await
+            .map_err(app_failure)?;
+        job.folder = self.folder_of(&job.record);
+        Ok(())
     }
 
     /// Under **Skip**, fails before fetching when the job's root or any
@@ -101,7 +134,7 @@ impl Attempt<'_> {
             return Ok(());
         }
         let storage = self.shared.storage.as_ref();
-        let root = parts::target(&job.folder, &job.record.name).map_err(invalid_target)?;
+        let root = placed_at(&job.folder, &job.record.name).map_err(invalid_target)?;
         let mut targets = vec![root];
         for index in tally.selected_files() {
             targets
@@ -159,10 +192,10 @@ impl Attempt<'_> {
         if !parts::needs_store(&tally.torrent, parts) {
             return Ok(());
         }
-        let target = parts::store_target(&job.folder, &job.record).map_err(invalid_target)?;
+        let beneath = parts::store_beneath(&job.folder, &job.record).map_err(invalid_target)?;
         let joining = session::swarm_job(self.id, tally, parts);
         let storage = self.shared.storage.as_ref();
-        parts.store = Some(store::open_store(storage, &joining, &target).await?);
+        parts.store = Some(store::open_store(storage, &joining, &beneath).await?);
         Ok(())
     }
 
