@@ -74,7 +74,10 @@ fn in_place(executable: PathBuf, is_runnable: fn(&Path) -> bool) -> Result<PathB
     let (named, missing) = if is_there(&executable) {
         (executable, "the running program is not one this user may run")
     } else {
-        (path, "the running program was replaced, and no program is in its place")
+        (
+            path,
+            "the running program was replaced, and no program is in its place",
+        )
     };
     if is_runnable(&named) {
         return Ok(named);

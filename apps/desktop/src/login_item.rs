@@ -79,7 +79,9 @@ pub fn refresh_line(refreshed: &Result<Refreshed, LoginItemError>) -> Option<&'s
         Ok(Refreshed::Kept) | Err(LoginItemError::Unavailable) => return None,
         Ok(Refreshed::Rewritten) => "info login_item.refresh outcome=rewritten",
         Ok(Refreshed::OtherCopy) => "info login_item.refresh outcome=other_copy",
-        Err(LoginItemError::AppImageUnknown) => "warn login_item.refresh outcome=failed kind=app_image_unknown",
+        Err(LoginItemError::AppImageUnknown) => {
+            "warn login_item.refresh outcome=failed kind=app_image_unknown"
+        }
         Err(LoginItemError::UnwritablePath) => "warn login_item.refresh outcome=failed kind=unwritable_path",
         Err(LoginItemError::KeptOff) => "warn login_item.refresh outcome=failed kind=kept_off",
         Err(LoginItemError::Failed { .. }) => "warn login_item.refresh outcome=failed kind=failed",
