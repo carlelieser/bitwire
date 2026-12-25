@@ -3254,14 +3254,31 @@ deltas rather than full snapshots:
   connection opened (0 before the first); one made while a session opens
   waits for it and is sent on it. A generation ends, and its pending calls
   are rejected, only when its connection has actually closed; a live
-  connection's calls are never cancelled. So Restart to update with nothing
-  to install (no update kept, or a damaged one) keeps the session, its
-  generation, and the calls out on it: the engine was never stopped. Every
-  other new connection follows an engine that stopped or a connection that
-  broke. A new connection is announced only once every call sent on an older
-  one has failed: one whose connection broke with that connection's `closed`
+  connection's calls are never cancelled. So the shell gives a session up
+  only once its engine was seen to stop:
+  - Restart engine, Restart to update with an update to install, and Stop
+    engine stop the engine first (it exits, or the data folder's lock is
+    released) and only then end the session. A stop that fails keeps the
+    session, its generation, and the calls out on it, and the restart,
+    update, or stop is reported as failed.
+  - Restart to update with nothing to install (no update kept, or a damaged
+    one) stops nothing and keeps the session.
+  - The events stream ending alone ends nothing: the shell opens it again on
+    the same session, at once and then after 1, 2 and 4 s, as a window
+    reconnects, then sends the windows `events.resync` (A-130), so nothing
+    missed stays missed; the generation is unchanged. The session, and its
+    generation, end only when the stream cannot be opened again or the call
+    connection has closed too.
+  - Otherwise a generation ends when the call connection closes: the engine
+    stopped, or the connection broke.
+
+  A new connection is announced only once every call sent on an older one
+  has failed: one whose connection broke with that connection's `closed`
   cause, and one still waiting for its reply as `closed` with the cause
-  `connection aborted`, though the engine may have carried it out.
+  `connection aborted`, though the engine may have carried it out. Every
+  `closed` rejection carries `outcome: "unknown"`, so a window never says
+  such a call failed (FEATURES §5.1 "Feedback components"); a refusal, or a
+  call never sent, carries none.
   The UI may see a reconnection before a failure of a call sent on the old
   connection; both carry the connection's generation.
   Each window's transport keeps the newest generation it has been told of,
