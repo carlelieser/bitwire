@@ -1,6 +1,6 @@
 //! A revoked certificate, or one whose revocation the verifier could not
-//! tell, is a TLS failure of its own (P-164), not an untrusted one: the
-//! issuer is trusted.
+//! tell, is a TLS failure of its own, not an untrusted one: the issuer is
+//! trusted.
 
 use std::sync::Arc;
 

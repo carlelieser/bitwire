@@ -10,11 +10,11 @@ pub enum FailureDetail {
     UnresolvedHost,
     /// The server's certificate does not chain to a trusted root.
     UntrustedCertificate,
-    /// The authority that issued the server's certificate withdrew it
-    /// (P-164). No host in `tls.insecure_hosts` overrides this.
+    /// The authority that issued the server's certificate withdrew it. No
+    /// host in `tls.insecure_hosts` overrides this.
     RevokedCertificate,
     /// The system's verifier could not tell whether the server's
-    /// certificate was withdrawn, and failed the check (P-164).
+    /// certificate was withdrawn, and failed the check.
     RevocationUnknown,
     /// The credential store is locked, refused access, or missing; the job
     /// can run once it is available again.

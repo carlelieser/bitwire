@@ -40,7 +40,7 @@ export function hostEntry(text: string, listed: readonly string[]): Checked<stri
   return { value: host };
 }
 
-/** The confirmation's body for skipping `host`'s checks, by `platform` (`navigator.platform`): Linux checks for no withdrawn certificate (P-168). */
+/** Linux checks no revocation, so there the body can't promise a withdrawn certificate is still refused. */
 export function skipChecksBody(host: string, platform: string): string {
   return message(/linux/i.test(platform) ? "settings-skip-checks-body-linux" : "settings-skip-checks-body", { host });
 }

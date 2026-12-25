@@ -49,7 +49,6 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   untrusted_certificate: "Certificate not trusted",
 };
 
-/** Details the catalogue words, by message id (P-164). */
 const CATALOGUED_DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   revoked_certificate: "add-probe-certificate-withdrawn",
   revocation_unknown: "add-probe-certificate-status-unknown",

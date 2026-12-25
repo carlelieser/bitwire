@@ -73,13 +73,11 @@ function proxyNotSet(facts: ProblemFacts): Problem {
   return { text, action: { label: message("detail-open-proxy-settings"), does: "proxySettings" } };
 }
 
-/** The host of the job's link, which a certificate's alert names; the link itself if it has none. */
 function linkHost(input: string | undefined): string {
   const link = input ?? "";
   return URL.canParse(link) ? new URL(link).hostname : link;
 }
 
-/** A certificate withdrawn, or one whose status the system couldn't check (P-164). */
 function certificate(detail: FailureDetail | undefined, input: string | undefined): Problem | undefined {
   if (detail === "revoked_certificate") {
     return { text: sentence("detail-certificate-withdrawn", { host: linkHost(input) }) };

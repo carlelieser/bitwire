@@ -1,6 +1,6 @@
 //! The certificate check for hosts in `tls.insecure_hosts`: the chain and
 //! the host name are not checked, but the certificate must parse, must not
-//! be one the platform's verifier finds withdrawn (P-164), and the
+//! be one the platform's verifier finds withdrawn, and the
 //! handshake must be signed by its key with an algorithm the provider
 //! supports. Protocol versions and cipher suites are those of every other
 //! connection.

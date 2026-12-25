@@ -80,9 +80,8 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
     }
 }
 
-/// A failed handshake with `url`. A withdrawn certificate, or one whose
-/// withdrawal could not be checked, is worded without the verifier's
-/// text (P-164).
+/// Revocation failures are worded without the verifier's text, which is
+/// the system's and not written for people.
 fn tls_failure(url: &Url, error: &(dyn Error + 'static), tls: &rustls::Error) -> AdapterFailure {
     let worded = |message: String, detail| {
         AdapterFailure::new(JobErrorKind::Tls, Retry::Fatal, message).with_detail(detail)
@@ -112,13 +111,10 @@ fn tls_failure(url: &Url, error: &(dyn Error + 'static), tls: &rustls::Error) ->
     failure
 }
 
-/// Windows's `CERT_E_REVOKED` as an OS error, which the platform verifier
-/// (0.6.2) leaves untyped (`verification/windows.rs:654-657`); its
-/// `CRYPT_E_REVOKED`, Apple's `errSecCertificateRevoked` and webpki's
-/// revocation arrive as `Revoked`.
+/// Windows's `CERT_E_REVOKED`, which rustls-platform-verifier 0.6.2 leaves
+/// untyped; every other revocation arrives as `Revoked`.
 const WINDOWS_REVOKED: &str = " (os error -2146762484)";
 
-/// Whether the issuing authority withdrew the certificate.
 pub(crate) fn is_revoked(error: &rustls::Error) -> bool {
     match error {
         rustls::Error::InvalidCertificate(CertificateError::Revoked) => true,
@@ -129,10 +125,8 @@ pub(crate) fn is_revoked(error: &rustls::Error) -> bool {
     }
 }
 
-/// Whether the verifier itself failed the certificate because it could
-/// not tell whether it was withdrawn. Only webpki does: Windows's verifier
-/// ignores an unknown status (`verification/windows.rs:138-140`) and
-/// Apple's sets no revocation policy of its own.
+/// Only webpki fails on this; the Windows and Apple verifiers accept an
+/// unknown status.
 fn is_revocation_unknown(error: &rustls::Error) -> bool {
     matches!(
         error,
@@ -140,10 +134,9 @@ fn is_revocation_unknown(error: &rustls::Error) -> bool {
     )
 }
 
-/// The endings of the refusals the platform verifier (0.6.2) leaves
-/// untyped, which say the certificate is not vouched for: Apple's
-/// `errSecNotTrusted` after its description (`verification/apple.rs:237`),
-/// and Windows's `CERT_E_CHAINING` as an OS error (`verification/windows.rs:655-657`).
+/// Apple's `errSecNotTrusted` and Windows's `CERT_E_CHAINING`, which
+/// rustls-platform-verifier 0.6.2 leaves untyped, so only their text
+/// identifies them.
 const PLATFORM_NOT_TRUSTED: [&str; 2] = [": -67843", " (os error -2146762486)"];
 
 /// Whether the system's trust store, or the roots given, do not vouch for

@@ -32,7 +32,7 @@ add-unknown-outcome = { $count ->
 # The server's answer to the probe.
 add-probe-sign-in-answer = 401 Unauthorized
 
-## The second line of a row whose probe met a certificate that was withdrawn, or whose status the system couldn't check (FEATURES §5 "Add dialog", "Messages", P-164).
+## The second line of a row whose probe met a certificate that was withdrawn, or whose status the system couldn't check (FEATURES §5 "Add dialog", "Messages").
 
 add-probe-certificate-withdrawn = Certificate withdrawn
 add-probe-certificate-status-unknown = Certificate status unknown
