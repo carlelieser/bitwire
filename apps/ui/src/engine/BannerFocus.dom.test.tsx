@@ -138,13 +138,14 @@ describe("focus when the connection banner goes", () => {
 async function openWithListToRead() {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
-  await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: 3_000 } }, (engine) => {
+  const { showView } = await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: 3_000 } }, (engine) => {
     const read = engine.jobList;
     engine.jobList = async (params) => (await gate, read(params));
   });
   expect(document.querySelector(".job-grid")).toBeNull();
   await vi.advanceTimersByTimeAsync(3_100);
   return {
+    showView,
     restart: async () => {
       restartButton().focus();
       await person().keyboard("{Enter}");
@@ -186,6 +187,24 @@ describe("focus when the banner goes in the real windows", () => {
     screen.getByRole("searchbox").focus();
     await redrawn();
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+  });
+
+  it("never moves the focus when the list draws again later (P-158)", async () => {
+    const window = await openWithListToRead();
+    await window.restart();
+    await window.drawList();
+    expect(document.activeElement).toBe(document.querySelector(".job-grid"));
+    const content = document.querySelector("main.content") as HTMLElement;
+    window.showView("category:audio");
+    await redrawn();
+    expect(document.querySelector(".job-grid")).toBeNull();
+    content.focus();
+
+    window.showView("all");
+    await redrawn();
+
+    expect(document.querySelector(".job-grid")).not.toBeNull();
+    expect(document.activeElement).toBe(content);
   });
 
   it("leaves the focus where the person put it before the list drew (P-145)", async () => {
