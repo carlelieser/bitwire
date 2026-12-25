@@ -5,7 +5,6 @@
 //! report was saved for it, never anything the engine said (#604).
 
 use std::path::Path;
-use std::process::ExitStatus;
 
 use bw_core::ports::ClockPort;
 use bw_crash::Reports;
@@ -15,7 +14,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::change::{Change, StartFailed, announce};
 use super::current::Ended;
 use super::{Connection, Session};
-use crate::link::{self, Failure, Reason, Started};
+use crate::link::{self, Exit, Failure, Process, Reason};
 
 /// How the engine process ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -34,11 +33,13 @@ pub enum EndedBy {
 }
 
 impl EndedBy {
-    pub fn of(status: ExitStatus) -> Self {
-        if let Some(code) = status.code() {
+    pub fn of(exit: Exit) -> Self {
+        if let Some(code) = exit.code {
             return Self::Exit { code };
         }
-        signal_name(status).map_or(Self::Unknown, |signal| Self::Signal { signal })
+        exit.signal.map_or(Self::Unknown, |number| Self::Signal {
+            signal: signal_name(number),
+        })
     }
 }
 
@@ -73,7 +74,7 @@ pub(super) async fn ended<R: Runtime>(app: &AppHandle<R>, broken: Session) {
 /// How the engine's last session ended: `started`, the process the shell
 /// started for it, if it did; `data_dir`, where its crash reports go.
 pub(super) async fn last_stop(
-    started: Option<Started>,
+    started: Option<Box<dyn Process>>,
     clock: &dyn ClockPort,
     data_dir: Option<&Path>,
 ) -> KeepsStopping {
@@ -106,12 +107,12 @@ pub(super) fn kept_stopping(generation: u64, stops: KeepsStopping) -> StartFaile
 
 /// How `started` ended, waited for on a thread of its own, which goes on
 /// to collect its exit when it takes longer than [`link::EXIT_WITHIN`].
-async fn exited(mut started: Started, clock: &dyn ClockPort) -> EndedBy {
+async fn exited(mut started: Box<dyn Process>, clock: &dyn ClockPort) -> EndedBy {
     let waiting = tauri::async_runtime::spawn_blocking(move || started.wait());
     tokio::select! {
         biased;
         waited = waiting => match waited {
-            Ok(Ok(status)) => EndedBy::of(status),
+            Ok(Ok(exit)) => EndedBy::of(exit),
             Ok(Err(_)) | Err(_) => EndedBy::Unknown,
         },
         () = clock.sleep(link::EXIT_WITHIN) => EndedBy::Unknown,
@@ -125,18 +126,16 @@ fn has_crash_report(data_dir: &Path, pid: u32) -> bool {
     saved.is_ok_and(|saved| saved.iter().any(|report| report.pid == pid))
 }
 
+/// The system's name of the signal `number`, or the number when it has none here.
 #[cfg(unix)]
-fn signal_name(status: ExitStatus) -> Option<String> {
-    use std::os::unix::process::ExitStatusExt;
-
-    let number = status.signal()?;
+fn signal_name(number: i32) -> String {
     let named = SIGNALS.iter().find(|&&(signal, _)| signal == number);
-    Some(named.map_or_else(|| number.to_string(), |&(_, name)| name.to_owned()))
+    named.map_or_else(|| number.to_string(), |&(_, name)| name.to_owned())
 }
 
 #[cfg(not(unix))]
-fn signal_name(_status: ExitStatus) -> Option<String> {
-    None
+fn signal_name(number: i32) -> String {
+    number.to_string()
 }
 
 /// The names of the signals an engine is likely to end by; any other is

@@ -1,6 +1,7 @@
 //! What asks for the main window while the welcome flow is open waits for
-//! it, and is carried out in order when it ends (P-103, P-109; #401), on
-//! Tauri's mock runtime with a fake activator.
+//! it, and is carried out in order when it ends, the views collapsed to the
+//! latest (P-103, P-109; #401, #596), on Tauri's mock runtime with a fake
+//! activator.
 //!
 //! Each test follows the shell's own calls: the page tells it the flow shows
 //! or ends (`set_open`), and a tray or menu request arrives meanwhile. Nothing
@@ -155,7 +156,7 @@ fn two_adds_during_the_flow_open_in_order_after_it() {
 }
 
 #[tokio::test]
-async fn show_job_and_show_view_during_the_flow_are_told_in_order_after_it() {
+async fn show_job_then_show_view_during_the_flow_tell_only_the_view_after_it() {
     let (app, activator) = open_app();
     let heard = heard_by_main(&app, &["show-job", "show-view"]);
     setup_state::set_open(app.handle(), true);
@@ -166,7 +167,7 @@ async fn show_job_and_show_view_during_the_flow_are_told_in_order_after_it() {
     assert_eq!(told(&heard), Vec::<String>::new());
     assert!(activator.told().contains(&presented("main", None)));
     setup_state::set_open(app.handle(), false);
-    assert_eq!(told(&heard), job_then_view());
+    assert_eq!(told(&heard), [format!("show-view \"{FAILED_VIEW}\"")]);
 }
 
 #[tokio::test]
@@ -262,10 +263,7 @@ fn what_waited_is_carried_out_once_whatever_the_state_is_told_next() {
 
     let released = state.set_open(false);
 
-    assert_eq!(
-        released,
-        [held(Request::ShowJob("a".into())), held(Request::Settings)]
-    );
+    assert_eq!(released, [held(Request::Settings)]);
     assert!(state.set_open(false).is_empty());
     assert!(state.set_open(true).is_empty());
     assert!(state.set_open(false).is_empty());

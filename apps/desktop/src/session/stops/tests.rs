@@ -3,13 +3,15 @@ use std::fs;
 use serde_json::json;
 
 use super::{EndedBy, KeepsStopping, has_crash_report, kept_stopping, last_stop};
+#[cfg(unix)]
+use crate::link::Exit;
 use crate::link::TokioClock;
 
 #[cfg(unix)]
 fn ended_by_signal(signal: libc::c_int) -> EndedBy {
     use std::os::unix::process::ExitStatusExt;
 
-    EndedBy::of(std::process::ExitStatus::from_raw(signal))
+    EndedBy::of(Exit::from(std::process::ExitStatus::from_raw(signal)))
 }
 
 #[cfg(unix)]
@@ -38,7 +40,7 @@ fn three_early_ends_the_last_by_sigsegv_tell_engine_keeps_stopping_with_that_sig
 fn an_engine_that_exited_tells_its_code_and_an_unnamed_signal_its_number() {
     use std::os::unix::process::ExitStatusExt;
 
-    let exited = EndedBy::of(std::process::ExitStatus::from_raw(3 << 8));
+    let exited = EndedBy::of(Exit::from(std::process::ExitStatus::from_raw(3 << 8)));
 
     assert_eq!(exited, EndedBy::Exit { code: 3 });
     let unnamed = EndedBy::Signal {

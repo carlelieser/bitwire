@@ -25,8 +25,18 @@ const kinds = () => [
   { value: "socks5" as const, label: message("settings-proxy-kind-socks5") },
 ];
 
-export function TypeSetting(props: Pick<FieldProps, "engine" | "label">) {
-  return <ChoiceSetting engine={props.engine} setting="proxy.manual.type" label={props.label} options={kinds} />;
+/** A Type the engine refused once a held send went out shows its refusal here, until the next change (P-159). */
+export function TypeSetting(props: Pick<FieldProps, "state" | "label">) {
+  return (
+    <ChoiceSetting
+      engine={props.state.heldEngine}
+      setting="proxy.manual.type"
+      label={props.label}
+      options={kinds}
+      refusal={props.state.problemOf("type")}
+      onEdit={() => props.state.edited("type")}
+    />
+  );
 }
 
 interface TextFieldProps {

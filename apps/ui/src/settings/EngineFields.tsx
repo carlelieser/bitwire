@@ -62,14 +62,18 @@ export interface ChoiceSettingProps<Key extends KeysOf<string>> {
   setting: Key;
   label: string;
   options: (current: SettingsView[Key]) => SelectOption<SettingsView[Key]>[];
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the select while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person chose a value. */
+  onEdit?: () => void;
 }
 
 export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingProps<Key>) {
   const [problem, setProblem] = createSignal<Problem>();
-  const change = async (value: string) => setProblem(await props.engine.patch({ [props.setting]: value }));
+  const change = async (value: string) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: value })));
   const current = () => props.engine.view()?.[props.setting];
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Show when={current()} fallback="—">
         {(value) => <Select<SettingsView[Key]> label={props.label} value={value() as SettingsView[Key]} options={props.options(value() as SettingsView[Key])} disabled={!props.engine.isEditable(props.setting)} onChange={(next) => void change(next)} />}
       </Show>

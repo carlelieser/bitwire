@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use bitwire_desktop::link::{self, Started};
+use bitwire_desktop::link::{self, Process};
 use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
 use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
@@ -28,7 +28,7 @@ impl Drop for StandIn {
     }
 }
 
-fn start(dir: &Path, name: &str, script: &str) -> (Started, StandIn) {
+fn start(dir: &Path, name: &str, script: &str) -> (Box<dyn Process>, StandIn) {
     let program = dir.join(name);
     write_executable(&program, script);
     let launcher = Launcher {
@@ -38,7 +38,7 @@ fn start(dir: &Path, name: &str, script: &str) -> (Started, StandIn) {
     };
     let started = launcher.spawn().expect("spawn the stand-in");
     let pid = started.id();
-    (started, StandIn { pid })
+    (Box::new(started), StandIn { pid })
 }
 
 /// The process's `ps` state, such as `Z` for one ended and not collected;
