@@ -15,9 +15,7 @@ use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
 use url::Host;
 
-use crate::support::proxies::{
-    MIXED_NAME, PUBLIC, Serving, Setup, TARGET, Through, UNSPECIFIED_NAME,
-};
+use crate::support::proxies::{MIXED_NAME, PUBLIC, Serving, Setup, TARGET, Through, UNSPECIFIED_NAME};
 use crate::support::{BODY, PATH};
 
 fn connected(through: &Through) -> Asked {
@@ -153,7 +151,9 @@ fn without_remote_dns(through: &Through) -> ProxySettings {
 async fn without_remote_dns_socks5_is_sent_the_address_looked_up_here() {
     let through = Through::start(ProxyProtocol::Socks5, ProxyAnswer::Tunnel).await;
 
-    let body = through.download(through.target(), without_remote_dns(&through)).await;
+    let body = through
+        .download(through.target(), without_remote_dns(&through))
+        .await;
 
     assert_eq!(body.expect("the download completes"), BODY);
     let port = through.target().port().expect("port");
