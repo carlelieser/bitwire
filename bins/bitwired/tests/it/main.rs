@@ -3,6 +3,7 @@
 
 mod boot;
 mod config_dir;
+mod crash_folder;
 mod download;
 mod endpoint_record;
 mod machine_policy;

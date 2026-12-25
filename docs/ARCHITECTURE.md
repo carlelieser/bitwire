@@ -155,11 +155,22 @@ that needs it, and refuses every other crate's edge to that adapter; as
 nothing may depend on an executable, none reaches it through another.
 `cargo-deny` and a `cargo xtask check-layers` lint enforce this.
 
+Platform layer: `bw-private` makes folders, files and pipes owner-only, checks
+and repairs a folder already there, and reads each back; nothing else. It sits
+below Core, for operating-system primitives: it depends on no workspace crate,
+only std, `windows-sys` on Windows and `nix` (its `user` feature) on Unix;
+Core, the adapters, `bw-rpc`, `bw-rpc-client` and `bw-engine` may depend on it,
+and only `bw-engine` does. What is owner-only, what
+becomes of a folder already there, and the Windows long-path prefix are pure
+functions in it, tested on every system. The `bw-core` domain crate itself
+stays free of I/O and does not use it.
+
 ## 4. Repository layout
 
 ```text
 bitwire/
 ├── crates/
+│   ├── bw-private/           Platform layer: owner-only folders, files and pipes, checked and read back
 │   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
 │   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
 │   ├── bw-runtime/           async runtime glue, clocks, disk writer
@@ -1745,9 +1756,11 @@ folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
 platform's per-user folders above. A relative
 `--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
 the program that reads it. A client starts the engine with both folders
-as flags and with the data folder, which it creates, as the engine's
-working folder, so a detached engine never holds the folder the client
-was run from, such as one on a removable drive. The engine inherits
+as flags and makes no folder: the engine makes the data folder (§9.1). The
+engine's working folder is one that is always there and never the client's,
+the root folder on Unix and the user's temporary folder on Windows, so a
+detached engine never holds the folder the client was run from, such as one
+on a removable drive. The engine inherits
 only its three standard streams, null input and output and a stderr pipe
 the client reads, so a pipe given to the client, such as a shell's or a
 fourth one from Node, ends when the client does. On Windows the client
@@ -1796,6 +1809,189 @@ the file where it is.
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
 on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
 connects with the `capture` scope.
+
+The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
+repaired at start, never loosened (`bw-private`). On Unix the folder is made
+with mode `0700` and each file with `0600`, given to the call that makes it, so
+the umask can only take bits away; the folder is then set to `0700` exactly,
+whatever the umask took, and read back. On Windows each is made with a security
+descriptor, given to `CreateDirectoryW` or `CreateFileW`, whose owner is the
+user (`O:<user SID>`), so an elevated run, whose objects may otherwise be
+owned by the Administrators group, still makes them the user's; and whose
+access list is protected: the user and SYSTEM have full access, and nothing is
+inherited from the folder above; files and folders later made in the data
+folder inherit those two entries. Paths given to those calls are made
+absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
+drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
+made the same way. Both files are made anew at every engine start, an earlier
+one removed first, never opened in place. On Unix a folder missing above the
+data folder is made `0755`, whatever the umask (so under a umask of `077` too,
+where clients before made it `0700`), and read back, so a umask of `002` does
+not leave it open to the group; one that reads back open is refused as on a
+drive that keeps nothing (82). On Windows it gets the system's defaults. Only
+the engine makes the data folder and the folders missing above it, and only
+after the folders already above have passed the check below: the CLI and the
+desktop app make neither, not even to start the engine, and the app keeps its
+own files in the data folder only once it is there. `bitwired` installs
+its panic hook, which makes the `crashes` folder and its run lock in the data
+folder, only once the engine has checked the folder, over its resolved path, so
+nothing is made in a data folder the engine refuses; no report is lost by that,
+as `telemetry.crash_reports` is only read by a started engine. The CLI's and
+the shell's hooks still go in before any engine has checked the folder, and
+make the same folder and lock in a data folder that is already there, following
+links in it (a known limit, below; #489).
+
+At every start the engine checks a data folder that is already there. A path
+that ends in a link (or, on Windows, a junction) owned by another user is
+refused, whatever it names; one with no owner gets the drive refusal. Any other
+link is resolved once, and the folder it names is the one checked; the engine
+uses that resolved path from then on, for the data folder and for the config
+folder when that is the data folder (every `--data-dir`, and macOS by default),
+so a link re-pointed after the check is not followed; `config.toml` there is
+read by that path too. On Unix every folder above it, up to the root, must be
+the user's or root's and closed to the group's and others' writes unless it is
+sticky (as `/tmp`), so nobody else can rename the data folder or put another
+in its place while the engine runs; otherwise the start is refused. The folders
+already above it are checked before anything is made, and no client makes one
+before the engine, so a refused start makes no folder under one others could
+change. A group may write without making the
+folder others' only when it is the user's own private group, as a umask of
+`002` expects: the folder is the user's, its group is the user's primary
+group, that group is named as the user is, and it lists no member but the user
+(read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
+another group). Then the folder itself:
+
+- Another user's: the engine does not start, and changes nothing. On Unix the
+  owner is read even from a folder the user may not open. On Windows reading
+  the owner needs the same right as reading the access list, so a foreign
+  folder the user cannot read gets the repair refusal, with the system's
+  reason.
+- No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
+- The user's, and others could WRITE in it (Unix: others' write bit, or the
+  group's unless it is the user's own private group, above; Windows: no access
+  list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
+  change it or what it will hold, for anyone but the user, SYSTEM,
+  Administrators and the owner and creator-owner entries; rights it cannot read
+  count as write): refused, and left as it is, never repaired, as what it holds
+  may be theirs. The user is told by the SIDs of the list the engine built, as
+  the system renders it, so the built-in Administrator, which it writes as
+  `LA`, is the user too.
+- The user's, and others could only read it: it is made owner-only, keeping
+  its owner and taking nothing from the user: on Unix the group's and others'
+  bits are dropped, on Windows the owner-only access list above is set on it
+  (`SetNamedSecurityInfoW`, protected). The engine's log gets one line, with no
+  path. If the folder cannot be read, or the repair fails, the engine does not
+  start.
+- Owner-only already, or tighter: left as it is, and nothing is logged.
+
+What is made or repaired is then read back, the mode on Unix and the owner and
+access list on Windows, and anything still open to others, or not the user's,
+stops the start. A file that reads back so, or cannot be read back, is
+removed; a new folder that reads back so is left where it is, empty, and the
+next start refuses it again.
+
+A refused data folder ends `bitwired` with a status of its own
+(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`, 82
+`data_folder_unkept`, 83 `others_can_change`, marked as any refused start.
+
+No line `bitwired` writes on a stderr that is no terminal names a path, as a
+service manager or a client may keep it as a log: each folder of its own is
+named by its role, with the names joined on it ("the data folder",
+"`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
+endpoint `rpc.endpoint` in the data folder records"). That holds for every
+refusal, the old-config notice and the `listening on` line; the marked line's
+reason is always so. Only when stderr is a terminal, a person who started
+`bitwired` themselves, are paths written in full, `config.toml` by the path it
+was read by; a terminal the person records is their own choice. The app and
+the CLI name the folders they asked for in the roles' place
+(`own_path::in_full`), so their message still names the full path of what it
+is about. For a refused data folder they show the Product owner's sentence
+(P-83, P-114), naming the data folder they asked for, also when it was a
+folder above it that others could change:
+
+| Code | Sentence |
+| --- | --- |
+| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." |
+| `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
+| `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
+| `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
+
+On macOS, and on Linux without a runtime folder, the socket sits in the data
+folder, and the listener also sets that folder to `0700` when it binds
+(`bw-rpc/src/listener.rs`), after the folder is made, which #310 moves to
+`bw-private`.
+
+Known limits:
+
+- FAT32 and exFAT keep no access list or mode, which the read-back catches:
+  only a `--data-dir` on such a drive meets it, and the engine refuses it.
+- A volume that reports owners and modes but does not enforce them (macOS
+  "Ignore ownership on this volume", Linux CIFS `noperm`) reads back
+  owner-only, and the folder is kept although others can read it. It is not
+  detected.
+- A repair makes the folder private, not what is in it: a file another user
+  only reading it held open stays open to them.
+- The folders above the data folder are not checked on Windows. A folder above
+  it re-pointed or replaced by its own owner is not caught on either system:
+  that needs handle-relative opens, which v0.1 does not take.
+- The endpoint, and the downloads folder when it falls back to the data
+  folder's `Downloads`, are used by their configured paths.
+- A user's own private group is told by its name and members. Another account
+  whose primary group it is, and which so belongs to it without being listed,
+  is not seen: that needs every account read, which is not done.
+- The managed policy's location, a fixed system path that names no account
+  (`/etc/bitwire/policy.toml`, the managed preferences, the `HKLM` key), is
+  still named off a terminal in a policy refusal and in the policy's notices
+  ("managed policy {location}: …"); and the engine's warnings, free text, are
+  its log's (A-123).
+- The CLI's and the shell's panic hooks make the `crashes` folder (`0700`) and
+  a run lock (`0600`) in a data folder that is already there before any engine
+  has checked it, through its configured path, and follow links in it, as the
+  shell's unseen-failures store does; they never make the data folder itself
+  (#489).
+- A link of another user's is refused only where the data folder's path ends:
+  one higher on the path is followed, and the engine uses the folder it names
+  (#489).
+- A data folder an earlier elevated run left owned by the Administrators group
+  is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
+  some network shares do not honour as expected.
+- On Windows nothing here has run (#285). The unverified facts, the same list
+  as #308's description:
+  - W-1: the owner of objects an elevated admin token makes, and that `O:<user
+    SID>` in a creation descriptor is accepted without a privilege.
+  - W-2: that a descriptor with no owner reads back as a NULL owner with
+    `ERROR_SUCCESS`.
+  - W-3: that `SetNamedSecurityInfoW` on the folder reaches what is already in
+    it.
+  - W-4: what the owner and access list read as on FAT32 and exFAT.
+  - W-5: that the security calls take `\\?\` paths and follow a junction to
+    the folder it names.
+  - W-6: that `CREATE_NEW` fails on a link or reparse point at the final name
+    instead of following it.
+  - W-7: that the read-back is rendered with exactly `P` or `PAI` and the
+    given entries, after `CreateDirectoryW` and after `SetNamedSecurityInfoW`.
+  - W-8: that the rendering writes aliases such as `LA` for the built-in
+    accounts, alike in the list built and the list read back.
+  - That a folder with no access list at all reads back as
+    `D:NO_ACCESS_CONTROL`.
+  - That a link opened with `FILE_FLAG_OPEN_REPARSE_POINT |
+    FILE_FLAG_BACKUP_SEMANTICS` and `READ_CONTROL` gives the link's own owner,
+    and that std's `symlink_metadata` reports a junction as a link.
+  - That `std::fs::canonicalize` resolves a junction to its target, in `\\?\`
+    form.
+  - That the engine opens its database and its lock by that `\\?\` path
+    (N3-7).
+  - The rights an access list is rendered with (two-letter rights or a hex
+    mask), on which "others could write" rests; and so that a folder others
+    may write in, such as one under `C:\` or `D:\`, is refused with 83.
+  - The `SECURITY_ATTRIBUTES` use, taken from the "Creating a DACL" sample.
+  - That `GetTokenInformation`'s size probe fails with
+    `ERROR_INSUFFICIENT_BUFFER`.
+  - That `TokenUser` is the same SID in the elevated and filtered tokens.
+  - That `DeleteFileW` uses POSIX delete semantics on recent NTFS.
+  - That `GetNamedSecurityInfoW`'s descriptor is freed with `LocalFree`, and
+    that `GetSecurityInfo` works on a pipe handle with `SE_KERNEL_OBJECT`.
+  - That `D:\` grants Authenticated Users Modify by default.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
@@ -3530,9 +3726,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   named by its key, never its text. It takes the log form of the engine's
   lines (their `Display`, with the home folder as `~`, and the endpoint
   named by its `rpc.endpoint` record) and `Engine::warnings()`, never the
-  `terminal()` form or the refusal's line stderr shows; the desktop's
-  lines reach it where `logged::write_to` sends them now. The RPC
-  error-text rule (§9.3) is for RPC errors, not the log.
+  `on_stderr()` form or the refusal's line stderr shows; the desktop's
+  lines reach it where `logged::write_to` sends them now. The home
+  folder is told both as the platform gives it and by the path it
+  resolves to, as the engine names its data folder by its resolved path
+  (§9.1). The RPC error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
@@ -3925,7 +4123,8 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_config_file`, `invalid_policy`, or none) and the reason only,
+`invalid_config_file`, `invalid_policy`, the three `data_folder_*` and
+`others_can_change` of §9.1, or none) and the reason only,
 such as the file or variable and the rule it breaks.
 `invalid_config_file` is a `config.toml` that holds the value refused or
 is not TOML, so setting it aside lets the engine start; it ends with
@@ -3934,10 +4133,12 @@ and column and the parser's message, never its text; a value it holds
 that is refused is named by its key, the line and column of the key, and
 the rule, never the value, which is the person's (a list's entry by its
 place in the list). Its own `bitwired: <reason>` line and its notices,
-such as a `config.toml` it does not read, come after. Both the marked
-line and its own write each path in full, as a message to the person
-names the file it is about; the log's copy of the refusal writes the
-home folder as `~` (FEATURES F-7.3). The engine's standard error is a
+such as a `config.toml` it does not read, come after. The marked line
+names each own path by its folder's role, and so do its own line and
+its notices unless stderr is a terminal (§9.1); a client that started
+the engine names the folders it asked for in the roles' place, as a
+message to the person names the file it is about; the log's copy of the
+refusal writes the home folder as `~` (FEATURES F-7.3). The engine's standard error is a
 terminal only when a person starts `bitwired` themselves. When the app
 or the CLI starts the engine, the starting process reads it, keeping its
 first 8 KiB to explain a failed start, and discards the rest. A client

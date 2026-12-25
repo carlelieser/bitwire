@@ -24,7 +24,7 @@ fn edge((from, from_layer): (&str, Layer), (to, to_layer): (&str, Layer)) -> Vio
 }
 
 /// Every rule the mislayered fixture breaks, once each.
-fn expected_violations() -> [Violation; 9] {
+fn expected_violations() -> [Violation; 10] {
     [
         edge(("bw-core", Layer::Core), ("bw-adapter-http", Layer::Adapter)),
         Violation::ForbiddenExternal {
@@ -55,6 +55,9 @@ fn expected_violations() -> [Violation; 9] {
             ("bw-engine", Layer::Composition),
             ("bw-integrate", Layer::Adapter),
         ),
+        // The platform layer depends on no workspace crate; the fixture's
+        // client depending on it is no violation.
+        edge(("bw-private", Layer::Platform), ("bw-core", Layer::Core)),
     ]
 }
 
