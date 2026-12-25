@@ -1,5 +1,6 @@
+use bw_core::api::RefusedRule;
 use bw_core::ids::{AdapterId, JobId};
-use bw_core::locator::{Handles, Locator, LocatorErrorKind};
+use bw_core::locator::{Handles, Locator, LocatorErrorKind, LocatorRule};
 use bw_core::torrent::MagnetErrorKind;
 use url::Url;
 
@@ -146,4 +147,44 @@ fn a_link_shows_without_its_login() {
     let link = Locator::parse("https://ann:s3cret@example.com/a.iso").expect("a link");
 
     assert_eq!(link.to_string(), "https://example.com/a.iso");
+}
+
+#[test]
+fn an_unspecified_address_names_no_host_in_any_form() {
+    // The URL parser turns every spelling into `0.0.0.0` or `::` first.
+    let named = [
+        "http://0.0.0.0/",
+        "http://[::]:8080/file",
+        "https://[::ffff:0.0.0.0]/",
+        "http://0/",
+        "http://0x0/",
+        "http://0.0/",
+        "http://[::0]/",
+        "http://[0:0:0:0:0:0:0:0]/",
+    ];
+    let hosts = [
+        "http://127.0.0.1/",
+        "http://[::1]/",
+        "http://0.0.0.1/",
+        "magnet:?xt=urn:btih:00",
+    ];
+
+    let unspecified = |inputs: &[&str]| -> Vec<bool> {
+        inputs
+            .iter()
+            .map(|input| Locator::parse(input).is_ok_and(|locator| locator.names_unspecified_address()))
+            .collect()
+    };
+
+    assert_eq!(unspecified(&named), [true; 8]);
+    assert_eq!(unspecified(&hosts), [false, false, false, false]);
+}
+
+#[test]
+fn the_unspecified_address_rule_has_its_wire_name() {
+    let rule = RefusedRule::from(LocatorRule::UnspecifiedAddress);
+
+    let wire = serde_json::to_value(rule).expect("the rule serializes");
+
+    assert_eq!(wire, serde_json::json!({ "name": "unspecifiedAddress" }));
 }

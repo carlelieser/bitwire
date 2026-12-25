@@ -49,6 +49,7 @@ impl AppError {
             | Self::Limit(_)
             | Self::Retention(_)
             | Self::Setting(_)
+            | Self::Proxy { .. }
             | Self::NameTaken(_)
             | Self::NamesExhausted(_)
             | Self::FolderClaimed { .. }

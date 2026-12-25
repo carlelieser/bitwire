@@ -8,8 +8,10 @@ use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
+use bw_core::locator::LocatorRule;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
+use bw_core::proxy::ProxyField;
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
@@ -19,6 +21,7 @@ use bw_core::time::Timestamp;
 use crate::torrent::TorrentRefusal;
 
 mod kind;
+mod unsupported;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -69,6 +72,11 @@ pub enum AppError {
     Retention(RetentionRule),
     /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
+    /// A proxy setting refused, with the key it is about.
+    Proxy {
+        field: ProxyField,
+        reason: String,
+    },
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// Every numbered name of this one, up to `(9999)`, is taken.
@@ -96,6 +104,8 @@ pub enum AppError {
     Unsupported {
         input: String,
         row: Option<usize>,
+        /// The rule the link broke when a protocol would take its form.
+        rule: Option<LocatorRule>,
     },
     /// A probe reached the source and failed.
     Adapter(AdapterFailure),
@@ -152,7 +162,9 @@ impl fmt::Display for AppError {
                 "{command} does not apply to job {job} while it is {}",
                 JobState::from(*state).name()
             ),
-            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
+            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
+                formatter.write_str(reason)
+            }
             Self::InvalidConfigFile(refusal) => write!(formatter, "{refusal}"),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
@@ -171,7 +183,7 @@ impl fmt::Display for AppError {
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
-            Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
+            Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
@@ -225,22 +237,15 @@ fn in_use(limit: ConnectionLimit) -> &'static str {
 impl std::error::Error for AppError {}
 
 impl AppError {
-    /// No protocol adapter handles `input`.
-    pub(crate) fn unsupported(input: &impl fmt::Display) -> Self {
-        Self::Unsupported {
-            input: input.to_string(),
-            row: None,
-        }
-    }
-
     /// The refusal of the add at `row`, which names the row when it is an
     /// input no protocol takes, a file path too long, or a folder inside a
     /// torrent's.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
-            Self::Unsupported { input, .. } => Self::Unsupported {
+            Self::Unsupported { input, rule, .. } => Self::Unsupported {
                 input,
                 row: Some(row),
+                rule,
             },
             Self::PathTooLong { refusal, .. } => Self::PathTooLong {
                 refusal,

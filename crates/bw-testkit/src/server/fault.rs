@@ -26,7 +26,8 @@ pub enum Fault {
     /// Send this many body bytes, then each later frame only as the gate
     /// lets it through.
     Held { after: u64, gate: Gate },
-    /// Send the response headers only once the gate lets a frame through.
+    /// Send the response headers, a redirect's too, only once the gate
+    /// lets a frame through.
     HeldHeaders(Gate),
     /// Answer as [`Fault::TooManyRequests`] once the gate lets a frame through.
     HeldTooManyRequests { retry_after: Duration, gate: Gate },
