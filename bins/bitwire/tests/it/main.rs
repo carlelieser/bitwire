@@ -3,6 +3,10 @@
 
 #[cfg(unix)]
 mod add;
+#[cfg(unix)]
+mod add_batches;
+#[cfg(unix)]
+mod add_follow;
 mod add_real;
 #[cfg(unix)]
 mod config_bad_reply;

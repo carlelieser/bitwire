@@ -8,7 +8,7 @@ use std::time::Duration;
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
-use bw_rpc_client::start::{self as starting, Launcher, Parent, Turn, Wait};
+use bw_rpc_client::start::{self as starting, Launcher, Turn, Wait};
 use bw_rpc_client::{Client, ClientError, location, read_token};
 use serde::Serialize;
 
@@ -215,7 +215,6 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
         program: engine,
         data: &folders.data,
         config: &folders.config,
-        parent: Parent::App,
     };
     let started = launcher
         .spawn()

@@ -203,7 +203,7 @@ async fn a_lower_case_b_is_refused_as_bits_with_the_speed_in_bytes() {
 async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
     let held = held();
 
-    for text in ["0", "0M", "0.0KiB"] {
+    for text in ["0", "0.0", "0M", "0.0KiB"] {
         let ran = held.bitwire(&["limit", text]).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
@@ -220,7 +220,13 @@ async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
 async fn a_speed_below_one_byte_per_second_is_refused_before_the_engine_is_asked() {
     let held = held();
 
-    for text in ["0.5B", "0.000001K", "0.0000001"] {
+    for text in [
+        "0.5B",
+        "0.000001K",
+        "0.0000001",
+        "0.0000000000001",
+        "0.00000000000001K",
+    ] {
         let ran = held.bitwire(&["limit", text]).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");

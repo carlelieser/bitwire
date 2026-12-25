@@ -2215,6 +2215,10 @@ export interface SettingsView {
    */
   sources: Record<string, SettingSource>;
   /**
+   * What the engine's start left out, each once; absent when nothing.
+   */
+  startWarnings?: StartWarning[];
+  /**
    * What a job does when a file already has its name.
    */
   "storage.conflict": ConflictPolicy;
@@ -2274,6 +2278,15 @@ export type SortDirection = "ascending" | "descending";
  * What `job.list` sorts by (FEATURES §5 "Sorting and order").
  */
 export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
+
+/**
+ * What the engine's start left out of the settings, as typed data for a
+ * client to word (ARCHITECTURE §12.4).
+ */
+export type StartWarning = {
+  keys: string[];
+  kind: "settings_pair_refused";
+};
 
 export interface StateCount {
   count: number;

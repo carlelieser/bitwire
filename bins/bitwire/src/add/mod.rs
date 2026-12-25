@@ -1,24 +1,29 @@
-//! `bitwire add`: one `job.add` for the links named, each row with its own
-//! add key, and a line for each download it added or skipped (FEATURES
-//! F-5.2, ARCHITECTURE §10.2).
+//! `bitwire add`: the links named, each row with its own add key, sent in
+//! as many `job.add` calls as they need, and a line for each download it
+//! added or skipped (FEATURES F-5.2, ARCHITECTURE §10.2).
 
+mod combine;
 mod lines;
+mod read;
 mod send;
+mod split;
 
 use std::path::Path;
 
 use bw_core::api::add::AddResult;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::cli::{AddArgs, Duplicate};
 use crate::connect::{Connect, Session};
 use crate::console::{Console, Printed};
 use crate::exit;
 use crate::failure::Failure;
+use crate::home::Home;
 use crate::output::Ctx;
 use crate::queues;
 
-use self::send::{Rows, Sent};
+use self::lines::Told;
+use self::send::{Answered, Rows, Sent};
 
 pub async fn run(
     args: &AddArgs,
@@ -36,8 +41,12 @@ pub async fn run(
         options["directory"] = json!(directory);
     }
     let shared = json!({ "options": options, "onDuplicate": on_duplicate(args.on_duplicate) });
-    let sent = send::all(&mut session, ctx.connector, (rows, shared)).await?;
-    printed(&mut session, sent, ctx.output.is_json).await
+    let sent = send::all(&mut session, ctx.connector, (rows, shared)).await;
+    let show = Show {
+        is_json: ctx.output.is_json,
+        home: &console.home(),
+    };
+    printed(&mut session, sent, show).await
 }
 
 /// One row per link, each with its key; `--checksum` is one file's.
@@ -82,41 +91,95 @@ fn on_duplicate(choice: Option<Duplicate>) -> &'static str {
     }
 }
 
-async fn printed(session: &mut Session, sent: Sent, is_json: bool) -> Result<Printed, Failure> {
+/// How the result is written.
+struct Show<'a> {
+    is_json: bool,
+    home: &'a Home,
+}
+
+/// What the calls printed and ended as. With one link, its failure is the
+/// command's own; with several, each failed link is an `error:` line, a
+/// call that failed outright comes after the lines of those before it, and
+/// the summary follows.
+async fn printed(session: &mut Session, sent: Sent, show: Show<'_>) -> Result<Printed, Failure> {
     let Sent {
-        answer,
-        failures,
+        answers,
+        mut failures,
+        ended,
         total,
     } = sent;
-    let out = match &answer {
-        None => String::new(),
-        Some(answer) if is_json => answer.to_string(),
-        Some(answer) => lines::of(session, &decoded(answer)?).await?,
+    let ended = match ended {
+        Some(failure) if answers.is_empty() && failures.is_empty() => return Err(failure),
+        other => other,
     };
-    if failures.is_empty() {
-        return Ok(out.into());
+    if total == 1 && !failures.is_empty() {
+        return Err(failures.remove(0));
     }
-    if total == 1 {
-        return Err(failures.into_iter().next().expect("a failure"));
+    let results = answers
+        .iter()
+        .map(|answered| combine::decoded(&answered.answer))
+        .collect::<Result<Vec<_>, _>>()?;
+    let told = told(session, (&answers, &results), &show).await?;
+    let mut notes = told.notes;
+    if !failures.is_empty() || ended.is_some() {
+        notes.push(summary(&results, total));
     }
-    let added = answer
-        .as_ref()
-        .map_or(Ok(0), |answer| decoded(answer).map(|result| added(&result)))?;
-    Ok(Printed {
+    Ok(report(told.out, notes, (failures, ended)))
+}
+
+/// The result: what `--json` prints, or the lines.
+async fn told(
+    session: &mut Session,
+    (answers, results): (&[Answered], &[AddResult]),
+    show: &Show<'_>,
+) -> Result<Told, Failure> {
+    if show.is_json {
+        return Ok(Told {
+            out: combine::document(answers)?,
+            notes: Vec::new(),
+        });
+    }
+    Ok(lines::of(session, results, show.home).await)
+}
+
+fn report(out: String, notes: Vec<String>, (failures, ended): (Vec<Failure>, Option<Failure>)) -> Printed {
+    let printed = Printed {
         out,
+        code: if failures.is_empty() {
+            exit::SUCCESS
+        } else {
+            exit::FAILURE
+        },
         errors: failures,
-        notice: Some(format!("Added {added} of {total}.")),
-        code: exit::FAILURE,
+        notice: (!notes.is_empty()).then(|| notes.join("\n")),
         ended: None,
-    })
+    };
+    match ended {
+        Some(failure) => printed.ended_by(failure),
+        None => printed,
+    }
 }
 
-fn decoded(answer: &Value) -> Result<AddResult, Failure> {
-    serde_json::from_value(answer.clone())
-        .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))
+/// `Added 1 of 3 (1 already in downloads).`
+fn summary(results: &[AddResult], total: usize) -> String {
+    let added: u64 = results.iter().map(made).sum();
+    let skipped: u64 = results.iter().map(|result| result.skipped_count).sum();
+    let apart = if skipped > 0 {
+        format!(" ({skipped} already in downloads)")
+    } else {
+        String::new()
+    };
+    format!("Added {added} of {total}{apart}.")
 }
 
-/// The downloads this add made, counting those a resent row found made.
-fn added(result: &AddResult) -> usize {
-    result.ids.len() + result.same_add.len()
+/// The downloads a call made, counting those a row sent again found made.
+/// An engine from before `addedCount` listed every one in `jobs`.
+fn made(result: &AddResult) -> u64 {
+    let is_before_counts = result.added_count == 0 && result.ids.is_empty();
+    let added = if is_before_counts {
+        u64::try_from(result.jobs.len()).unwrap_or(u64::MAX)
+    } else {
+        result.added_count
+    };
+    added + u64::try_from(result.same_add.len()).unwrap_or(u64::MAX)
 }

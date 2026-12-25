@@ -65,6 +65,21 @@ The engine runs as a per-user background process and holds an exclusive lock
   unit or image sets (`--set engine.idle_exit=never` or
   `BITWIRE_ENGINE_IDLE_EXIT=never`).
 
+**Detached start.** An engine a client starts, the desktop app or the CLI,
+outlives the terminal the client was run from. On Unix its process calls
+`setsid()` between fork and exec, so it leads a session and a process group
+of its own with no controlling terminal, and its stdin is `/dev/null`; a
+failed `setsid` fails the start with its errno. `bitwired` keeps the default
+SIGHUP action, so one a person runs in a terminal still ends with it. On
+Windows it starts with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP` and
+`CREATE_BREAKAWAY_FROM_JOB`; a job object that does not allow breakaway
+refuses that start, and the client starts it again without breakaway,
+saying once on stderr that the engine ends when the job does. Stated
+limits: the engine does not leave the client's systemd scope or cgroup, so
+stopping that scope, or a logout policy that ends the user's processes,
+still stops it; and on Windows, inside a job that forbids breakaway,
+closing the job ends it.
+
 **Idle exit.** The engine is idle while no client is connected and it has
 no work. Work is a job that holds a queue slot (`Starting` through
 `PostProcessing`, `Waiting` for a retry or for the network included), a
@@ -2376,6 +2391,12 @@ Conventions:
   `reason` `no_such_setting` (a policy key this version has no setting
   for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
   absent on a machine with none.
+- `settings.get` and `settings.changed` carry the engine's typed start
+  warnings in `startWarnings[]`, each once, absent when there are none:
+  what the start left out of the settings, for the client to word
+  ([§12.4](#124-configuration)). The one kind is
+  `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
+  checked together that disagreed as a whole, none of which is in effect.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -3993,9 +4014,15 @@ deltas rather than full snapshots:
   - `add`'s add key: each row's `key` is 128 bits from the system's
     random source (`getrandom::fill`), made before anything is sent;
     a source that fails ends the command, exit 1, and no weaker key
-    stands in. A `job.add` whose connection is lost before its answer
+    stands in. A `job.add` whose connection dropped before any reply
     is sent once more on a new connection with the same rows and keys,
-    so the engine answers it as the same add (`sameAdd`).
+    so the engine answers it as the same add (`sameAdd`); one that
+    timed out is not sent again, and exits 3. Rows over `MAX_ADD_ROWS`
+    or one message go in several calls, each with its own keys and
+    resend. The lines read every added id by `job.list` with `ids`,
+    past the views the result lists, and a read after the add that
+    fails leaves the command done (exit 0) with a line on stderr.
+    A torrent gate refusal (`data.inputs`) fails those links alone.
   - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
     `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
@@ -4577,19 +4604,30 @@ for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
 so an administrator can see what did not apply.
 
 Keys that must agree (`retry.base` not longer than `retry.cap`,
-`connections.stall_after` shorter than `connections.read_timeout`) are
-checked on the values in effect. When a value of a layer below the policy
+`connections.stall_after` shorter than `connections.read_timeout`, and no
+name in `categories.user` that gives a category of `categories.builtin`'s
+folder) are checked as a whole, on the values in effect after every
+layer. At start every stored key is read first, each checked alone, and
+only then each rule. A rule the stored values break is not in effect: the
+stored values of all its keys are left out, so each key takes another
+layer's value or its default, the engine starts, and `settings.get`
+lists `settings_pair_refused` with the rule's keys once in
+`startWarnings`. Stored values are never deleted for this. A change
+(`settings.patch`, `settings.reset`) is checked on the merged result and
+refused only when it takes a rule from holding to broken, with the
+rule's existing refusal naming its keys; a rule a layer no change writes
+already breaks refuses no change. When a value of a layer below the policy
 disagrees with a key the policy fixes, the policy wins and the engine starts:
 that value is left out, the topmost layer's first, and listed in
 `policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
 (and in the start warning). Two keys the policy fixes that disagree refuse
 the start, naming the policy and both keys. Any other disagreement, between
 layers below the policy or in a change, is `invalid_input` naming both keys
-and where each value comes from. A change is refused for a disagreement
-only if it changes a key that takes part in it: one a variable, a flag or
+and where each value comes from. A disagreement a variable, a flag or
 the policy made never refuses a change to another key. `proxy.mode`
-`manual` without `proxy.manual.host` or `.port` is such a rule for those
-three keys alone (`proxy.manual.type` and `proxy.remote_dns` take no part
+`manual` without `proxy.manual.host` or `.port` is a rule between those
+three keys alone, refused on a change only if the change names one of
+them (`proxy.manual.type` and `proxy.remote_dns` take no part
 in it), checked on a change only, never at the start, and fails closed
 (the table above).
 

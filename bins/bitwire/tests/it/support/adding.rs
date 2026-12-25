@@ -1,10 +1,14 @@
 //! What the fake engine answers `job.add` with: a new download for each
 //! row, unless a held job has its link, which `onDuplicate` then decides;
 //! a row whose key a download it made holds is that download, the same
-//! add; and a link that is not `https` is refused at its row, adding none.
+//! add; a link that is not `https` is refused at its row, adding none; and a
+//! magnet link or `.torrent` file is refused with the other torrent inputs
+//! of the call, as the engine's gate does. A result lists the first views
+//! by the engine's listing rule and every id.
 
 use bw_core::api::job::JobView;
-use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::api::listing::Listing;
+use bw_core::api::{ErrorData, ErrorKind, RefusalDetail, RpcError};
 use bw_core::job::State;
 use serde_json::{Value, json};
 
@@ -16,14 +20,24 @@ pub const DOWNLOADS: &str = "/srv/downloads";
 /// The downloads the fake made, each with the key of the row that made it.
 pub type Made = Vec<(Value, JobView)>;
 
-/// The id of the `n`th download the fake makes, from 0.
+const DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// The id of the `n`th download the fake makes, from 0: 23 letters and
+/// three digits in base 32, which tell the ids apart in order.
 pub fn added_id(n: usize) -> String {
-    format!("01KAAAAAAAAAAAAAAAAAAAA{n:03}")
+    let digit = |shift: usize| char::from(DIGITS[(n >> shift) & 31]);
+    format!("01KAAAAAAAAAAAAAAAAAAAA{}{}{}", digit(10), digit(5), digit(0))
 }
 
 /// `job.add`; the downloads it makes join `made` only when it adds.
 pub fn add(params: &Value, jobs: &[JobView], made: &mut Made) -> Result<Value, RpcError> {
     let rows = params["inputs"].as_array().cloned().unwrap_or_default();
+    let torrents: Vec<usize> = (0..rows.len())
+        .filter(|at| is_torrent(link(&rows[*at])))
+        .collect();
+    if !torrents.is_empty() {
+        return Err(gate(&torrents));
+    }
     if let Some(at) = rows.iter().position(|row| !link(row).starts_with("https://")) {
         return Err(unsupported(at));
     }
@@ -59,14 +73,15 @@ struct Answer {
 impl Answer {
     fn into_value(self, made: &mut Made) -> Value {
         let views: Vec<&JobView> = self.added.iter().map(|(_, view)| view).collect();
+        let listing = Listing::default();
         let mut value = json!({
-            "jobs": views,
+            "jobs": listing.first(&views).expect("views"),
             "addedCount": views.len(),
             "ids": views.iter().map(|job| job.id.clone()).collect::<Vec<_>>(),
             "skippedCount": self.skipped.len(),
         });
         if !self.skipped.is_empty() {
-            value["skipped"] = json!(self.skipped);
+            value["skipped"] = json!(listing.first(&self.skipped).expect("views"));
         }
         if !self.same.is_empty() {
             value["sameAdd"] = json!(self.same);
@@ -89,6 +104,17 @@ fn view_of(n: usize, row: &Value, options: &Value) -> JobView {
         .as_str()
         .map_or_else(default_queue, str::to_owned);
     view
+}
+
+fn is_torrent(link: &str) -> bool {
+    link.starts_with("magnet:") || link.ends_with(".torrent")
+}
+
+fn gate(torrents: &[usize]) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.detail = Some(RefusalDetail::TorrentsUnavailable);
+    data.inputs = Some(torrents.iter().map(|at| *at as u64).collect());
+    RpcError::with_data(data, "torrents are not available in this build")
 }
 
 fn unsupported(at: usize) -> RpcError {
