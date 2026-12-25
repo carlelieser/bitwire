@@ -1,4 +1,6 @@
 /target/
+# cargo-cyclonedx output (#423); the SBOMs live under target/sbom/.
+*.cdx.json
 /xtask/tests/fixtures/*/target/
 /xtask/tests/fixtures/*/Cargo.lock
 /.claude/worktrees/
