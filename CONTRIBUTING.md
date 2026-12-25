@@ -219,6 +219,25 @@ the file `$bin-$triple$exe`) and in `externalBin` of
 `apps/desktop/tauri.release.conf.json`. Comment lines do not count. Keep
 `BUNDLED` in step with ARCHITECTURE §15 by hand.
 
+`cargo xtask check-layers` also fails on a direct write to the terminal in
+the desktop shell: `eprintln!`, `eprint!`, `println!`, `print!`, `dbg!`,
+`stderr()` or `stdout()` anywhere in `apps/desktop/src` outside
+`logged.rs` or a top-level `logged/` folder, test code left out
+(`xtask/src/shell_lines.rs` lists what it does not see). It also fails
+when it cannot tell where an inline `#[cfg(test)]` module ends (its
+braces do not balance on a `}` line at the `mod` line's indent), and
+when `apps/desktop/src` is missing or holds no file to read. The shell
+writes each line through
+`logged::said("fixed words")`, `logged::failed("what", Why::…)`, or, for a
+window's line the activation code builds, `logged::window_line`, so one
+sink sees them all. The check is a structural guard, not a proof: it
+cannot see a renamed import, `io::stderr` used as a value, a raw
+descriptor write, a panic's message through the default hook (#301), or
+a child process that inherits stdio, and it knows test code by file name,
+so declare a `tests.rs`, `*_tests.rs` or `tests/` file only under
+`#[cfg(test)]`. It counts braces in literals and after `//`, so a test
+module holding a lone `'{'` fails it loudly.
+
 ## Dependencies
 
 A dev-only tool (an npm devDependency or a CLI used only to build or test) may carry MPL-2.0 or another weak copyleft licence when nothing of it ships in a release. Anything that ships follows deny.toml's list.
@@ -234,9 +253,17 @@ cargo xtask check-layers
 cargo xtask check-test-time
 cargo xtask check-release-features
 cargo xtask check-bundled-binaries
+cargo xtask check-fuzz-lock
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked --no-fail-fast
 ```
+
+`check-fuzz-lock` fails when `fuzz/Cargo.lock` holds a version of a crate
+that `Cargo.lock` doesn't hold. After a change to `Cargo.lock`, refresh the
+fuzz lock from it, never by resolving it fresh, which can pick newer versions
+than the workspace pins: copy `Cargo.lock` over `fuzz/Cargo.lock`, then run
+`cargo metadata --offline --manifest-path fuzz/Cargo.toml --format-version 1`
+once. That keeps every version still used and drops the rest.
 
 When a change touches the desktop shell, a QA-only feature, or
 `check-release-features`, the shell is also linted and tested with its QA

@@ -11,6 +11,7 @@
 //! made.
 
 mod endpoint;
+mod policy;
 mod stage;
 
 use std::path::Path;

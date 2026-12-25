@@ -71,8 +71,9 @@ mod over_the_wire {
     async fn a_token_the_engine_always_refuses_ends_the_wait_with_exit_3() {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
-        let refusing = Arc::new(|request: &bw_core::api::Request, _: &std::path::Path| {
-            assert_eq!(request.method, "api.hello", "a call after a refused hello");
+        let (heard, methods) = std::sync::mpsc::channel();
+        let refusing = Arc::new(move |request: &bw_core::api::Request, _: &std::path::Path| {
+            heard.send(request.method.clone()).expect("the test is listening");
             let refused = bw_core::api::RpcError::new(
                 bw_core::api::ErrorKind::Unauthorized,
                 "the token is not this engine's",
@@ -88,6 +89,14 @@ mod over_the_wire {
             socket.display()
         );
         assert_eq!((ran.code, ran.out.as_str(), ran.err), (3, "", expected));
+        let after_hello: Vec<String> = methods
+            .try_iter()
+            .filter(|method| method != "api.hello")
+            .collect();
+        assert!(
+            after_hello.is_empty(),
+            "calls after a refused hello: {after_hello:?}"
+        );
     }
 
     // Nothing ever answers, so only the deadline can end the wait.

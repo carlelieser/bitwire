@@ -15,6 +15,8 @@ pub mod launcher;
 #[cfg(unix)]
 pub mod library;
 pub mod schema;
+#[cfg(unix)]
+pub mod settings_fake;
 
 use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal, Terminals};
 use bw_core::location::{Surroundings, locate};

@@ -1696,7 +1696,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal** |
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
-| Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the value; **Restart engine** reads the policy again once an administrator has fixed it |
+| Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the setting at fault (for a file, its line and column), never what the setting holds; **Restart engine** reads the policy again once an administrator has fixed it |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -4097,7 +4097,7 @@ CLI never has a list of limits of its own.
 | Command | Behavior |
 | --- | --- |
 | `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, no speed limit reads `unlimited`, and another unset value (the manual proxy's host, port, or user) is empty. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out. An engine of an earlier build, which lacks settings added since, shows the settings it has |
-| `config get <key>` | The value alone, written as `show` writes it. A setting the engine's build lacks is `error: the engine's settings have no {key}`, exit `1` |
+| `config get <key>` | The value alone, written as `show` writes it. A setting the engine's build lacks is `error: the running engine has no setting {key}` / `hint: the engine is from an earlier build than this bitwire; restart Bitwire so both are the same version.`, exit `1`; so is a `config set` or a `config reset` of one that the engine refuses. A reply holding a setting that is not of its kind, or without `sources`, is a bad reply, exit `1` |
 | `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
 | `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |
 
@@ -4128,7 +4128,8 @@ CLI never has a list of limits of its own.
   `"sources"`, and `"policy"` when the machine has one; no `limits.download`
   when there is no speed limit), and `reset` the `SettingsView` that
   `settings.reset` returns; both validate against those methods' result
-  schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
+  schemas in `api/bitwire-rpc.json`. Against an engine from an earlier
+  build, the document is that engine's reply as sent. No RPC result holds one setting, so
   `get` and `set` print the CLI's own document, `{"key", "value",
   "source"}`: `value` as the key's value in `SettingsView`, `null` for no
   speed limit, and `source` a `SettingSource` (`api/cli/config-entry.json`).
