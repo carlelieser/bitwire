@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use bitwire_desktop::login_item::{LaunchAtLogin, SystemView, refresh_line};
+use bitwire_desktop::login_item::{LaunchAtLogin, SystemView, names, refresh_line};
 use bw_integrate::login_item::{
     HIDDEN, LoginItemError, LoginItemPort, LoginItemState, Operation, RUN_KEY, Refreshed,
 };
@@ -101,7 +101,7 @@ impl LoginItemPort for FakeItem {
         unreachable!("the view only reads")
     }
 
-    fn refresh(&self, _exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+    fn refresh(&self, _exists: &dyn Fn(&Path) -> std::io::Result<bool>) -> Result<Refreshed, LoginItemError> {
         unreachable!("the view only reads")
     }
 
@@ -154,4 +154,18 @@ fn a_starts_refresh_writes_a_line_naming_no_path() {
         refresh_line(&Err(failed)).as_deref(),
         Some("warn login_item.refresh outcome=failed kind=failed")
     );
+}
+
+/// A debug build never takes over the installed app's item: the test build
+/// is a debug one, the shipped build is not.
+#[test]
+fn this_build_goes_by_its_own_names() {
+    let names = names("Bitwire");
+    let expected = if cfg!(debug_assertions) {
+        ("Bitwire (dev)", "bitwire-dev.desktop")
+    } else {
+        ("Bitwire", "bitwire.desktop")
+    };
+
+    assert_eq!((names.shown.as_str(), names.file.as_str()), expected);
 }

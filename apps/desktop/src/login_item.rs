@@ -2,7 +2,7 @@
 //! system's login item. The Settings view reads it through the
 //! `system_view` command each time the view is built; nothing keeps a copy.
 
-use bw_integrate::login_item::{LoginItemError, LoginItemPort, LoginItemState, Refreshed};
+use bw_integrate::login_item::{LoginItemError, LoginItemPort, LoginItemState, Names, Refreshed};
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
@@ -53,12 +53,19 @@ pub fn open_login_items(app: AppHandle) -> Result<(), LoginItemError> {
     system(&app).open_settings()
 }
 
+/// The names this build's item goes by: a debug build has its own, so it
+/// never takes over the installed app's item.
+pub fn names(product: &str) -> Names {
+    Names::of(product, cfg!(debug_assertions))
+}
+
 /// At start, rewrites an item that is on only when the program it names is
-/// gone. Its line names no path.
+/// gone: `fs::exists` answers `Ok(false)`, never on an error. Its line
+/// names no path.
 pub fn refresh_at_start<R: Runtime>(app: &AppHandle<R>) {
     let item = system(app);
     tauri::async_runtime::spawn_blocking(move || {
-        if let Some(line) = refresh_line(&item.refresh(&|program| program.exists())) {
+        if let Some(line) = refresh_line(&item.refresh(&|program| std::fs::exists(program))) {
             eprintln!("bitwire: {line}");
         }
     });
@@ -121,7 +128,10 @@ impl LoginItemPort for NoItem {
         Err(LoginItemError::Unavailable)
     }
 
-    fn refresh(&self, _exists: &dyn Fn(&std::path::Path) -> bool) -> Result<Refreshed, LoginItemError> {
+    fn refresh(
+        &self,
+        _exists: &dyn Fn(&std::path::Path) -> std::io::Result<bool>,
+    ) -> Result<Refreshed, LoginItemError> {
         Err(LoginItemError::Unavailable)
     }
 
@@ -130,20 +140,20 @@ impl LoginItemPort for NoItem {
     }
 }
 
-/// A debug build goes by its own names, so it never takes over the
-/// installed app's item.
+/// What this build's item shows and starts.
 #[cfg(not(target_os = "macos"))]
 fn app_of<R: Runtime>(app: &AppHandle<R>) -> bw_integrate::login_item::App {
-    use bw_integrate::login_item::{App, Names, Running, program};
+    use bw_integrate::login_item::{App, Running, is_runnable, program};
     let executable = std::env::current_exe().map_err(|error| error.to_string());
     let running = Running {
         is_packaged_appimage: is_packaged_appimage(),
         appimage: std::env::var_os("APPIMAGE"),
         temp: std::env::temp_dir(),
         executable,
+        is_runnable,
     };
     App {
-        names: Names::of(&app.package_info().name, cfg!(debug_assertions)),
+        names: names(&app.package_info().name),
         program: program(running),
     }
 }
