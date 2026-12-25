@@ -1,6 +1,5 @@
 //! A clock read a test keeps only to bound a real wait that no clock the
-//! test owns moves, such as a real signal (#624). Its line carries
-//! [`MARKER`] and a reason, and the workspace holds at most [`CAP`] of them.
+//! test owns moves, such as a real signal (#624).
 
 use std::path::PathBuf;
 
@@ -11,7 +10,6 @@ const MARKER: &str = "// test-time: hang-guard (";
 /// The most hang guards the workspace may hold.
 const CAP: usize = 3;
 
-/// Whether `line` carries [`MARKER`] with a reason that is not empty.
 pub fn is_marked(line: &str) -> bool {
     let Some((_, rest)) = line.split_once(MARKER) else {
         return false;
@@ -20,7 +18,6 @@ pub fn is_marked(line: &str) -> bool {
     reason.is_some_and(|reason| !reason.is_empty())
 }
 
-/// The lines of `text` from `first` on that carry a hang guard, by number.
 pub fn marked_lines(text: &str, first: usize) -> impl Iterator<Item = usize> {
     let lines = text.lines().enumerate().skip(first);
     lines
@@ -28,7 +25,6 @@ pub fn marked_lines(text: &str, first: usize) -> impl Iterator<Item = usize> {
         .map(|(index, _)| index + 1)
 }
 
-/// A finding for each hang guard past the [`CAP`]th, in path and line order.
 pub fn past_cap(mut marked: Vec<(PathBuf, usize)>) -> Vec<Finding> {
     marked.sort();
     let past = marked.into_iter().skip(CAP);

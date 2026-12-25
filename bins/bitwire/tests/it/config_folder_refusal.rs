@@ -1,6 +1,4 @@
-//! `bitwire config set` of a folder the engine refuses, worded from the
-//! rule the refusal names (`data.rule`, P-102) and never from the engine's
-//! text.
+//! Worded from the rule the refusal names, never from the engine's text.
 
 use std::sync::Arc;
 
@@ -18,8 +16,6 @@ const NOT_FOUND: &str = "create the folder first, or give one that exists.";
 const NOT_A_FOLDER: &str = "that is a file; give a folder.";
 const NOT_WRITABLE: &str = "give a folder bitwire can save to.";
 
-/// Runs `bitwire config set storage.default_dir folder` against an engine
-/// that refuses the change as breaking `rule`, in words of its own.
 async fn refused_as(rule: FolderRule) -> Ran {
     let settings: Value = this_build_settings().await;
     let answer = Arc::new(move |request: &Request| {

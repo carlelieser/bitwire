@@ -1,5 +1,3 @@
-//! The check that no release build turns on a QA-only feature.
-
 use std::path::{Path, PathBuf};
 
 use xtask::release_features::{Finding, QA_FEATURES, QaFeature, check};

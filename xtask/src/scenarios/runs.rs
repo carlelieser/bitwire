@@ -1,6 +1,3 @@
-//! Runs a scenario: starts the release engine (and the bench server for a
-//! transfer), samples the engine each second, and records the verdicts.
-
 mod record;
 
 use std::path::{Path, PathBuf};
@@ -23,7 +20,6 @@ const CONTENT: Content = Content {
     size: 10 << 30,
     seed: 335,
 };
-/// 1 Gbit/s, in bytes a second.
 const LINK_RATE: u64 = 125_000_000;
 const CONNECTIONS: u16 = 16;
 const SETTLE: Duration = Duration::from_secs(60);
@@ -129,7 +125,6 @@ fn transfer(name: &str, binaries: &Binaries, folder: &Path) -> Result<Measured, 
     })
 }
 
-/// The job and the engine process, as [`follow::follow`] polls them.
 struct Live<'a> {
     rpc: &'a mut Rpc,
     engine: &'a Engine,

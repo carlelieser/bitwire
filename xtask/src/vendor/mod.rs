@@ -1,7 +1,5 @@
-//! Fetches the pinned C++ sources of the torrent adapter (ADR-0007
-//! addendum). Each archive is checked against its pin before a byte of it
-//! is unpacked, only the folders it is pinned for are unpacked, and
-//! nothing in it is run.
+//! Each archive is checked against its pin before a byte of it is unpacked,
+//! and nothing in it is run (ADR-0007 addendum).
 
 mod archive;
 mod error;
@@ -24,7 +22,6 @@ pub const SOURCES: &str = "crates/bw-adapter-torrent/vendor/sources.toml";
 /// Where the sources are unpacked, from the repository's root; ignored by git.
 pub const VENDOR: &str = ".vendor/torrent";
 
-/// One pinned archive.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Source {
     pub name: String,
@@ -35,14 +32,12 @@ pub struct Source {
     pub sha256: String,
     /// The SHA-256 of the unpacked tree's manifest (`tree`).
     pub tree_sha256: String,
-    /// The archive's top folder.
     pub root: String,
     /// What of `root` is unpacked: folders and files, by relative path.
     pub keep: Vec<String>,
 }
 
 impl Source {
-    /// The archive's file name, as its URL ends.
     pub fn file_name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or(&self.url)
     }
@@ -53,7 +48,6 @@ struct Pins {
     source: Vec<Source>,
 }
 
-/// Where an archive comes from.
 #[derive(Clone, Copy, Debug)]
 pub enum Origin<'a> {
     /// Its pinned URL, over HTTPS.
@@ -62,7 +56,6 @@ pub enum Origin<'a> {
     Folder(&'a Path),
 }
 
-/// What `vendor` did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Unpacked,
@@ -70,7 +63,6 @@ pub enum Outcome {
     Current,
 }
 
-/// The pins in `path`.
 pub fn load(path: &Path) -> Result<Vec<Source>, VendorError> {
     let text = fs::read_to_string(path).map_err(|error| VendorError::io("read pins", path, &error))?;
     let pins: Pins = toml::from_str(&text).map_err(|error| VendorError::Pins {
@@ -103,9 +95,7 @@ fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(is_allowed)
 }
 
-/// Unpacks `source` into `vendor/<name>` from `origin`, unless the pinned
-/// tree already is there; records the tree's manifest in
-/// `vendor/<name>.manifest` last.
+/// The tree's manifest is recorded last.
 pub fn vendor(source: &Source, vendor: &Path, origin: Origin<'_>) -> Result<Outcome, VendorError> {
     if is_current(source, vendor) {
         return Ok(Outcome::Current);
@@ -121,8 +111,7 @@ pub fn vendor(source: &Source, vendor: &Path, origin: Origin<'_>) -> Result<Outc
     Ok(Outcome::Unpacked)
 }
 
-/// Unpacks a verified archive beside `vendor/<name>`, and puts it in its
-/// place only when its tree is the pinned one.
+/// Put in place only when its tree is the pinned one.
 fn install(source: &Source, verified: Verified, vendor: &Path) -> Result<(), VendorError> {
     let staging = vendor.join(format!(".unpacking-{}", source.name));
     remove_folder(&staging)?;
@@ -147,12 +136,10 @@ fn install(source: &Source, verified: Verified, vendor: &Path) -> Result<(), Ven
     fs::write(&recorded, manifest.text()).map_err(|error| VendorError::io("write", &recorded, &error))
 }
 
-/// Where the manifest of the tree `vendor/<name>` is recorded.
 pub fn manifest_path(source: &Source, vendor: &Path) -> PathBuf {
     vendor.join(format!("{}.manifest", source.name))
 }
 
-/// Whether the tree and its recorded manifest are both the pinned ones.
 fn is_current(source: &Source, vendor: &Path) -> bool {
     let folder = vendor.join(&source.name);
     let recorded = manifest_path(source, vendor);

@@ -1,7 +1,3 @@
-//! A settings file others may read that the engine couldn't make private
-//! (P-139): `bitwire config` warns of it once on stderr, naming the file in
-//! full and the engine's reason, and `-q` hides it.
-
 use serde_json::{Value, json};
 
 use crate::support::settings_fake::{answering, run_against, this_build_settings};

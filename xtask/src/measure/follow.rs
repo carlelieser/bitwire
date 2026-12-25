@@ -1,6 +1,5 @@
-//! Following a job to its end: a tick each second, and a limit on how long
-//! it may take. The job and the clock are traits, so a test runs it on a
-//! clock it moves itself.
+//! The job and the clock are traits, so a test runs it on a clock it moves
+//! itself.
 
 use std::time::{Duration, Instant};
 
@@ -8,19 +7,16 @@ use super::rpc::Job;
 use super::sampler::Usage;
 use super::verdict::Tick;
 
-/// Time since a run began, and a way to let it pass.
 pub trait Clock {
     fn elapsed(&self) -> Duration;
     /// Returns once `elapsed` is at least `at`.
     fn wait_until(&mut self, at: Duration);
 }
 
-/// What one poll of the engine reads: the job, and the engine's usage.
 pub trait Progress {
     fn poll(&mut self) -> Result<(Job, Usage), String>;
 }
 
-/// The wall clock, from when it was made.
 pub struct Wall(Instant);
 
 impl Wall {
@@ -39,11 +35,9 @@ impl Clock for Wall {
     }
 }
 
-/// Time between ticks.
 pub const POLL: Duration = Duration::from_secs(1);
 
-/// A tick each second from the first poll until the job completes; fails
-/// if the job ends any other way or has not completed after `limit`.
+/// Fails if the job ends any other way or has not completed after `limit`.
 pub fn follow(
     progress: &mut impl Progress,
     clock: &mut impl Clock,

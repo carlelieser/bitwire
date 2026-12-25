@@ -1,31 +1,24 @@
-//! Starting `bitwired` for a data folder and watching whether it ended.
-
 use std::io;
 use std::path::{Path, PathBuf};
 
 use bw_core::location::Location;
 use bw_rpc_client::start::{Launcher, StartError, Started};
 
-/// Starts an engine for a location.
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
 pub trait Launch {
     async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError>;
 }
 
-/// An engine this run started.
 pub trait Launched {
-    /// How it ended, once it has; `None` while it runs.
     fn exited(&mut self) -> io::Result<Option<Exited>>;
 }
 
-/// How an engine ended: its exit status and what it said on stderr.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exited {
     pub code: Option<i32>,
     pub said: String,
 }
 
-/// `bitwired` as a process of its own that outlives this one.
 pub struct Process {
     program: PathBuf,
 }
@@ -71,7 +64,6 @@ impl Launch for Process {
     }
 }
 
-/// A started `bitwired`.
 pub struct Engine {
     started: Started,
     ended: Option<Exited>,
@@ -82,7 +74,6 @@ impl Engine {
         self.started.id()
     }
 
-    /// Waits for it to end.
     pub fn wait(&mut self) -> io::Result<Exited> {
         if let Some(ended) = &self.ended {
             return Ok(ended.clone());

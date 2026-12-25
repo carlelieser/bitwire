@@ -1,6 +1,3 @@
-//! `limit` against a fake engine: the speed it sends, what it prints, and
-//! what it refuses before the engine is asked.
-
 use crate::support::library::{Held, night_queue};
 use crate::support::schema::{violations_of_cli, violations_of_result};
 use serde_json::{Value, json};
@@ -263,7 +260,6 @@ fn queue_view_schema() -> Value {
     root["components"]["schemas"]["QueueView"].clone()
 }
 
-/// `schema` without the keywords that only describe.
 fn rules_of(schema: &Value) -> Value {
     match schema {
         Value::Object(keywords) => keywords

@@ -1,7 +1,3 @@
-//! What a command exits with when the engine refuses a call, its hello, or
-//! does not answer (ARCHITECTURE §10.2): one mapping from the error's typed
-//! kind, whatever the command.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -72,7 +68,6 @@ async fn a_call_the_engine_does_not_answer_exits_3_at_its_deadline() {
     assert_eq!(ran.err, "error: engine.setLimits got no answer within 30 s\n");
 }
 
-/// Runs `limit 5M` against a fake that answers the hello with `hello`.
 async fn limit_after_hello(hello: fn(&Request) -> Response) -> crate::support::Ran {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");
@@ -160,7 +155,6 @@ async fn a_refusal_is_told_by_its_code_whatever_its_data() {
     }
 }
 
-/// A fake whose `method` is refused with `kind`.
 fn refusing(method: &'static str, kind: ErrorKind) -> Held {
     let first: Override = Arc::new(move |request: &Request| {
         (request.method == method).then(|| Err(RpcError::new(kind, "the engine's reason")))

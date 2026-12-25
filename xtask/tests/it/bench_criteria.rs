@@ -1,6 +1,3 @@
-//! The criteria `xtask bench` decides: each figure from a run's ticks, its
-//! verdict at the edge of its target, and the line that records it.
-
 use std::time::Duration;
 
 use xtask::measure::sampler::{self, Usage};

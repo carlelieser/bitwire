@@ -1,8 +1,5 @@
-//! How `bitwired` names its own folders on stderr: in full when stderr
-//! is the person's own terminal (A-123), and by their roles, with no path
-//! at all, when it is no terminal (A-140), as here. The log's copy, with
-//! the home folder as `~`, is tested in bw-engine's `start_lines`. The
-//! home folder is a temporary one, given as `HOME`.
+//! The log's copy, with the home folder as `~`, is tested in bw-engine's
+//! `start_lines`.
 
 #![cfg(unix)]
 
@@ -13,7 +10,6 @@ use std::process::Command;
 use crate::support::{self, Daemon, command, exit};
 use bw_engine::EngineConfig;
 
-/// A config in `home`, and the command that runs it with `home` as `HOME`.
 fn in_home(home: &Path) -> (EngineConfig, Command) {
     let config = support::config_apart(home);
     let mut command = command(&config);

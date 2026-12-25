@@ -43,8 +43,6 @@ fn source_text(source: &SettingSource) -> String {
     }
 }
 
-/// `key = value` for each of `keys`, aligned, with the layer of the value
-/// when `has_sources`.
 pub fn lines(settings: &Settings, keys: &[String], has_sources: bool) -> String {
     let width = keys.iter().map(String::len).max().unwrap_or(0);
     keys.iter()

@@ -1,7 +1,3 @@
-//! What the CLI says when the engine it waits for does not answer: worded
-//! from the start's outcome, the engine's exit status by `bw_core::exit`,
-//! and the refusal the engine marked on stderr.
-
 use std::io;
 use std::path::Path;
 use std::time::Duration;
@@ -54,11 +50,8 @@ impl Failure {
         Self::unreachable(message)
     }
 
-    /// The engine this run started ended before it listened: worded from
-    /// the refusal it marked, else from its exit status. The engine's
-    /// stderr names no path, so the folders this run asked for, `at`, are
-    /// named in full in their roles' place: a refused data folder in the
-    /// Product owner's sentence, any other reason by `in_full` (A-140).
+    /// The engine's stderr names no path, so the folders this run asked for are
+    /// named in full in their roles' place.
     pub(super) fn ended(exited: &Exited, at: &Location) -> Self {
         let data = at.data();
         let (marked, _) = Refused::read(&exited.said);
@@ -90,9 +83,8 @@ impl Failure {
     }
 }
 
-/// What else the engine said, each line as `-v` shows it: its notices
-/// and warnings, never the refusal it opened with, with the folders this
-/// run asked for, `at`, named in full in their roles' place.
+/// Never the refusal it opened with; the folders this run asked for are named
+/// in full in their roles' place.
 pub(super) fn said_besides<'a>(exited: &'a Exited, at: &'a Location) -> impl Iterator<Item = String> + 'a {
     let (_, besides) = Refused::read(&exited.said);
     besides

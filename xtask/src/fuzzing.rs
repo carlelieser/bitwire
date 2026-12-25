@@ -1,6 +1,3 @@
-//! The `fuzz` task: each fuzz target for a while, its new inputs kept
-//! apart from the committed seeds.
-//!
 //! A developer's tool: what it reports is for the terminal it runs in.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
@@ -9,10 +6,8 @@ use std::process::Command;
 
 use crate::{Failure, repo_root};
 
-/// The arguments `fuzz_one` gives cargo-fuzz: the target runs on the host
-/// triple, locked, and with no `+toolchain`: `fuzz/rust-toolchain.toml`
-/// pins the toolchain. New inputs go to `corpus`; the committed seeds in
-/// `seeds` are only read. Both come before `--`, which starts libFuzzer's flags.
+/// No `+toolchain`: `fuzz/rust-toolchain.toml` pins it. The committed seeds
+/// are only read. Both folders come before `--`, which starts libFuzzer's flags.
 pub fn fuzz_args(target: &str, seconds: u32, corpus: &Path, seeds: &Path) -> Vec<String> {
     vec![
         "fuzz".to_owned(),
@@ -28,9 +23,7 @@ pub fn fuzz_args(target: &str, seconds: u32, corpus: &Path, seeds: &Path) -> Vec
     ]
 }
 
-/// Runs libFuzzer through cargo-fuzz, on the toolchain `fuzz/rust-toolchain.toml`
-/// pins. New inputs go to `target/fuzz-corpus/<target>`; `fuzz/seeds/<target>`
-/// is never written.
+/// `fuzz/seeds/<target>` is never written.
 pub fn run_fuzz(args: &[String]) -> Result<(), Failure> {
     let (target, seconds) = match args {
         [] => (None, 60),

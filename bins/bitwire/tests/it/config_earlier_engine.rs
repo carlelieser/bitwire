@@ -1,6 +1,4 @@
-//! `bitwire config` against an engine of an earlier build, whose settings
-//! lack a key added since (ARCHITECTURE §15, Updates: clients of a
-//! different version keep working).
+//! Clients of a different version keep working (ARCHITECTURE §15).
 
 use std::sync::Arc;
 

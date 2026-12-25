@@ -1,6 +1,3 @@
-//! `rm` against a fake engine of the jobs in `support::changing`: what it
-//! sends, what it asks, and what it refuses.
-
 use crate::support::changing::{ACTIVE, COMPLETE, jobs};
 use crate::support::library::Held;
 use crate::support::schema::{violations_of_cli, violations_of_result};

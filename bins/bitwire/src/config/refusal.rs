@@ -1,11 +1,6 @@
-//! Wording a refused settings change: text of the wrong kind from its
-//! `KindRefusal`, and an engine refusal from its typed data, `data.rule`,
-//! `data.allowed`, `data.path`, and `data.locked`. A refusal with `data.pair`
-//! is the engine's own reason as the error line, which names the pair's other
-//! key and its value. Only a refusal with none of them hints the engine's own
-//! reason: of `storage.default_dir`,
-//! `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`.
-//! A refused key the engine's settings lack is one its build does not have.
+//! A refusal with `data.pair` prints the engine's own reason, which names the
+//! pair's other key. A refused key the engine's settings lack is one its
+//! build does not have.
 
 use std::time::Duration;
 
@@ -27,7 +22,6 @@ use crate::failure::Failure;
 /// categories, is left out.
 const MAX_QUOTED: usize = 40;
 
-/// A value that is not of its setting's kind or that the engine refuses.
 pub fn invalid(key: &str, text: &str, reason: &str) -> Failure {
     let message = if text.len() <= MAX_QUOTED && !text.contains(['[', '{']) {
         format!("invalid value '{text}' for {key}")
@@ -37,7 +31,6 @@ pub fn invalid(key: &str, text: &str, reason: &str) -> Failure {
     Failure::new(exit::USAGE, message).hint(reason)
 }
 
-/// What text of the wrong kind should be.
 pub fn of_kind(refusal: KindRefusal) -> &'static str {
     match refusal {
         KindRefusal::NotAWholeNumber => "expected a whole number",
@@ -80,8 +73,8 @@ pub async fn of_reset(error: ClientError, keys: &[String], client: &mut Session)
     lacking(keys, client).await.unwrap_or_else(|| error.into())
 }
 
-/// The first of `keys`, refused, that the engine's settings do not hold:
-/// its build lacks it, whatever words that build refused it with.
+/// A refused key the engine's settings lack: its build does not have it,
+/// whatever words that build refused it with.
 async fn lacking(keys: &[impl AsRef<str>], client: &mut Session) -> Option<Failure> {
     let view = match client.settings_get().await {
         Ok(view) => view,
@@ -105,8 +98,6 @@ fn is_refused_value(data: &ErrorData) -> bool {
     matches!(data.kind, ErrorKind::InvalidInput | ErrorKind::InvalidParams)
 }
 
-/// What a refused value should be, from the rule it broke, what its
-/// setting allows, or where in the value it is; else the engine's reason.
 /// Sizes and speeds are written in units, never in bytes.
 fn reason(data: &ErrorData, message: &str) -> String {
     match data.rule {
@@ -122,8 +113,6 @@ fn reason(data: &ErrorData, message: &str) -> String {
     }
 }
 
-/// What a refused folder should be, in the CLI's own hint for its rule
-/// (P-162), one for each rule.
 fn folder_reason(rule: FolderRule) -> String {
     match rule {
         FolderRule::NotAbsolute => "give the folder's full path.".to_owned(),
@@ -199,8 +188,7 @@ fn allowed_reason(allowed: &AllowedValues) -> String {
     }
 }
 
-/// Who fixed the key, which the refusal names by layer; the origin comes
-/// from the settings in effect.
+/// The refusal names the layer; the origin comes from the settings in effect.
 async fn locked_failure(locked: &SettingLocked, client: &mut Session) -> Failure {
     let view = match client.settings_get().await {
         Ok(view) => view,

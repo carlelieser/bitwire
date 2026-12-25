@@ -1,5 +1,3 @@
-//! `pause`, `resume` and `retry`: one `job.*` call for every job named.
-
 use std::collections::HashMap;
 
 use bw_core::api::job::{JobView, JobsResult};
@@ -14,7 +12,6 @@ use crate::failure::Failure;
 use crate::output::Ctx;
 use crate::prefix::short_ids;
 
-/// What the call sends besides the ids, and how the result is printed.
 pub struct Change {
     pub verb: Verb,
     pub extra: Value,
@@ -32,8 +29,7 @@ pub async fn run(verb: Verb, args: &JobsArgs, ctx: Ctx<'_, impl Connect>) -> Res
     apply(&mut session, named, change).await
 }
 
-/// Asks the engine to change the jobs named, then prints each at the length
-/// that tells it apart as the engine stands after.
+/// Each job prints at the length that tells it apart as the engine stands after.
 pub async fn apply(session: &mut Session, named: Named, change: Change) -> Result<Printed, Failure> {
     let Named { jobs, failures } = named;
     let mut report = Report::new(change.verb, jobs.len() + failures.len(), failures);
@@ -65,9 +61,8 @@ pub async fn apply(session: &mut Session, named: Named, change: Change) -> Resul
     report.finish(change.is_json.then(|| answer.to_string()))
 }
 
-/// Each id as printed, at the length the engine gives after the command.
-/// The change is made whatever that read does, so if it fails each id
-/// prints at the length read while resolving it.
+/// The change is made whatever this read does, so if it fails each id prints
+/// at the length read while resolving it.
 async fn shown(session: &mut Session, jobs: &[JobView], ids: Vec<String>) -> HashMap<String, String> {
     if let Ok(texts) = short_ids(session, &ids).await {
         return ids.into_iter().zip(texts).collect();

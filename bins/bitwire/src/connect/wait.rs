@@ -11,9 +11,7 @@ use super::started::said_besides;
 use super::{Launch, Launched, LocalEngine, Session};
 use crate::failure::Failure;
 
-/// The engine this run started, as far as the wait knows.
 pub(super) enum Started {
-    /// This run started none, or none yet.
     None,
     Running(Box<dyn Launched>),
     /// To be started once the wait's pause is over: the engine this run
@@ -27,15 +25,12 @@ pub(super) enum Started {
 enum Waiting {
     Absent,
     Refused(Endpoint),
-    /// Kept to the end, whatever the engine started again then does.
     Held,
 }
 
 impl<L: Launch> LocalEngine<L> {
-    /// Tries until the engine answers, as the shared [`Wait`] paces it.
-    /// Before each try it follows the engine this run started; an engine
-    /// that is absent while this run has started none is started, and one
-    /// that goes away is after the pause, unless `--no-spawn` says not to.
+    /// An engine that is absent while this run has started none is started, and
+    /// one that goes away is after the pause, unless `--no-spawn` says not to.
     pub(super) async fn wait(&self, at: &Location, mut started: Started) -> Result<Session, Failure> {
         let mut tries = Wait::new(self.start.pace);
         if matches!(started, Started::Paused) {
@@ -70,9 +65,8 @@ impl<L: Launch> LocalEngine<L> {
         })
     }
 
-    /// Whether the engine this run started has ended, and so is to be
-    /// started again: one that found the data folder held is, after the
-    /// pause; any other end fails the wait.
+    /// One that found the data folder held is started again after the pause; any
+    /// other end fails the wait.
     async fn follow(&self, at: &Location, started: Started, turn: Turn) -> Result<Started, Failure> {
         match started {
             Started::Running(mut engine) => {
@@ -91,7 +85,6 @@ impl<L: Launch> LocalEngine<L> {
         }
     }
 
-    /// Keeps `lines` for `-v`.
     fn note(&self, lines: impl Iterator<Item = String>) {
         if let Some(log) = &self.log {
             log.lock().expect("the log").extend(lines);

@@ -1,5 +1,3 @@
-//! The check that the release bundle holds every binary §15 lists.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 

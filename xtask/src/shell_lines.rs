@@ -1,36 +1,12 @@
 //! The desktop shell writes to the terminal only through its `logged`
-//! module (#296), so one sink sees every line the shell writes: any of
-//! [`CALLS`] in `apps/desktop/src` outside `logged.rs` (or a `logged`
-//! folder) fails. Test code is left out: a `tests.rs` or `*_tests.rs`
-//! file, a `tests` folder, and an inline `#[cfg(test)] mod … {` block up
-//! to where its braces balance. A block that does not end there on a `}`
-//! line at its `mod` line's indent, or never ends, fails, as the check
-//! cannot tell where its test code ends. A missing or
-//! empty `apps/desktop/src` fails too. Part of `check-layers`: a structural
-//! guard on the shell's output paths, not a pattern over free text
-//! (A-141 (d)).
+//! module (#296), so one sink sees every line the shell writes. Test code is
+//! left out; an inline test module whose end the check cannot find fails, as
+//! the check cannot tell where its test code ends. Part of `check-layers`.
 //!
-//! It is a structural guard, not a proof. It reads lines, not Rust, so it
-//! does not see:
-//! - a call split across lines between its name and its `!` or `(`;
-//! - a write through a macro of the shell's own, or through a writer it was
-//!   handed (`std::io::Write` on an `impl Write`);
-//! - a call after a `//` on its line, as in a link inside a string;
-//! - a renamed import (`use std::io::stderr as err`, `use std::eprintln as
-//!   e`), or `io::stderr` used as a value (`let open = io::stderr;`);
-//! - a write to the raw descriptor (`libc::write(2, …)`,
-//!   `File::from_raw_fd(2)`, opening `/dev/stderr`);
-//! - a panic's message, which the default hook `bw_crash` chains to writes
-//!   to stderr (#301);
-//! - a child process that inherits the shell's stdio;
-//! - test code it knows by file name only (`tests/`, `tests.rs`,
-//!   `*_tests.rs`), so a file so named must be declared only under
-//!   `#[cfg(test)]`.
-//!
-//! It counts a call named inside a string literal, and it counts braces in
-//! literals and after `//`, so a test module whose literals hold a lone
-//! brace (`'{'`) fails loudly: move such a literal into a `const` outside
-//! the module, or into a `*_tests.rs` file.
+//! It reads lines, not Rust, so it is a structural guard, not a proof. It
+//! counts braces in literals and after `//`, so a test module whose literals
+//! hold a lone brace (`'{'`) fails loudly: move such a literal into a `const`
+//! outside the module, or into a `*_tests.rs` file.
 
 use std::fmt;
 use std::fs;
@@ -48,17 +24,13 @@ pub const CALLS: &[&str] = &[
     "stdout()",
 ];
 
-/// The shell's source.
 const SCANNED: &str = "apps/desktop/src";
 
 /// The module that writes the shell's lines: `logged.rs`, or a folder.
 const LOGGED: &str = "logged";
 
-/// The finding's `call` for a test module whose end is not found.
 pub const UNCLOSED: &str = "#[cfg(test)] mod";
 
-/// A direct write to the terminal, by file and line; or, as [`UNCLOSED`],
-/// a test module the check cannot find the end of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectWrite {
     pub path: PathBuf,
@@ -83,8 +55,7 @@ impl fmt::Display for DirectWrite {
     }
 }
 
-/// Every direct write in the shell's source under `root`; an error when
-/// that source is missing or holds no file to read.
+/// An error when that source is missing or holds no file to read.
 pub fn check(root: &Path) -> io::Result<Vec<DirectWrite>> {
     let scanned = root.join(SCANNED);
     let mut found = Vec::new();
@@ -97,8 +68,6 @@ pub fn check(root: &Path) -> io::Result<Vec<DirectWrite>> {
     Ok(found)
 }
 
-/// Each call of [`CALLS`] in `text`, the file `path`, outside test code
-/// and comments.
 fn writes(path: &Path, text: &str) -> Vec<DirectWrite> {
     let mut tests = TestBlock::default();
     let mut found = Vec::new();
@@ -118,7 +87,6 @@ fn writes(path: &Path, text: &str) -> Vec<DirectWrite> {
     found
 }
 
-/// How far `code` opens braces, less how far it closes them.
 fn depth_change(code: &str) -> isize {
     code.chars()
         .map(|character| match character {
@@ -129,7 +97,6 @@ fn depth_change(code: &str) -> isize {
         .sum()
 }
 
-/// Each of [`CALLS`] in `code` that is not the end of a longer name.
 fn calls_in(code: &str) -> impl Iterator<Item = &'static str> + '_ {
     CALLS.iter().copied().filter(move |call| {
         code.match_indices(call).any(|(at, _)| {
@@ -139,32 +106,20 @@ fn calls_in(code: &str) -> impl Iterator<Item = &'static str> + '_ {
     })
 }
 
-/// An inline test module being read.
 struct Module {
-    /// The line that must close it: its `mod` line's indent and `}`.
     closing: String,
-    /// Its `mod` line, from 1.
     opened: usize,
-    /// How deep in braces the reading is, the module's own counted.
     depth: isize,
 }
 
-/// Where an inline `#[cfg(test)]` module is, line by line. A module ends
-/// where its braces balance; when that line is not its closing line, or
-/// the file ends first, the module is a finding, as the check cannot tell
-/// where its test code ends.
 #[derive(Default)]
 struct TestBlock {
     open: Option<Module>,
-    /// The `mod` line of each module that did not end on its closing line.
     misplaced: Vec<usize>,
-    /// The last line was `#[cfg(test)]`, or an attribute after it.
     is_after_cfg_test: bool,
 }
 
 impl TestBlock {
-    /// Whether `line`, the file's line `number` whose code is `code`, is
-    /// in a test module, or opens or closes one.
     fn holds(&mut self, line: &str, code: &str, number: usize) -> bool {
         if let Some(module) = &mut self.open {
             module.depth += depth_change(code);
@@ -194,17 +149,13 @@ impl TestBlock {
         false
     }
 
-    /// The `mod` line of each module that did not end on its closing line,
-    /// or never ended.
     fn unclosed(&self) -> impl Iterator<Item = usize> + '_ {
         let never = self.open.as_ref().map(|module| module.opened);
         self.misplaced.iter().copied().chain(never)
     }
 }
 
-/// The shell's source files, its tests and the `logged` module left out;
-/// an error when there is no such folder or no file in it to read, as the
-/// check would pass on nothing.
+/// An error when there is no file to read, as the check would pass on nothing.
 fn rust_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     if !folder.is_dir() {
         let missing = format!("{} is not a folder", folder.display());

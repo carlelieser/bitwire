@@ -1,7 +1,3 @@
-//! The capture token (ARCHITECTURE §9.1, A-102 A3): it opens a session of
-//! the `capture` scope alone, a restart replaces it so the old one is
-//! refused, and it is written nowhere but its own file.
-
 use std::path::Path;
 
 use bw_core::api::{ErrorKind, Scope};
@@ -32,7 +28,6 @@ fn is_unauthorized(refused: &ClientError) -> bool {
     matches!(refused, ClientError::Rpc(rpc) if rpc.kind() == Some(ErrorKind::Unauthorized))
 }
 
-/// The files under `folder` whose bytes hold `needle`.
 fn holding(folder: &Path, needle: &str) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).expect("a folder").flatten() {

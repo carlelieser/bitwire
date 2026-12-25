@@ -4,10 +4,8 @@ use std::path::{Path, PathBuf};
 
 use super::tree::TreeError;
 
-/// Why a source was not vendored.
 #[derive(Debug, PartialEq, Eq)]
 pub enum VendorError {
-    /// The pins file does not say what to fetch.
     Pins { path: PathBuf, reason: String },
     Io {
         operation: &'static str,
@@ -21,9 +19,7 @@ pub enum VendorError {
         url: String,
         reason: String,
     },
-    /// The archive's size is not the pinned one.
     Size(Mismatch<u64>),
-    /// The archive's SHA-256 is not the pinned one.
     Checksum(Mismatch<String>),
     /// An entry of a verified archive that is never unpacked: a link, or
     /// a path that would leave its folder.
@@ -32,13 +28,10 @@ pub enum VendorError {
         entry: String,
         reason: &'static str,
     },
-    /// The unpacked tree could not be listed.
     Tree { source: String, error: TreeError },
-    /// The SHA-256 of the unpacked tree's manifest is not the pinned one.
     TreeChecksum(Mismatch<String>),
 }
 
-/// A pinned value of a source, and the one found.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Mismatch<T> {
     pub source: String,

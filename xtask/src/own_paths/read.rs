@@ -1,9 +1,6 @@
-//! Reading a closed type's ways in from the lines of a source file.
-
 use super::{CLOSED, TRAITS};
 
-/// The closed type an `impl` line is for, if it is one, by the last
-/// segment of its path, so `super::OwnPath` is `OwnPath`.
+/// By the last segment of its path, so `super::OwnPath` is `OwnPath`.
 pub(super) fn implemented(line: &str) -> Option<String> {
     let head = line.split('{').next()?.trim_end();
     let target = head.rsplit(" for ").next().unwrap_or(head);
@@ -23,7 +20,6 @@ pub(super) fn trait_of(line: &str) -> Option<(String, String)> {
     (!TRAITS.contains(&trait_name)).then(|| (name, trait_name.to_owned()))
 }
 
-/// The trait an `impl … for` line implements, without its path.
 pub(super) fn trait_name(line: &str) -> Option<&str> {
     let head = line.split('{').next()?;
     let (before, _) = head.split_once(" for ")?;
@@ -31,15 +27,13 @@ pub(super) fn trait_name(line: &str) -> Option<&str> {
     trait_path.split('<').next()?.rsplit("::").next()
 }
 
-/// Whether a line, not indented, declares a trait.
 pub(super) fn declares_trait(line: &str) -> bool {
     let rest = without_visibility(line);
     !line.starts_with(char::is_whitespace)
         && (rest.starts_with("trait ") || rest.starts_with("unsafe trait "))
 }
 
-/// The closed type a line imports under another name, as `OwnPath as
-/// Logged`, which [`implemented`] would no longer know.
+/// Imported under another name, which [`implemented`] would no longer know.
 pub(super) fn renamed(line: &str) -> Option<&'static str> {
     CLOSED.iter().map(|(closed, _)| *closed).find(|closed| {
         let is_word_start =
@@ -65,9 +59,7 @@ fn is_word(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-/// The closed type the `#[derive(…)]` or `#[cfg_attr(…)]` at `index` is
-/// on, past any attributes after it, each over one line or several, and
-/// past lines left empty, such as a doc comment once comments are cut.
+/// Skips lines left empty, such as a doc comment once comments are cut.
 pub(super) fn derived_onto(lines: &[&str], index: usize) -> Option<String> {
     let start = lines[index].trim_start();
     if !(start.starts_with("#[derive(") || start.starts_with("#[cfg_attr(")) {
@@ -96,7 +88,6 @@ pub(super) fn derived_onto(lines: &[&str], index: usize) -> Option<String> {
         .then(|| name.to_owned())
 }
 
-/// How many lines the attribute starting `lines` takes, to its `]`.
 pub(super) fn attribute_lines(lines: &[&str]) -> usize {
     lines
         .iter()
@@ -104,12 +95,10 @@ pub(super) fn attribute_lines(lines: &[&str]) -> usize {
         .map_or(lines.len(), |last| last + 1)
 }
 
-/// The attribute starting `lines`, its lines joined.
 pub(super) fn attribute(lines: &[&str]) -> String {
     lines[..attribute_lines(lines)].join(" ")
 }
 
-/// The traits each `derive(…)` of an attribute names, without their paths.
 pub(super) fn derives(attribute: &str) -> impl Iterator<Item = &str> {
     let insides = attribute.split("derive(").skip(1);
     insides
@@ -118,7 +107,6 @@ pub(super) fn derives(attribute: &str) -> impl Iterator<Item = &str> {
         .filter(|name| !name.is_empty())
 }
 
-/// The name of the function a line declares public: `pub` or `pub(…)`.
 pub(super) fn public_fn(line: &str) -> Option<&str> {
     line.trim_start()
         .starts_with("pub")
@@ -126,7 +114,6 @@ pub(super) fn public_fn(line: &str) -> Option<&str> {
         .flatten()
 }
 
-/// The name of the function a line declares, public or not.
 pub(super) fn declared_fn(line: &str) -> Option<&str> {
     let rest = without_visibility(line.trim_start());
     let rest = rest.strip_prefix("const ").unwrap_or(rest);
@@ -135,7 +122,6 @@ pub(super) fn declared_fn(line: &str) -> Option<&str> {
     name.split(|character: char| !is_word(character)).next()
 }
 
-/// `code` past a leading `pub` or `pub(…)`.
 fn without_visibility(code: &str) -> &str {
     let Some(rest) = code.strip_prefix("pub") else {
         return code;
@@ -147,7 +133,6 @@ fn without_visibility(code: &str) -> &str {
     rest.trim_start()
 }
 
-/// The signature starting at `lines[0]`, up to its body.
 pub(super) fn signature(lines: &[&str]) -> String {
     let mut signature = String::new();
     for line in lines {
@@ -160,15 +145,13 @@ pub(super) fn signature(lines: &[&str]) -> String {
     signature.split('{').next().unwrap_or_default().to_owned()
 }
 
-/// What `signature` returns.
 pub(super) fn returned(signature: &str) -> String {
     let head = signature.split(" where ").next().unwrap_or_default();
     head.split_once("->")
         .map_or(String::new(), |(_, returned)| returned.trim().to_owned())
 }
 
-/// `returned` hands back a closed type of its own, or one that lives for
-/// ever, not a reference to one it borrows.
+/// Not a reference to one it borrows.
 pub(super) fn returns_closed(returned: &str, within: &str) -> bool {
     if returned.starts_with('&') && !returned.starts_with("&'static") {
         return false;

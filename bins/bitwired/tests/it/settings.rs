@@ -1,6 +1,3 @@
-//! `bitwired` with `config.toml`, a `BITWIRE_*` variable, and a `--set`
-//! flag, read back over RPC.
-
 use crate::support;
 
 use crate::support::{Daemon, client_info, command, connect, exit};
@@ -20,8 +17,7 @@ cap = "10m"
 channel = "beta"
 "#;
 
-/// `config.toml` as `bitwired` names it on a stderr that is no terminal,
-/// as here: by its folder, with no path (A-140).
+/// On a stderr that is no terminal, as here, by its folder, with no path.
 const NAMED: &str = "config.toml in the data folder";
 
 fn write_config(data_dir: &std::path::Path, text: &str) {
@@ -139,8 +135,7 @@ async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
     }
 }
 
-/// The refusal on the first line of what `bitwired` said, refusing a
-/// `config.toml` that names `key`, read from the 8 KiB a client keeps.
+/// Read from the 8 KiB a client keeps.
 fn refusal_naming(key: &str) -> bw_core::exit::Refused {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());

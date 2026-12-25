@@ -118,7 +118,6 @@ fn run_check_fuzz_lock() -> Result<(), Failure> {
     report("check-fuzz-lock", fuzz_lock::check(&repo_root()))
 }
 
-/// Prints each finding of a check and fails when there is one.
 fn report<F: std::fmt::Display>(task: &str, found: Result<Vec<F>, String>) -> Result<(), Failure> {
     let findings = found.map_err(|error| format!("{task}: {error}"))?;
     for finding in &findings {
@@ -131,8 +130,6 @@ fn report<F: std::fmt::Display>(task: &str, found: Result<Vec<F>, String>) -> Re
     Ok(())
 }
 
-/// Checks a build of the torrent adapter, `target/release` unless given,
-/// for the bridge's test-only symbols.
 fn run_check_bridge_symbols(args: &[String]) -> Result<(), Failure> {
     let profile = match args {
         [] => repo_root().join("target/release"),
@@ -158,8 +155,6 @@ fn run_check_bridge_symbols(args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Unpacks the torrent adapter's pinned C++ sources into `.vendor/torrent`,
-/// or `BITWIRE_TORRENT_VENDOR`, from their upstreams or from `--from`.
 fn run_vendor_torrent(args: &[String]) -> Result<(), Failure> {
     let from = match args {
         [] => None,
@@ -207,9 +202,6 @@ fn run_release_check(args: &[String]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Writes one CycloneDX SBOM per release target and shipped binary to
-/// `target/sbom/<triple>/`, one `cargo cyclonedx` run per target, and
-/// fails when the tool could not run or a file is missing or empty.
 fn run_sbom() -> Result<(), Failure> {
     let root = repo_root();
     let out = root.join("target/sbom");
@@ -236,14 +228,12 @@ fn run_sbom() -> Result<(), Failure> {
     Ok(())
 }
 
-/// Prints the Tauri config that sets the MSI's version, for `--config`.
+/// For `--config`.
 fn run_wix_config() -> Result<(), Failure> {
     println!("{}", msi::wix_config(env!("CARGO_PKG_VERSION"))?);
     Ok(())
 }
 
-/// Writes the feed of each channel that offers this version, from the signed
-/// packages in a folder.
 fn run_update_feed(args: &[String]) -> Result<(), Failure> {
     let version = env!("CARGO_PKG_VERSION");
     let release = format!("{}/releases/download/v{version}", env!("CARGO_PKG_REPOSITORY"));

@@ -14,11 +14,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The `-v` lines of a run: each request and how long it took.
 pub type Log = Arc<Mutex<Vec<String>>>;
 
-/// What the engine's settings last said it left out at start, from any
-/// answer of a run that carried them.
 pub type Warned = Arc<Mutex<Vec<StartWarning>>>;
 
 pub struct Session {
@@ -42,8 +39,6 @@ impl Session {
         }
     }
 
-    /// The same session, keeping in `warned` the start warnings of each
-    /// answer that carries the settings.
     pub(super) fn warning_to(self, warned: Warned) -> Self {
         Self {
             warned: Some(warned),
@@ -51,14 +46,10 @@ impl Session {
         }
     }
 
-    /// The same session, saying in `log` what each call asked and how
-    /// long the engine took to answer.
     pub(super) fn logging(self, log: Option<Log>) -> Self {
         Self { log, ..self }
     }
 
-    /// The same session, setting the panic hook's switch from each answer
-    /// that carries the settings.
     pub(super) fn keeping(self, crash_reports: Option<Switch>) -> Self {
         Self {
             crash_reports,
@@ -66,9 +57,7 @@ impl Session {
         }
     }
 
-    /// The settings an answer carried: the panic hook follows them, and
-    /// the settings file's warning is kept. An engine whose build has no
-    /// such setting leaves the switch as it is.
+    /// An engine whose build has no such setting leaves the switch as it is.
     pub fn heard(&mut self, view: &Value) {
         let is_on = view.get("telemetry.crash_reports").and_then(Value::as_bool);
         if let (Some(switch), Some(is_on)) = (&self.crash_reports, is_on) {
@@ -79,8 +68,6 @@ impl Session {
         }
     }
 
-    /// The `warning:` and `hint:` lines for a settings file others may
-    /// read, once a settings answer said so (P-139).
     pub fn config_warning(&self) -> Option<&str> {
         self.config_warning.as_deref()
     }
@@ -102,8 +89,7 @@ impl Session {
         called
     }
 
-    /// The start warnings of an answer that is the settings; one of a kind
-    /// this build does not know is left out.
+    /// A warning of a kind this build does not know is left out.
     fn hear_warnings(&self, answer: &Value) {
         let Some(warned) = &self.warned else {
             return;
@@ -119,7 +105,6 @@ impl Session {
         *warned.lock().expect("the warnings") = heard.collect();
     }
 
-    /// `call`, its result read as a `T`.
     pub async fn call_as<T: DeserializeOwned>(
         &mut self,
         method: &str,
@@ -134,8 +119,7 @@ impl Session {
         }
     }
 
-    /// `settings.get`'s answer as the engine sent it: an engine of
-    /// another build may hold other keys than this one's `SettingsView`.
+    /// An engine of another build may hold other keys than this one's `SettingsView`.
     pub async fn settings_get(&mut self) -> Result<Value, ClientError> {
         let value = self.call("settings.get", Value::Null).await?;
         self.settings_in(value)
@@ -148,14 +132,12 @@ impl Session {
         self.settings_in(value)
     }
 
-    /// The settings in `value`, which the panic hook follows.
     fn settings_in(&mut self, value: Value) -> Result<Value, ClientError> {
         self.heard(&value);
         Ok(value)
     }
 }
 
-/// The lines for `config_not_private` among `view`'s start warnings.
 fn config_not_private(view: &Value) -> Option<String> {
     let warnings = view.get("startWarnings")?.as_array()?;
     let warning = warnings
@@ -173,7 +155,6 @@ fn decoded<T: DeserializeOwned>(value: Value) -> Result<T, ClientError> {
     serde_json::from_value(value).map_err(|error| ClientError::Protocol(error.to_string()))
 }
 
-/// A call the engine did not answer within its deadline.
 pub(super) fn timed_out(what: &str, within: Duration) -> ClientError {
     let message = format!("{what} got no answer within {} s", within.as_secs());
     ClientError::Io(io::Error::new(io::ErrorKind::TimedOut, message))

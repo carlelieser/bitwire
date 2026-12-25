@@ -1,5 +1,3 @@
-//! Bitwire command-line client.
-
 use std::process::ExitCode;
 
 use bitwire::{Console, LocalEngine, Terminal, Terminals};
@@ -16,7 +14,7 @@ async fn main() -> ExitCode {
         .asking(Terminals::detect(), &mut answers);
     let connector = |global: &_| LocalEngine::new(global).keeping_crash_reports();
     let code = bitwire::run(std::env::args_os(), &mut console, connector).await;
-    // A clean exit: the crash reports are pruned as a finished run's.
+    // The crash reports are pruned as a finished run's.
     bw_crash::end_runs();
     ExitCode::from(code)
 }

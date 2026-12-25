@@ -1,6 +1,3 @@
-//! The engine `bitwire` starts is detached from the terminal it was
-//! started from (FEATURES F-5.2, *Engine unavailable*), and from the
-//! folder it was started in.
 #![cfg(unix)]
 
 use bitwire::Process;
@@ -33,9 +30,8 @@ fn the_started_engine_is_in_a_process_group_of_its_own() {
     assert_eq!(group, pid, "it leads a group of its own");
 }
 
-/// The engine works in the root folder, which is always there and never
-/// the client's, and the client makes no folder: only the engine makes the
-/// data folder (ARCHITECTURE §9.1).
+/// The root folder is always there and never the client's; only the engine
+/// makes the data folder (ARCHITECTURE §9.1).
 #[test]
 fn the_started_engine_works_in_the_root_folder_and_no_folder_is_made() {
     let dir = tempfile::tempdir().expect("temp dir");

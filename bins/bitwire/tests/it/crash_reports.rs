@@ -1,6 +1,5 @@
-//! The CLI's crash-report switch (FEATURES F-7.3, A-125): until the next
-//! slice's marker, the CLI learns `telemetry.crash_reports` only from the
-//! settings a `bitwire config` run hears from the engine.
+//! The CLI learns `telemetry.crash_reports` only from the settings a
+//! `bitwire config` run hears from the engine.
 
 use bitwire::LocalEngine;
 use bw_crash::Switch;
@@ -9,7 +8,6 @@ use crate::support::{Ran, Running, Setup, run_with};
 
 const KEY: &str = "telemetry.crash_reports";
 
-/// `bitwire` with `args` against `server`, its hook's switch `switch`.
 async fn following(server: &Running, args: &[&str], switch: &Switch) -> Ran {
     let data = server.data_dir();
     let data = data.to_str().expect("UTF-8");
@@ -48,9 +46,7 @@ async fn a_config_run_follows_the_setting_it_hears() {
     assert!(!heard_on.is_on(), "the settings `config set` answered with");
 }
 
-/// The hook writes only once this run checked the data folder itself
-/// (#489): not while others can write in it, and again once the engine is
-/// reached.
+/// Not while others can write in the data folder (#489).
 #[cfg(unix)]
 #[tokio::test]
 async fn the_hook_holds_its_folder_only_once_the_data_folder_passes_its_own_check() {

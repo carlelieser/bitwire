@@ -1,7 +1,3 @@
-//! The panic hook's folder and run lock (`bw-crash`) are made in the data
-//! folder only once the engine has checked it (ARCHITECTURE §9.1): never
-//! in one it refuses.
-
 #![cfg(unix)]
 
 use std::fs::{self, Permissions};

@@ -7,8 +7,7 @@ use std::path::Path;
 
 use crate::test_time::Finding;
 
-/// Test files that yield for a reason other than waiting for work to
-/// settle, by path from the root.
+/// Test files that yield for a reason other than waiting for work to settle.
 pub const YIELDING: &[(&str, &str)] = &[
     (
         "apps/desktop/tests/it/support/mod.rs",
@@ -20,8 +19,7 @@ pub const YIELDING: &[(&str, &str)] = &[
     ),
 ];
 
-/// Test files that move a manual clock on a multi-thread runtime. Each
-/// moves it only after the sleep it wakes shows on the clock
+/// Each moves it only after the sleep it wakes shows on the clock
 /// (`ManualClock::sleeping`) or after the state it waits for.
 pub const MOVING_ON_THREADS: &[(&str, &str)] = &[
     (
@@ -34,11 +32,9 @@ pub const MOVING_ON_THREADS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The function that may loop on `yield_now`: it polls a condition the
-/// test names, and ends on that event.
+/// It polls a condition the test names, and ends on that event.
 const CONDITION_LOOP: &str = "until";
 
-/// Findings for one test file, from line `first` on.
 pub fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
     let mut findings = Vec::new();
     if !is_listed(YIELDING, relative) {
@@ -73,7 +69,6 @@ fn yields(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
     found
 }
 
-/// The name a line declares as a function, if it does.
 fn function_named(line: &str) -> Option<&str> {
     let (_, after) = line.split_once("fn ")?;
     let end = after.find(|char: char| !char.is_alphanumeric() && char != '_');

@@ -1,7 +1,5 @@
-//! `rm`: takes downloads off the list, keeping finished files or moving
-//! them to the Trash, and deleting the partial data of the ones it
-//! cancels. Finished and unfinished downloads go in separate calls, each
-//! naming the group the person was asked about.
+//! Finished and unfinished downloads go in separate calls, each naming the
+//! group the person was asked about.
 
 use bw_core::api::job::JobView;
 use bw_core::api::remove::{RemoveResult, StateGroup};
@@ -64,8 +62,6 @@ fn unfinished(job: &JobView) -> Failure {
         .hint("add --cancel to remove it and delete its partial data.")
 }
 
-/// Tells the references that named nothing, then asks about the jobs
-/// they did name.
 fn ask(console: &mut Console<'_>, named: &Named, is_trash: bool) -> Result<bool, Failure> {
     for failure in &named.failures {
         console.failure(failure);
@@ -73,7 +69,6 @@ fn ask(console: &mut Console<'_>, named: &Named, is_trash: bool) -> Result<bool,
     confirm::proceed(console, false, &question(named, is_trash))
 }
 
-/// A "no": nothing removed, and the status of the references that failed.
 fn declined(failures: &[Failure]) -> Printed {
     let code = match failures {
         [] => exit::SUCCESS,
@@ -111,9 +106,8 @@ fn question(named: &Named, is_trash: bool) -> String {
     format!("Remove {}: {}?", count(named.jobs.len()), parts.join(", "))
 }
 
-/// The engine's answers, one per group, as one result. A call that fails
-/// after one was answered ends the command once what that one removed is
-/// told: its failure comes with the result so far.
+/// A call that fails after one was answered ends the command once what that
+/// one removed is told.
 async fn remove(
     session: &mut Session,
     named: &Named,
@@ -166,8 +160,7 @@ async fn call(session: &mut Session, params: serde_json::Value) -> Result<Remove
         .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))
 }
 
-/// Counts add up and lists follow in call order; `undo` is the last call's
-/// that has one, as each call joins the one before.
+/// `undo` is the last call's that has one, as each call joins the one before.
 fn add(total: &mut RemoveResult, part: RemoveResult) {
     total.removed_count += part.removed_count;
     total.ids.extend(part.ids);
@@ -188,8 +181,8 @@ fn removal_json(removed: &RemoveResult) -> Result<String, Failure> {
     })
 }
 
-/// A line per removed job in the order given, with the length its id had
-/// before it went; a job whose data stays is told as a failure.
+/// Ids print at the length they had before the job went; a job whose data
+/// stays is told as a failure.
 fn report(named: Named, removed: &RemoveResult) -> Report {
     let Named { jobs, failures } = named;
     let mut report = Report::new(REMOVE, jobs.len() + failures.len(), failures);

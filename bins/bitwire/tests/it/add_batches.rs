@@ -1,6 +1,4 @@
-//! `add` with more links than one `job.add` takes: 10,000 rows or 16 MiB
-//! a call, so the rest go in calls after it, each row with its own key,
-//! and the lines and the result are those of every call.
+//! One `job.add` takes 10,000 rows or 16 MiB, so the rest go in calls after it.
 
 use std::collections::HashSet;
 
@@ -9,7 +7,6 @@ use serde_json::Value;
 use crate::support::changing::jobs;
 use crate::support::library::Held;
 
-/// The rows of each `job.add` call, in order.
 fn calls(held: &Held) -> Vec<Vec<Value>> {
     let params = held.seen.params_of("job.add");
     let rows = |params: &Value| params["inputs"].as_array().cloned().expect("rows");

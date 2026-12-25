@@ -12,22 +12,17 @@ use bw_rpc_client::{Client, ClientError, Distrust, location, read_token};
 use super::session::{Session, timed_out};
 use crate::failure::Failure;
 
-/// The hint for a data folder or a file in it this client refuses as not
-/// private (P-166): the app's Restart engine, whose start replaces the
-/// files once no engine holds the folder. No command does it yet, and no
-/// hint says to remove a file, which could be one the person needs.
+/// Restarting from the app replaces the files once no engine holds the
+/// folder. No hint says to remove a file, which could be one the person needs.
 const RESTART_IN_THE_APP: &str = "open Bitwire and choose Restart engine, then try again.";
 
-/// How long a connection and the hello on it, then each call, may take.
 #[derive(Clone, Copy, Debug)]
 pub struct Deadlines {
     pub connect: Duration,
     pub call: Duration,
 }
 
-/// A try that did not end in a session.
 pub(super) enum Missed {
-    /// Nothing listens there.
     Absent,
     /// An engine listens but refused the token read, or wrote none yet:
     /// one that is starting, or that rotated the token since.
@@ -69,8 +64,7 @@ fn me() -> ClientInfo {
     }
 }
 
-/// A connection on the first endpoint the engine may listen on where one
-/// does, read afresh each try, as a started engine rewrites the record.
+/// The record is read afresh each try, as a started engine rewrites it.
 async fn connected(at: &Location, within: Duration) -> Result<(Client, Endpoint), Missed> {
     let failed = |error: io::Error, endpoint: Option<&Endpoint>| {
         let failure = distrusted(&error, at);
@@ -88,17 +82,13 @@ async fn connected(at: &Location, within: Duration) -> Result<(Client, Endpoint)
     Err(Missed::Absent)
 }
 
-/// Where the engine of `at` is said to listen, or what the CLI says when
-/// its record could not be read.
 pub(super) fn endpoint_of(at: &Location) -> Result<Endpoint, Failure> {
     location::endpoint(at.data())
         .map_err(|error| distrusted(&error, at).unwrap_or_else(|| unreachable(None, &error)))
 }
 
-/// What the CLI says when it did not trust what it found (A-167): a data
-/// folder or a file in it the engine's walk refuses, by that refusal's
-/// sentence and status; or another user's program at the endpoint, which
-/// was sent nothing (P-136). None for any other error.
+/// A data folder the engine's walk refuses, or another user's program at the
+/// endpoint, which was sent nothing. None for any other error.
 pub(super) fn distrusted(error: &io::Error, at: &Location) -> Option<Failure> {
     let distrust = Distrust::of(error)?;
     Some(match distrust {
@@ -125,8 +115,6 @@ pub(super) fn shown(endpoint: &Endpoint) -> String {
     }
 }
 
-/// An endpoint that could not be tried, or none when its record could not
-/// be read.
 fn unreachable(endpoint: Option<&Endpoint>, error: &io::Error) -> Failure {
     let message = match endpoint {
         Some(endpoint) => format!("Bitwire can't reach the engine at {}: {error}", shown(endpoint)),
@@ -160,7 +148,6 @@ mod tests {
         locate(&Surroundings::default(), Some(data)).expect("a location")
     }
 
-    /// P-136: the address in full, exit 3, and nothing sent.
     #[test]
     fn another_users_program_at_the_endpoint_is_named_by_its_address() {
         let socket = PathBuf::from("/run/user/501/bitwire/rpc.sock");
@@ -183,9 +170,7 @@ mod tests {
         );
     }
 
-    /// P-166: a file the engine left that this client refuses ends with
-    /// the engine's 81 and the hint to restart the engine from the app;
-    /// no hint to remove a file.
+    /// No hint to remove a file.
     #[test]
     fn a_refused_client_file_hints_at_restart_engine_in_the_app() {
         let error = io::Error::from(Distrust::Folder {

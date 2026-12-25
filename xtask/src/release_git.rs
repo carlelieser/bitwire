@@ -1,9 +1,7 @@
-//! The one git question `release-check` asks, kept apart from the rule it
-//! feeds so the rule is tested without a repository (A-63).
+//! Kept apart from the rule it feeds so the rule is tested without a repository.
 
 use std::process::Command;
 
-/// The remote release branches that contain `commit`, as `origin/release/X.Y`.
 pub fn release_branches_containing(commit: &str) -> Result<Vec<String>, String> {
     let output = Command::new("git")
         .args(["for-each-ref", "--contains", commit, "--format=%(refname:short)"])

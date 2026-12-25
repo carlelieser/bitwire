@@ -1,13 +1,10 @@
-//! `bitwire config` against an engine whose settings reply is not
-//! settings: a value not of its key's kind, or no sources. A key the
-//! reply leaves out is one the engine's build lacks; a key it holds must
-//! be of its kind (ARCHITECTURE §15, Updates).
+//! A key the reply leaves out is one the engine's build lacks; a key it holds
+//! must be of its kind (ARCHITECTURE §15).
 
 use serde_json::{Value, json};
 
 use crate::support::settings_fake::{answering, run_against, this_build_settings};
 
-/// This build's settings with `key` set to `value`.
 async fn settings_with(key: &str, value: Value) -> Value {
     let mut view = this_build_settings().await;
     view[key] = value;

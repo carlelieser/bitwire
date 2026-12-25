@@ -1,9 +1,5 @@
-//! The manifest of an unpacked source tree: one line per file, sorted by
-//! path, `<SHA-256> <bytes> <path>`, paths relative and joined with `/`.
-//! `cargo xtask vendor-torrent` writes it beside the tree, and the torrent
-//! adapter's build script compiles this same file to check the tree against
-//! the manifest's pinned SHA-256 (`tree_sha256` in `vendor/sources.toml`).
-//! It needs only std and `sha2`.
+//! The torrent adapter's build script compiles this same file to check the
+//! tree against its pinned SHA-256, so it needs only std and `sha2`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -13,13 +9,11 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest as _, Sha256};
 
-/// The manifest of a tree, as text.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Manifest {
     text: String,
 }
 
-/// Why a tree is not the pinned one, naming the file where that is known.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TreeError {
     Unreadable {
@@ -46,7 +40,7 @@ pub enum TreeError {
 }
 
 impl Manifest {
-    /// The manifest of every file below `folder`; folders are not listed.
+    /// Folders are not listed.
     pub fn of(folder: &Path) -> Result<Self, TreeError> {
         let mut lines = Vec::new();
         let mut pending = vec![(folder.to_path_buf(), String::new())];
@@ -75,7 +69,6 @@ impl Manifest {
     }
 }
 
-/// Checks that `folder` is the tree whose manifest has SHA-256 `pinned`.
 /// When it is not, the manifest recorded at `recorded`, if it is the pinned
 /// one, names the first file that is missing, extra, or changed.
 pub fn check(folder: &Path, recorded: &Path, pinned: &str) -> Result<(), TreeError> {
@@ -145,7 +138,6 @@ fn entry_name(path: &Path, parent: &str) -> Result<String, TreeError> {
     })
 }
 
-/// Adds a file's line, or returns a folder to walk; refuses anything else.
 fn add_entry(
     path: &Path,
     relative: String,

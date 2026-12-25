@@ -1,6 +1,5 @@
-//! The sections of `show`: Overview, Sources, Connections, Checksums,
-//! Request, and Log. Secret values never reach the view, so none is masked
-//! here: headers and cookies show their names, credentials their scheme.
+//! Secret values never reach the view, so none is masked here: headers and
+//! cookies show their names, credentials their scheme.
 
 use bw_core::api::job::JobView;
 
@@ -9,9 +8,7 @@ use crate::clock::utc;
 use crate::state::StateName;
 use crate::units::iec;
 
-/// What the job's own fields do not say.
 pub struct Context {
-    /// The id as printed.
     pub id: String,
     pub queue: String,
 }
@@ -42,7 +39,6 @@ fn indented(lines: &[String]) -> String {
     shown.join("\n")
 }
 
-/// `label  value` lines, the values lined up.
 fn pairs(rows: Vec<(&str, String)>) -> Vec<String> {
     let width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
     rows.into_iter()

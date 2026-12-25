@@ -1,10 +1,7 @@
 //! A test that pauses Tokio's time over real sockets lets no Tokio timer
 //! decide its outcome: whenever the runtime parks while bytes are still in
-//! the kernel, paused time jumps to the next timer, a bound or a sleep
-//! included. Finds a Tokio `timeout` or `sleep` in a test file that pauses
-//! time and opens a real socket or one of the test kit's servers; such a
-//! test waits on a manual clock and the server's events instead. Part of
-//! `check-test-time`.
+//! the kernel, paused time jumps to the next timer. Such a test waits on a
+//! manual clock and the server's events instead. Part of `check-test-time`.
 
 use std::path::Path;
 
@@ -23,13 +20,10 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
-/// What a file names when its tests open real sockets.
 const SOCKETS: &[&str] = &["FaultServer", "bw_testkit::server", "TcpListener", "TcpStream"];
 
-/// Tokio's timers, as `tokio::time::` names them.
 const TIMERS: &[&str] = &["timeout", "sleep", "sleep_until", "timeout_at", "interval"];
 
-/// Findings for one test file, from line `first` on.
 pub fn check_file(relative: &Path, text: &str, first: usize) -> Vec<Finding> {
     let is_listed = ALLOWED.iter().any(|(listed, _)| relative == Path::new(listed));
     let is_exposed = pauses_time(text) && opens_sockets(text);
@@ -62,7 +56,6 @@ fn is_comment_or_import(line: &str) -> bool {
     line.starts_with("//") || line.starts_with("use ")
 }
 
-/// The timers a `use tokio::time::...` line brings in by their own name.
 fn imported_timers(text: &str) -> Vec<&'static str> {
     let imports: Vec<&str> = text
         .lines()
@@ -94,8 +87,7 @@ fn names_timer(line: &str, imported: &[&str]) -> bool {
     by_path || imported.iter().any(|timer| calls(line, timer))
 }
 
-/// Whether `line` calls `name` as a free function, not as a method or a
-/// longer name.
+/// Not as a method or a longer name.
 fn calls(line: &str, name: &str) -> bool {
     let call = format!("{name}(");
     line.match_indices(&call).any(|(at, _)| {

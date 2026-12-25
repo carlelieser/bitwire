@@ -1,5 +1,3 @@
-//! `bitwire config set` and `reset`, and what the CLI says of a refusal.
-
 use crate::support;
 
 use crate::support::{Running, Setup, schema};

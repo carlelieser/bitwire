@@ -1,5 +1,3 @@
-//! A `bitwired` with folders of its own, as a run measures it.
-
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -15,19 +13,15 @@ const LISTENING: &str = "bitwired: listening";
 const ENDPOINT_RECORD: &str = "data/rpc.endpoint";
 const SOCKET: &str = "socket ";
 
-/// How long an engine may take to listen.
 pub const START_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A running engine, killed when dropped, and so when its start fails
-/// after it was spawned.
+/// Killed when dropped, and so when its start fails after it was spawned.
 pub struct Engine {
     child: Child,
     pub socket: PathBuf,
     pub token: String,
 }
 
-/// How to start an engine: its binary, the folder its own folders go in,
-/// the settings to give it, and how long it may take to listen.
 pub struct Launch<'a> {
     binary: &'a Path,
     folder: &'a Path,
@@ -45,7 +39,6 @@ impl<'a> Launch<'a> {
         }
     }
 
-    /// Sets each of `settings` (`<key>=<value>`).
     #[must_use]
     pub fn settings(mut self, settings: &[&str]) -> Self {
         self.settings = settings.iter().map(|setting| (*setting).to_owned()).collect();
@@ -58,9 +51,7 @@ impl<'a> Launch<'a> {
         self
     }
 
-    /// Starts the engine with its data, settings and download folders under
-    /// the folder; returns once it listens. Its stderr goes on to this
-    /// process's.
+    /// Its stderr goes on to this process's.
     pub fn start(self) -> Result<Engine, String> {
         let mut command = Command::new(self.binary);
         for (flag, name) in [
@@ -94,7 +85,6 @@ impl<'a> Launch<'a> {
 }
 
 impl Engine {
-    /// Starts `binary` as [`Launch`] does, with the default time to listen.
     pub fn start(binary: &Path, folder: &Path, settings: &[&str]) -> Result<Self, String> {
         Launch::new(binary, folder).settings(settings).start()
     }
@@ -116,7 +106,6 @@ fn read(file: &Path) -> Result<String, String> {
     std::fs::read_to_string(file).map_err(|error| format!("read {}: {error}", file.display()))
 }
 
-/// The socket the endpoint record at `record` names.
 fn recorded_socket(record: &Path) -> Result<PathBuf, String> {
     let text = read(record)?;
     let line = text.trim_end_matches(['\r', '\n']);
@@ -134,9 +123,7 @@ impl Drop for Engine {
     }
 }
 
-/// Waits, at most `timeout`, for the engine to say on `stderr` that it
-/// listens. A thread reads the lines, so a silent engine does not hold
-/// this; what the engine says after that goes on to this process's stderr.
+/// A thread reads the lines, so a silent engine does not hold this.
 pub fn listening(stderr: impl Read + Send + 'static, timeout: Duration) -> Result<(), String> {
     let (lines, receiver) = mpsc::channel();
     std::thread::spawn(move || relay(stderr, &lines));
@@ -158,8 +145,6 @@ pub fn listening(stderr: impl Read + Send + 'static, timeout: Duration) -> Resul
     }
 }
 
-/// Sends each line of `stderr` to `lines` until nobody reads them, then
-/// copies the rest to this process's stderr.
 fn relay(stderr: impl Read, lines: &Sender<String>) {
     let mut reader = BufReader::new(stderr);
     let mut line = String::new();

@@ -1,5 +1,3 @@
-//! A release tree whose manifests and release files turn no feature on.
-
 use std::fs;
 use std::path::Path;
 
@@ -27,8 +25,6 @@ pub fn support_manifest(manifest: &str) -> String {
     format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[features]\ntest-support = []\n")
 }
 
-/// The crates whose `test-support` no release may turn on, in the table's
-/// order.
 pub const SUPPORTED: [&str; 4] = [
     "crates/bw-engine/Cargo.toml",
     "crates/bw-adapter-http/Cargo.toml",

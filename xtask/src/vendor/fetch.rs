@@ -1,6 +1,5 @@
-//! Downloading a pinned archive from its official upstream, over HTTPS
-//! only, with the system's `curl` (on macOS, Windows 10 and later, and
-//! every Linux distribution the release builds on).
+//! Over HTTPS only, with the system's `curl` (on macOS, Windows 10 and later,
+//! and every Linux distribution the release builds on).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,7 +36,6 @@ const MAX_REDIRECTS: &str = "3";
 /// fragment, escapes that could hide a `..`, and curl's globbing.
 const REFUSED: &[char] = &['@', ':', '?', '#', '%', '\\', '[', ']', '{', '}'];
 
-/// Downloads `source` into `folder` under its file name.
 pub fn download(source: &Source, folder: &Path) -> Result<PathBuf, VendorError> {
     check_upstream(source)?;
     fs::create_dir_all(folder).map_err(|error| VendorError::io("create", folder, &error))?;
@@ -96,7 +94,6 @@ fn is_upstream(url: &str) -> bool {
     has_plain_segments && is_listed
 }
 
-/// The host and the path, which keeps its leading `/`.
 fn split_host(rest: &str) -> Option<(&str, &str)> {
     let slash = rest.find('/')?;
     Some((&rest[..slash], &rest[slash..]))

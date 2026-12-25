@@ -1,5 +1,3 @@
-//! Which binaries a run measures, and whether they are as new as the source.
-
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;

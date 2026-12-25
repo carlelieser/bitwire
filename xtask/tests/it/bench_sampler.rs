@@ -1,5 +1,3 @@
-//! The sampler on the process it runs in.
-
 use xtask::measure::sampler;
 
 #[test]

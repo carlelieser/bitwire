@@ -1,7 +1,4 @@
-//! A job named on the command line: a full id, or 4 to 26 characters of
-//! its start, in either case. `show` reads the job named, so it stands for
-//! every command that takes one. The ids are fixed, and the fake engine
-//! finds the jobs a prefix starts as the engine does.
+//! `show` reads the job named, so it stands for every command that takes one.
 
 use crate::support::library::{Held, job, sized};
 use bw_core::api::job::JobView;
@@ -25,7 +22,6 @@ fn jobs() -> Vec<JobView> {
     .to_vec()
 }
 
-/// The name `show` prints for the job `reference` names.
 async fn named(held: &Held, reference: &str) -> String {
     let ran = held.bitwire(&["show", reference, "--json"]).await;
     assert_eq!((ran.code, ran.err.as_str()), (0, ""), "{reference}");

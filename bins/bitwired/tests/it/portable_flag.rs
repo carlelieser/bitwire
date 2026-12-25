@@ -1,6 +1,5 @@
-//! A `portable.flag` beside `bitwired` changes nothing until portable mode
-//! (F-7.2) and its file vault are built: secrets would still go to the OS
-//! keychain, outside the folder (ARCHITECTURE §8.2, §12.3).
+//! Until portable mode and its file vault are built, secrets would still go
+//! to the OS keychain, outside the folder (ARCHITECTURE §8.2, §12.3).
 
 use std::process::{Command, Stdio};
 

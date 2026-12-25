@@ -1,6 +1,3 @@
-//! Bitwire command-line client (FEATURES F-5.2): parses a command line,
-//! connects to the engine, and prints what it answers.
-
 mod add;
 mod cli;
 mod clock;
@@ -43,9 +40,7 @@ use console::Printed;
 use output::{Ctx, Output};
 use table::Layout;
 
-/// Runs one command line and returns the exit status; results go to
-/// `console`'s stdout, errors to its stderr. `connector` is built from the
-/// global options once they are read.
+/// `connector` is built from the global options once they are read.
 pub async fn run<C: Connect>(
     args: impl IntoIterator<Item = OsString>,
     console: &mut Console<'_>,
@@ -77,8 +72,7 @@ pub async fn run<C: Connect>(
     }
 }
 
-/// Writes what a command printed and gives its exit status; `-q` keeps
-/// only the `error:` lines.
+/// `-q` keeps only the `error:` lines.
 fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) -> Result<u8, Failure> {
     if !is_quiet {
         console

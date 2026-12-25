@@ -1,6 +1,4 @@
-//! The one mapping from what ended a command to its exit status
-//! (ARCHITECTURE §10.2), row by row, including the rows no command
-//! reaches yet.
+//! Row by row, including the rows no command reaches yet.
 
 use bitwire::exit::{self, Ended};
 

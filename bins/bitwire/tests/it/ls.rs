@@ -1,6 +1,5 @@
-//! `bitwire ls` against a fake engine of fixed jobs. Its ids are fixed, so
-//! each id prints at the 8 characters the table's floor gives it unless a
-//! test says otherwise.
+//! The ids are fixed, so each prints at the 8 characters the table's floor
+//! gives it unless a test says otherwise.
 
 use crate::support::library::{Held, job, night_queue, sized};
 use crate::support::schema::violations_of_result;

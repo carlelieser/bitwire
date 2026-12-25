@@ -1,6 +1,3 @@
-//! The commands that change downloads: each takes jobs by reference, asks
-//! the engine once, and prints one line per job it changed.
-
 pub mod control;
 pub mod mv;
 mod named;

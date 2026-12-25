@@ -1,7 +1,4 @@
-//! `add` and a folder whose name is not valid text (#598, P-146): `--dir`
-//! is refused before anything is sent, and the engine's refusal of the
-//! system's download folder is worded from its kind and field, with no
-//! path, both with exit 2.
+//! A folder whose name is not valid text (#598).
 
 use std::sync::Arc;
 

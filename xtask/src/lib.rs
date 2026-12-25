@@ -1,6 +1,3 @@
-//! Repository tasks: layer and test-time checks, benchmarks, release
-//! helpers, and the torrent adapter's vendored sources.
-
 pub mod bench;
 pub mod bridge_symbols;
 pub mod bundled_binaries;
@@ -29,7 +26,6 @@ use std::path::{Path, PathBuf};
 pub use layers::{Layer, Violation};
 pub use metadata::MetadataError;
 
-/// How a task ended: the usage was wrong, or the task itself failed.
 pub enum Failure {
     Usage,
     Task(String),
@@ -46,11 +42,7 @@ pub fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Checks the workspace at `manifest_path` against the dependency rules in
-/// `docs/ARCHITECTURE.md` §3.
-///
-/// It sees the workspace's members only: `fuzz/`, excluded from the
-/// workspace, is outside the layer rule.
+/// `fuzz/`, excluded from the workspace, is outside the layer rule.
 pub fn check_layers(manifest_path: &Path) -> Result<Vec<Violation>, MetadataError> {
     let workspace = metadata::load(manifest_path)?;
     Ok(layers::check(&workspace))

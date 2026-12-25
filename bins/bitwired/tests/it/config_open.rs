@@ -1,6 +1,3 @@
-//! A `config.toml` others could change refuses `bitwired`'s start with 83,
-//! marked `target: config`, and its piped stderr names no path (A-167,
-//! P-136).
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;

@@ -1,8 +1,5 @@
-//! `bitwired` outlives whoever read its stderr: the `bitwire` that started
-//! it reads what it says only until that run ends, so a line written after
-//! that must not end the engine. Each line goes through one writer; these
-//! runs make it write to a pipe nobody reads and see the engine end as it
-//! would have anyway, not by a panic.
+//! The `bitwire` that started `bitwired` reads its stderr only until that run
+//! ends, so a line written after that must not end the engine.
 
 use crate::support;
 
@@ -10,7 +7,6 @@ use std::process::Command;
 
 use crate::support::command;
 
-/// Runs `bitwired` with a stderr whose reading end is closed.
 fn exit_code_unread(bitwired: &mut Command) -> Option<i32> {
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);

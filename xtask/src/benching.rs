@@ -1,6 +1,3 @@
-//! The `bench` task: the workspace's benches, their results kept, and a
-//! machine's baseline recorded or compared against.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -13,8 +10,6 @@ fn cargo() -> Command {
     Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
-/// Runs the workspace's benches, writes their results, and records them as
-/// a machine's baseline or compares them with one.
 pub(crate) fn run_bench(args: &[String]) -> Result<(), Failure> {
     let (record, compare) = match args {
         [flag] if flag == "--help" => {

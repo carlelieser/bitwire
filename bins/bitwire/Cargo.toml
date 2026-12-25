@@ -23,7 +23,7 @@ bw-core.workspace = true
 bw-crash.workspace = true
 bw-rpc-client.workspace = true
 clap = { version = "4", features = ["derive"] }
-# The add keys' random bits (A-147).
+# The add keys' random bits.
 getrandom = "0.4.4"
 serde = "1"
 serde_json = "1"

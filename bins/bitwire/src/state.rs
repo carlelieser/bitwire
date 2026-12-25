@@ -1,6 +1,3 @@
-//! The names a job's state goes by in the command line (FEATURES F-5.2):
-//! the ones `ls --state` takes, which the `STATE` column prints.
-
 use bw_core::job::JobState;
 use clap::ValueEnum;
 
@@ -15,7 +12,6 @@ pub enum StateName {
 }
 
 impl StateName {
-    /// The wire states that go by this name.
     pub fn wire(self) -> &'static [&'static str] {
         match self {
             Self::Downloading => &["starting", "resolving", "active", "verifying", "post_processing"],
@@ -27,7 +23,6 @@ impl StateName {
         }
     }
 
-    /// The states of a job that is not over.
     pub const NOT_OVER: [Self; 4] = [Self::Downloading, Self::Queued, Self::Waiting, Self::Paused];
 
     pub fn of(state: JobState) -> Self {

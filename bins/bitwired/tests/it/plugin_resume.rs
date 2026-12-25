@@ -1,9 +1,5 @@
 //! A plugin that fails at engine start never fails or delays the engine
-//! (ADR-0005; PLUGINS §8.1): plugins resume in the background once the
-//! engine serves, each fault leaves that plugin off, and RPC answers
-//! meanwhile. The fixture plugin is installed over RPC, its stored row is
-//! then damaged as a broken database or a changed plugin would leave it,
-//! and the engine is started again.
+//! (ADR-0005; PLUGINS §8.1).
 //!
 //! Time is paused. An engine that waited for its plugins before serving
 //! would reach the bound in `start` only after the fixture's `init` had
@@ -32,7 +28,6 @@ fn config(data_dir: &Path) -> EngineConfig {
     config
 }
 
-/// Starts the engine, failing the test if it waits for a plugin's `init`.
 async fn start(data_dir: &Path) -> Engine {
     tokio::select! {
         biased;
@@ -53,7 +48,6 @@ async fn client(data_dir: &Path) -> Client {
     client
 }
 
-/// Installs the fixture over RPC and stops the engine.
 async fn installed(data_dir: &Path) {
     let path = plugin::package(data_dir.parent().expect("a parent folder"));
     let engine = start(data_dir).await;
@@ -69,7 +63,6 @@ async fn installed(data_dir: &Path) {
     engine.shutdown().await;
 }
 
-/// Changes the stored row of the fixture with `set`, an SQL assignment.
 fn damage(data_dir: &Path, set: &str) {
     let database = rusqlite::Connection::open(data_dir.join("bitwire.db")).expect("database");
     let changed = database
@@ -78,8 +71,6 @@ fn damage(data_dir: &Path, set: &str) {
     assert_eq!(changed, 1, "the fixture is stored");
 }
 
-/// Starts the engine on the damaged store and answers what `plugin.list`
-/// lists, after checking an engine call answers too.
 async fn listed_after_restart(data_dir: &Path) -> (Engine, Vec<Value>) {
     let engine = start(data_dir).await;
     let client = client(data_dir).await;

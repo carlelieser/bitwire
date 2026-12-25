@@ -1,13 +1,9 @@
-//! The folder a run owns: made fresh under the temporary folder, refused if
-//! it exists, and removed on every path out of the run.
-
 use std::fs::DirBuilder;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// How many names are tried before giving up on a folder.
 const ATTEMPTS: u32 = 16;
 
 /// A folder only this user may open, removed when dropped. Its name is
@@ -19,7 +15,6 @@ pub struct RunFolder {
 }
 
 impl RunFolder {
-    /// A new folder under `parent`, mode 0700, under a name nothing else has.
     pub fn create(parent: &Path) -> io::Result<Self> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -35,7 +30,6 @@ impl RunFolder {
         Err(last)
     }
 
-    /// The folder `path`, mode 0700; refused if anything is there.
     pub fn at(path: PathBuf) -> io::Result<Self> {
         DirBuilder::new().mode(0o700).create(&path)?;
         Ok(Self { path })
@@ -45,8 +39,8 @@ impl RunFolder {
         &self.path
     }
 
-    /// Removes the folder and reports a failure to; dropping it removes the
-    /// folder too, and says nothing, for a run that is failing anyway.
+    /// Dropping it removes the folder too, and says nothing, for a run that is
+    /// failing anyway.
     pub fn close(self) -> io::Result<()> {
         std::fs::remove_dir_all(&self.path)
     }

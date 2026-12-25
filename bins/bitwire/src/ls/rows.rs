@@ -1,5 +1,4 @@
-//! The rows of `ls`: `ID`, `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, and
-//! `STATE`. The list holds no live speed, so `SPEED` and `ETA` read `-`.
+//! The list holds no live speed, so `SPEED` and `ETA` read `-`.
 
 use bw_core::api::job::JobView;
 use bw_core::job::JobState;

@@ -1,6 +1,4 @@
-//! `cargo xtask bench <scenario>`: one of v0.1's performance criteria
-//! (SPEC §6.1) measured on this host, as bench/README.md describes. Unix
-//! only: it speaks the engine's RPC over the engine's Unix socket.
+//! Unix only: it speaks the engine's RPC over the engine's Unix socket.
 
 use crate::Failure;
 

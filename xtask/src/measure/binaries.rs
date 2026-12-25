@@ -1,6 +1,3 @@
-//! The binaries a run measures: where a build left them, and whether they
-//! are older than the source they are said to be built from.
-
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,8 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// [`newest_source_commit`].
 const SOURCES: &[&str] = &["crates", "bins", "Cargo.toml", "Cargo.lock"];
 
-/// The folder a release build writes to: `target_dir` (the value of
-/// `CARGO_TARGET_DIR`, relative to `root` if it is) or `root/target`.
+/// `CARGO_TARGET_DIR` is relative to `root` if it is.
 pub fn release_dir(root: &Path, target_dir: Option<&OsStr>) -> PathBuf {
     let target = target_dir.map_or_else(|| root.join("target"), |dir| root.join(dir));
     target.join("release")
@@ -29,7 +25,6 @@ pub fn stale(binary: &Path, built: SystemTime, changed: SystemTime) -> Option<St
     ))
 }
 
-/// When the newest commit that touched a build input was made.
 pub fn newest_source_commit(root: &Path) -> Result<SystemTime, String> {
     let output = Command::new("git")
         .args(["log", "-1", "--format=%ct", "--"])

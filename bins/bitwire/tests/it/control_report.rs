@@ -1,7 +1,3 @@
-//! What `pause`, `resume`, `retry` and `mv` print when the engine skips a
-//! job or the read after the change fails, and how `mv --before` takes its
-//! reference.
-
 use std::sync::Arc;
 
 use bw_core::api::{ErrorKind, Request, RpcError};

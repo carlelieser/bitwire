@@ -1,5 +1,5 @@
-//! Where `bitwired` records that it listens, so a client whose environment
-//! is not the engine's (an ssh session without `XDG_RUNTIME_DIR`) finds it.
+//! So a client whose environment is not the engine's (an ssh session without
+//! `XDG_RUNTIME_DIR`) finds the engine.
 
 use crate::support;
 

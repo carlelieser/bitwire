@@ -1,7 +1,3 @@
-//! The managed policy at boot, with the engine started in this process (ARCHITECTURE §12.4): read from its location,
-//! above every other layer, and a policy that cannot be read refuses the
-//! start.
-
 use std::path::Path;
 use std::sync::Arc;
 

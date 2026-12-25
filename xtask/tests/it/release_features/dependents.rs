@@ -1,12 +1,8 @@
-//! A library's QA feature reaches a release through a crate that depends
-//! on it: a dependency's `features`, the workspace's shared dependencies,
-//! or a `crate/feature` in a crate's own features. A dev-dependency does
-//! not reach a release.
+//! A dev-dependency does not reach a release.
 
 use super::fixture::{ROOT_MANIFEST, release_tree, support_manifest, write};
 use super::found;
 
-/// The findings under `root`, as the check writes them.
 fn said(root: &tempfile::TempDir) -> Vec<String> {
     found(root).iter().map(ToString::to_string).collect()
 }

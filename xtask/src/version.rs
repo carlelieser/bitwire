@@ -1,10 +1,8 @@
-//! The workspace version decides what a build announces (A-58), so two
-//! checks guard it: a tag names exactly the version, and main stays a
-//! pre-release between releases.
+//! The workspace version decides what a build announces, so two checks guard
+//! it: a tag names exactly the version, and main stays a pre-release between
+//! releases.
 
-/// Fails unless `tag` is `v` followed by `version`, and the tagged commit is
-/// on the release branch of that version. `branches` are the remote branches
-/// that contain the tagged commit (A-63).
+/// `branches` are the remote branches that contain the tagged commit.
 pub fn release_check(tag: &str, version: &str, branches: &[String]) -> Result<(), String> {
     let expected = format!("v{version}");
     if tag != expected {
@@ -35,7 +33,6 @@ pub fn release_branch(version: &str) -> Result<String, String> {
     }
 }
 
-/// Fails when `version` has no pre-release part.
 pub fn check_version(version: &str) -> Result<(), String> {
     let without_build = version.split('+').next().unwrap_or(version);
     match without_build.split_once('-') {

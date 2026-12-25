@@ -1,6 +1,4 @@
-//! How long the CLI waits for an engine it started and how often it starts
-//! it again, in paused time (ARCHITECTURE §2), by the rule the desktop
-//! follows too (`bw_rpc_client::start::Wait`).
+//! By the rule the desktop follows too (`bw_rpc_client::start::Wait`).
 
 use crate::support;
 

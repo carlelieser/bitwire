@@ -1,29 +1,18 @@
-//! The `sbom` task: one CycloneDX SBOM per release target, for the shipped
-//! binaries only (ARCHITECTURE §15). One `cargo cyclonedx` run per
-//! release target, with `--describe binaries`, `--spec-version` at the
-//! highest version the tool offers ([`SPEC_VERSION`]) and `--target` for one
-//! triple — never `all`. The tool has no output-path flag: it writes each
-//! SBOM beside the manifest of the member it describes, named after the bin
-//! target with a kind suffix (`bitwired_bin.cdx.json`). [`run_target`] moves
-//! the four shipped SBOMs of that run to `target/sbom/<triple>/` as
-//! `<binary>.cdx.json`, and [`tidy`] removes whatever the tool leaves beside
-//! the other members' manifests. `release-check` fails when any of the
-//! `BINARIES.len() * TARGETS.len()` expected files is missing or empty.
+//! The tool has no output-path flag: it writes each SBOM beside the manifest
+//! of the member it describes, so [`run_target`] moves the shipped SBOMs and
+//! [`tidy`] removes the rest.
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The CycloneDX spec version the tool is asked for: the highest
-/// cargo-cyclonedx 0.5.10 offers (its `--help` lists 1.7 as the top).
+/// The highest cargo-cyclonedx 0.5.10 offers.
 pub const SPEC_VERSION: &str = "1.7";
 
-/// The shipped binaries whose SBOMs are made (ARCHITECTURE §15).
 pub const BINARIES: &[&str] = &["bitwired", "bitwire", "bitwire-desktop", "bitwire-nmhost"];
 
-/// The six release targets of NFR-C1 (docs/ROADMAP.md; SPEC NFR-C1), the
-/// same six the release workflow builds. Never `all`.
+/// The same six the release workflow builds (SPEC NFR-C1). Never `all`.
 pub const TARGETS: &[&str] = &[
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -33,29 +22,22 @@ pub const TARGETS: &[&str] = &[
     "aarch64-unknown-linux-gnu",
 ];
 
-/// The pattern of the tool's output files.
 pub const OUTPUT_PATTERN: &str = "*.cdx.json";
 
-/// Folders the walk never enters: the build tree (which holds the SBOMs this
-/// task keeps) and git's and pnpm's own folders.
+/// The build tree holds the SBOMs this task keeps.
 const SKIPPED_FOLDERS: &[&str] = &["target", ".git", "node_modules"];
 
-/// Where the SBOMs of one triple are written: `<root>/<triple>/`.
 pub fn output_dir(root: &Path, triple: &str) -> PathBuf {
     root.join(triple)
 }
 
-/// The path of one expected SBOM: `<root>/<triple>/<binary>.cdx.json`.
 pub fn sbom_path(root: &Path, triple: &str, binary: &str) -> PathBuf {
     output_dir(root, triple).join(format!("{binary}.cdx.json"))
 }
 
-/// A SBOM file the release must ship but does not.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Finding {
-    /// The file is not there.
     Missing(PathBuf),
-    /// The file is there but holds nothing.
     Empty(PathBuf),
 }
 
@@ -68,8 +50,6 @@ impl fmt::Display for Finding {
     }
 }
 
-/// The SBOM files `sbom` should have made under `root`: one per binary and
-/// target, in target then binary order.
 pub fn expected_files(root: &Path) -> Vec<PathBuf> {
     TARGETS
         .iter()
@@ -77,8 +57,6 @@ pub fn expected_files(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The findings for the SBOMs under `root`: one per expected file that is
-/// missing or empty, in [`expected_files`] order.
 pub fn check(root: &Path) -> Vec<Finding> {
     expected_files(root)
         .into_iter()
@@ -92,11 +70,6 @@ pub fn check(root: &Path) -> Vec<Finding> {
         .collect()
 }
 
-/// The arguments of one `cargo cyclonedx` run: the highest spec version the
-/// tool offers, binaries only, this one target. The tool has no package or
-/// lock flag and no output path: it describes every bin of the workspace and
-/// writes beside the manifests, so [`run_target`] moves the shipped SBOMs and
-/// [`tidy`] removes the rest.
 pub fn cyclonedx_args(triple: &str) -> Vec<String> {
     vec![
         "cyclonedx".to_owned(),
@@ -107,10 +80,8 @@ pub fn cyclonedx_args(triple: &str) -> Vec<String> {
     ]
 }
 
-/// The file of `found` that is `binary`'s SBOM: the tool names each one
-/// after its bin target with a kind suffix (`bitwired_bin.cdx.json`), so a
-/// file is this binary's when its stem is the binary name or the binary name
-/// before a `_`. Of several, the first in path order wins.
+/// The tool names each SBOM after its bin target with a kind suffix
+/// (`bitwired_bin.cdx.json`). Of several, the first in path order wins.
 pub fn sbom_for(binary: &str, found: &[PathBuf]) -> Option<PathBuf> {
     let prefix = format!("{binary}_");
     found
@@ -124,12 +95,7 @@ pub fn sbom_for(binary: &str, found: &[PathBuf]) -> Option<PathBuf> {
         .cloned()
 }
 
-/// Runs one `cargo cyclonedx` for `triple` at `root`, moves the SBOM of each
-/// shipped binary into `out/<triple>/<binary>.cdx.json`, and returns those
-/// paths. What the tool leaves beside the other members' manifests stays for
-/// [`tidy`]. Fails when the run fails or a shipped binary's SBOM is not
-/// there. The run is offline: a dependency the cache lacks is an error, not
-/// a download.
+/// The run is offline: a dependency the cache lacks is an error, not a download.
 pub fn run_target(root: &Path, triple: &str, out: &Path) -> Result<Vec<PathBuf>, String> {
     let dir = output_dir(out, triple);
     fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
@@ -156,7 +122,6 @@ pub fn run_target(root: &Path, triple: &str, out: &Path) -> Result<Vec<PathBuf>,
     Ok(made)
 }
 
-/// The SBOM files the walk finds under `root`, sorted by path.
 pub fn sbom_files(root: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = walk(root)
         .into_iter()
@@ -167,10 +132,7 @@ pub fn sbom_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Removes what `cargo cyclonedx` leaves beside the manifests: files whose
-/// name ends in [`OUTPUT_PATTERN`] that are not in `kept`. Returns what it
-/// removed, in path order. The tool writes files and creates no folders, so
-/// none are removed.
+/// The tool writes files and creates no folders, so none are removed.
 pub fn tidy(root: &Path, kept: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     remove_pattern(root, kept)
 }
@@ -188,8 +150,6 @@ fn remove_pattern(root: &Path, kept: &[PathBuf]) -> Result<Vec<PathBuf>, String>
     Ok(removed)
 }
 
-/// Every entry under `root`, depth first, with whether it is a folder. The
-/// [`SKIPPED_FOLDERS`] are never entered.
 fn walk(root: &Path) -> Vec<(PathBuf, bool)> {
     let mut found = Vec::new();
     walk_into(root, &mut found);

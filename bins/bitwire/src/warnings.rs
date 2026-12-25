@@ -1,6 +1,3 @@
-//! The `warning:` and `hint:` lines for what the engine's start left out of
-//! the settings (ARCHITECTURE §12.4).
-
 use bw_core::api::settings::StartWarning;
 
 use crate::console::Console;

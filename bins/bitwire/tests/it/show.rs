@@ -1,5 +1,3 @@
-//! `bitwire show` against a fake engine of fixed jobs.
-
 use crate::support::library::{Held, job, night_queue, sized};
 use crate::support::schema::violations_of_result;
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
@@ -114,7 +112,6 @@ fn twin() -> JobView {
     shown
 }
 
-/// The log of `failed_job` from its entry `first` to its last.
 fn log_from(first: u64) -> Vec<String> {
     let line = |second: u64, words: &str| format!("  2026-07-01 10:00:{second:02}  {words}");
     let added = (first == 1).then(|| line(1, "info  added"));

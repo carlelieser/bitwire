@@ -1,6 +1,3 @@
-//! The answers of an add's calls read as one `job.add` result, for
-//! `--json`.
-
 use bw_core::api::add::{AddResult, NotAdded, SameAdd};
 use serde_json::Value;
 
@@ -13,9 +10,7 @@ pub fn decoded(answer: &Value) -> Result<AddResult, Failure> {
         .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))
 }
 
-/// What `--json` prints: the one answer as the engine sent it, or the
-/// answers of several calls added up, their indices counted over all the
-/// links.
+/// Indices count over the links of every call.
 pub fn document(answers: &[Answered]) -> Result<String, Failure> {
     match answers {
         [] => Ok(String::new()),

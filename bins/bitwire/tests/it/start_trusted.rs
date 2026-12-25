@@ -1,7 +1,5 @@
-//! What the CLI trusts before it sends the engine anything (A-167), and
-//! the settings file an engine refuses as others could change it (P-136):
-//! each told in its own sentence, naming what this run asked for, with no
-//! path from the engine's piped stderr.
+//! The engine's piped stderr holds no path, so each refusal names what this
+//! run asked for.
 
 use std::time::Duration;
 
@@ -18,8 +16,6 @@ async fn get_paused<L: bitwire::Launch>(data_dir: &std::path::Path, start: bitwi
     ran.expect("the run ends by its own deadlines")
 }
 
-/// An engine that refused its settings file's `part` as `bitwired` says
-/// it on a pipe.
 fn refused_settings(part: Part) -> Scripted {
     let said = format!(
         "{}\n",
@@ -62,9 +58,7 @@ async fn a_settings_file_others_can_change_is_named_in_the_folder_this_run_asked
     );
 }
 
-/// The CLI's own walk refuses the folder before it reads the record or
-/// the token in it, by the status and sentence the engine's start gives
-/// it, and starts no engine.
+/// By the status and sentence the engine's start gives it.
 #[cfg(unix)]
 #[tokio::test(start_paused = true)]
 async fn a_data_folder_others_could_replace_is_refused_before_anything_in_it_is_read() {

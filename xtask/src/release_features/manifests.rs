@@ -1,7 +1,4 @@
-//! The workspace's manifests, where a crate that depends on a library can
-//! turn its QA feature on: a non-dev dependency's `features`, the
-//! workspace's shared dependencies, or a `crate/feature` in a crate's own
-//! features. A dev-dependency's features never reach a release.
+//! A dev-dependency's features never reach a release.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,8 +8,6 @@ use super::{Finding, QaFeature, read};
 /// The tables of a manifest whose dependencies a release builds.
 const RELEASE_TABLES: &[&str] = &["dependencies", "build-dependencies"];
 
-/// Each place in a workspace manifest under `root` that turns on one of
-/// `features` of another crate.
 pub(super) fn turned_on_by_dependents(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String> {
     let mut targets = Vec::new();
     for feature in features {
@@ -27,7 +22,6 @@ pub(super) fn turned_on_by_dependents(root: &Path, features: &[QaFeature]) -> Re
     Ok(findings)
 }
 
-/// What in one manifest turns on a `(crate, feature)` of `targets`.
 fn in_manifest(path: &Path, manifest: &toml::Table, targets: &[(String, &str)]) -> Vec<Finding> {
     let is_target = |name: &str, feature: &str| {
         targets
@@ -84,12 +78,10 @@ fn dependency_tables(manifest: &toml::Table) -> Vec<(String, &toml::Table)> {
     tables
 }
 
-/// The table a value is, if it is one.
 fn table(value: Option<&toml::Value>) -> Option<&toml::Table> {
     value.and_then(toml::Value::as_table)
 }
 
-/// The strings of an array value; none when it is not one.
 fn strings(value: Option<&toml::Value>) -> impl Iterator<Item = &str> {
     let values = value.and_then(toml::Value::as_array).into_iter().flatten();
     values.filter_map(toml::Value::as_str)
@@ -115,7 +107,6 @@ fn workspace_manifests(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok([vec![manifest], found].concat())
 }
 
-/// The manifest of each folder in `folder`.
 fn manifests_in(folder: &Path) -> Result<Vec<PathBuf>, String> {
     if !folder.is_dir() {
         return Ok(Vec::new());
@@ -128,7 +119,6 @@ fn manifests_in(folder: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(manifests)
 }
 
-/// The `[package]` name of the manifest at `path`.
 fn package_name(path: &Path) -> Result<String, String> {
     let parsed = parse(path)?;
     let package = parsed.get("package").and_then(toml::Value::as_table);

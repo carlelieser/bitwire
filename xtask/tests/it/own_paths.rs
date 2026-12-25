@@ -1,5 +1,3 @@
-//! The check that the engine's own paths stay closed (A-141, A-150).
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -96,7 +94,6 @@ const OWN_PATH_FILE: &str = "crates/bw-core/src/own_path.rs";
 const LOCATION_FILE: &str = "crates/bw-core/src/location.rs";
 const STYLE_FILE: &str = "crates/bw-core/src/own_path/style.rs";
 
-/// A tree whose closed types are closed.
 fn closed_tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
     write(root.path(), OWN_PATH_FILE, OWN_PATH);
@@ -123,7 +120,6 @@ fn found(root: &Path) -> Vec<(PathBuf, usize)> {
         .collect()
 }
 
-/// The findings once `own_path.rs` has `added` at its end.
 fn found_with(added: &str) -> Vec<(PathBuf, usize)> {
     let tree = closed_tree();
     write(tree.path(), OWN_PATH_FILE, &format!("{OWN_PATH}{added}"));

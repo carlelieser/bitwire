@@ -1,4 +1,4 @@
-//! Queues by name, as `--queue` names them (queues are named ignoring case).
+//! Queues are named ignoring case.
 
 use bw_core::api::queue::{QueueListResult, QueueView};
 use serde_json::Value;

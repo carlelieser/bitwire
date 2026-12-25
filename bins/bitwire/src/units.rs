@@ -1,5 +1,4 @@
-//! Sizes in IEC units, so scripts read exact values (FEATURES F-5.2
-//! *Conventions*): `4.4 GiB`, `512 B`; and speeds as a person types them.
+//! Sizes in IEC units, so scripts read exact values.
 
 use std::num::IntErrorKind;
 
@@ -20,38 +19,29 @@ pub fn iec(bytes: u64) -> String {
     format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
 }
 
-/// Tenths of the unit at `index`, rounded half up.
 fn tenths_of(bytes: u64, index: usize) -> u128 {
     let size = 1_u128 << (10 * (index + 1));
     (u128::from(bytes) * 10 + size / 2) / size
 }
 
-/// Why a text is no speed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unread {
     NotASpeed,
-    /// A lower-case `b`, which reads as bits: `fix` is the speed in bytes,
-    /// as `5M or 5MB`.
+    /// A lower-case `b` reads as bits: `fix` is the speed in bytes, as `5M or 5MB`.
     Bits {
         fix: String,
     },
-    /// More bytes per second than a number holds.
     TooLarge,
-    /// More than nothing, but less than a byte per second.
     BelowOneByte,
 }
 
-/// A number with the prefix and byte mark that follow it.
 struct Speed<'a> {
     number: &'a str,
     prefix: &'a str,
     mark: Option<char>,
 }
 
-/// Bytes per second from a number with an optional unit per second: `K`,
-/// `M`, `G` decimal, `Ki`, `Mi`, `Gi` binary, in either case, with an
-/// optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s,
-/// as in the palette, and `b` is refused as bits.
+/// A bare number is MB/s, as in the palette, and `b` is refused as bits.
 pub fn parse_rate(text: &str) -> Result<u64, Unread> {
     let speed = split(text.trim());
     let multiplier = multiplier(&speed.prefix.to_ascii_lowercase(), speed.mark.is_some())?;
@@ -88,7 +78,6 @@ fn finer(whole: &str, fraction: &str, multiplier: u128) -> Result<u64, Unread> {
     }
 }
 
-/// Bytes per second of `whole.fraction` times `multiplier`, cut to whole bytes.
 fn scaled(whole: &str, fraction: &str, multiplier: u128) -> Result<u128, Unread> {
     let digits: u128 = format!("{whole}{fraction}")
         .parse()
@@ -128,7 +117,6 @@ fn multiplier(prefix: &str, is_marked: bool) -> Result<u128, Unread> {
     })
 }
 
-/// `5Mb` as bytes: `5M or 5MB`; with no prefix, `5B`.
 fn in_bytes(speed: &Speed<'_>) -> String {
     let mut prefix = speed.prefix.to_ascii_lowercase();
     if let Some(first) = prefix.get_mut(..1) {

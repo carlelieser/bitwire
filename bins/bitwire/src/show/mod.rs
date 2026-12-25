@@ -1,6 +1,3 @@
-//! `bitwire show`: one download in sections, or the `job.get` answer
-//! (FEATURES F-5.2).
-
 mod log;
 mod sections;
 
@@ -40,7 +37,6 @@ fn decode(answer: Value) -> Result<JobView, Failure> {
         .map_err(|error| Failure::new(crate::exit::FAILURE, format!("bad reply from engine: {error}")))
 }
 
-/// The names the sections print beside what the job holds.
 async fn context(session: &mut Session, job: &JobView) -> Result<sections::Context, Failure> {
     let queue = queues::names(session)
         .await?

@@ -1,5 +1,4 @@
-//! Aligned text columns that fit a terminal's width (FEATURES F-5.2
-//! *Conventions*). Widths count characters.
+//! Widths count characters.
 
 const GAP: &str = "  ";
 /// The narrowest a truncated column gets, however narrow the terminal.
@@ -33,7 +32,6 @@ pub struct Column {
     pub align: Align,
 }
 
-/// How a cell is shown when output is in color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Plain,
@@ -69,8 +67,7 @@ impl Cell {
     }
 }
 
-/// How a table is written: to a terminal of `width` characters, which
-/// cuts the flexible column, or piped, which cuts nothing; in color or not.
+/// A terminal cuts the flexible column; piped output cuts nothing.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub width: Option<usize>,
@@ -165,7 +162,6 @@ fn paint(text: &str, look: Look, layout: Layout) -> String {
     }
 }
 
-/// `text` cut in the middle with `…` to `width` characters.
 fn middle(text: &str, width: usize) -> String {
     let length = text.chars().count();
     if length <= width {
