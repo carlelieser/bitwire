@@ -44,7 +44,7 @@ async fn a_login_the_credential_store_does_not_take_waits_for_the_next_start() {
     assert_not_stored(data.path());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_credential_store_that_does_not_answer_in_time_leaves_the_login_for_its_attempt() {
     let (server, link) = protected().await;
     let (data, folder) = (
@@ -91,7 +91,7 @@ async fn a_credential_store_that_does_not_answer_in_time_leaves_the_login_for_it
     assert_not_stored(data.path());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_restored_copy_from_before_the_migration_still_signs_in() {
     let (server, link) = protected().await;
     let (data, folder) = (
