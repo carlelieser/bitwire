@@ -1,9 +1,6 @@
-//! Writing the engine's warnings as the host's own lines.
-
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 
-/// Passes each warning to `write` until the engine ends. A reader that
-/// fell behind by `n` lines gets one line saying so.
+/// A reader that fell behind by `n` lines gets one line saying so.
 pub async fn write_warnings(mut warnings: Receiver<String>, mut write: impl FnMut(String)) {
     loop {
         match warnings.recv().await {

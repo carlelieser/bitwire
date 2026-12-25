@@ -1,5 +1,3 @@
-//! Runs the real `bitwired` binary in a temporary folder.
-
 pub mod plugin;
 
 use std::io::Read;
@@ -14,15 +12,12 @@ use bw_rpc_client::{Client, read_token};
 /// The line `bitwired` prints once it listens.
 const LISTENING: &str = "bitwired: listening on ";
 
-/// A running `bitwired`, killed when dropped.
 pub struct Daemon {
     pub child: Child,
-    /// What it said on stderr until it listened.
     pub said: String,
 }
 
 impl Daemon {
-    /// Starts `command` and returns once it says it listens.
     pub fn start(command: &mut Command) -> Self {
         let mut child = command.spawn().expect("spawn bitwired");
         let said = listening(&mut child);
@@ -37,8 +32,7 @@ impl Drop for Daemon {
     }
 }
 
-/// Reads stderr a byte at a time up to the listening line, so nothing
-/// after it is taken from the pipe.
+/// A byte at a time, so nothing after the listening line is taken from the pipe.
 fn listening(child: &mut Child) -> String {
     let mut stderr = child.stderr.take().expect("piped stderr");
     let mut said = Vec::new();
@@ -61,28 +55,23 @@ fn listening(child: &mut Child) -> String {
     String::from_utf8_lossy(&said).into_owned()
 }
 
-/// A config whose data and downloads both live under `dir`.
 pub fn config_in(dir: &Path) -> EngineConfig {
     let mut config = EngineConfig::for_data_dir(dir.join("data"));
     config.download_dir = dir.join("downloads");
     config
 }
 
-/// As [`config_in`], with `config.toml` read from `dir/config`.
 pub fn config_apart(dir: &Path) -> EngineConfig {
     let mut config = EngineConfig::for_folders(dir.join("data"), dir.join("config"));
     config.download_dir = dir.join("downloads");
     config
 }
 
-/// `bitwired` for `config`, once it listens.
 pub fn spawn(config: &EngineConfig) -> Daemon {
     Daemon::start(&mut command(config))
 }
 
-/// Stops a test that starts the real `bitwired` on a machine with a managed
-/// policy: the binary reads the machine's, and these tests assume there is
-/// none.
+/// The binary reads the machine's policy, and these tests assume there is none.
 pub fn require_unmanaged(policy: &dyn PolicyPort) {
     let found = match policy.read() {
         Ok(None) => return,
@@ -95,7 +84,6 @@ pub fn require_unmanaged(policy: &dyn PolicyPort) {
     );
 }
 
-/// `bitwired` for `config`, to add flags and variables to.
 pub fn command(config: &EngineConfig) -> Command {
     require_unmanaged(&OsPolicy::system());
     let mut command = Command::new(env!("CARGO_BIN_EXE_bitwired"));
@@ -110,7 +98,6 @@ pub fn command(config: &EngineConfig) -> Command {
     command
 }
 
-/// The exit code and the rest of stderr of `child`, once it exits.
 pub fn exit(child: &mut Child) -> (Option<i32>, String) {
     let mut said = String::new();
     let mut stderr = child.stderr.take().expect("piped stderr");
@@ -126,7 +113,7 @@ pub fn client_info() -> ClientInfo {
     }
 }
 
-/// Connects to an engine that listens, so its token is written.
+/// Connecting makes the engine write its token.
 pub async fn connect(config: &EngineConfig) -> (Client, String) {
     let token = read_token(config.data_dir()).expect("token");
     let endpoint = bw_rpc_client::location::endpoint(config.data_dir()).expect("the record read");

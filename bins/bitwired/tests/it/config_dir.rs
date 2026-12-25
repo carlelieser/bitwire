@@ -1,5 +1,3 @@
-//! `bitwired --config-dir`: where `config.toml` is read from.
-
 use crate::support;
 
 use std::io::Read;

@@ -23,7 +23,6 @@ name = "releases"
 match = ["https://github.com/*/*/releases/*"]
 "#;
 
-/// Writes the fixture's package into `folder` and answers its path.
 pub fn package(folder: &Path) -> PathBuf {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let files = [

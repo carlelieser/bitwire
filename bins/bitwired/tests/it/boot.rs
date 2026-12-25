@@ -1,5 +1,3 @@
-//! Starts the real `bitwired` binary and talks to it over local IPC.
-
 use crate::support;
 
 use crate::support::{client_info, command, connect, exit, spawn};

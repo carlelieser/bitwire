@@ -1,6 +1,3 @@
-//! A download through the real daemon: RPC in, HTTP from a local server,
-//! bytes on disk.
-
 use crate::support::{client_info, config_in, connect, spawn};
 use bw_core::api::add::{AddInput, AddOptions, AddParams, OnDuplicate};
 use bw_core::api::events::SubscribeParams;
@@ -44,7 +41,6 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     );
 }
 
-/// The state the job ends in, from its `job.state` events.
 async fn wait_until_finished(client: &mut Client, id: &str) -> JobState {
     loop {
         let Event::JobState(change) = client.next_event().await.expect("event") else {

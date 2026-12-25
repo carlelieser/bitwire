@@ -1,13 +1,9 @@
 //! Bitwire engine daemon.
 //!
 //! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
-//! starts the engine, prints where it listens, and runs until interrupted
-//! or terminated. Its folders are `--data-dir`, else as ARCHITECTURE §8.2
-//! has them (`BITWIRE_DATA_DIR`, else the platform's). `config.toml`
-//! is read from `--config-dir`, else from the data folder when it holds
-//! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
-//! stored settings, and `BITWIRE_*` variables. A refused start exits with
-//! a `bw_core::exit` code:
+//! Folders are found as ARCHITECTURE §8.2 has them. Each `--set` sets one
+//! setting over `config.toml`, the stored settings, and `BITWIRE_*`
+//! variables. A refused start exits with a `bw_core::exit` code:
 //! - 3, another engine runs with the data folder;
 //! - 65, the database was written by a newer engine;
 //! - 78, a settings layer is invalid, a relative folder among them; 79,
@@ -17,11 +13,9 @@
 //!   change it, or `config.toml` or Bitwire's own folder for it;
 //! - 1 for any other refusal, and 2 for a usage error.
 //!
-//! A refused start writes `bw_core::exit::Refused`'s marked line first,
-//! which clients read, then the refusal and its notices for a person. A
-//! path is named on stderr only when it is a terminal: off one, as when a
+//! A path is named on stderr only when it is a terminal: off one, as when a
 //! client or a service manager reads it, each own path is named by its
-//! folder's role (A-140), and the marked line's reason always is.
+//! folder's role.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -71,7 +65,7 @@ fn parse_args() -> Result<Args, String> {
     Ok(parsed)
 }
 
-/// One `--set <key>=<value>`; a key set twice is refused.
+/// A key set twice is refused.
 fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), String> {
     let (key, value) = flag
         .split_once('=')
@@ -95,10 +89,8 @@ fn config_from_args() -> Result<EngineConfig, String> {
     Ok(config)
 }
 
-/// How long exit waits for work left on blocking threads, such as a
-/// plugin still compiling, which cannot be cancelled (PLUGINS §8.1).
-/// Tokio's runtime waits for such work without end when dropped; past
-/// this the engine exits without it.
+/// Work left on blocking threads, such as a plugin still compiling, cannot be
+/// cancelled, and Tokio waits for it without end when dropped (PLUGINS §8.1).
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -113,7 +105,7 @@ fn main() -> ExitCode {
     };
     let code = runtime.block_on(serve());
     runtime.shutdown_timeout(EXIT_WAIT);
-    // A clean exit: the crash reports are pruned as a finished run's.
+    // The crash reports are pruned as a finished run's.
     bw_crash::end_runs();
     code
 }
@@ -156,9 +148,7 @@ async fn serve() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Shuts the engine down once a client or the idle exit asks, or once a
-/// signal forces it, which leaves an owed scrub to the next start
-/// (ARCHITECTURE §7.3).
+/// A signal leaves an owed scrub to the next start (ARCHITECTURE §7.3).
 async fn shut_down_when_asked(engine: Engine) {
     let is_forced = tokio::select! {
         () = wait_for_stop_signal() => true,
@@ -171,11 +161,8 @@ async fn shut_down_when_asked(engine: Engine) {
     }
 }
 
-/// The refusal: the marked line, then the engine's own words, then the
-/// notice. On the person's own terminal these write each own path in full
-/// (A-123); off one, by its folder's role (A-140). The log file's copy of
-/// a line is its `Display` (`StartError`, `OldConfig`, `Listening`), which
-/// writes the home folder as `~`; never `on_stderr` or `refused()`.
+/// The log file's copy of a line is its `Display`, which writes the home
+/// folder as `~`; never `on_stderr` or `refused()`.
 fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>, is_terminal: bool) -> ExitCode {
     write_line(format_args!("{}", error.refused().line()));
     say(format_args!("{}", error.for_stderr(is_terminal)));
@@ -185,18 +172,14 @@ fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>, is_termina
     ExitCode::from(error.exit_code())
 }
 
-/// The panic hook over the engine's data folder, off until its setting
-/// says otherwise (FEATURES F-7.3). It is installed once the engine has
-/// checked the folder, as it makes its own folder and run lock there
-/// (ARCHITECTURE §9.1); no report is lost by that, as the setting is only
-/// read by a started engine.
+/// Installed once the engine has checked the folder, as it makes its own
+/// folder and run lock there (ARCHITECTURE §9.1); no report is lost, as the
+/// setting is only read by a started engine.
 fn crash_hook(engine: &Engine) -> Switch {
     let reports = Reports::in_data_dir(engine.data_dir());
     bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall))
 }
 
-/// Keeps the panic hook's switch at `telemetry.crash_reports` as the
-/// engine changes it (FEATURES F-7.3).
 async fn keep_crash_reports(mut setting: watch::Receiver<bool>, switch: Switch) {
     loop {
         switch.set(*setting.borrow_and_update());
@@ -206,9 +189,9 @@ async fn keep_crash_reports(mut setting: watch::Receiver<bool>, switch: Switch) 
     }
 }
 
-/// One line on stderr. Nobody may be reading it any more, as when the
-/// `bitwire` that started this engine has ended, so a failed write is
-/// dropped instead of ending the engine.
+/// Nobody may be reading stderr any more, as when the `bitwire` that started
+/// this engine has ended, so a failed write is dropped instead of ending the
+/// engine.
 fn say(line: std::fmt::Arguments<'_>) {
     write_line(format_args!("bitwired: {line}"));
 }
