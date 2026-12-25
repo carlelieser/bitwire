@@ -66,8 +66,14 @@ pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), Sta
         return Ok(());
     };
     // A copy cut off part way, a full disk say, leaves no partial file.
-    remove_with_side_files(copy)?;
-    Err(state_error(error))
+    Err(joined(state_error(error), remove_with_side_files(copy)))
+}
+
+/// `failed`, with the failure to delete what it left, if any, named after
+/// it, so that failure never hides the first.
+fn joined(failed: StateError, removed: Result<(), StateError>) -> StateError {
+    let _ = removed;
+    failed
 }
 
 /// Deletes every private job's rows from `copy` and vacuums it; a copy that

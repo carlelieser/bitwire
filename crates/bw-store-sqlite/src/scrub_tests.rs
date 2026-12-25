@@ -7,7 +7,9 @@ use std::path::Path;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::log::{LogEntry, LogEvent};
-use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
+use bw_core::ports::{
+    JobRecord, QueueRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
 
@@ -211,4 +213,15 @@ fn a_copy_that_fails_part_way_leaves_no_partial_file() {
 
     assert!(written.is_err(), "a damaged database was copied");
     assert!(!copy.exists(), "the partial copy was kept");
+}
+
+#[test]
+fn a_partial_copy_that_cannot_be_deleted_is_named_after_the_copys_failure() {
+    let failed = StateError::new(StateErrorKind::Corrupt, "the copy failed");
+    let removed = Err(StateError::new(StateErrorKind::Io, "could not delete it"));
+
+    let joined = scrub::joined(failed, removed);
+
+    assert_eq!(joined.kind, StateErrorKind::Corrupt, "the first failure's kind");
+    assert_eq!(joined.message, "the copy failed; could not delete it");
 }
