@@ -87,10 +87,11 @@ Scenarios (`src/preview/scenario.ts`):
 | `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |
 | `history-retention` | Settings → Downloads with **Keep history** on Forever over 12 finished downloads (1 to 400 days old): 30 days removes 7 and asks first, 5 items removes 7, 500 items removes none and is set at once; `0`, `1.5`, and `36501` days are refused |
 | `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
-| `settings-held` | The `history-retention` scenario with an engine that takes 6 s to answer every settings change, so a confirmation that waits on it (**Keep history**, any section's **Restore defaults**, a category's **Remove**) can be seen waiting |
+| `settings-held` | The `history-retention` scenario with an engine that takes 6 s to answer every settings change, removal, re-download and queue deletion, so a confirmation that waits on it (**Keep history**, any section's **Restore defaults**, **Reset all settings**, **Clear completed**, an overwrite, a skipped certificate check, a category's **Remove**, a download's **Remove** or **Re-download**, a queue's **Delete**) can be seen waiting |
 | `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
 | `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
 | `proxy-not-set` | Manual proxy mode with no host or port, set in the window: `proxy-not-set.iso` failed on it (row "Failed · proxy not set", the alert with **Open proxy settings**), and `proxy-not-set-retrying.iso` waits to retry |
+| `proxy-refusal` | A manual HTTP proxy set in the window: `refused-403-http.iso` failed with a 403 on an `http` link and its alert adds "Your proxy may be the one refusing."; `refused-403-https.iso` and `gone-410-http.iso` do not; Settings → Proxies at System or None takes the sentence away at once |
 | `proxy-not-set-policy` | The same with the mode set by the managed policy: the alert says the organization's settings turned it on |
 | `empty` | No downloads, none ever added |
 | `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |

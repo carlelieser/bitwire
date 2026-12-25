@@ -12,7 +12,7 @@ import { createEdit } from "./editSession";
 import { allGoneText, readFailedText, readJobsById, showOverCap } from "./byId";
 import { type Command } from "./commands";
 import { urlCopy } from "./clipboard";
-import { commandRunner } from "./failure";
+import { commandRunner, heldCommandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
 import { createJobReader, type JobReader } from "./reader";
 import { type FileAction, fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
@@ -104,7 +104,8 @@ export function createRemoval(api: EngineApi, table: JobTable) {
     plan,
     ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => table.row(id) ?? []))),
     close: () => setPlan(null),
-    confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => void remove(asked, checked),
+    /** Why the engine refused, or `undefined` when it did as asked. */
+    confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => remove(asked, checked),
   };
 }
 
@@ -148,7 +149,7 @@ export function createDialogs(window: DialogDeps) {
 /** The re-download question: the jobs it is about while it is open, read by id when it is asked, and what confirming does. */
 export function createRedownload(api: EngineApi, queue: ToastQueue = toasts) {
   const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
-  const command = commandRunner(api, queue);
+  const command = heldCommandRunner(api, queue);
   /** Counts the asks and closes, so an answer to an older one is dropped. */
   let turn = 0;
   return {

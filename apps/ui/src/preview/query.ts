@@ -22,6 +22,8 @@ export interface PreviewQuery {
   text: string;
   /** Files on another host a start was given, by name, for the main window's toasts. */
   refused: readonly string[];
+  /** Lists with no link a start was given, by name, for the main window's toasts. */
+  empty: readonly string[];
   /** The text's language: en-US, or a test locale. */
   locale: string;
 }
@@ -51,6 +53,7 @@ export function parseQuery(search: string): PreviewQuery {
     isSkippingAdd: params.get("skip") === "1",
     text: params.get("text") ?? "",
     refused: params.getAll("refused"),
+    empty: params.getAll("empty"),
     locale: choice(params, "locale", availableLocales(), "en-US"),
   };
 }

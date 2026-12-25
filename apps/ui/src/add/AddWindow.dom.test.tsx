@@ -25,6 +25,7 @@ async function open(text: string, refused: string[] = []) {
     onAddDownload: () => () => undefined,
     takeAddText: async () => ({ text, isFromStart: false }),
     onStartRefused: (listener: (names: string[]) => void) => (refused.length > 0 && listener(refused), () => undefined),
+    onStartEmpty: () => () => undefined,
     closeAddWindow: vi.fn(async () => undefined),
     notifyAdded: vi.fn(),
     chooseFolder: async () => null,

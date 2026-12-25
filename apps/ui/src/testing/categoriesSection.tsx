@@ -77,7 +77,7 @@ export function isSheetOpen(): boolean {
 }
 
 /** The engine answers each call of `method` only when told, in the order they came: `answer(0)` lets the first one through, `refuse(0, reason)` refuses it. */
-export function holdCalls(engine: FakeEngine, method: "settingsPatch" | "settingsReset") {
+export function holdCalls(engine: FakeEngine, method: "settingsPatch" | "settingsReset" | "jobRemove" | "jobRetry" | "queueRemove") {
   const real = (engine[method] as (params: never) => Promise<unknown>).bind(engine);
   const asked: unknown[] = [];
   const settles: { answer: () => void; refuse: (reason: Error) => void }[] = [];
