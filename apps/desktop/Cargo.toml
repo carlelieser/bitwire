@@ -21,6 +21,7 @@ qa-webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 async-trait = "0.1"
 bw-core.workspace = true
 bw-crash.workspace = true
+bw-integrate.workspace = true
 bw-rpc-client.workspace = true
 getrandom = "0.4"
 percent-encoding = "2"

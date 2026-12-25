@@ -8,9 +8,9 @@ use std::time::Duration;
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
-use bw_core::ports::{DomainEvent, EventSink, PluginsPort};
+use bw_core::ports::{DomainEvent, DrivesPort, EventSink, PluginsPort};
 use bw_rpc::{Bounds, ServerConfig, serve_connection};
-use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
+use bw_testkit::fakes::{FakeDrives, MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
@@ -85,6 +85,8 @@ pub struct Setup {
     pub subscriber_buffer: Option<usize>,
     /// The plugins the engine runs; none when absent.
     pub plugins: Option<Arc<dyn PluginsPort>>,
+    /// The system's drive letters; every one local when absent.
+    pub drives: Option<Arc<dyn DrivesPort>>,
 }
 
 /// A server for an engine over `protocol` and `storage`.
@@ -108,6 +110,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         credentials,
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives: setup.drives.unwrap_or_else(|| Arc::new(FakeDrives::default())),
     };
     let engine = Engine::start(ports, Settings::new(folder()), setup.layers)
         .await

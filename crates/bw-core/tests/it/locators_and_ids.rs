@@ -109,7 +109,7 @@ fn file_url_on_another_machine_is_rejected() {
     for input in ["file://)tmp{a.orret", "file://server/share/a.torrent"] {
         let error = Locator::parse(input).unwrap_err();
 
-        assert_eq!(error.kind, LocatorErrorKind::RemoteFile, "{input}");
+        assert_eq!(error.kind, LocatorErrorKind::NetworkPath, "{input}");
     }
 }
 

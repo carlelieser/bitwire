@@ -1219,6 +1219,8 @@ export interface ListSort {
  */
 export type LocatorRule = {
   name: "unspecifiedAddress";
+} | {
+  name: "networkPath";
 };
 
 /**

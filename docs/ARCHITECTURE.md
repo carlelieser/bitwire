@@ -145,8 +145,15 @@ Dependency rule: arrows point **down to `bw-core`** only. Adapters depend on
 `bw-core` and receives adapters as trait objects at startup. `bw-rpc` depends
 on `bw-app`. The composition root (`bw-engine`) is the only library crate that
 depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
-mode, and the mobile shells embed it. `cargo-deny` and a
-`cargo xtask check-layers` lint enforce this.
+mode, and the mobile shells embed it. One adapter is an executable's own:
+`bw-integrate`, Bitwire's place in the OS outside its folders (the login
+item), which the desktop shell alone may depend on, directly or through
+another crate: `bitwired`, the CLI and the composition root may not, as
+they have no login item (A-150). `check-layers` names each executable
+allowed an adapter with that adapter, so a new one is named by the change
+that needs it, and refuses every other crate's edge to that adapter; as
+nothing may depend on an executable, none reaches it through another.
+`cargo-deny` and a `cargo xtask check-layers` lint enforce this.
 
 ## 4. Repository layout
 
@@ -167,9 +174,10 @@ bitwire/
 │   ├── bw-adapter-stream/    ResolverPort + PostProcessPort: HLS, DASH (v0.3)
 │   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
 │   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
-│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename; DrivesPort
 │   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
+│   ├── bw-integrate/         the OS login item per system, for the desktop shell
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
 ├── bins/
@@ -407,6 +415,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
 | `TrackerPort`     | Announce a torrent to an HTTP(S) or UDP tracker on the public internet; the engine hands the peers to the swarm (ADR-0007) | `http` (it shares that adapter's TLS stack, as adapters do not depend on one another; its network, `TrackerNetwork`, is injected so tests reach a loopback tracker as a public one, and every address it gives is checked against `bw_core::special_addresses`; name lookups run four at a time for every torrent together, each bounded by its announce's deadline on the clock, though a lookup the system has not answered keeps its place until the call returns, so the engine gives each torrent a fair share of the announces in flight) |
+| `DrivesPort`      | Whether a drive letter is local, on another machine (a mapped network drive), or not known, so a file on another machine is never opened as a link (`GetDriveTypeW` on Windows; no drive letters elsewhere) | `fs`, `fake` (tests) |
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers; time since boot that counts through sleep (`CLOCK_BOOTTIME`, `mach_continuous_time`, the Windows interrupt time) | `tokio`, `fake` (tests) |
@@ -2907,7 +2916,7 @@ the frame limit (§9.2).
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
-| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3) |
+| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464) |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
@@ -3092,6 +3101,171 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Start: the main window is created hidden (`visible: false` in
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once, and the first showing then does
+  nothing. One that comes before the window exists asks the first showing
+  for the window, which shows it once the page has loaded, on a `--hidden`
+  start too. The first showing shows and focuses the window, with the
+  activation token the start took from its environment on Linux, and asks
+  for no attention. It runs on the main thread, in one step with the end of
+  the first showing, as a second start's showing does, and while it is due
+  the main window counts as open for the macOS Dock icon, so a normal start
+  never hides it. A start with `--hidden` hides the Dock icon at setup and
+  keeps the window hidden in the tray; its page load plays no part.
+  A window hidden in the tray, by a `--hidden` start or by the person
+  closing it, never stays so with no tray host to bring it back. The shell
+  follows the tray host for as long as it runs: whenever the window is
+  hidden there and no host is there, or the host goes, the window shows
+  10 s later unless a host is there by then, and once shown, nothing the
+  host does hides it. A `--hidden` start asks the host at setup within
+  those 10 s, so a host that does not answer counts as none, and a login
+  start whose desktop's tray host is not up yet waits for it. On Linux a
+  host is there only while the session bus's `org.kde.StatusNotifierWatcher`
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. The window coming back is the start's first showing
+  while it has not shown since a `--hidden` start, and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
+  link or file opened before the first showing (on macOS, one the start
+  was opened with) waits for it and opens in the main window's add dialog.
+  One opened while a `--hidden` start keeps the window hidden makes the
+  window first show, then its add dialog: at once once the page has
+  loaded, else when it loads, within 10 s. The tray's **Add…**, with no
+  text, does the same; when the page was already listening it hears that
+  request twice, which opens the dialog it already shows. Once the window
+  has shown, a link, a file or **Add…** while it is hidden in the tray
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument. A second start
+  ignores it: the
+  running instance shows its window as for any second start, and takes the
+  argument out, as it does the token, so it is never taken as a link or
+  file.
+- Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
+  with no setting and no copy, so a change made in the system's settings
+  shows. The port's `status()` reads it each time it is asked: `off`, `on`,
+  or `needsApproval`. The shell's `system_view` command answers the Settings
+  view's `system` part, `{ launchAtLogin: { state } }`, read afresh each
+  time the view is built, with the typed refusal in place of `{ state }`
+  when the item cannot be read. `set_launch_at_login { isOn }` changes it
+  and answers the state read back, and `open_login_items` opens the
+  system's Login Items settings, which only macOS has (`unavailable`
+  elsewhere). Not yet: no window calls them; the Settings row and the
+  welcome flow's step come with W5 (FEATURES F-5.1).
+  `bw-integrate` builds each system's item over a small port (the autostart
+  files, the registry values, the service), so its rules are tested on
+  every system; the system calls under the ports are thin. A refusal writes
+  nothing and is typed: `{ kind }` with `appImageUnknown`,
+  `unwritablePath`, `unavailable`, `keptOff`, or `failed` with its
+  `operation` (`read`, `write`, `remove`, `findProgram`) and the system's
+  `reason`, which names no path. The window words it.
+  - A debug build has its own item, so it never takes over the installed
+    app's: `Bitwire (dev)` where a name shows and as the `Run` value,
+    `bitwire-dev.desktop`, and on macOS the bundle id with `.dev`. The
+    shell's `names` makes that choice on every system, and is tested.
+  - At start, an item that is on is rewritten only when the program it
+    names no longer exists (an AppImage moved, an update installed
+    elsewhere): `fs::exists` answers `Ok(false)`. A stat error is not
+    "gone", and keeps it. One naming another copy that exists is left
+    alone, so a stray copy started once does not take over the person's
+    item; the shell writes `bitwire: info login_item.refresh
+    outcome=rewritten` or `outcome=other_copy`, and on a failure `bitwire:
+    warn login_item.refresh outcome=failed kind=<kind>` (`kept_off`,
+    `failed`, …), each naming no path and no reason: a fixed text written
+    through `logged` (F-7.3). An item whose program
+    cannot be read back (not quoted as Bitwire writes it) is left alone, and
+    a start with no item writes none.
+  - The program the item names is the running one. After a package
+    upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
+    first taken as given, since a real file can bear that name; only when
+    nothing is at it is the suffix taken off, naming the upgraded program
+    in the same place. Whichever path is named must be a program this user
+    may run (a regular file, not a link, executable, owned by the user or
+    root); otherwise turning it on is refused, `failed` with `findProgram`
+    (A-150).
+  - Linux: an XDG autostart entry, `bitwire.desktop` in
+    `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
+    empty, or relative; no item with no absolute `$HOME` either), written
+    under a hidden name, synced, and renamed over the old one. Whatever is
+    at the hidden name goes first, and the file there is made new, so a
+    link planted at it is never followed. Its `Exec`
+    is the program, quoted as one argument by the Desktop Entry rules, then
+    `--hidden`. Run from an AppImage (the package type the bundler marks in
+    the program, or a program under `<temp>/.mount_*`), it names
+    `$APPIMAGE`, never the program in the mount, which is gone once it is
+    unmounted. With `$APPIMAGE` unset, empty, relative, or inside the
+    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE`
+    alone makes no AppImage, since a program an AppImage starts inherits
+    it; `bw-integrate` decides
+    that, from what the shell gathers. An entry a desktop turned off
+    (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads `off`. deb and
+    rpm leave the entry on removal: one naming a missing program does
+    nothing. Flatpak and Snap are out of scope: inside either sandbox the
+    entry would land in the app's private config and never run.
+  - Windows: the value named for the product (`Bitwire`) under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding
+    `"<program>" --hidden`. Only `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`
+    means no such key or value; every other error is an error, never `off`.
+    Task Manager's Startup apps page turns an item off with a value of the
+    same name under `…\Explorer\StartupApproved\Run` whose first byte is
+    odd (from third-party descriptions, not Microsoft's documentation;
+    unverified, TODO); that reads `off`, and is the person's own choice.
+    Turning the item on here writes the `Run` value and removes that mark,
+    when there is one. When Windows refuses the removal (a policy, say) and
+    the item then reads `off`, the answer is `keptOff`: the `Run` value
+    stays, so Task Manager lists the item for the person to turn on there.
+    A refused removal of a mark that runs the item is no failure. Turning
+    it off removes the value, then the mark, when there is one; with the
+    value gone the item is off, so a mark Windows keeps changes nothing.
+    The status has three states, not a fourth `blocked` (P-110). The mark
+    itself is read, and reads `off`; what a read cannot prove is whether
+    removing it would be refused, and nothing here probes by writing. Two
+    reads that write nothing could suggest it, a write-access open of
+    `StartupApproved\Run` and the `DisableCurrentUserRun` policy, but
+    neither is used, and neither has run on Windows. So a refusal shows
+    only as `keptOff` right after the attempt, and a later read gives plain
+    `off`. The NSIS uninstaller removes the
+    `Run` value unless it runs for an update, and the MSI removes it on
+    removal but not in an upgrade (`windows/login_item.wxs`, a deferred
+    `reg.exe delete` run as the user, with a component of its own so the
+    fragment is linked through `componentRefs`, as `notifications.wxs` is).
+  - macOS: a launch agent bundled with the app,
+    `Contents/Library/LaunchAgents/<bundle id>.login.plist`, registered
+    through `SMAppService.agent(plistName:)` (macOS 13 and later, NFR-C1).
+    Its `BundleProgram` names the app's executable inside the bundle, with
+    `ProgramArguments` [that executable, `--hidden`], `RunAtLoad` true,
+    `KeepAlive` false, and `AssociatedBundleIdentifiers` [the bundle id],
+    so a login start keeps the window hidden (A-73). System Settings lists
+    it under General → Login Items → Allow in the Background. The status
+    maps `enabled` to `on`, `requiresApproval` (also what turning it off in
+    Login Items gives) to `needsApproval`, and `notRegistered` and
+    `notFound` to `off`. Turning it on registers whatever the status, so a
+    person who turned it off in Login Items is asked again. Registering an
+    item already registered, or removing one that is not, is no failure.
+    The service's error carries the `NSError`'s domain and code only, never
+    a description, which could name the bundle's path (A-150). A
+    moved app leaves nothing to rewrite, as `BundleProgram` is relative to
+    the bundle. Not yet: these rules are built against a fake, but the
+    binding, the plist and its two lock entries come in the change stacked
+    on this one; until then the shell answers `unavailable`. The bundle
+    sets no `minimumSystemVersion` yet, so that change also gives macOS
+    below 13 its `unavailable`, or raises the bundle's minimum to 13.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3157,8 +3331,10 @@ deltas rather than full snapshots:
   one, and a value that starts with `--` is a token like any other. Every
   other argument passes on unchanged and in order. A request from outside
   the app with no token (the tray, whose StatusNotifierItem calls reach the
-  shell through `tray-icon` without one; a notification; a start without
-  one, or with a refused one) also asks for attention. Each time it checks
+  shell through `tray-icon` without one; a notification; a second start
+  without one, or with a refused one) also asks for attention; the start's
+  own first showing of the main window, and the window coming back from the
+  tray with no tray host, ask for none. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
   On X11 it sets the hint again; whether the window manager announces it
@@ -3174,8 +3350,11 @@ deltas rather than full snapshots:
   line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
-  - `trigger` (`second_instance`, `tray`, `menu` for an in-app command: a menu
-    item or a button in Bitwire's own windows, `shortcut`, `notification`, or `dock`);
+  - `trigger` (`start` for this start's own first showing of the main
+    window, `second_instance`, `tray`, `menu` for an in-app command: a menu
+    item or a button in Bitwire's own windows, `shortcut`, `notification`,
+    `dock`, or `tray_lost` for the window coming back from the tray with no
+    tray host);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;
@@ -3847,6 +4026,7 @@ and where each value comes from.
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
 | Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Login item     | An XDG autostart entry (Linux), `windows-registry` 0.6 (Windows), a bundled launch agent through `SMAppService.agent` (macOS; its binding not yet built) | Each system's own item, written by Bitwire with no plugin: `tauri-plugin-autostart`'s macOS mechanisms are a LaunchAgent it writes to `~/Library/LaunchAgents` or AppleScript, not a bundled agent that Service Management registers, and its Linux fallback names the program inside an AppImage's mount |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
 **OS notifications after Bitwire quits.** A notification stays in the
