@@ -16,6 +16,7 @@ import { AboutTab, ActivityTab, PermissionsTab } from "./InfoTabs";
 import type { createToggle } from "./PluginList";
 import { PublisherLine, trustOf } from "./PublisherBadge";
 import { statusRow } from "./rows";
+import type { FolderPicker } from "../../shell";
 import { SettingsTab } from "./SettingsTab";
 import { UpdateButton } from "./UpdateButton";
 
@@ -26,7 +27,7 @@ export interface PluginPageProps {
   entry: PluginEntry;
   toggle: ReturnType<typeof createToggle>;
   toast: (message: string) => void;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  chooseFolder?: FolderPicker;
   onBack: () => void;
 }
 

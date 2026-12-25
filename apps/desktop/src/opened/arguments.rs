@@ -3,6 +3,7 @@
 //! Windows so is a name it reads as a device or a stream (`COM1.txt`,
 //! `NUL:.txt`), before anything opens it.
 
+use std::ffi::OsString;
 use std::path::Path;
 
 use bw_core::ports::DrivesPort;
@@ -13,6 +14,55 @@ use super::network::{SystemDrives, is_network_location, network_file_name};
 
 /// An argument longer than this, in bytes, is neither a link nor a path.
 pub const ARGUMENT_LIMIT: usize = 32 * 1024;
+
+/// Stands in a start's arguments for one that isn't valid text, whose own
+/// text is never made. It holds U+FFFD, as each argument the single-instance
+/// plugin rewrote does, so one rule drops and counts both (#617).
+pub const NOT_UNICODE: &str = "\u{FFFD}";
+
+/// A start's argument, or its working folder, as text; [`NOT_UNICODE`] when
+/// it isn't valid text.
+pub fn argument_text(argument: OsString) -> String {
+    argument.into_string().unwrap_or_else(|_| NOT_UNICODE.to_owned())
+}
+
+/// How many of a start's arguments, the program first, name a file whose
+/// name, or a folder's above it, isn't valid text: each holding U+FFFD.
+/// None of them is opened, and nothing of what they hold is shown.
+pub fn unreadable_count(argv: &[String]) -> usize {
+    given(argv).filter(|argument| is_unreadable(argument)).count()
+}
+
+/// A second start's arguments as they stand against its working folder
+/// `cwd`: when that folder's name isn't valid text, each relative argument
+/// would name a file below it, so it stands as [`NOT_UNICODE`]. The
+/// program, the shell's own flags and every other argument stay.
+pub fn against_folder(mut argv: Vec<String>, cwd: &str) -> Vec<String> {
+    if !is_unreadable(cwd) {
+        return argv;
+    }
+    let mut is_before_end = true;
+    for argument in argv.iter_mut().skip(1) {
+        let is_flag = is_before_end && argument.starts_with(FLAG);
+        if is_flag && argument == END_OF_FLAGS {
+            is_before_end = false;
+        } else if !is_flag && is_relative(argument) {
+            NOT_UNICODE.clone_into(argument);
+        }
+    }
+    argv
+}
+
+/// The system, and the single-instance plugin, replace what is not valid
+/// text with U+FFFD, so a name holding it is not the file's.
+fn is_unreadable(text: &str) -> bool {
+    text.contains(char::REPLACEMENT_CHARACTER)
+}
+
+/// Neither an absolute path nor a link: a path below the working folder.
+fn is_relative(argument: &str) -> bool {
+    !Path::new(argument).is_absolute() && Url::parse(argument).is_err()
+}
 
 /// Before [`END_OF_FLAGS`], the shell's own arguments start with this; none
 /// is a link or a path.
@@ -88,7 +138,7 @@ pub fn refused_names(argv: &[String]) -> Vec<String> {
 /// [`refused_names`], with `drives` as for [`arguments_on`].
 pub fn refused_names_on(argv: &[String], drives: &dyn DrivesPort) -> Vec<String> {
     given(argv)
-        .filter(|argument| argument.len() <= ARGUMENT_LIMIT)
+        .filter(|argument| argument.len() <= ARGUMENT_LIMIT && !is_unreadable(argument))
         .filter_map(|argument| network_file_name(argument, drives))
         .collect()
 }
@@ -108,10 +158,8 @@ fn given(argv: &[String]) -> impl Iterator<Item = &String> {
         .chain(after)
 }
 
-/// The system replaces what is not Unicode with U+FFFD, so a name holding
-/// it is not the file's.
 fn url_of(argument: &str, drives: &dyn DrivesPort) -> Option<Url> {
-    let is_unusable = argument.len() > ARGUMENT_LIMIT || argument.contains(char::REPLACEMENT_CHARACTER);
+    let is_unusable = argument.len() > ARGUMENT_LIMIT || is_unreadable(argument);
     if is_unusable || is_network_location(argument, drives) {
         return None;
     }

@@ -35,6 +35,8 @@ with these query parameters:
 | `add` | `1` opens the add dialog | off |
 | `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
+| `not-unicode` | For one start, how many of its files had a path that isn't valid text: the main window shows one toast for it. Repeat it for more starts (`&not-unicode=1&not-unicode=2`) | none |
+| `pick` | `not-unicode`: every folder pick and **Install from file…** answers that the chosen path isn't valid text | off |
 | `locale` | `en-US`, or a test locale: `en-XA` (accented, 40% longer, bracketed) or `ar-XB` (right to left) | `en-US` |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.

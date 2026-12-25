@@ -37,7 +37,7 @@ afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 async function showSection(list: FakePlugin[], canSideload = true) {
   const window = pluginWindow();
   const chosen: string[] = [];
-  const choosePackage = async () => (chosen.push("asked"), PACKAGE);
+  const choosePackage = async () => (chosen.push("asked"), { kind: "chosen", path: PACKAGE } as const);
   render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
   await answerReads(window.plugins, list, canSideload);
   return { ...window, chosen };

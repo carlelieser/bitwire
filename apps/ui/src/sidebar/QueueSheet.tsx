@@ -6,7 +6,9 @@ import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components
 import { isComposingKey } from "../components/composition";
 import type { QueueView } from "../engine/rpc.gen";
 import { RateField } from "../limits/RateField";
+import { createFolderPick } from "../folderPick";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
+import type { FolderPicker } from "../shell";
 import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft, saveFailure, saveRefusal } from "./queueForm";
 
 export interface QueueSheetProps {
@@ -15,7 +17,7 @@ export interface QueueSheetProps {
   /** Every queue, to keep names apart. */
   queues: readonly QueueView[];
   save: (queue: QueueView | undefined, draft: QueueDraft) => Promise<QueueView>;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   onClose: () => void;
 }
 
@@ -28,12 +30,15 @@ function createSheetState(props: QueueSheetProps) {
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.queues.filter((queue) => queue.id !== props.queue?.id);
   const problems = createMemo(() => draftProblems(draft(), others()));
+  const pick = createFolderPick("sidebar-folder-not-unicode");
   const edit = (change: Partial<QueueDraft>) => {
     if ("limit" in change) {
       setLimitRefusal(undefined);
     }
+    "folder" in change && pick.clear();
     setDraft({ ...draft(), ...change });
   };
+  const chooseFolder = () => pick.choose(props.chooseFolder, draft().folder, (folder) => edit({ folder }));
   /** A field's problem shows once its value differs from where it started. */
   const shown = (field: keyof QueueDraft) => (draft()[field] === initial[field] ? undefined : problems()[field]);
   const submit = async () => {
@@ -51,19 +56,13 @@ function createSheetState(props: QueueSheetProps) {
       setSaving(false);
     }
   };
-  return { draft, edit, problems, shown, failure, limitRefusal, isSaving, submit };
+  return { draft, edit, chooseFolder, pickProblem: pick.problem, problems, shown, failure, limitRefusal, isSaving, submit };
 }
 
 type SheetState = ReturnType<typeof createSheetState>;
 
 export function QueueSheet(props: QueueSheetProps) {
   const state = createSheetState(props);
-  const choose = async () => {
-    const folder = await props.chooseFolder(state.draft().folder);
-    if (folder !== null) {
-      state.edit({ folder });
-    }
-  };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && event.target instanceof HTMLInputElement && !isComposingKey(event)) {
       event.preventDefault();
@@ -84,7 +83,7 @@ export function QueueSheet(props: QueueSheetProps) {
         <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{saveFailure(message())}</InlineAlert>}</Show>
         <NameField state={state} />
         <ConcurrencyField state={state} fallback={props.queue?.maxActive} />
-        <FolderField state={state} onChoose={() => void choose()} />
+        <FolderField state={state} onChoose={() => void state.chooseFolder()} />
         <LimitField state={state} />
       </div>
     </Sheet>
@@ -124,15 +123,16 @@ function ConcurrencyField(props: { state: SheetState; fallback: number | undefin
   );
 }
 
-function folderMessage(folder: string, problems: DraftProblems): { severity: "info" | "danger"; text: string } {
-  if (problems.folder !== undefined) {
-    return { severity: "danger", text: problems.folder };
+function folderMessage(folder: string, problems: DraftProblems, pickProblem: string | undefined): { severity: "info" | "danger"; text: string } {
+  const problem = problems.folder ?? pickProblem;
+  if (problem !== undefined) {
+    return { severity: "danger", text: problem };
   }
   return { severity: "info", text: folder.trim() === "" ? "Default folder" : "New downloads in this queue go here." };
 }
 
 function FolderField(props: { state: SheetState; onChoose: () => void }) {
-  const message = () => folderMessage(props.state.draft().folder, props.state.problems());
+  const message = () => folderMessage(props.state.draft().folder, props.state.problems(), props.state.pickProblem());
   return (
     <div class="bw-field">
       <label for="queue-folder">Folder</label>

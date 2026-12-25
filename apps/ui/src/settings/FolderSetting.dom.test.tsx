@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
+import { describedBy } from "../testing/described";
 import { settingsOf } from "../testing/engineSettings";
 import { person } from "../testing/user";
 import { FolderSetting } from "./EngineFields";
@@ -57,4 +58,26 @@ describe("the download folder setting under an input method", () => {
     await person().type(field, "/Users/preview/Elsewhere");
     expect(screen.queryByText(/Your system's download folder/)).toBeNull();
   });
+
+  it("says under the field that a picked folder's path isn't valid text, keeps the folder in effect, and sends nothing (#617, P-146)", async () => {
+    const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
+    await transport.connect();
+    const settings = settingsOf(transport);
+    await vi.advanceTimersByTimeAsync(0);
+    render(() => <FolderSetting engine={settings} label="Download folder" chooseFolder={async () => ({ kind: "not_unicode" })} />);
+    const field = screen.getByLabelText("Download folder") as HTMLInputElement;
+    const before = field.value;
+
+    await person().click(screen.getByRole("button", { name: "Choose…" }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(describedBy(field)).toContain(PICK_NOT_UNICODE);
+    expect(field.value).toBe(before);
+    expect(settings.view()?.["storage.default_dir"]).toBe(before);
+
+    await person().type(field, "x");
+    expect(screen.queryByText(PICK_NOT_UNICODE)).toBeNull();
+  });
 });
+
+const PICK_NOT_UNICODE = "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.";
