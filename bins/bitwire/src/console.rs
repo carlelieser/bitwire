@@ -147,6 +147,27 @@ impl<'a> Console<'a> {
         Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes"))
     }
 
+    /// One of the choices, each printed with its first letter in brackets,
+    /// `[s]kip`; the answer is the choice's place among them, and anything
+    /// else, a closed input included, takes the first.
+    pub fn choose(&mut self, question: &str, choices: &[&str]) -> io::Result<usize> {
+        write!(self.err, "{question} ")?;
+        let shown: Vec<String> = choices.iter().map(|label| marked(label)).collect();
+        write!(self.err, "{} ", shown.join(" / "))?;
+        self.err.flush()?;
+        let mut line = String::new();
+        if let Some(answers) = self.answers.as_mut() {
+            answers.read_line(&mut line)?;
+        }
+        let typed = line
+            .trim()
+            .chars()
+            .next()
+            .map(|letter| letter.to_ascii_lowercase());
+        let found = typed.and_then(|letter| choices.iter().position(|label| label.starts_with(letter)));
+        Ok(found.unwrap_or(0))
+    }
+
     #[must_use]
     pub fn with_keys(self, keys: &'a mut dyn KeySource) -> Self {
         Self {
@@ -223,5 +244,16 @@ impl<'a> Console<'a> {
 
     pub fn usage(&mut self, text: &str) {
         let _ = write!(self.err, "{text}");
+    }
+}
+
+/// `[s]kip`: a label's first letter in brackets, the rest after it.
+fn marked(label: &str) -> String {
+    let mut chars = label.chars();
+    let first = chars.next();
+    let rest: String = chars.collect();
+    match first {
+        Some(first) => format!("[{first}]{rest}"),
+        None => rest,
     }
 }

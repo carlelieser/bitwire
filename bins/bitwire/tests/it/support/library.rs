@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::adding::{self, Made};
 use super::answers::{get, list, queues};
 use super::changes;
+use super::duplicates;
 use super::fake::{serve_dropping_reply, serve_pushing, welcome};
 
 pub fn default_queue() -> String {
@@ -123,6 +124,7 @@ fn answer(request: &Request, held: &mut Holding, page: usize) -> Result<Value, R
         "job.get" => get(&request.params, &held.all()),
         "queue.list" => Ok(queues()),
         "job.add" => adding::add(&request.params, &held.jobs, &mut held.made),
+        "job.checkDuplicates" => Ok(duplicates::of(&request.params, &held.jobs)),
         "events.subscribe" => Ok(json!({ "subscription": 1 })),
         "events.unsubscribe" => Ok(json!({})),
         "job.pause" | "job.resume" | "job.retry" | "job.move" => {

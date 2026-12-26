@@ -1,4 +1,6 @@
 mod combine;
+mod duplicates;
+mod header;
 mod lines;
 mod read;
 pub(crate) mod send;
@@ -35,7 +37,17 @@ pub async fn run(
     if let Some(directory) = directory {
         options["directory"] = json!(directory);
     }
-    let shared = json!({ "options": options, "onDuplicate": on_duplicate(args.on_duplicate) });
+    if !args.header.is_empty() {
+        options["headers"] = json!(header::options(&args.header)?);
+    }
+    if let Some(user) = &args.user {
+        options["userAgent"] = json!(user);
+    }
+    if args.paused {
+        options["start"] = json!("paused");
+    }
+    let duplicate = on_duplicate(args, &mut session, console).await?;
+    let shared = json!({ "options": options, "onDuplicate": duplicate });
     let sent = send::all(&mut session, ctx.connector, (rows, shared)).await;
     let show = Show {
         is_json: ctx.output.is_json,
@@ -44,11 +56,16 @@ pub async fn run(
     printed(&mut session, sent, show).await
 }
 
-/// `--checksum` is one file's.
+/// `--checksum` and `--name` are one file's.
 fn rows(args: &AddArgs, console: &mut Console<'_>) -> Result<Rows, Failure> {
-    if args.checksum.is_some() && args.links.len() > 1 {
+    let is_several = args.links.len() > 1;
+    if args.checksum.is_some() && is_several {
         return Err(Failure::refused("--checksum is one file's, so it takes one link")
             .hint("add each link with its own checksum in a command of its own."));
+    }
+    if args.name.is_some() && is_several {
+        return Err(Failure::refused("--name is one file's, so it takes one link")
+            .hint("add each link with its own name in a command of its own."));
     }
     let keys = console.add_keys(args.links.len())?;
     let rows = args.links.iter().zip(keys).map(|(link, key)| {
@@ -56,14 +73,45 @@ fn rows(args: &AddArgs, console: &mut Console<'_>) -> Result<Rows, Failure> {
         if let Some(checksum) = &args.checksum {
             row["checksum"] = json!(checksum);
         }
+        if let Some(name) = &args.name {
+            row["name"] = json!(name);
+        }
         (link.clone(), row)
     });
     Ok(rows.collect())
 }
 
-/// Off a terminal `--on-duplicate` decides, and skip when it is left out.
-fn on_duplicate(choice: Option<Duplicate>) -> &'static str {
-    match choice.unwrap_or(Duplicate::Skip) {
+/// The duplicate question's choices, in `Console::choose`'s order.
+const CHOICES: [&str; 3] = ["skip", "add again", "replace"];
+const ANSWERS: [Duplicate; 3] = [Duplicate::Skip, Duplicate::Add, Duplicate::Replace];
+
+/// What the call does with a link a download has: `--on-duplicate` when it
+/// is given, else the question on a terminal when the probe finds one, else
+/// skip. A probe that fails leaves skip standing; see `duplicates`.
+async fn on_duplicate(
+    args: &AddArgs,
+    session: &mut Session,
+    console: &mut Console<'_>,
+) -> Result<&'static str, Failure> {
+    if let Some(choice) = args.on_duplicate {
+        return Ok(word(choice));
+    }
+    if !console.can_ask() {
+        return Ok(word(Duplicate::Skip));
+    }
+    let found = duplicates::found(session, &args.links).await.unwrap_or(0);
+    if found == 0 {
+        return Ok(word(Duplicate::Skip));
+    }
+    let question = duplicates::question(found, args.links.len());
+    let asked = console
+        .choose(&question, &CHOICES)
+        .map_err(|error| Failure::unwritten(&error))?;
+    Ok(word(ANSWERS[asked]))
+}
+
+fn word(choice: Duplicate) -> &'static str {
+    match choice {
         Duplicate::Skip => "skip",
         Duplicate::Add => "add",
         Duplicate::Replace => "replace",
