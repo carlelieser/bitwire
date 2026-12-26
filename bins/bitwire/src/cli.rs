@@ -49,8 +49,8 @@ pub enum Color {
 pub enum Command {
     /// Add downloads
     #[command(
-        long_about = "Add downloads.\n\nEach link becomes a download in the queue. A link already in downloads is skipped, unless --on-duplicate says to add it again or replace it.",
-        after_help = "Examples:\n  bitwire add https://example.com/big.iso --dir ~/iso --queue night\n  bitwire add https://example.com/a.zip https://example.com/b.zip --on-duplicate add"
+        long_about = "Add downloads.\n\nEach link becomes a download in the queue. A link already in downloads is skipped, unless the duplicate question or --on-duplicate says to add it again or replace it.",
+        after_help = "Examples:\n  bitwire add https://example.com/big.iso --dir ~/iso --queue night\n  bitwire add https://example.com/a.zip https://example.com/b.zip --on-duplicate add\n  bitwire add https://example.com/a.zip --name a.zip --header 'Authorization: Bearer token' --paused"
     )]
     Add(AddArgs),
     /// Download one link in the foreground
@@ -150,12 +150,24 @@ pub struct AddArgs {
     /// Save into this folder, instead of the queue's or the default one
     #[arg(long, value_name = "PATH")]
     pub dir: Option<PathBuf>,
+    /// The file's name, instead of the one the server suggests; one link only
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
     /// The file's checksum, as algorithm:hex or bare hex, checked when it is done; one link only
     #[arg(long, value_name = "CHECKSUM")]
     pub checksum: Option<String>,
     /// Add them to this queue, by name
     #[arg(long, value_name = "NAME")]
     pub queue: Option<String>,
+    /// An extra request header as Name: value, sent with every request; repeat it for more
+    #[arg(long, value_name = "HEADER")]
+    pub header: Vec<String>,
+    /// The User-Agent to send, in place of Bitwire's own
+    #[arg(long, value_name = "AGENT")]
+    pub user: Option<String>,
+    /// Add them paused, until resumed
+    #[arg(long)]
+    pub paused: bool,
     /// What to do with a link already in downloads; skip when left out
     #[arg(long, value_enum, value_name = "WHAT")]
     pub on_duplicate: Option<Duplicate>,

@@ -11,6 +11,8 @@ pub mod changes;
 #[cfg(unix)]
 pub mod changing;
 #[cfg(unix)]
+pub mod duplicates;
+#[cfg(unix)]
 pub mod events;
 #[cfg(unix)]
 pub mod fake;

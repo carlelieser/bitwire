@@ -93,7 +93,8 @@ fn link(row: &Value) -> &str {
 }
 
 fn view_of(n: usize, row: &Value, options: &Value) -> JobView {
-    let name = link(row).rsplit('/').next().unwrap_or_default();
+    let suggested = link(row).rsplit('/').next().unwrap_or_default();
+    let name = row["name"].as_str().unwrap_or(suggested);
     let mut view = job(&added_id(n), name, State::Queued);
     view.input = link(row).to_owned();
     view.directory = Some(options["directory"].as_str().unwrap_or(DOWNLOADS).to_owned());
