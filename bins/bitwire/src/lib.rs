@@ -16,6 +16,7 @@ mod limit;
 mod ls;
 mod output;
 mod prefix;
+mod queue;
 mod queues;
 mod reference;
 mod show;
@@ -109,6 +110,7 @@ async fn execute(
         Command::Rm(args) => jobs::rm::run(args, ctx, console).await,
         Command::Mv(args) => jobs::mv::run(args, ctx).await,
         Command::Limit(args) => limit::run(args, ctx).await,
+        Command::Queue { command } => queue::run(command.as_ref(), ctx, console).await,
         Command::Completions(args) => Ok(completions::run(args)),
     }
 }

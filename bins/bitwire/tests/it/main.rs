@@ -48,6 +48,8 @@ mod location;
 #[cfg(unix)]
 mod ls;
 mod process;
+#[cfg(unix)]
+mod queue;
 mod real_engine;
 #[cfg(unix)]
 mod reference;

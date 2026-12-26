@@ -212,3 +212,33 @@ async fn limit_sets_shows_and_clears_the_real_engines_limits() {
     assert_eq!(refused.code, 2, "{}", refused.err);
     assert!(refused.err.starts_with("error: "), "{}", refused.err);
 }
+
+#[tokio::test]
+async fn queue_makes_changes_holds_moves_and_deletes_a_queue_of_the_real_engine() {
+    let server = engine().await;
+
+    let made = server
+        .bitwire(&["queue", "create", "Evening", "--at-once", "2"])
+        .await;
+    let renamed = server
+        .bitwire(&["queue", "set", "evening", "--name", "Nightfall", "--at-once", "4"])
+        .await;
+    let listed = server.bitwire(&["queue", "ls"]).await;
+    let held = server.bitwire(&["queue", "pause", "nightfall"]).await;
+    let moved = server.bitwire(&["queue", "move", "nightfall", "--first"]).await;
+    let kept = server.bitwire(&["queue", "rm", "Default", "--yes"]).await;
+    let removed = server.bitwire(&["queue", "rm", "nightfall", "--yes"]).await;
+
+    assert_eq!(made.out, "Created Evening\n", "{}", made.err);
+    assert_eq!(
+        renamed.out, "Renamed Evening to Nightfall\nSet Nightfall to 4 at once\n",
+        "{}",
+        renamed.err
+    );
+    assert!(listed.out.contains("Nightfall"), "{}", listed.out);
+    assert_eq!(held.out, "Paused Nightfall\n", "{}", held.err);
+    assert_eq!(moved.out, "Moved Nightfall\n", "{}", moved.err);
+    assert_eq!(kept.code, 2, "{}", kept.err);
+    assert_eq!(kept.err, "error: the default queue cannot be removed\n");
+    assert_eq!(removed.out, "Deleted Nightfall\n", "{}", removed.err);
+}
