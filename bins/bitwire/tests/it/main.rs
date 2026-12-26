@@ -40,6 +40,10 @@ mod earlier_engine;
 #[cfg(unix)]
 mod exit_codes;
 mod exit_mapping;
+#[cfg(unix)]
+mod get;
+#[cfg(unix)]
+mod get_cancel;
 mod global_options;
 mod inherit;
 #[cfg(unix)]

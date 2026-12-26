@@ -10,13 +10,38 @@ pub fn iec(bytes: u64) -> String {
     if bytes < 1024 {
         return format!("{bytes} B");
     }
+    let unit = largest_unit(bytes);
+    let tenths = tenths_of(bytes, unit);
+    format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
+}
+
+/// Two sizes in the unit their total takes, as `1.9/4.4 GiB`.
+pub fn pair(done: u64, total: u64) -> String {
+    if total < 1024 {
+        return format!("{done} {total} B");
+    }
+    let unit = largest_unit(total);
+    let done = tenths_of(done, unit);
+    let total = tenths_of(total, unit);
+    format!(
+        "{}.{}/{}.{} {}",
+        done / 10,
+        done % 10,
+        total / 10,
+        total % 10,
+        UNITS[unit]
+    )
+}
+
+/// The largest unit that keeps `bytes` under 1,024 of it.
+fn largest_unit(bytes: u64) -> usize {
     let mut unit = 0;
     let mut tenths = tenths_of(bytes, unit);
     while tenths >= 10_240 && unit + 1 < UNITS.len() {
         unit += 1;
         tenths = tenths_of(bytes, unit);
     }
-    format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
+    unit
 }
 
 fn tenths_of(bytes: u64, index: usize) -> u128 {

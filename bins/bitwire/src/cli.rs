@@ -53,6 +53,12 @@ pub enum Command {
         after_help = "Examples:\n  bitwire add https://example.com/big.iso --dir ~/iso --queue night\n  bitwire add https://example.com/a.zip https://example.com/b.zip --on-duplicate add"
     )]
     Add(AddArgs),
+    /// Download one link in the foreground
+    #[command(
+        long_about = "Download one link in the foreground.\n\nThe download is added and followed until it is done or fails, and the command exits with its status. On a terminal its progress is one line redrawn in place; elsewhere a plain line every 5 s.",
+        after_help = "Examples:\n  bitwire get https://example.com/big.iso\n  bitwire get https://example.com/file.tar.zst -o ./file.tar.zst"
+    )]
+    Get(GetArgs),
     /// List downloads
     #[command(
         after_help = "Examples:\n  bitwire ls --state downloading\n  bitwire ls --all --queue night --json"
@@ -161,6 +167,19 @@ pub enum Duplicate {
     Skip,
     Add,
     Replace,
+}
+
+#[derive(Debug, Args)]
+pub struct GetArgs {
+    /// Link to download
+    #[arg(required = true, value_name = "LINK")]
+    pub link: String,
+    /// Save to this file, instead of the queue's or the default place
+    #[arg(short, long, value_name = "PATH")]
+    pub output: Option<PathBuf>,
+    /// Keep the partial file when the download is cancelled
+    #[arg(long)]
+    pub keep_partial: bool,
 }
 
 #[derive(Debug, Args)]

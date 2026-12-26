@@ -187,6 +187,14 @@ impl<'a> Console<'a> {
         let _ = writeln!(self.err, "{line}");
     }
 
+    /// A progress line, exactly as `get` and `watch` draw them, carriage
+    /// returns and escapes included; a stderr that takes no more is the
+    /// caller's to report.
+    pub fn progress(&mut self, text: &str) -> io::Result<()> {
+        write!(self.err, "{text}")?;
+        self.err.flush()
+    }
+
     /// A stdout that takes no more, such as a closed pipe, is the caller's to report.
     pub fn result(&mut self, text: &str) -> io::Result<()> {
         if !text.is_empty() {

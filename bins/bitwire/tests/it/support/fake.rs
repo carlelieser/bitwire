@@ -25,6 +25,58 @@ pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
     socket
 }
 
+/// Serves like `serve`, and after it answers `trigger`, pushes `events`,
+/// as an engine sends them: frames with no id.
+pub fn serve_pushing(
+    data_dir: &Path,
+    token: &str,
+    answer: Arc<Answer>,
+    trigger: &'static str,
+    events: Vec<Request>,
+) -> PathBuf {
+    let socket = record(data_dir, token);
+    let listener = UnixListener::bind(&socket).expect("bind");
+    let data_dir = data_dir.to_owned();
+    let events = Arc::new(events);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (data_dir, answer, events) = (data_dir.clone(), Arc::clone(&answer), Arc::clone(&events));
+            tokio::spawn(answer_pushing(stream, data_dir, answer, trigger, events));
+        }
+    });
+    socket
+}
+
+async fn answer_pushing(
+    mut stream: UnixStream,
+    data_dir: PathBuf,
+    answer: Arc<Answer>,
+    trigger: &'static str,
+    events: Arc<Vec<Request>>,
+) {
+    while let Some(request) = request_on(&mut stream).await {
+        let Some(response) = answer(&request, &data_dir) else {
+            std::future::pending::<()>().await;
+            return;
+        };
+        reply_on(&mut stream, &response).await;
+        if request.method == trigger {
+            for notification in events.iter() {
+                notify_on(&mut stream, notification).await;
+            }
+        }
+    }
+}
+
+async fn notify_on(stream: &mut UnixStream, notification: &Request) {
+    let frame = serde_json::to_vec(notification).expect("a notification");
+    stream
+        .write_all(&frame_header(frame.len()).expect("a header"))
+        .await
+        .expect("write");
+    stream.write_all(&frame).await.expect("write");
+}
+
 pub fn serve_closing(data_dir: &Path) -> PathBuf {
     let socket = record(data_dir, "t");
     let listener = UnixListener::bind(&socket).expect("bind");

@@ -5,14 +5,15 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bw_core::api::events::SubscribeResult;
 use bw_core::api::settings::{
     CONFIG_NOT_PRIVATE_HINT, SettingsResetParams, StartWarning, config_not_private_warning,
 };
 use bw_crash::Switch;
-use bw_rpc_client::{Client, ClientError};
+use bw_rpc_client::{Client, ClientError, Event};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub type Log = Arc<Mutex<Vec<String>>>;
 
@@ -111,6 +112,24 @@ impl Session {
         params: Value,
     ) -> Result<T, ClientError> {
         decoded(self.call(method, params).await?)
+    }
+
+    /// The kinds to receive; the engine always sends `events.resync`.
+    pub async fn subscribe(&mut self, kinds: &[&str]) -> Result<SubscribeResult, ClientError> {
+        let params = json!({ "kinds": kinds });
+        decoded(self.call("events.subscribe", params).await?)
+    }
+
+    /// The next event the engine sent, with no deadline: an engine that is
+    /// quiet says nothing until it has something to say.
+    pub async fn next_event(&mut self) -> Result<Event, ClientError> {
+        self.client.next_event().await
+    }
+
+    pub async fn unsubscribe(&mut self, subscription: u64) -> Result<(), ClientError> {
+        let params = json!({ "subscription": subscription });
+        self.call("events.unsubscribe", params).await?;
+        Ok(())
     }
 
     fn note(&self, line: String) {

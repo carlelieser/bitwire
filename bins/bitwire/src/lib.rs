@@ -9,6 +9,7 @@ mod console;
 pub mod exit;
 mod failure;
 mod folder;
+mod get;
 mod home;
 mod jobs;
 mod keys;
@@ -101,6 +102,7 @@ async fn execute(
 ) -> Result<Printed, Failure> {
     match &cli.command {
         Command::Add(args) => add::run(args, ctx, console).await,
+        Command::Get(args) => get::run(args, ctx, console).await,
         Command::Config { command } => config::run(command, cli.global.json, ctx.connector).await,
         Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
         Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
@@ -124,6 +126,7 @@ fn output_of(global: &GlobalArgs, terminal: Terminal) -> Output {
     };
     Output {
         is_json: global.json,
+        is_quiet: global.quiet,
         layout: Layout {
             width: terminal.width,
             is_color,
