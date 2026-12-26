@@ -64,6 +64,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         engine,
         events: Arc::new(move || sender.subscribe()),
         shutdown: tokio::sync::watch::Sender::new(false),
+        clients: tokio::sync::watch::Sender::new(0),
         bounds: setup.bounds,
     })
 }

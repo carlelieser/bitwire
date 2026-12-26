@@ -1387,6 +1387,12 @@
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
+          "clients": {
+            "description": "Clients connected to the endpoint, one per connection.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "hasHadJobs": {
             "description": "A job was ever added, even if none is left: tells a first run from\na cleared history.",
             "type": "boolean"
@@ -1407,6 +1413,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "uptimeSeconds": {
+            "description": "Seconds the engine has been up, read from its own clock.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "version": {
             "type": "string"
           }
@@ -1416,7 +1428,9 @@
           "runningJobs",
           "queuedJobs",
           "pausedJobs",
-          "hasHadJobs"
+          "hasHadJobs",
+          "uptimeSeconds",
+          "clients"
         ],
         "type": "object"
       },

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::support;
 
 use crate::support::{HANGING, Peer, URL};
@@ -156,6 +158,16 @@ async fn status_counts_jobs() {
 
     assert_eq!(status["version"], "9.9.9");
     assert_eq!(status["pausedJobs"], 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn status_reports_uptime_from_the_engine_clock() {
+    let mut peer = Peer::ready().await;
+
+    tokio::time::advance(Duration::from_secs(45)).await;
+    let status = peer.ok("engine.status", Value::Null).await;
+
+    assert_eq!(status["uptimeSeconds"], 45);
 }
 
 #[tokio::test(start_paused = true)]

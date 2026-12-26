@@ -73,6 +73,7 @@ impl Engine {
             engine: app.clone(),
             events,
             shutdown: shutdown.clone(),
+            clients: watch::Sender::new(0),
             bounds: Bounds::default(),
         });
         let server = tokio::spawn(bw_rpc::serve(listener, server_config));
