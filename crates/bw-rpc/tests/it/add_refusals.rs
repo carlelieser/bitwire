@@ -7,6 +7,11 @@ use serde_json::{Value, json};
 const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 const PLAIN: &str = "http://example.com/file.bin";
 const GONE_QUEUE: &str = "01HF8Q2K0000000000000000QQ";
+/// Neither a URL nor an absolute path, so stage 2 refuses it as a link.
+const BAD_LINK: &str = "relative-link";
+const BAD_QUEUE: &str = "not a queue";
+const FIRST_EXTENSION: &str = "plugin:dev.example.releases/main";
+const SECOND_EXTENSION: &str = "plugin:dev.example.media/clips";
 
 struct Case {
     what: &'static str,
@@ -35,6 +40,7 @@ impl Case {
     fn code(&self) -> i64 {
         match self.data["kind"].as_str() {
             Some("unsupported_locator") => 1201,
+            Some("invalid_params") => -32602,
             _ => 1104,
         }
     }
@@ -140,6 +146,72 @@ fn engine_cases() -> Vec<Case> {
     ]
 }
 
+/// Answers hold one extension, so two are past the bound.
+fn bad_answers() -> Value {
+    json!({
+        FIRST_EXTENSION: { "a": "b" },
+        SECOND_EXTENSION: { "a": "b" },
+    })
+}
+
+/// Step options hold sixteen extensions, so seventeen are past the bound.
+fn many_step_options() -> Value {
+    let map: serde_json::Map<String, Value> = (0..17)
+        .map(|n| (format!("plugin:dev.example.p{n}/main"), json!({ "a": "b" })))
+        .collect();
+    Value::Object(map)
+}
+
+fn plugin_cases() -> Vec<Case> {
+    vec![
+        Case::new(
+            "unknown category with bad answers",
+            json!({
+                "inputs": [{ "input": URL, "answers": bad_answers() }],
+                "options": { "category": "films" },
+            }),
+            json!({ "kind": "invalid_input", "field": "category", "path": "options.category" }),
+        ),
+        Case::new(
+            "bad answers with a bad checksum",
+            json!({
+                "inputs": [{ "input": URL, "answers": bad_answers(), "checksum": "nope" }],
+            }),
+            json!({ "kind": "invalid_params", "path": "inputs[0].answers" }),
+        ),
+        Case::new(
+            "bad shared stepOptions with a bad queue",
+            json!({
+                "inputs": [URL],
+                "options": { "queue": BAD_QUEUE, "stepOptions": many_step_options() },
+            }),
+            json!({ "kind": "invalid_params" }),
+        )
+        .saying(BAD_QUEUE),
+    ]
+}
+
+fn call_before_link_cases() -> Vec<Case> {
+    vec![
+        Case::new(
+            "bad link with a relative folder",
+            json!({ "inputs": [BAD_LINK], "options": { "directory": "downloads" } }),
+            json!({
+                "kind": "invalid_input",
+                "field": "directory",
+                "path": "options.directory",
+                "rule": { "name": "notAbsolute" },
+            }),
+        ),
+        Case::new(
+            "bad link with a bad queue",
+            json!({ "inputs": [BAD_LINK], "options": { "queue": BAD_QUEUE } }),
+            json!({ "kind": "invalid_params" }),
+        )
+        .saying(BAD_QUEUE),
+    ]
+}
+
 fn unspecified_case() -> Case {
     Case::new(
         "an unspecified address, which names no host",
@@ -159,6 +231,8 @@ async fn a_batch_with_several_faults_is_refused_for_the_first_in_the_order_of_ch
 
     for case in option_cases()
         .into_iter()
+        .chain(plugin_cases())
+        .chain(call_before_link_cases())
         .chain(engine_cases())
         .chain([unspecified_case()])
     {

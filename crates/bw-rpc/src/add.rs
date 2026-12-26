@@ -37,6 +37,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let shared = shared_options(engine, &params)?;
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
+    plugin::check_call(&params.options)?;
     let inputs = links(engine, &params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
@@ -50,6 +51,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         };
         let options = format!("inputs[{index}].options");
         let own = checked_own(&job, input, &shared).map_err(|error| error.within(&options))?;
+        plugin::check_entry(index, input)?;
         let mut new = new_job(job, input, own).map_err(|error| error.within(&options))?;
         new.context.plugin = plugin::values(input, &params.options);
         new.key = row_key(index, input)?;
@@ -86,7 +88,7 @@ fn check_shape(params: &AddParams, bounds: &Bounds) -> Result<(), RpcError> {
     if params.inputs.len() > bounds.max_add_rows {
         return Err(too_many_rows(bounds.max_add_rows));
     }
-    plugin::check(params)
+    Ok(())
 }
 
 fn entry_checksums(entry: &AddEntry) -> Result<Vec<Checksum>, RpcError> {
