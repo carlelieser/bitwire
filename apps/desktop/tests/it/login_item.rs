@@ -152,6 +152,18 @@ fn a_starts_refresh_writes_a_line_naming_no_path() {
         refresh_line(&Err(failed)),
         Some("warn login_item.refresh outcome=failed kind=failed")
     );
+    assert_eq!(
+        refresh_line(&Err(LoginItemError::AppImageUnknown)),
+        Some("warn login_item.refresh outcome=failed kind=app_image_unknown")
+    );
+    assert_eq!(
+        refresh_line(&Err(LoginItemError::UnwritablePath)),
+        Some("warn login_item.refresh outcome=failed kind=unwritable_path")
+    );
+    assert_eq!(
+        refresh_line(&Err(LoginItemError::KeptOff)),
+        Some("warn login_item.refresh outcome=failed kind=kept_off")
+    );
 }
 
 /// A debug build never takes over the installed app's item.

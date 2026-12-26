@@ -131,6 +131,54 @@ fn a_program_named_with_the_suffix_is_taken_as_named() {
 
 #[cfg(unix)]
 #[test]
+fn a_program_the_system_cannot_look_at_keeps_its_suffix() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let folder = tempfile::tempdir().expect("a folder");
+    let named = folder.path().join("bitwire-desktop (deleted)");
+    std::fs::write(&named, "").expect("a file of the name as given");
+    let owner = std::fs::metadata(&named).expect("its owner").uid();
+    if owner == 0 {
+        return; // root looks at anything, so no look fails
+    }
+    std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o000))
+        .expect("the folder closed");
+    let result = program(Running {
+        is_runnable: |path| path.to_string_lossy().ends_with(" (deleted)"),
+        ..running(false, named.to_str().expect("a UTF-8 path"), None)
+    });
+    std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("the folder open again");
+    assert_eq!(result, Ok(named));
+}
+
+// Only a Linux folder holds a name that is not UTF-8; macOS refuses one.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_named_in_bytes_that_are_not_utf8_is_checked_before_it_is_named() {
+    use std::os::unix::ffi::OsStrExt;
+    let folder = tempfile::tempdir().expect("a folder");
+    let named = folder
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"bitwire-\xff (deleted)"));
+    std::fs::write(&named, "").expect("a file of the name as given");
+    let with = |is_runnable: fn(&Path) -> bool| Running {
+        is_runnable,
+        executable: Ok(named.clone()),
+        ..running(false, "", None)
+    };
+
+    assert_eq!(program(with(|_| true)), Ok(named.clone()));
+    assert_eq!(
+        program(with(|_| false)),
+        Err(LoginItemError::Failed {
+            operation: Operation::FindProgram,
+            reason: "the running program is not one this user may run".to_owned(),
+        })
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn only_a_program_the_user_may_run_is_runnable() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let folder = tempfile::tempdir().expect("a folder");
@@ -146,18 +194,17 @@ fn only_a_program_the_user_may_run_is_runnable() {
     if user != 0 {
         assert!(!is_runnable_by(&file, user + 1), "another user's");
     }
-    // `/bin/ls` is a link on some hosts, so resolve it to the real file first.
-    let root_file = std::fs::canonicalize("/bin/ls").expect("/bin/ls resolves to a file");
-    let root_meta = std::fs::metadata(&root_file).expect("the resolved file's metadata");
-    assert!(
-        root_meta.is_file() && root_meta.uid() == 0,
-        "the fixture {} must be a regular file owned by root",
-        root_file.display()
-    );
-    assert!(is_runnable_by(&root_file, u32::MAX), "root's");
-    let root_link = folder.path().join("root-link");
-    std::os::unix::fs::symlink(&root_file, &root_link).expect("a link to root's file");
-    assert!(!is_runnable_by(&root_link, u32::MAX), "a link to root's file");
+    // A root-owned file is runnable by any user, but no host guarantees one
+    // at a fixed path, so only check it when `/bin/ls` resolves to one.
+    let root_file = std::fs::canonicalize("/bin/ls")
+        .ok()
+        .filter(|file| std::fs::metadata(file).is_ok_and(|meta| meta.is_file() && meta.uid() == 0));
+    if let Some(root_file) = root_file {
+        assert!(is_runnable_by(&root_file, u32::MAX), "root's");
+        let root_link = folder.path().join("root-link");
+        std::os::unix::fs::symlink(&root_file, &root_link).expect("a link to root's file");
+        assert!(!is_runnable_by(&root_link, u32::MAX), "a link to root's file");
+    }
     let link = folder.path().join("link");
     std::os::unix::fs::symlink(&file, &link).expect("a link");
     assert!(!is_runnable_by(&link, user), "a link");
