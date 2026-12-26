@@ -42,6 +42,8 @@ mod detach;
 #[cfg(unix)]
 mod earlier_engine;
 #[cfg(unix)]
+mod engine;
+#[cfg(unix)]
 mod exit_codes;
 mod exit_mapping;
 #[cfg(unix)]

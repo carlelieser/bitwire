@@ -74,6 +74,19 @@ impl LocalEngine {
         Self::starting_with(global, Start::default())
     }
 
+    /// A run that starts no engine, whatever `--no-spawn` says, as `engine
+    /// status` and `engine stop` need.
+    #[must_use]
+    pub fn never_spawning(mut self) -> Self {
+        self.may_spawn = false;
+        self
+    }
+
+    /// The data folder this run reads the engine at.
+    pub fn data_folder(&self) -> Result<PathBuf, Failure> {
+        Ok(self.location()?.data().to_path_buf())
+    }
+
     /// A report is written once an engine answer says `telemetry.crash_reports`
     /// is on, and only into a data folder this run checked itself (#489); until
     /// then it waits in memory.

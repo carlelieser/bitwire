@@ -107,6 +107,15 @@ pub enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+    /// Show or control the engine
+    #[command(
+        long_about = "Show or control the engine.\n\nstatus prints its version, uptime, data folder, and connected clients. start, stop, and restart control whether it is running; restart stops it and starts it again, so downloads pick up where they left off.",
+        after_help = "Examples:\n  bitwire engine status\n  bitwire engine restart"
+    )]
+    Engine {
+        #[command(subcommand)]
+        command: EngineCommand,
+    },
     /// Print the shell completion script
     #[command(
         after_help = "Examples:\n  bitwire completions zsh > ~/.zfunc/_bitwire\n  bitwire completions bash > ~/.local/share/bash-completion/completions/bitwire"
@@ -140,6 +149,18 @@ pub enum ConfigCommand {
         after_help = "Examples:\n  bitwire config reset connections.per_job\n  bitwire config reset"
     )]
     Reset { keys: Vec<String> },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum EngineCommand {
+    /// Print the engine's version, uptime, data folder, and clients
+    Status,
+    /// Start the engine
+    Start,
+    /// Stop the engine
+    Stop,
+    /// Stop the engine and start it again
+    Restart,
 }
 
 #[derive(Debug, Args)]
