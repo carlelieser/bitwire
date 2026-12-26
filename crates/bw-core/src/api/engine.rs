@@ -13,6 +13,10 @@ pub struct EngineStatus {
     /// A job was ever added, even if none is left: tells a first run from
     /// a cleared history.
     pub has_had_jobs: bool,
+    /// Seconds the engine has been up, read from its own clock.
+    pub uptime_seconds: u64,
+    /// Clients connected to the endpoint, one per connection.
+    pub clients: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

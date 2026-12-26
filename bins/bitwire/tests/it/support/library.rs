@@ -12,7 +12,7 @@ use bw_core::ports::JobRecord;
 use serde_json::{Value, json};
 
 use super::adding::{self, Made};
-use super::answers::{get, list, queues};
+use super::answers::{engine_status, get, list, queues};
 use super::changes;
 use super::duplicates;
 use super::fake::{serve_dropping_reply, serve_pushing, welcome};
@@ -125,6 +125,8 @@ fn answer(request: &Request, held: &mut Holding, page: usize) -> Result<Value, R
         "queue.list" => Ok(queues()),
         "job.add" => adding::add(&request.params, &held.jobs, &mut held.made),
         "job.checkDuplicates" => Ok(duplicates::of(&request.params, &held.jobs)),
+        "engine.status" => Ok(engine_status()),
+        "engine.shutdown" => Ok(json!({})),
         "events.subscribe" => Ok(json!({ "subscription": 1 })),
         "events.unsubscribe" => Ok(json!({})),
         "job.pause" | "job.resume" | "job.retry" | "job.move" => {

@@ -54,6 +54,17 @@ pub fn speed(limit: Option<u64>) -> String {
     limit.map_or_else(|| "unlimited".to_owned(), |bytes| format!("{}/s", iec(bytes)))
 }
 
+/// Seconds as `3m 12s`, the time a download took or the engine has been up.
+pub fn elapsed(seconds: u64) -> String {
+    if seconds < 60 {
+        return format!("{seconds}s");
+    }
+    if seconds < 3600 {
+        return format!("{}m {}s", seconds / 60, seconds % 60);
+    }
+    format!("{}h {}m", seconds / 3600, (seconds % 3600) / 60)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unread {
     NotASpeed,
@@ -157,4 +168,16 @@ fn in_bytes(speed: &Speed<'_>) -> String {
         return format!("{number}B");
     }
     format!("{number}{prefix} or {number}{prefix}B")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::elapsed;
+
+    #[test]
+    fn seconds_read_as_minutes_and_seconds() {
+        assert_eq!(elapsed(12), "12s");
+        assert_eq!(elapsed(192), "3m 12s");
+        assert_eq!(elapsed(3720), "1h 2m");
+    }
 }

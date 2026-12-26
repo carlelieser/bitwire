@@ -16,6 +16,19 @@ pub fn queues() -> Value {
     json!({ "queues": [queue(default_queue(), "Default", true), night] })
 }
 
+/// A fixed `engine.status`, as the fake answers it.
+pub fn engine_status() -> Value {
+    json!({
+        "version": "9.9.9",
+        "runningJobs": 1,
+        "queuedJobs": 2,
+        "pausedJobs": 0,
+        "hasHadJobs": true,
+        "uptimeSeconds": 192,
+        "clients": 2,
+    })
+}
+
 pub fn get(params: &Value, jobs: &[JobView]) -> Result<Value, RpcError> {
     let id = params["id"].as_str().unwrap_or_default();
     let found = jobs.iter().find(|job| job.id == id);

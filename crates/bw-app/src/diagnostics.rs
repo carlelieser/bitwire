@@ -31,7 +31,7 @@ impl Engine {
         })
     }
 
-    fn uptime(&self) -> Duration {
+    pub fn uptime(&self) -> Duration {
         let now = self.core.shared.jobs.clock.now();
         now.saturating_duration_since(self.core.started)
     }

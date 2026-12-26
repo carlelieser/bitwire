@@ -652,6 +652,10 @@ export interface EngineLimits {
  */
 export interface EngineStatus {
   /**
+   * Clients connected to the endpoint, one per connection.
+   */
+  clients: number;
+  /**
    * A job was ever added, even if none is left: tells a first run from
    * a cleared history.
    */
@@ -662,6 +666,10 @@ export interface EngineStatus {
    * Jobs holding a queue slot: starting, active, waiting, and finishing.
    */
   runningJobs: number;
+  /**
+   * Seconds the engine has been up, read from its own clock.
+   */
+  uptimeSeconds: number;
   version: string;
 }
 

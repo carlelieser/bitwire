@@ -49,6 +49,7 @@ async fn session_on(scope: Scope, drives: Arc<dyn DrivesPort>) -> (Session, mpsc
         engine,
         events: Arc::new(move || events.subscribe()),
         shutdown: watch::Sender::new(false),
+        clients: watch::Sender::new(0),
         bounds: crate::Bounds::default(),
     };
     let (outbound, sent) = mpsc::channel(1);

@@ -64,6 +64,8 @@ pub struct ServerConfig {
     pub events: Subscribe,
     /// The process that started the server must stop the engine once this is set, to release `engine.lock`.
     pub shutdown: watch::Sender<bool>,
+    /// The number of open connections, as `serve` counts them.
+    pub clients: watch::Sender<usize>,
     pub bounds: Bounds,
 }
 
@@ -195,8 +197,7 @@ fn reply(result: &impl Serialize) -> Outcome {
 pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
     let mut shutdown = config.shutdown.subscribe();
     let mut connections = JoinSet::new();
-    let clients = watch::Sender::new(0);
-    let idle = config.engine.until_idle(clients.subscribe());
+    let idle = config.engine.until_idle(config.clients.subscribe());
     tokio::pin!(idle);
     let mut is_idle = false;
     while !is_idle && !*shutdown.borrow_and_update() {
@@ -214,7 +215,7 @@ pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
             _ = shutdown.changed() => {}
             () = &mut idle => is_idle = true,
         }
-        clients.send_replace(connections.len());
+        config.clients.send_replace(connections.len());
     }
     drop(listener);
     config.shutdown.send_replace(true);

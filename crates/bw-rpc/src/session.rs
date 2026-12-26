@@ -133,10 +133,14 @@ impl Session {
         self.config.bounds.listing
     }
 
+    fn client_count(&self) -> usize {
+        *self.config.clients.borrow()
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Outcome {
         let engine = &self.config.engine;
         match method {
-            "engine.status" => jobs::status(engine, &self.config.engine_version).await,
+            "engine.status" => jobs::status(engine, &self.config.engine_version, self.client_count()).await,
             "engine.pauseAll" => commands::pause_all(engine, self.listing()).await,
             "engine.resumeAll" => commands::resume_all(engine, self.listing()).await,
             "engine.setLimits" => settings::set_limits(engine, params).await,

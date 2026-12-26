@@ -12,8 +12,6 @@ use crate::failure::Failure;
 use crate::home::Home;
 use crate::units;
 
-use super::line;
-
 /// The job error kind of a file whose checksum did not match.
 const CHECKSUM_MISMATCH: &str = "checksum_mismatch";
 
@@ -45,7 +43,7 @@ impl<'a> Place<'a> {
         let size = view
             .total_bytes
             .map_or_else(String::new, |total| format!("{} ", units::iec(total)));
-        let mut parts = vec![format!("{size}in {}", line::elapsed(view.elapsed_seconds))];
+        let mut parts = vec![format!("{size}in {}", units::elapsed(view.elapsed_seconds))];
         parts.extend(view.checksums.iter().filter_map(verified));
         Printed::from(format!("Saved {} ({})", self.path_of(view), parts.join(", ")))
     }

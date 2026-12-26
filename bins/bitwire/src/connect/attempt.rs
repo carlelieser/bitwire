@@ -12,9 +12,9 @@ use bw_rpc_client::{Client, ClientError, Distrust, location, read_token};
 use super::session::{Session, timed_out};
 use crate::failure::Failure;
 
-/// Restarting from the app replaces the files once no engine holds the
-/// folder. No hint says to remove a file, which could be one the person needs.
-const RESTART_IN_THE_APP: &str = "open Bitwire and choose Restart engine, then try again.";
+/// Restarting replaces the refused files once no engine holds the folder. No
+/// hint says to remove a file, which could be one the person needs.
+const RESTART_THE_ENGINE: &str = "run 'bitwire engine restart', then try again.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Deadlines {
@@ -96,7 +96,7 @@ pub(super) fn distrusted(error: &io::Error, at: &Location) -> Option<Failure> {
             let code = refusal.data_folder_status()?;
             let failure = Failure::new(code, refusal.data_folder_sentence(at.data(), distrust.marked().as_ref())?);
             match refusal {
-                Refusal::DataFolderNotPrivate => failure.hint(RESTART_IN_THE_APP),
+                Refusal::DataFolderNotPrivate => failure.hint(RESTART_THE_ENGINE),
                 _ => failure,
             }
         }
@@ -172,7 +172,7 @@ mod tests {
 
     /// No hint to remove a file.
     #[test]
-    fn a_refused_client_file_hints_at_restart_engine_in_the_app() {
+    fn a_refused_client_file_hints_at_engine_restart() {
         let error = io::Error::from(Distrust::Folder {
             refusal: Refusal::DataFolderNotPrivate,
             reason: "its rpc.token is refused: it is not a regular file".to_owned(),
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(failure.code, 81);
         assert_eq!(
             failure.hint.as_deref(),
-            Some("open Bitwire and choose Restart engine, then try again.")
+            Some("run 'bitwire engine restart', then try again.")
         );
     }
 }

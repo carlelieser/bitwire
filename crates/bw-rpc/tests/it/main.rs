@@ -60,6 +60,7 @@ mod shown_bounds;
 mod socket_folder;
 mod sort_cases;
 mod state_events;
+mod status_clients;
 mod stop;
 mod support;
 mod text_bounds;
