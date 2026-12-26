@@ -49,7 +49,8 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
             queue,
         };
         let options = format!("inputs[{index}].options");
-        let mut new = new_job(job, input, &shared).map_err(|error| error.within(&options))?;
+        let own = checked_own(&job, input, &shared).map_err(|error| error.within(&options))?;
+        let mut new = new_job(job, input, own).map_err(|error| error.within(&options))?;
         new.context.plugin = plugin::values(input, &params.options);
         new.key = row_key(index, input)?;
         new.facts = facts::of(index, input)?;
@@ -158,6 +159,7 @@ struct Own {
     max_connections: Option<u16>,
     download_limit: Option<u64>,
     conflict: Option<ConflictPolicy>,
+    category: Option<String>,
     is_private: bool,
 }
 
@@ -168,12 +170,13 @@ impl Own {
             max_connections: shared.max_connections,
             download_limit: shared.download_limit,
             conflict: shared.conflict,
+            category: shared.category.clone(),
             is_private: shared.is_private,
         }
     }
 }
 
-fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, EntryError> {
+fn checked_own(job: &AddJob, input: &AddInput, shared: &Shared) -> Result<Own, EntryError> {
     let own = match input.own_options() {
         Some(options) => own_options(options, shared)?,
         None => Own::shared(shared),
@@ -184,6 +187,10 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         }
         return Err(EntryError::Option(refusal));
     }
+    Ok(own)
+}
+
+fn new_job(job: AddJob, input: &AddInput, own: Own) -> Result<NewJob, EntryError> {
     let (name, checksums, category) = match input {
         AddInput::Input(_) => (None, Vec::new(), None),
         AddInput::Entry(entry) => (
@@ -203,7 +210,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         context: own.context,
         max_connections: own.max_connections,
         download_limit: own.download_limit,
-        category: category.or_else(|| shared.category.clone()),
+        category: category.or(own.category),
         key: None,
         facts: Facts::default(),
         is_private_download: own.is_private,
@@ -234,6 +241,7 @@ fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Own, EntryErr
         max_connections: options.max_connections.unwrap_or(shared.max_connections),
         download_limit: options.download_limit.unwrap_or(shared.download_limit),
         conflict: options.conflict.or(shared.conflict),
+        category: shared.category.clone(),
         is_private: options.private.unwrap_or(shared.is_private),
     })
 }
