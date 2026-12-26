@@ -5,9 +5,13 @@ use std::sync::Arc;
 #[cfg(unix)]
 pub mod adding;
 #[cfg(unix)]
+pub mod answers;
+#[cfg(unix)]
 pub mod changes;
 #[cfg(unix)]
 pub mod changing;
+#[cfg(unix)]
+pub mod events;
 #[cfg(unix)]
 pub mod fake;
 pub mod launcher;

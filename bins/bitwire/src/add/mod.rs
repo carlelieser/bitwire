@@ -1,7 +1,7 @@
 mod combine;
 mod lines;
 mod read;
-mod send;
+pub(crate) mod send;
 mod split;
 
 use bw_core::api::add::AddResult;

@@ -4,6 +4,8 @@ use crate::table::Layout;
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
     pub is_json: bool,
+    /// `-q` prints errors only, progress lines and documents alike.
+    pub is_quiet: bool,
     pub layout: Layout,
 }
 
