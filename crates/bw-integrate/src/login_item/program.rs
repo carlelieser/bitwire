@@ -51,10 +51,9 @@ fn image(appimage: Option<OsString>, temp: &Path) -> Result<PathBuf, LoginItemEr
 /// A file named with the ` (deleted)` suffix is the program; only when there
 /// is none is its file gone and the suffix stripped.
 fn in_place(executable: PathBuf, is_runnable: fn(&Path) -> bool) -> Result<PathBuf, LoginItemError> {
-    let Some(path) = executable.to_str().and_then(|path| path.strip_suffix(DELETED)) else {
+    let Some(path) = strip_deleted(&executable) else {
         return Ok(executable);
     };
-    let path = PathBuf::from(path);
     let (named, missing) = if is_there(&executable) {
         (executable, "the running program is not one this user may run")
     } else {
@@ -67,6 +66,26 @@ fn in_place(executable: PathBuf, is_runnable: fn(&Path) -> bool) -> Result<PathB
         return Ok(named);
     }
     Err(LoginItemError::failed(Operation::FindProgram, &missing))
+}
+
+/// The suffix is ASCII, so it is stripped from the name's bytes, never
+/// through UTF-8: a name that is not UTF-8 is checked like any other.
+#[cfg(unix)]
+fn strip_deleted(executable: &Path) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let stripped = executable
+        .as_os_str()
+        .as_bytes()
+        .strip_suffix(DELETED.as_bytes())?;
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(stripped)))
+}
+
+#[cfg(not(unix))]
+fn strip_deleted(executable: &Path) -> Option<PathBuf> {
+    executable
+        .to_str()
+        .and_then(|path| path.strip_suffix(DELETED))
+        .map(PathBuf::from)
 }
 
 /// One the system cannot look at counts as there, so the suffix is not
