@@ -14,7 +14,7 @@ use crate::failure::Failure;
 use crate::output::Ctx;
 use crate::queues;
 use crate::table::{Align, Cell, Column, Table};
-use crate::units::{Unread, iec, parse_rate};
+use crate::units::{Unread, parse_rate, speed};
 
 type Limit = Option<u64>;
 
@@ -61,10 +61,6 @@ fn out_of_range(text: &str) -> Failure {
     let most = RATES.end() / 1_000_000_000;
     Failure::new(exit::USAGE, format!("'{text}' is out of range"))
         .hint(format!("give a speed of at most {most} GB/s, or off."))
-}
-
-fn speed(limit: Limit) -> String {
-    limit.map_or_else(|| "unlimited".to_owned(), |bytes| format!("{}/s", iec(bytes)))
 }
 
 async fn set(

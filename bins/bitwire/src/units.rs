@@ -24,6 +24,11 @@ fn tenths_of(bytes: u64, index: usize) -> u128 {
     (u128::from(bytes) * 10 + size / 2) / size
 }
 
+/// A download limit as its speed reads: `unlimited`, or an IEC rate.
+pub fn speed(limit: Option<u64>) -> String {
+    limit.map_or_else(|| "unlimited".to_owned(), |bytes| format!("{}/s", iec(bytes)))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unread {
     NotASpeed,

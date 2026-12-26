@@ -1,11 +1,8 @@
 mod combine;
-mod folder;
 mod lines;
 mod read;
 mod send;
 mod split;
-
-use std::path::Path;
 
 use bw_core::api::add::AddResult;
 use serde_json::json;
@@ -15,6 +12,7 @@ use crate::connect::{Connect, Session};
 use crate::console::{Console, Printed};
 use crate::exit;
 use crate::failure::Failure;
+use crate::folder;
 use crate::home::Home;
 use crate::output::Ctx;
 use crate::queues;
@@ -28,7 +26,7 @@ pub async fn run(
     console: &mut Console<'_>,
 ) -> Result<Printed, Failure> {
     let rows = rows(args, console)?;
-    let directory = args.dir.as_deref().map(directory).transpose()?;
+    let directory = args.dir.as_deref().map(folder::directory).transpose()?;
     let mut session = ctx.connector.connect().await?;
     let mut options = json!({});
     if let Some(name) = &args.queue {
@@ -61,17 +59,6 @@ fn rows(args: &AddArgs, console: &mut Console<'_>) -> Result<Rows, Failure> {
         (link.clone(), row)
     });
     Ok(rows.collect())
-}
-
-/// The engine takes an absolute folder.
-fn directory(path: &Path) -> Result<String, Failure> {
-    let absolute = std::path::absolute(path).map_err(|error| {
-        Failure::refused(format!(
-            "Bitwire can't read the folder {}: {error}",
-            path.display()
-        ))
-    })?;
-    absolute.to_str().map(str::to_owned).ok_or_else(folder::given)
 }
 
 /// Off a terminal `--on-duplicate` decides, and skip when it is left out.

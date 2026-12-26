@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 
+use crate::queue::QueueCommand;
 use crate::state::StateName;
 
 #[derive(Debug, Parser)]
@@ -86,6 +87,15 @@ pub enum Command {
         after_help = "Examples:\n  bitwire limit 5M\n  bitwire limit off --queue night"
     )]
     Limit(LimitArgs),
+    /// List, create, change, and delete queues
+    #[command(
+        long_about = "List, create, change, and delete queues.\n\nWith no subcommand, lists them. Queues are named ignoring case. Speed limits are set with 'bitwire limit --queue'.",
+        after_help = "Examples:\n  bitwire queue create night --at-once 2 --dir ~/night\n  bitwire queue rm night --yes"
+    )]
+    Queue {
+        #[command(subcommand)]
+        command: Option<QueueCommand>,
+    },
     /// Read and change the engine's settings
     Config {
         #[command(subcommand)]
