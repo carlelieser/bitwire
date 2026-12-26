@@ -102,7 +102,7 @@ fn is_dropped(error: &io::Error) -> bool {
 
 /// A refusal that names no row ends the command.
 fn refuse(rows: &mut Rows, refusal: RpcError, sent: &mut Sent) -> Result<(), Failure> {
-    if let Some(failure) = super::folder::of_refusal(&refusal) {
+    if let Some(failure) = crate::folder::of_refusal(&refusal) {
         return Err(failure);
     }
     let Some(at) = refused_rows(&refusal, rows.len()) else {

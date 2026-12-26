@@ -8,6 +8,7 @@ mod connect;
 mod console;
 pub mod exit;
 mod failure;
+mod folder;
 mod home;
 mod jobs;
 mod keys;
