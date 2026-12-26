@@ -81,17 +81,6 @@ fn left(remaining: u64, rate: u64) -> String {
     }
 }
 
-/// Seconds as `3m 12s`, the time a download took.
-pub fn elapsed(seconds: u64) -> String {
-    if seconds < 60 {
-        return format!("{seconds}s");
-    }
-    if seconds < 3600 {
-        return format!("{}m {}s", seconds / 60, seconds % 60);
-    }
-    format!("{}h {}m", seconds / 3600, (seconds % 3600) / 60)
-}
-
 #[cfg(test)]
 mod tests {
     use bw_core::api::job::JobView;
@@ -138,10 +127,7 @@ mod tests {
     }
 
     #[test]
-    fn times_read_as_minutes_and_seconds() {
-        assert_eq!(elapsed(12), "12s");
-        assert_eq!(elapsed(192), "3m 12s");
-        assert_eq!(elapsed(3720), "1h 2m");
+    fn the_eta_reads_as_minutes_and_seconds() {
         assert_eq!(left(90 * MIB, MIB), "2m");
         assert_eq!(left(30 * MIB, MIB), "30s");
     }
