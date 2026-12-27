@@ -27,6 +27,7 @@ mod state;
 mod table;
 mod units;
 mod warnings;
+pub mod watch;
 
 use std::ffi::OsString;
 
