@@ -116,6 +116,15 @@ pub enum Command {
         #[command(subcommand)]
         command: EngineCommand,
     },
+    /// Set up browser integration
+    #[command(
+        long_about = "Set up browser integration.\n\nRegisters the native-messaging host with each browser found, and repairs a registration that is missing or stale.",
+        after_help = "Examples:\n  bitwire integrate browser\n  bitwire integrate browser --json"
+    )]
+    Integrate {
+        #[command(subcommand)]
+        command: IntegrateCommand,
+    },
     /// Print the shell completion script
     #[command(
         after_help = "Examples:\n  bitwire completions zsh > ~/.zfunc/_bitwire\n  bitwire completions bash > ~/.local/share/bash-completion/completions/bitwire"
@@ -149,6 +158,12 @@ pub enum ConfigCommand {
         after_help = "Examples:\n  bitwire config reset connections.per_job\n  bitwire config reset"
     )]
     Reset { keys: Vec<String> },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum IntegrateCommand {
+    /// Register the native-messaging host with each browser found
+    Browser,
 }
 
 #[derive(Debug, Subcommand)]

@@ -12,6 +12,7 @@ mod failure;
 mod folder;
 mod get;
 mod home;
+mod integrate;
 mod jobs;
 mod keys;
 mod limit;
@@ -106,6 +107,7 @@ async fn execute(
         Command::Get(args) => get::run(args, ctx, console).await,
         Command::Config { command } => config::run(command, cli.global.json, ctx.connector).await,
         Command::Engine { command } => engine::run(command, &cli.global, ctx, console).await,
+        Command::Integrate { command } => Ok(integrate::run(command, &cli.global, cli.global.json)?),
         Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
         Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
         Command::Pause(args) => jobs::control::run(jobs::PAUSE, args, ctx).await,

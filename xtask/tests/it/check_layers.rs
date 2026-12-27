@@ -23,7 +23,7 @@ fn edge((from, from_layer): (&str, Layer), (to, to_layer): (&str, Layer)) -> Vio
 }
 
 /// Every rule the mislayered fixture breaks, once each.
-fn expected_violations() -> [Violation; 10] {
+fn expected_violations() -> [Violation; 9] {
     [
         edge(("bw-core", Layer::Core), ("bw-adapter-http", Layer::Adapter)),
         Violation::ForbiddenExternal {
@@ -40,14 +40,13 @@ fn expected_violations() -> [Violation; 10] {
         },
         // Crates in apps/ are executables: they may not reach past the client layer.
         edge(("bitwire-desktop", Layer::Binary), ("bw-app", Layer::App)),
-        // Of the adapters, the desktop shell may use bw-integrate alone.
+        // Of the adapters, the desktop shell and the CLI may use bw-integrate alone.
         edge(
             ("bitwire-desktop", Layer::Binary),
             ("bw-adapter-http", Layer::Adapter),
         ),
-        // No other executable may: the engine and the CLI have no login item.
+        // No other executable may: the engine has no login item.
         edge(("bitwired", Layer::Binary), ("bw-integrate", Layer::Adapter)),
-        edge(("bitwire", Layer::Binary), ("bw-integrate", Layer::Adapter)),
         // Nor any other crate, so none reaches it through another: the
         // engine's own edge is refused (the CLI may use the engine).
         edge(
