@@ -1,7 +1,7 @@
 //! Every added id is printed, whatever the result listed; what can't be
 //! read says so.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bw_core::api::add::AddResult;
 use bw_core::api::job::JobView;
@@ -24,12 +24,14 @@ pub struct Told {
 enum Entry {
     Added(String),
     Skipped(String),
+    /// A repeat of an earlier row of the same call, by that row's id.
+    Repeat(String),
 }
 
 impl Entry {
     fn id(&self) -> &str {
         match self {
-            Self::Added(id) | Self::Skipped(id) => id,
+            Self::Added(id) | Self::Skipped(id) | Self::Repeat(id) => id,
         }
     }
 }
@@ -95,8 +97,97 @@ fn entries(result: &AddResult) -> Vec<Entry> {
         let at = usize::try_from(same.index).map_or(ids.len(), |index| index.min(ids.len()));
         ids.insert(at, same.id.clone());
     }
-    let skipped = result.skipped.iter().map(|job| Entry::Skipped(job.id.clone()));
-    ids.into_iter().map(Entry::Added).chain(skipped).collect()
+    let by_input = ids_by_input(result);
+    let mut entries: Vec<Entry> = ids.into_iter().map(Entry::Added).collect();
+    let mut repeats: Vec<_> = result.repeats.iter().collect();
+    repeats.sort_by_key(|repeat| repeat.index);
+    for repeat in repeats {
+        let Some(id) = usize::try_from(repeat.of).ok().and_then(|of| by_input.get(&of)) else {
+            continue;
+        };
+        let at = usize::try_from(repeat.index).map_or(entries.len(), |index| index.min(entries.len()));
+        entries.insert(at, Entry::Repeat(id.clone()));
+    }
+    entries.extend(result.skipped.iter().map(|job| Entry::Skipped(job.id.clone())));
+    entries
+}
+
+/// The id each row got, by its place in `inputs`, for rows an id can be
+/// read from: `sameAdd` rows, and added rows when no skipped row hides
+/// which input was added. A repeat takes its `of` row's id.
+fn ids_by_input(result: &AddResult) -> HashMap<usize, String> {
+    let mut by_input: HashMap<usize, String> = result
+        .same_add
+        .iter()
+        .filter_map(|same| {
+            usize::try_from(same.index)
+                .ok()
+                .map(|index| (index, same.id.clone()))
+        })
+        .collect();
+    add_added_ids(result, &mut by_input);
+    add_repeat_ids(result, &mut by_input);
+    by_input
+}
+
+/// Added rows take the `inputs` places no other answer claims, in order.
+fn add_added_ids(result: &AddResult, by_input: &mut HashMap<usize, String>) {
+    if !result.skipped.is_empty() {
+        return;
+    }
+    let taken = taken_indices(result);
+    let ids: Vec<&str> = if result.ids.is_empty() {
+        result.jobs.iter().map(|job| job.id.as_str()).collect()
+    } else {
+        result.ids.iter().map(String::as_str).collect()
+    };
+    let mut index = 0;
+    for id in ids {
+        while taken.contains(&index) {
+            index += 1;
+        }
+        by_input.insert(index, id.to_owned());
+        index += 1;
+    }
+}
+
+/// The `inputs` places claimed by rows that added no job of their own.
+fn taken_indices(result: &AddResult) -> HashSet<usize> {
+    let mut taken: HashSet<usize> = HashSet::new();
+    taken.extend(
+        result
+            .same_add
+            .iter()
+            .filter_map(|row| usize::try_from(row.index).ok()),
+    );
+    taken.extend(
+        result
+            .not_added
+            .iter()
+            .filter_map(|row| usize::try_from(row.index).ok()),
+    );
+    taken.extend(
+        result
+            .repeats
+            .iter()
+            .filter_map(|row| usize::try_from(row.index).ok()),
+    );
+    taken
+}
+
+/// A repeat takes its `of` row's id, in `index` order so a repeat of a
+/// repeat resolves through the earlier one.
+fn add_repeat_ids(result: &AddResult, by_input: &mut HashMap<usize, String>) {
+    let mut repeats: Vec<_> = result.repeats.iter().collect();
+    repeats.sort_by_key(|repeat| repeat.index);
+    for repeat in repeats {
+        let (Ok(index), Ok(of)) = (usize::try_from(repeat.index), usize::try_from(repeat.of)) else {
+            continue;
+        };
+        if let Some(id) = by_input.get(&of).cloned() {
+            by_input.insert(index, id);
+        }
+    }
 }
 
 /// A note for the skipped downloads no result listed, which have no id to
@@ -127,7 +218,7 @@ impl Shown<'_> {
             .or_else(|| self.listed.get(id).copied());
         match entry {
             Entry::Added(_) => self.added(&self.short(id), view),
-            Entry::Skipped(_) => {
+            Entry::Skipped(_) | Entry::Repeat(_) => {
                 let name = view.map_or(id, |job| job.name.as_str());
                 format!("Skipped {name} (already {})", self.short(id))
             }

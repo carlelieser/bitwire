@@ -169,6 +169,13 @@ export interface AddResult {
    */
   notAdded?: NotAdded[];
   /**
+   * The rows left out as a repeat of an earlier row of the same call,
+   * each with that row's index, sorted by `index`, under every
+   * `onDuplicate` rule. A row that repeats an existing job instead
+   * follows the rule, as `skipped` or a new job. Absent when none.
+   */
+  repeats?: Repeat[];
+  /**
    * The indices in `inputs` of the inputs left out as duplicates that
    * carried request options, shared or their own, which no job took:
    * the existing job keeps its own. Absent when none.
@@ -1470,7 +1477,8 @@ export type NotAddedReason = "file_exists";
 
 /**
  * What `job.add` does with an input an existing job already has. An input
- * given twice in one call counts once under every rule.
+ * given twice in one call counts once under every rule; the later rows are
+ * named in the result's `repeats`.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
@@ -1976,6 +1984,20 @@ export interface RemoveResult {
    * whose unfinished data was deleted, and every forgotten job.
    */
   undo?: string;
+}
+
+/**
+ * A row left out as a repeat of an earlier row of the same call.
+ */
+export interface Repeat {
+  /**
+   * Its index in `inputs`.
+   */
+  index: number;
+  /**
+   * The earlier row in the same call that it repeats.
+   */
+  of: number;
 }
 
 /**

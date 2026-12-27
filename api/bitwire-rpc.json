@@ -269,6 +269,13 @@
             },
             "type": "array"
           },
+          "repeats": {
+            "description": "The rows left out as a repeat of an earlier row of the same call,\neach with that row's index, sorted by `index`, under every\n`onDuplicate` rule. A row that repeats an existing job instead\nfollows the rule, as `skipped` or a new job. Absent when none.",
+            "items": {
+              "$ref": "#/components/schemas/Repeat"
+            },
+            "type": "array"
+          },
           "requestOptionsNotApplied": {
             "description": "The indices in `inputs` of the inputs left out as duplicates that\ncarried request options, shared or their own, which no job took:\nthe existing job keeps its own. Absent when none.",
             "items": {
@@ -3611,7 +3618,7 @@
         ]
       },
       "OnDuplicate": {
-        "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once under every rule.",
+        "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once under every rule; the later rows are\nnamed in the result's `repeats`.",
         "oneOf": [
           {
             "const": "error",
@@ -4762,6 +4769,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Repeat": {
+        "description": "A row left out as a repeat of an earlier row of the same call.",
+        "properties": {
+          "index": {
+            "description": "Its index in `inputs`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "description": "The earlier row in the same call that it repeats.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "of"
+        ],
         "type": "object"
       },
       "RequestHeader": {

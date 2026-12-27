@@ -83,12 +83,15 @@ impl Engine {
     }
 }
 
-/// The positions of the rows of `news` whose input an earlier row has,
-/// whatever the duplicate rule: one add makes one download of a link. Every
-/// row counts, those answered as the same add among them, so a call sent
-/// again repeats what it did the first time.
-pub(super) fn repeats(news: &[NewJob]) -> HashSet<usize> {
+/// Each row of `news` whose input an earlier row has, with that row's
+/// position, in row order, whatever the duplicate rule: one add makes one
+/// download of a link. Every row counts, those answered as the same add
+/// among them, so a call sent again repeats what it did the first time.
+pub(super) fn repeats(news: &[NewJob]) -> Vec<(usize, usize)> {
     let earlier = earlier_rows(news.iter().map(|new| &new.job.input));
-    let repeats = earlier.iter().enumerate().filter(|(_, row)| row.is_some());
-    repeats.map(|(index, _)| index).collect()
+    earlier
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, of)| of.map(|of| (index, of)))
+        .collect()
 }

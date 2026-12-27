@@ -368,6 +368,38 @@ async fn a_row_found_again_is_printed_where_its_link_was_given() {
 }
 
 #[tokio::test]
+async fn a_repeat_of_an_earlier_link_gets_its_own_line_by_that_link() {
+    let answer: Override = Arc::new(|request: &Request| {
+        let listed = |id: &str, name: &str| sized(job(id, name, State::Queued), 0, Some(10));
+        let result = json!({
+            "jobs": [listed(QUEUED, "one.iso"), listed(PAUSED, "two.iso")],
+            "addedCount": 2, "ids": [QUEUED, PAUSED], "skippedCount": 0,
+            "repeats": [{ "index": 2, "of": 0 }],
+        });
+        (request.method == "job.add").then_some(Ok(result))
+    });
+    let held = Held::answering(jobs(), 100, answer);
+    let links = [
+        "https://example.com/one.iso",
+        "https://example.com/two.iso",
+        "https://example.com/one.iso",
+    ];
+
+    let ran = held.bitwire(&["add", links[0], links[1], links[2]]).await;
+
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 3, "{}", ran.out);
+    assert!(lines[0].starts_with(&format!("Added {QUEUED}")), "{}", ran.out);
+    assert!(lines[1].starts_with(&format!("Added {PAUSED}")), "{}", ran.out);
+    assert_eq!(
+        lines[2],
+        format!("Skipped one.iso (already {QUEUED})"),
+        "{}",
+        ran.out
+    );
+}
+
+#[tokio::test]
 async fn a_folder_in_a_windows_home_folder_is_printed_with_a_tilde() {
     let answer: Override = Arc::new(|request: &Request| {
         let mut view = job(&added_id(0), "big.iso", State::Queued);

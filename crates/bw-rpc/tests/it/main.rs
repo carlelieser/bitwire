@@ -7,6 +7,7 @@ mod add_key_resends;
 mod add_keys;
 mod add_plugin_values;
 mod add_refusals;
+mod add_repeats;
 mod add_start;
 mod add_value_bounds;
 mod bulk;

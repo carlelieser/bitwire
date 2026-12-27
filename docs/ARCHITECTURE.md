@@ -2761,7 +2761,11 @@ Conventions:
     applies to it. Repeats within the call are found over every row, the
     same-add rows among them, so a call sent again gives each row the
     answer it got the first time: a row whose input an earlier row has
-    is left out as that row's repeat, never refused for its key.
+    is left out as that row's repeat, never refused for its key. The
+    result lists each such row in `repeats` as `{ index, of }`, sorted by
+    `index` and absent when none, under every `onDuplicate` rule; a row
+    that repeats an existing job instead follows the rule, in `skipped`
+    or as a new job.
     `replace` never takes a job the same call added or answered as the
     same add: a row whose input that job has is skipped for it, listed
     in `skipped`.
