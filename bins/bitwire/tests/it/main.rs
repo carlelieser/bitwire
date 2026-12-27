@@ -53,6 +53,8 @@ mod get_cancel;
 mod global_options;
 mod inherit;
 #[cfg(unix)]
+mod integrate;
+#[cfg(unix)]
 mod limit;
 mod location;
 #[cfg(unix)]
