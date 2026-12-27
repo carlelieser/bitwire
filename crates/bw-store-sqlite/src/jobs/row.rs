@@ -13,7 +13,7 @@ use crate::codec::{
 };
 use crate::swarm_options;
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder, private_download";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder, private_download, error_http_status";
 
 const ID: Column = Column::new("jobs", "id", 0);
 const QUEUE: Column = Column::new("jobs", "queue_id", 1);
@@ -112,6 +112,7 @@ fn failure(row: &Row<'_>) -> rusqlite::Result<Option<RecordedFailure>> {
         detail: error_detail(row)?,
         challenge: error_challenge(row)?,
         retry_kind: retry_error_kind(row)?,
+        http_status: error_http_status(row)?,
     }))
 }
 
@@ -127,6 +128,21 @@ fn retry_error_kind(row: &Row<'_>) -> rusqlite::Result<Option<JobErrorKind>> {
         })
     })
     .transpose()
+}
+
+fn error_http_status(row: &Row<'_>) -> rusqlite::Result<Option<u16>> {
+    let status: Option<i64> = row.get(34)?;
+    status
+        .map(|status| {
+            u16::try_from(status).map_err(|_| {
+                corrupt(
+                    Column::new("jobs", "error_http_status", 34),
+                    row_job(row),
+                    "it is not an HTTP status",
+                )
+            })
+        })
+        .transpose()
 }
 
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {

@@ -2344,6 +2344,16 @@
             ],
             "description": "What went wrong beyond the kind, when the engine could tell."
           },
+          "httpStatus": {
+            "description": "The final HTTP response's status, when the failure came from one;\nabsent for network, TLS, disk and other non-HTTP failures.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"

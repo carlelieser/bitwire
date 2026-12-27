@@ -153,6 +153,10 @@ pub struct JobErrorView {
     /// How the server asked for a sign-in, for `auth_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub challenge: Option<AuthChallenge>,
+    /// The final HTTP response's status, when the failure came from one;
+    /// absent for network, TLS, disk and other non-HTTP failures.
+    #[serde(rename = "httpStatus", default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
 }
 
 /// The volume a `disk_full` pause found full.

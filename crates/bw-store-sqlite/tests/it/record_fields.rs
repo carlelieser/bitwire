@@ -37,6 +37,7 @@ fn failed(job: &mut JobRecord) {
             realm: Some("Files".to_owned()),
         }),
         retry_kind: None,
+        http_status: None,
     });
     job.disk_full = Some(DiskFull {
         volume: Some(Label::cut("Backup")),

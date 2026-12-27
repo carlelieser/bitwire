@@ -44,10 +44,11 @@ pub(super) async fn handshake(
     let version = stream.read_u8().await.map_err(lost)?;
     match [version, stream.read_u8().await.map_err(cut)?] {
         [VERSION, NO_SIGN_IN] => {}
-        [VERSION, NO_METHOD] => return Err(ProxyFailure::SignInNeeded),
+        [VERSION, NO_METHOD] => return Err(ProxyFailure::SignInNeeded(None)),
         [VERSION, _] => {
             return Err(ProxyFailure::Forbidden(
                 "it chose a method Bitwire did not offer".to_owned(),
+                None,
             ));
         }
         _ => return Err(ProxyFailure::Garbled("did not answer in SOCKS5")),
@@ -75,9 +76,9 @@ fn refusal(code: u8) -> ProxyFailure {
         .unwrap_or("an unknown reply")
         .to_owned();
     if FATAL_REPLIES.contains(&code) {
-        return ProxyFailure::Forbidden(reason);
+        return ProxyFailure::Forbidden(reason, None);
     }
-    ProxyFailure::Refused(reason)
+    ProxyFailure::Refused(reason, None)
 }
 
 fn lost(error: std::io::Error) -> ProxyFailure {
@@ -98,7 +99,7 @@ fn request(destination: &Destination, port: u16) -> Result<Vec<u8>, ProxyFailure
     match destination {
         Destination::Name(name) => {
             let length = u8::try_from(name.len())
-                .map_err(|_| ProxyFailure::Refused("the name is longer than 255 bytes".to_owned()))?;
+                .map_err(|_| ProxyFailure::Refused("the name is longer than 255 bytes".to_owned(), None))?;
             request.extend([NAME, length]);
             request.extend_from_slice(name.as_bytes());
         }
@@ -153,9 +154,9 @@ mod tests {
         let unsupported_address = failure_after(&[5, 0, 5, 8, 0, 1]).await;
         let unoffered_method = failure_after(&[5, 2]).await;
 
-        assert!(matches!(unsupported_command, ProxyFailure::Forbidden(_)));
-        assert!(matches!(unsupported_address, ProxyFailure::Forbidden(_)));
-        assert!(matches!(unoffered_method, ProxyFailure::Forbidden(_)));
+        assert!(matches!(unsupported_command, ProxyFailure::Forbidden(_, None)));
+        assert!(matches!(unsupported_address, ProxyFailure::Forbidden(_, None)));
+        assert!(matches!(unoffered_method, ProxyFailure::Forbidden(_, None)));
     }
 
     #[tokio::test]

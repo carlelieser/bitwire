@@ -76,6 +76,7 @@ pub fn not_set_view() -> JobErrorView {
         message: Some(NOT_SET.to_owned()),
         detail: Some(FailureDetail::ProxyNotSet),
         challenge: None,
+        http_status: None,
     }
 }
 

@@ -89,6 +89,7 @@ impl JobErrorView {
                 .failure_message()
                 .map(|message| shown.given(JobText::ErrorMessage, message)),
             detail: job.failure_detail(),
+            http_status: job.failure_http_status(),
             challenge: job.failure_challenge().cloned().inspect(|challenge| {
                 shown.given(JobText::Origin, &challenge.origin);
             }),
