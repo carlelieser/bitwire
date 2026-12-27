@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CategorySetting, RemoteChange, UpdateChannel};
+use crate::api::capture::{CaptureDialog, SiteRuleView};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 use crate::proxy::{ProxyKind, ProxyMode};
@@ -203,4 +204,18 @@ pub struct SettingsPatch {
     /// The welcome flow last finished or skipped.
     #[serde(rename = "welcome.version", default, skip_serializing_if = "Option::is_none")]
     pub welcome_version: Option<u32>,
+    /// The auto-capture size threshold, such as `"1 MiB"`.
+    #[serde(rename = "capture.min_size", default, skip_serializing_if = "Option::is_none")]
+    pub capture_min_size: Option<String>,
+    /// The whole list of site rules, replacing the one in effect; a site
+    /// listed twice keeps its last rule.
+    #[serde(
+        rename = "capture.site_rules",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub capture_site_rules: Option<Vec<SiteRuleView>>,
+    /// When the add dialog shows for a captured download.
+    #[serde(rename = "capture.dialog", default, skip_serializing_if = "Option::is_none")]
+    pub capture_dialog: Option<CaptureDialog>,
 }

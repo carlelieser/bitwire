@@ -619,6 +619,23 @@
         ],
         "type": "object"
       },
+      "CaptureDialog": {
+        "description": "When the add dialog shows for a captured download (FEATURES F-1.4).",
+        "oneOf": [
+          {
+            "enum": [
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "when_needed",
+            "description": "Size unknown, sign-in required, or a name clash.",
+            "type": "string"
+          }
+        ]
+      },
       "CategorySetting": {
         "additionalProperties": false,
         "description": "One category: a built-in one, by its fixed id, or one a person made.",
@@ -5505,6 +5522,20 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "capture.dialog": {
+            "$ref": "#/components/schemas/CaptureDialog",
+            "description": "When the add dialog shows for a captured download."
+          },
+          "capture.min_size": {
+            "description": "Captured downloads larger than this are taken over; shown as\n`settings.get` shows every size.",
+            "type": "string"
+          },
+          "capture.site_rules": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRuleView"
+            },
+            "type": "array"
+          },
           "categories.builtin": {
             "description": "The built-in categories, each once, in the order they are matched.",
             "items": {
@@ -5764,6 +5795,9 @@
           "engine.idle_exit",
           "plugins.allow_sideload",
           "welcome.version",
+          "capture.min_size",
+          "capture.site_rules",
+          "capture.dialog",
           "sources"
         ],
         "type": "object"
@@ -5784,6 +5818,30 @@
           }
         ],
         "description": "A changed setting's value, as `settings.get` writes it."
+      },
+      "SiteRule": {
+        "description": "Whether a site always captures or never.",
+        "enum": [
+          "always",
+          "never"
+        ],
+        "type": "string"
+      },
+      "SiteRuleView": {
+        "description": "One site's capture rule.",
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/SiteRule"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "rule"
+        ],
+        "type": "object"
       },
       "SizeExceeded": {
         "description": "How many bytes a refused value held, and the most it may hold.",
@@ -7531,6 +7589,46 @@
       "name": "settings.patch",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "capture.dialog",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureDialog"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the add dialog shows for a captured download."
+          }
+        },
+        {
+          "name": "capture.min_size",
+          "required": false,
+          "schema": {
+            "description": "The auto-capture size threshold, such as `\"1 MiB\"`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "capture.site_rules",
+          "required": false,
+          "schema": {
+            "description": "The whole list of site rules, replacing the one in effect; a site\nlisted twice keeps its last rule.",
+            "items": {
+              "$ref": "#/components/schemas/SiteRuleView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         {
           "name": "categories.builtin",
           "required": false,

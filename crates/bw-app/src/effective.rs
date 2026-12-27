@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::api::capture::{CaptureDialog, SiteRuleView};
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
@@ -78,6 +79,13 @@ pub struct Settings {
     pub allow_sideload: bool,
     /// Kept here for the desktop app, which shows the welcome flow.
     pub welcome_version: u32,
+    /// `capture.min_size`: captured downloads larger than this are taken
+    /// over by Bitwire.
+    pub capture_min_size: u64,
+    /// `capture.site_rules`: per-site capture rules, shared by every browser.
+    pub capture_site_rules: Vec<SiteRuleView>,
+    /// `capture.dialog`: when the add dialog shows for a captured download.
+    pub capture_dialog: CaptureDialog,
     pub tuning: Tuning,
 }
 
@@ -118,6 +126,9 @@ impl Settings {
             idle_exit: Some(Duration::from_secs(600)),
             allow_sideload: true,
             welcome_version: 0,
+            capture_min_size: 1024 * 1024,
+            capture_site_rules: Vec::new(),
+            capture_dialog: CaptureDialog::WhenNeeded,
             tuning: Tuning::default(),
         }
     }

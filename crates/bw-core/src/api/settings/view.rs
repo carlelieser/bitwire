@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, StartWarning, UpdateChannel};
+use crate::api::capture::{CaptureDialog, SiteRuleView};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 use crate::proxy::{PasswordRemoved, ProxyKind, ProxyMode};
@@ -44,6 +45,8 @@ pub struct SettingsView {
     pub plugins: PluginsSettings,
     #[serde(flatten)]
     pub welcome: WelcomeSettings,
+    #[serde(flatten)]
+    pub capture: CaptureSettings,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.
@@ -254,4 +257,19 @@ pub struct WelcomeSettings {
     /// The welcome flow last finished or skipped; 0 until one is.
     #[serde(rename = "welcome.version")]
     pub version: u32,
+}
+
+/// The browser extension's settings (FEATURES F-1.4): the auto-capture
+/// threshold, the per-site rules, and when the add dialog shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptureSettings {
+    /// Captured downloads larger than this are taken over; shown as
+    /// `settings.get` shows every size.
+    #[serde(rename = "capture.min_size")]
+    pub min_size: String,
+    #[serde(rename = "capture.site_rules")]
+    pub site_rules: Vec<SiteRuleView>,
+    /// When the add dialog shows for a captured download.
+    #[serde(rename = "capture.dialog")]
+    pub dialog: CaptureDialog,
 }

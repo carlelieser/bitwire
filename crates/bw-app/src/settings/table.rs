@@ -1,9 +1,11 @@
 use super::bounds::{
-    GLOBAL, IDLE_EXIT, MAX_ATTEMPTS, MIN_SEGMENT, PER_HOST, PER_JOB, READ_TIMEOUT, RETRY_BASE, RETRY_CAP,
-    RETRY_MAX_AFTER, STALL_AFTER, WELCOME_VERSION,
+    CAPTURE_MIN_SIZE, GLOBAL, IDLE_EXIT, MAX_ATTEMPTS, MIN_SEGMENT, PER_HOST, PER_JOB, READ_TIMEOUT,
+    RETRY_BASE, RETRY_CAP, RETRY_MAX_AFTER, STALL_AFTER, WELCOME_VERSION,
 };
 use super::keys::{Key, Kind};
-use super::parse::{choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never};
+use super::parse::{
+    choice, count, duration, extensions, folder, hosts, rate, rates, site_rules, size, unless_never,
+};
 use super::{categories, proxy};
 
 pub(crate) const KEYS: &[Key] = &[
@@ -282,6 +284,33 @@ pub(crate) const KEYS: &[Key] = &[
         kept_by_reset_all: true,
         set: |settings, value| {
             settings.welcome_version = count(value, &WELCOME_VERSION)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "capture.min_size",
+        kind: Kind::Text,
+        kept_by_reset_all: false,
+        set: |settings, value| {
+            settings.capture_min_size = size(value, &CAPTURE_MIN_SIZE)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "capture.site_rules",
+        kind: Kind::Json,
+        kept_by_reset_all: false,
+        set: |settings, value| {
+            settings.capture_site_rules = site_rules(value)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "capture.dialog",
+        kind: Kind::Text,
+        kept_by_reset_all: false,
+        set: |settings, value| {
+            settings.capture_dialog = choice(value)?;
             Ok(())
         },
     },

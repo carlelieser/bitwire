@@ -48,6 +48,9 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "update.channel": "stable",
   "update.check": true,
   "welcome.version": 0,
+  "capture.min_size": "1 MiB",
+  "capture.site_rules": [],
+  "capture.dialog": "when_needed",
 };
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };

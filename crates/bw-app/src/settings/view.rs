@@ -4,10 +4,10 @@
 use std::time::Duration;
 
 use bw_core::api::settings::{
-    CategoriesSettings, CategorySetting, ChecksumSettings, ClipboardSettings, ConnectionsSettings,
-    EngineSettings, HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings,
-    RetrySettings, SettingSources, SettingsView, StorageSettings, TelemetrySettings, TlsSettings,
-    UpdateSettings, WelcomeSettings,
+    CaptureSettings, CategoriesSettings, CategorySetting, ChecksumSettings, ClipboardSettings,
+    ConnectionsSettings, EngineSettings, HistorySettings, LimitsSettings, PluginsSettings, ProxySettings,
+    ResumeSettings, RetrySettings, SettingSources, SettingsView, StorageSettings, TelemetrySettings,
+    TlsSettings, UpdateSettings, WelcomeSettings,
 };
 use bw_core::category::Category;
 use bw_core::units::{format_duration, format_rate, format_size};
@@ -35,6 +35,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources, password: Passw
         engine: engine(settings),
         plugins: plugins(settings),
         welcome: welcome(settings),
+        capture: capture(settings),
         sources,
         policy: None,
         start_warnings: Vec::new(),
@@ -159,6 +160,14 @@ fn plugins(settings: &Settings) -> PluginsSettings {
 fn welcome(settings: &Settings) -> WelcomeSettings {
     WelcomeSettings {
         version: settings.welcome_version,
+    }
+}
+
+fn capture(settings: &Settings) -> CaptureSettings {
+    CaptureSettings {
+        min_size: format_size(settings.capture_min_size),
+        site_rules: settings.capture_site_rules.clone(),
+        dialog: settings.capture_dialog,
     }
 }
 

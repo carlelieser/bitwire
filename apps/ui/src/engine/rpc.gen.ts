@@ -297,6 +297,11 @@ export interface CapabilityView {
 }
 
 /**
+ * When the add dialog shows for a captured download (FEATURES F-1.4).
+ */
+export type CaptureDialog = "always" | "never" | "when_needed";
+
+/**
  * One category: a built-in one, by its fixed id, or one a person made.
  */
 export interface CategorySetting {
@@ -2332,6 +2337,16 @@ export interface SettingsChangedEvent {
  */
 export interface SettingsView {
   /**
+   * When the add dialog shows for a captured download.
+   */
+  "capture.dialog": CaptureDialog;
+  /**
+   * Captured downloads larger than this are taken over; shown as
+   * `settings.get` shows every size.
+   */
+  "capture.min_size": string;
+  "capture.site_rules": SiteRuleView[];
+  /**
    * The built-in categories, each once, in the order they are matched.
    */
   "categories.builtin": CategorySetting[];
@@ -2477,6 +2492,19 @@ export interface SettingsView {
  * A changed setting's value, as `settings.get` writes it.
  */
 export type ShownValue = number | boolean | string;
+
+/**
+ * Whether a site always captures or never.
+ */
+export type SiteRule = "always" | "never";
+
+/**
+ * One site's capture rule.
+ */
+export interface SiteRuleView {
+  rule: SiteRule;
+  site: string;
+}
 
 /**
  * How many bytes a refused value held, and the most it may hold.
@@ -3045,6 +3073,19 @@ export interface QueueMoveParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  /**
+   * When the add dialog shows for a captured download.
+   */
+  "capture.dialog"?: CaptureDialog;
+  /**
+   * The auto-capture size threshold, such as `"1 MiB"`.
+   */
+  "capture.min_size"?: string;
+  /**
+   * The whole list of site rules, replacing the one in effect; a site
+   * listed twice keeps its last rule.
+   */
+  "capture.site_rules"?: SiteRuleView[];
   /**
    * Every built-in category once, replacing the list in effect.
    */

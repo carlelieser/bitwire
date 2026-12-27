@@ -14,9 +14,10 @@ pub use categories::CategorySetting;
 pub use diagnosed::{Diagnosed, SETTING_DIAGNOSTICS, diagnosed};
 pub use not_private::{CONFIG_NOT_PRIVATE_HINT, config_not_private_warning};
 pub use view::{
-    CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings, EngineSettings,
-    HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings, RetrySettings,
-    SettingsView, StorageSettings, TelemetrySettings, TlsSettings, UpdateSettings, WelcomeSettings,
+    CaptureSettings, CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings,
+    EngineSettings, HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings,
+    RetrySettings, SettingsView, StorageSettings, TelemetrySettings, TlsSettings, UpdateSettings,
+    WelcomeSettings,
 };
 
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;

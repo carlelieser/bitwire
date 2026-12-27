@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::{AddJob, AppError, FolderRefusal, Settings};
+use bw_core::api::capture::{CaptureDialog, SiteRule, SiteRuleView};
 use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
 use bw_core::folder_rule::FolderRule;
 use bw_core::job::State;
@@ -42,6 +43,9 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["update.check"], true);
     assert_eq!(json["update.channel"], "stable");
     assert_eq!(json["storage.default_dir"], folder().display().to_string());
+    assert_eq!(json["capture.min_size"], "1MiB");
+    assert_eq!(json["capture.site_rules"], serde_json::json!([]));
+    assert_eq!(json["capture.dialog"], "when_needed");
 }
 
 #[tokio::test(start_paused = true)]
@@ -80,6 +84,38 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     );
     assert_eq!(fixture.engine.settings(), view);
     assert!(fixture.events.events().contains(&DomainEvent::SettingsChanged));
+    drop(fixture);
+    let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
+    assert_eq!(restarted.engine.settings(), view);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_capture_settings_round_trip_and_keep_their_last_rule() {
+    let state = Arc::new(MemoryState::default());
+    let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
+    let change = SettingsPatch {
+        capture_min_size: Some("4MiB".to_owned()),
+        capture_site_rules: Some(vec![
+            site_rule("example.com", SiteRule::Never),
+            site_rule("example.com", SiteRule::Always),
+            site_rule("other.org", SiteRule::Never),
+        ]),
+        capture_dialog: Some(CaptureDialog::Always),
+        ..patch()
+    };
+
+    let view = fixture.engine.patch_settings(&change).await.expect("patch");
+
+    assert_eq!(view.capture.min_size, "4MiB");
+    assert_eq!(view.capture.dialog, CaptureDialog::Always);
+    assert_eq!(
+        view.capture.site_rules,
+        vec![
+            site_rule("example.com", SiteRule::Always),
+            site_rule("other.org", SiteRule::Never),
+        ],
+        "a site listed twice keeps its last rule, at the place the first held"
+    );
     drop(fixture);
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
     assert_eq!(restarted.engine.settings(), view);
@@ -152,12 +188,47 @@ fn refused_texts() -> Vec<SettingsPatch> {
     ]
 }
 
+fn refused_capture_texts() -> Vec<SettingsPatch> {
+    vec![
+        SettingsPatch {
+            capture_min_size: Some("0B".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            capture_min_size: Some("11 GiB".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            capture_min_size: Some("soon".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            capture_site_rules: Some(vec![site_rule("", SiteRule::Never)]),
+            ..patch()
+        },
+        SettingsPatch {
+            capture_site_rules: Some(vec![site_rule(&"s".repeat(254), SiteRule::Never)]),
+            ..patch()
+        },
+    ]
+}
+
+fn site_rule(site: &str, rule: SiteRule) -> SiteRuleView {
+    SiteRuleView {
+        site: site.to_owned(),
+        rule,
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn one_invalid_value_leaves_every_setting_as_it_was() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
     let before = fixture.engine.settings();
-    let refused = refused_counts().into_iter().chain(refused_texts());
+    let refused = refused_counts()
+        .into_iter()
+        .chain(refused_texts())
+        .chain(refused_capture_texts());
 
     for change in refused {
         let result = fixture.engine.patch_settings(&change).await;
@@ -192,6 +263,9 @@ async fn a_stored_value_this_build_refuses_falls_back_to_the_default() {
             stored("connections.global", "100"),
             stored("retry.max_attempts", "\"many\""),
             stored("retry.cap", "\"10m\""),
+            stored("capture.min_size", "\"soon\""),
+            stored("capture.dialog", "\"whenever\""),
+            stored("capture.site_rules", r#"[{"site":"a","rule":"maybe"}]"#),
         ])
         .await
         .expect("store");
@@ -207,6 +281,9 @@ async fn a_stored_value_this_build_refuses_falls_back_to_the_default() {
     );
     assert_eq!(view.retry.max_attempts, 10);
     assert_eq!(view.retry.cap, "10m", "the valid stored value still applies");
+    assert_eq!(view.capture.min_size, "1MiB");
+    assert_eq!(view.capture.dialog, CaptureDialog::WhenNeeded);
+    assert!(view.capture.site_rules.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
