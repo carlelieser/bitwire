@@ -327,10 +327,10 @@ fn the_navigation_and_control_keys_mean_their_actions() {
 }
 
 #[test]
-fn ctrl_c_quits_from_every_mode() {
+fn ctrl_c_interrupts_from_every_mode() {
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     for mode in [Mode::Normal, Mode::Filtering, Mode::Help, Mode::Confirming] {
-        assert_eq!(action_of(&ctrl_c, mode), Action::Quit, "in {mode:?}");
+        assert_eq!(action_of(&ctrl_c, mode), Action::Interrupt, "in {mode:?}");
     }
 }
 

@@ -78,4 +78,6 @@ mod start_trusted;
 mod start_wait;
 mod support;
 #[cfg(unix)]
+mod watch;
+#[cfg(unix)]
 mod watch_view;

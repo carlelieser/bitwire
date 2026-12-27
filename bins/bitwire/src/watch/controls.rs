@@ -31,7 +31,7 @@ impl Watch {
             Action::FilterSubmit => self.end_filter(),
             Action::CycleSort => self.cycle_sort(),
             Action::Help => self.open_help(),
-            Action::Quit | Action::None => None,
+            Action::Quit | Action::Interrupt | Action::None => None,
         }
     }
 

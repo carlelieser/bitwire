@@ -6,13 +6,33 @@ mod controls;
 mod engine;
 pub mod keys;
 pub mod screen;
+mod stream;
+mod tui;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use bw_core::api::job::JobView;
 
+use crate::connect::Connect;
+use crate::console::{Console, Printed};
+use crate::exit;
+use crate::failure::Failure;
+use crate::output::Ctx;
 use crate::state::StateName;
+
+/// `watch` as the command runs it: `--json` streams, a terminal draws the
+/// view, and anywhere else the command says so and points at `--json`.
+pub async fn run(ctx: Ctx<'_, impl Connect>, console: &mut Console<'_>) -> Result<Printed, Failure> {
+    if ctx.output.is_json {
+        return stream::run(ctx, console).await;
+    }
+    if console.terminal().width.is_none() {
+        return Err(Failure::new(exit::USAGE, "watch needs a terminal")
+            .hint("use 'bitwire watch --json' to stream progress"));
+    }
+    tui::run(ctx, console).await
+}
 
 /// What the screen is doing, so a key means the right thing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -110,6 +110,7 @@ async fn execute(
         Command::Engine { command } => engine::run(command, &cli.global, ctx, console).await,
         Command::Integrate { command } => Ok(integrate::run(command, &cli.global, cli.global.json)?),
         Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
+        Command::Watch => watch::run(ctx, console).await,
         Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
         Command::Pause(args) => jobs::control::run(jobs::PAUSE, args, ctx).await,
         Command::Resume(args) => jobs::control::run(jobs::RESUME, args, ctx).await,

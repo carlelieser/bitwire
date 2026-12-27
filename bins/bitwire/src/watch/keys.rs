@@ -22,18 +22,19 @@ pub enum Action {
     Help,
     Dismiss,
     Quit,
+    Interrupt,
     None,
 }
 
 /// The action a key press stands for in `mode`. A release stands for nothing;
-/// `Ctrl-C` quits from any mode.
+/// `Ctrl-C` interrupts from any mode, `q` quits.
 #[must_use]
 pub fn action_of(key: &KeyEvent, mode: Mode) -> Action {
     if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
         return Action::None;
     }
     if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('c') {
-        return Action::Quit;
+        return Action::Interrupt;
     }
     match mode {
         Mode::Normal => normal(key),
