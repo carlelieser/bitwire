@@ -64,6 +64,12 @@ pub enum Command {
         after_help = "Examples:\n  bitwire ls --state downloading\n  bitwire ls --all --queue night --json"
     )]
     Ls(LsArgs),
+    /// Watch downloads live
+    #[command(
+        long_about = "Watch downloads live.\n\nA full-screen view of every download: the header counts the active ones and their combined speed, the table lists them, and keys pause, retry, remove, filter, and sort. It refreshes as the engine reports, and reaches out again if the engine goes away.",
+        after_help = "Examples:\n  bitwire watch\n  bitwire watch --json"
+    )]
+    Watch,
     /// Show one download in detail
     #[command(after_help = "Examples:\n  bitwire show 01HF8Q2K\n  bitwire show 01HF8Q2K --log")]
     Show(ShowArgs),
