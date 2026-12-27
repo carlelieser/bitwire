@@ -1,4 +1,4 @@
-use bw_core::api::add::{AddResult, NotAdded, SameAdd};
+use bw_core::api::add::{AddResult, NotAdded, Repeat, SameAdd};
 use serde_json::Value;
 
 use super::send::Answered;
@@ -37,6 +37,7 @@ fn added_up(results: Vec<(AddResult, usize)>) -> AddResult {
         request_options_not_applied: Vec::new(),
         not_added: Vec::new(),
         same_add: Vec::new(),
+        repeats: Vec::new(),
     };
     for (result, offset) in results {
         let shift = |index: u32| index.saturating_add(u32::try_from(offset).unwrap_or(u32::MAX));
@@ -56,6 +57,11 @@ fn added_up(results: Vec<(AddResult, usize)>) -> AddResult {
             .extend(result.same_add.into_iter().map(|same| SameAdd {
                 index: shift(same.index),
                 ..same
+            }));
+        all.repeats
+            .extend(result.repeats.into_iter().map(|repeat| Repeat {
+                index: shift(repeat.index),
+                of: shift(repeat.of),
             }));
     }
     all

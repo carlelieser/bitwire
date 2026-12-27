@@ -1,5 +1,5 @@
 use bw_app::{Added, Engine};
-use bw_core::api::add::{AddResult, NotAdded, NotAddedReason, SameAdd};
+use bw_core::api::add::{AddResult, NotAdded, NotAddedReason, Repeat, SameAdd};
 use bw_core::api::listing::Listing;
 use serde_json::Value;
 
@@ -45,6 +45,14 @@ fn counted(added: &Added) -> AddResult {
             .map(|(index, job)| SameAdd {
                 index: wire_index(*index),
                 id: job.to_string(),
+            })
+            .collect(),
+        repeats: added
+            .repeats
+            .iter()
+            .map(|(index, of)| Repeat {
+                index: wire_index(*index),
+                of: wire_index(*of),
             })
             .collect(),
     }

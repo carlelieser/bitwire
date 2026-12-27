@@ -156,7 +156,8 @@ impl AddStart {
 }
 
 /// What `job.add` does with an input an existing job already has. An input
-/// given twice in one call counts once under every rule.
+/// given twice in one call counts once under every rule; the later rows are
+/// named in the result's `repeats`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum OnDuplicate {
@@ -209,6 +210,21 @@ pub struct AddResult {
     /// when none.
     #[serde(rename = "sameAdd", default, skip_serializing_if = "Vec::is_empty")]
     pub same_add: Vec<SameAdd>,
+    /// The rows left out as a repeat of an earlier row of the same call,
+    /// each with that row's index, sorted by `index`, under every
+    /// `onDuplicate` rule. A row that repeats an existing job instead
+    /// follows the rule, as `skipped` or a new job. Absent when none.
+    #[serde(rename = "repeats", default, skip_serializing_if = "Vec::is_empty")]
+    pub repeats: Vec<Repeat>,
+}
+
+/// A row left out as a repeat of an earlier row of the same call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Repeat {
+    /// Its index in `inputs`.
+    pub index: u32,
+    /// The earlier row in the same call that it repeats.
+    pub of: u32,
 }
 
 /// An input answered with the job its key already added.

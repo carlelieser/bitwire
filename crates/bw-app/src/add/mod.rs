@@ -82,6 +82,10 @@ struct Extras {
     torrents: HashMap<JobId, TorrentRow>,
 }
 
+fn is_repeat(id: &JobId, positions: &HashMap<JobId, usize>, repeat_rows: &HashSet<usize>) -> bool {
+    positions.get(id).is_some_and(|row| repeat_rows.contains(row))
+}
+
 fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras) -> Vec<usize> {
     let mut positions: Vec<usize> = contexts
         .iter()
@@ -114,6 +118,9 @@ pub struct Added {
     /// Rows whose key a job already holds for the same row, each with that
     /// job; they add nothing.
     pub same_add: Vec<(usize, JobId)>,
+    /// Rows left out as a repeat of an earlier row, each with that row's
+    /// position, in row order.
+    pub repeats: Vec<(usize, usize)>,
 }
 
 impl Engine {
@@ -169,8 +176,8 @@ impl Engine {
             .enumerate();
         let rows = rows.filter(|(index, _)| !same.contains_key(index)).collect();
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
-        let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
-        records.retain(|record| !repeat(&record.id));
+        let repeat_rows: HashSet<usize> = repeats.iter().map(|(index, _)| *index).collect();
+        records.retain(|record| !is_repeat(&record.id, &extras.positions, &repeat_rows));
         records
             .iter_mut()
             .for_each(|record| record.state = record::begun(batch.start));
@@ -187,6 +194,7 @@ impl Engine {
             unapplied_contexts,
             not_added,
             same_add: same.into_iter().collect(),
+            repeats,
         })
     }
 
