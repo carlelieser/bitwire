@@ -1,3 +1,5 @@
+mod browser;
+mod browser_register;
 mod files;
 mod launch_agent;
 mod names;

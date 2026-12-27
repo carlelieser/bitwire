@@ -1,9 +1,11 @@
+mod browser;
 mod files;
 mod service;
 mod values;
 
 use std::path::PathBuf;
 
+pub use browser::{MemoryHostRegistry, MemoryManifestFiles};
 use bw_integrate::login_item::{App, Names};
 pub use files::MemoryFiles;
 pub use service::FakeService;
