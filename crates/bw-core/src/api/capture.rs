@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::JobState;
+use crate::ports::JobRecord;
 
 /// How many jobs `capture.listRecent` lists by default, and the most it lists.
 pub const DEFAULT_RECENT: u32 = 5;
@@ -67,6 +68,18 @@ pub struct RecentJob {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListRecentResult {
     pub jobs: Vec<RecentJob>,
+}
+
+impl RecentJob {
+    pub fn of(job: &JobRecord) -> Self {
+        Self {
+            id: job.id.to_string(),
+            name: job.name.clone(),
+            state: JobState::from(job.state),
+            completed_bytes: job.completed_bytes,
+            total_bytes: job.total_bytes,
+        }
+    }
 }
 
 /// Whether a site always captures or never.

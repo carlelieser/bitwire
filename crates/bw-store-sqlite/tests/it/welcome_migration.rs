@@ -22,10 +22,11 @@ const MARKS: [(&str, &str); 6] = [
     ("history.completions", "0"),
 ];
 
-const MARKS_OF_USE: [(&str, &str); 3] = [
+const MARKS_OF_USE: [(&str, &str); 4] = [
     ("history.started", "true"),
     ("contexts.key_id", "00112233445566778899aabbccddeeff"),
     ("capture.connected", "{}"),
+    ("capture.recent", r#"["01JE000000000000000000000A"]"#),
 ];
 
 fn before_welcome(path: &std::path::Path) -> Connection {

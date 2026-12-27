@@ -21,7 +21,7 @@ use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 
 use crate::torrent::TorrentRow;
-use crate::{AppError, Engine, category};
+use crate::{AppError, Engine, capture, category};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddJob {
@@ -100,6 +100,9 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
 pub struct Batch {
     pub on_duplicate: OnDuplicate,
     pub start: AddStart,
+    /// The call came over the capture scope: its jobs are recorded for
+    /// `capture.listRecent`, in the add's own write.
+    pub is_capture: bool,
 }
 
 /// Contexts by job each carry their row's position.
@@ -148,6 +151,7 @@ impl Engine {
         let batch = Batch {
             on_duplicate,
             start: AddStart::Queued,
+            is_capture: false,
         };
         self.add_batch(adds, batch).await
     }
@@ -187,7 +191,7 @@ impl Engine {
         let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records, &extras.positions).await?;
-        self.store_new(&mut records, &extras).await?;
+        self.store_new(&mut records, &extras, batch.is_capture).await?;
         Ok(Added {
             jobs: records,
             skipped,
@@ -244,7 +248,12 @@ impl Engine {
     /// A chosen name is stored as the resource so the server's suggestion
     /// does not replace it. Categories are checked again under the jobs lock,
     /// as one may have been removed since the settings were read.
-    async fn store_new(&self, records: &mut [JobRecord], extras: &Extras) -> Result<(), AppError> {
+    async fn store_new(
+        &self,
+        records: &mut [JobRecord],
+        extras: &Extras,
+        is_capture: bool,
+    ) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let jobs = &shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
@@ -255,8 +264,11 @@ impl Engine {
         for record in records.iter_mut() {
             category::keep_known(record, &settings);
         }
-        held.commit(writes::new_writes(records, extras, &*jobs.clock))
-            .await?;
+        let mut writes = writes::new_writes(records, extras, &*jobs.clock);
+        if is_capture {
+            writes.push(capture::recent_write(jobs, records).await?);
+        }
+        held.commit(writes).await?;
         drop(held);
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {

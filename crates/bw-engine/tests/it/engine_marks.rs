@@ -4,7 +4,8 @@
 //! moves, so `history.seen`, `history.highest` and `history.ageing` are not
 //! reached.
 
-use bw_app::{AddJob, NewJob};
+use bw_app::{AddJob, Batch, NewJob};
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::api::settings::SETTING_KINDS;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -40,7 +41,13 @@ async fn used_engine() -> Stored {
         context: secrets(),
         ..job.into()
     };
-    let id = stored.engine.add(new).await.expect("add").id;
+    let batch = Batch {
+        on_duplicate: OnDuplicate::Add,
+        start: AddStart::Queued,
+        is_capture: true,
+    };
+    let added = stored.engine.add_batch(vec![new], batch).await.expect("add");
+    let id = added.jobs.into_iter().next().expect("a job").id;
     assert_eq!(stored.ended(id).await, State::Complete);
     let extension = "abcdefghijklmnopabcdefghijklmnop";
     stored
@@ -71,6 +78,7 @@ async fn every_key_the_engine_writes_by_itself_is_an_engine_mark() {
         "history.read",
         "history.pending",
         "capture.connected",
+        "capture.recent",
     ] {
         assert!(keys.iter().any(|key| key == mark), "{mark} was written: {keys:?}");
     }

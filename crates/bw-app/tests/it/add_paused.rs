@@ -22,6 +22,7 @@ fn batch(start: AddStart) -> Batch {
     Batch {
         on_duplicate: OnDuplicate::Add,
         start,
+        is_capture: false,
     }
 }
 

@@ -61,15 +61,20 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     }
     let locators: Vec<_> = adds.iter().map(|add| add.job.input.clone()).collect();
     check_torrents(&locators)?;
-    let batch = Batch {
-        on_duplicate: params.on_duplicate,
-        start: params.options.start,
-    };
+    let batch = call_batch(&params, false);
     let added = engine
         .add_batch(adds, batch)
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
     add_result(engine, &added, bounds.listing)
+}
+
+fn call_batch(params: &AddParams, is_capture: bool) -> Batch {
+    Batch {
+        on_duplicate: params.on_duplicate,
+        start: params.options.start,
+        is_capture,
+    }
 }
 
 fn shared_options(engine: &Engine, params: &AddParams) -> Result<Shared, RpcError> {
