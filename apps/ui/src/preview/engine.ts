@@ -130,7 +130,7 @@ export class FakeEngine implements EngineMethods {
   engineStatus = async (): Promise<EngineStatus> => {
     const states = this.jobs.all().map((entry) => entry.state);
     const count = (wanted: string) => states.filter((state) => state === wanted).length;
-    return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
+    return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION, uptimeSeconds: 0, clients: 1 };
   };
 
   enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
