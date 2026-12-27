@@ -141,6 +141,10 @@ pub struct RecordedFailure {
     pub detail: Option<FailureDetail>,
     pub challenge: Option<AuthChallenge>,
     pub retry_kind: Option<JobErrorKind>,
+    /// The final HTTP response's status, when the failure came from one
+    /// (`from_status`, or a proxy's HTTP answer); absent for network, TLS,
+    /// disk and other non-HTTP failures.
+    pub http_status: Option<u16>,
 }
 
 impl RecordedFailure {
@@ -150,6 +154,7 @@ impl RecordedFailure {
             detail: None,
             challenge: None,
             retry_kind: None,
+            http_status: None,
         }
     }
 
@@ -159,6 +164,7 @@ impl RecordedFailure {
             detail: failure.detail,
             challenge: failure.challenge.map(|challenge| *challenge),
             retry_kind: None,
+            http_status: failure.status,
         }
     }
 
@@ -168,6 +174,7 @@ impl RecordedFailure {
             detail: failure.detail,
             challenge: failure.challenge.as_deref().cloned(),
             retry_kind: Some(failure.kind),
+            http_status: failure.status,
         }
     }
 }
@@ -183,6 +190,10 @@ impl JobRecord {
 
     pub fn retry_kind(&self) -> Option<JobErrorKind> {
         self.failure.as_ref().and_then(|failure| failure.retry_kind)
+    }
+
+    pub fn failure_http_status(&self) -> Option<u16> {
+        self.failure.as_ref().and_then(|failure| failure.http_status)
     }
 
     pub fn failure_challenge(&self) -> Option<&AuthChallenge> {

@@ -10,7 +10,11 @@ const GB = 1_000_000_000;
 
 export const PROXY_REFUSAL_NAMES = { http403: "refused-403-http.iso", https403: "refused-403-https.iso", http410: "gone-410-http.iso" } as const;
 
-const answered = (status: string): JobErrorView => ({ kind: "link_expired", message: `downloads.example.com answered ${status}` });
+const answered = (status: string): JobErrorView => ({
+  kind: "link_expired",
+  message: `downloads.example.com answered ${status}`,
+  httpStatus: Number(status.split(" ")[0]),
+});
 
 function seeds(): Seed[] {
   const failed = (name: string, scheme: string, error: JobErrorView): Seed => ({ name, input: `${scheme}://downloads.example.com/${name}`, state: "failed", totalBytes: GB, completedBytes: 0, error });

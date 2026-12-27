@@ -102,7 +102,9 @@ async fn a_refusal_by_the_proxys_policy_is_not_retried() {
     .await;
 
     assert_refused(&forbidden, Retry::Fatal, "it answered 403");
+    assert_eq!(forbidden.status, Some(403));
     assert_refused(&not_allowed, Retry::Fatal, "connection not allowed by ruleset");
+    assert_eq!(not_allowed.status, None);
 }
 
 #[tokio::test]
@@ -116,6 +118,7 @@ async fn an_http_proxys_403_to_a_request_in_absolute_form_is_the_targets() {
     assert_eq!(forbidden.kind, JobErrorKind::LinkExpired);
     assert_eq!(forbidden.retry, Retry::Fatal);
     assert_eq!(forbidden.detail, None);
+    assert_eq!(forbidden.status, Some(403));
 }
 
 #[tokio::test]
@@ -132,7 +135,9 @@ async fn a_refusal_that_may_pass_later_is_retried() {
     .await;
 
     assert_refused(&unavailable, Retry::Transient, "it answered 503");
+    assert_eq!(unavailable.status, Some(503));
     assert_refused(&refused, Retry::Transient, "connection refused");
+    assert_eq!(refused.status, None);
 }
 
 #[tokio::test]

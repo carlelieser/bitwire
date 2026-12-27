@@ -62,7 +62,7 @@ async fn a_failed_job_reports_the_engine_message() {
 
     assert_eq!(
         job["error"],
-        json!({ "kind": "http_status", "message": "404 not found" })
+        json!({ "kind": "http_status", "message": "404 not found", "httpStatus": 404 })
     );
 }
 

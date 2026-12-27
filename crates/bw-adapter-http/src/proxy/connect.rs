@@ -19,9 +19,12 @@ pub(super) async fn handshake(
     let status_line = read_head(&mut reader).await?;
     match status_of(&status_line) {
         Some(200..=299) => Ok(Box::new(reader)),
-        Some(407) => Err(ProxyFailure::SignInNeeded),
-        Some(403) => Err(ProxyFailure::Forbidden("it answered 403".to_owned())),
-        Some(status) => Err(ProxyFailure::Refused(format!("it answered {status}"))),
+        Some(407) => Err(ProxyFailure::SignInNeeded(Some(407))),
+        Some(403) => Err(ProxyFailure::Forbidden("it answered 403".to_owned(), Some(403))),
+        Some(status) => Err(ProxyFailure::Refused(
+            format!("it answered {status}"),
+            Some(status),
+        )),
         None => Err(ProxyFailure::Garbled("did not answer in HTTP")),
     }
 }

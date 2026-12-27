@@ -46,8 +46,7 @@ fn failed_job() -> JobView {
         1_000_000_000,
         Some(4_724_464_026),
     );
-    shown.queue = night_queue();
-    shown.category = "other".to_owned();
+    (shown.queue, shown.category) = (night_queue(), "other".to_owned());
     (shown.created_at, shown.completed_at) = (1_782_000_000, Some(1_709_251_199));
     shown.directory = Some("/home/me/iso".to_owned());
     shown.error = Some(bw_core::api::job::JobErrorView {
@@ -55,6 +54,7 @@ fn failed_job() -> JobView {
         message: Some("the connection was reset".to_owned()),
         detail: None,
         challenge: None,
+        http_status: None,
     });
     shown.log = Some(long_log());
     shown.request = Some(RequestView {

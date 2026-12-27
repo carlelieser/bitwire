@@ -956,6 +956,11 @@ export interface JobErrorView {
    */
   detail?: FailureDetail;
   /**
+   * The final HTTP response's status, when the failure came from one;
+   * absent for network, TLS, disk and other non-HTTP failures.
+   */
+  httpStatus?: number;
+  /**
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
   kind: string;

@@ -105,6 +105,58 @@ fn a_failed_job_carries_the_engine_message() {
 }
 
 #[test]
+fn a_forbidden_and_a_gone_answer_both_carry_their_http_status() {
+    for (status, message) in [
+        (403u16, "example.com answered 403 Forbidden"),
+        (410, "example.com answered 410 Gone"),
+    ] {
+        let failed = State::Failed(Failure {
+            kind: JobErrorKind::LinkExpired,
+            failed_step: None,
+        });
+        let job = JobRecord {
+            failure: Some(RecordedFailure {
+                http_status: Some(status),
+                ..RecordedFailure::said(Message::cut(message))
+            }),
+            context_revision: 0,
+            ..record(failed)
+        };
+
+        let wire = serde_json::to_value(view(&job)).expect("serializes");
+
+        assert_eq!(
+            wire["error"],
+            json!({ "kind": "link_expired", "message": message, "httpStatus": status }),
+            "status {status}"
+        );
+    }
+}
+
+#[test]
+fn a_failure_from_no_http_response_carries_no_http_status() {
+    let failed = State::Failed(Failure {
+        kind: JobErrorKind::Network,
+        failed_step: None,
+    });
+    let job = JobRecord {
+        failure: Some(RecordedFailure::said(Message::cut(
+            "request to example.com failed: reset",
+        ))),
+        context_revision: 0,
+        ..record(failed)
+    };
+
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
+
+    assert_eq!(
+        wire["error"],
+        json!({ "kind": "network", "message": "request to example.com failed: reset" })
+    );
+    assert!(wire["error"].get("httpStatus").is_none());
+}
+
+#[test]
 fn a_failed_job_carries_the_detail_of_its_failure() {
     let failed = State::Failed(Failure {
         kind: JobErrorKind::Storage,

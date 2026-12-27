@@ -127,10 +127,9 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
-/** A 403 on an `http` link under a manual proxy: the proxy's refusal can't yet be told from the site's (#390). */
+/** A 403 on an `http` link under a manual proxy: the proxy's refusal can't yet be told from the site's (#390). Read from the status the engine reports, never from the message's text. */
 function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView, "input">>, facts: ProblemFacts): boolean {
-  const isForbidden = job.error?.kind === "link_expired" && /\banswered 403\b/.test(job.error.message ?? "");
-  return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
+  return facts.isProxyManual === true && job.error?.httpStatus === 403 && /^http:/i.test(job.input ?? "");
 }
 
 export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name" | "lastError">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
@@ -158,10 +157,11 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
     return proxyNotSet(facts);
   }
   const worded = certificate(detail, job.input) ?? (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
-  if (worded !== undefined && isProxyRefusalLikely(job, facts)) {
-    return { ...worded, text: `${worded.text} ${message("detail-proxy-may-refuse")}` };
+  const fallback = worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
+  if (isProxyRefusalLikely(job, facts)) {
+    return { ...fallback, text: `${fallback.text} ${message("detail-proxy-may-refuse")}` };
   }
-  return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
+  return fallback;
 }
 
 export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {

@@ -111,6 +111,18 @@ async fn a_forbidden_link_counts_as_expired() {
     let failure = open_failure(&http(), request(&source, 0..10, None)).await;
 
     assert_eq!(failure.kind, JobErrorKind::LinkExpired);
+    assert_eq!(failure.status, Some(403));
+}
+
+#[tokio::test]
+async fn a_gone_link_counts_as_expired_with_its_status() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::Status(410));
+
+    let failure = open_failure(&http(), request(&source, 0..10, None)).await;
+
+    assert_eq!(failure.kind, JobErrorKind::LinkExpired);
+    assert_eq!(failure.status, Some(410));
 }
 
 #[tokio::test]
