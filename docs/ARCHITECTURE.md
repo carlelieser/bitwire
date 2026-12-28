@@ -487,6 +487,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers; time since boot that counts through sleep (`CLOCK_BOOTTIME`, `mach_continuous_time`, the Windows interrupt time) | `tokio`, `fake` (tests) |
+| `RandomPort`      | Random fractions for retry backoff jitter                        | `SystemRandom` (bw-runtime), `SeededRandom` (bw-testkit, tests) |
 | `EventSink`       | Publish domain events to the API layer and notifiers            | `broadcast`                            |
 
 Plugins provide further `ProtocolPort`, `ResolverPort`, `RequestSignerPort`,
