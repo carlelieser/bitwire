@@ -165,12 +165,15 @@ fn unaged() -> Vec<JobRecord> {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
+    let mut unordered = completed(725, 35, None);
+    unordered.completion = None;
     vec![
         completed(720, 30, None),
         completed(721, 31, None),
         completed(722, 32, None),
         completed(724, 40, None),
         failed,
+        unordered,
     ]
 }
 
@@ -204,6 +207,11 @@ async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
     assert_eq!(ages(722).await, (Some(at), Some(at)));
     assert_eq!(ages(723).await, (None, None), "a failed job does not age");
     assert_eq!(ages(724).await, (None, None), "placed after the place given");
+    assert_eq!(
+        ages(725).await,
+        (None, None),
+        "a complete job with no completion order does not age"
+    );
     let already = Some(Timestamp(100));
     assert_eq!(ages(705).await, (already, already), "already ageing");
     let deletes = extra.iter().map(|job| StateWrite::DeleteJob(job.id));

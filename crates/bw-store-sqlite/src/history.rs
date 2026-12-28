@@ -47,7 +47,9 @@ pub const START_AGEING: &str = concat!(
     " AND completion_seq <= ?3 LIMIT ?2)"
 );
 
-/// A scan, run only at a start that lost `history.highest`.
+/// A scan, run only at a start that lost `history.highest`. Safe only
+/// because `START_AGEING` writes `ageing_at` solely for rows with a
+/// `completion_seq` set, so a complete job without one never gains one.
 pub const LATEST_AGEING_START: &str = "SELECT MAX(ageing_at) FROM jobs WHERE state = 'complete'";
 
 pub const COUNT_AGED_BEFORE: &str = concat!("SELECT COUNT(*) ", aged_before!());
