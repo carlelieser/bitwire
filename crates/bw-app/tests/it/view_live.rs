@@ -3,13 +3,9 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{Direction, JobMatch, JobRecord};
 
-use crate::support::view_jobs::{Jobs, at_speed, job};
+use crate::support::view_jobs::{Jobs, at_speed, id, job};
 
 const BOTH: [Direction; 2] = [Direction::Ascending, Direction::Descending];
-
-fn id(number: u64) -> JobId {
-    JobId::from_parts(number, u128::from(number))
-}
 
 fn query(by: LiveBy, direction: Direction) -> ViewQuery {
     ViewQuery {
