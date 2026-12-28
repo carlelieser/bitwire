@@ -37,13 +37,13 @@ describe("readJobsById", () => {
     expect(calls).toEqual([]);
   });
 
-  it("reads full views 250 ids at a time", async () => {
+  it("reads full views 1,000 ids at a time", async () => {
     const { api, calls } = engine([]);
 
     await readJobsById(api, Array.from({ length: 600 }, (_, index) => `j${index}`));
 
-    expect(READ_RUN).toBe(250);
-    expect(calls.map((call) => [call.ids?.length, call.limit])).toEqual([[250, 250], [250, 250], [100, 250]]);
+    expect(READ_RUN).toBe(1000);
+    expect(calls.map((call) => [call.ids?.length, call.limit])).toEqual([[600, 1000]]);
   });
 
   it("follows a page cut short for its bytes to the end of its run, so no job reads as gone", async () => {
@@ -74,12 +74,12 @@ describe("readJobsById", () => {
 });
 
 describe("readAllById", () => {
-  it("reads a long list, 1,000 ids at a time and each of those 250 at a time", async () => {
+  it("reads a long list, 1,000 ids at a time", async () => {
     const { api, calls } = engine([]);
 
     await readAllById(api, Array.from({ length: 2500 }, (_, index) => `j${index}`));
 
-    expect(calls.map((call) => call.ids?.length)).toEqual([250, 250, 250, 250, 250, 250, 250, 250, 250, 250]);
+    expect(calls.map((call) => call.ids?.length)).toEqual([1000, 1000, 500]);
   });
 });
 
