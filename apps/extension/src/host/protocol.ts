@@ -27,8 +27,8 @@ export interface CaptureOptions {
 
 export type SiteRule = "always" | "never" | "default";
 
-/** `main`, `job/<id>` or `add/<intake id>`. */
-export type Route = "main" | `job/${string}` | `add/${string}`;
+/** `main`, `job/<id>`, or `add`, which carries the links for the add dialog. */
+export type OpenRoute = "main" | `job/${string}` | "add";
 
 /** Placeholder shape: `probe` has no defined payload and `key` no defined type. */
 export interface CaptureBody {
@@ -44,7 +44,7 @@ export type RequestBody =
   | { type: "listRecent"; limit?: number }
   | { type: "getSettings" }
   | { type: "setSiteRule"; site: string; rule: SiteRule }
-  | { type: "open"; route: Route };
+  | { type: "open"; route: OpenRoute; links?: string[] };
 
 export type RequestType = RequestBody["type"];
 
