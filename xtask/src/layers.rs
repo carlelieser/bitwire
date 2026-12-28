@@ -40,11 +40,15 @@ const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store
 /// Folders whose crates are executables: `bins/` and the app shells in `apps/`.
 const BINARY_DIRS: &[&str] = &["bins", "apps"];
 
-/// The desktop shell and the CLI write Bitwire's place in the OS: the
-/// login item, and the browser native-messaging registration. The adapter
-/// is those executables' alone: no other crate may depend on it, the
-/// composition root included.
-const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate"), ("bitwire", "bw-integrate")];
+/// The desktop shell, the CLI, and the native host write Bitwire's place in
+/// the OS: the login item, and the browser native-messaging registration and
+/// its extension ids. The adapter is those executables' alone: no other crate
+/// may depend on it, the composition root included.
+const BINARY_ADAPTERS: &[(&str, &str)] = &[
+    ("bitwire-desktop", "bw-integrate"),
+    ("bitwire", "bw-integrate"),
+    ("bitwire-nmhost", "bw-integrate"),
+];
 
 /// An executable may use the platform layer itself: it depends on no
 /// workspace crate, so no edge to it can reach past another layer.

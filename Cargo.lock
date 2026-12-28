@@ -594,7 +594,16 @@ dependencies = [
 name = "bitwire-nmhost"
 version = "0.1.0-dev"
 dependencies = [
+ "bw-core",
+ "bw-integrate",
+ "bw-private",
  "bw-rpc-client",
+ "fastrand",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "ulid",
 ]
 
 [[package]]
