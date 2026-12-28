@@ -42,6 +42,8 @@ const REFRESH: Duration = Duration::from_secs(1);
 const AGING: Duration = Duration::from_secs(30);
 /// Before reading the jobs again after that failed, or its stream ended.
 pub const RETRY: Duration = Duration::from_secs(5);
+/// Shortest gap between redraws, so a burst of urgent requests draws once.
+const MIN_GAP: Duration = Duration::from_millis(50);
 
 pub struct Tray {
     known: Mutex<Known>,
@@ -49,6 +51,7 @@ pub struct Tray {
     changed: Notify,
     /// A change the person must see at once, such as the limit.
     urgent: Notify,
+    last_look: Mutex<Option<tokio::time::Instant>>,
 }
 
 impl Default for Tray {
@@ -58,6 +61,7 @@ impl Default for Tray {
             limits: watch::channel(Limits::default()).0,
             changed: Notify::new(),
             urgent: Notify::new(),
+            last_look: Mutex::default(),
         }
     }
 }
@@ -98,9 +102,18 @@ impl Tray {
         self.limits.subscribe()
     }
 
-    fn set_limits(&self, limits: Limits) {
-        self.limits.send_replace(limits);
-        self.refresh_now();
+    pub fn set_limits(&self, limits: Limits) {
+        let changed = self.limits.send_if_modified(|current| {
+            if *current == limits {
+                false
+            } else {
+                *current = limits.clone();
+                true
+            }
+        });
+        if changed {
+            self.refresh_now();
+        }
     }
 
     pub fn follow_limits(&self, event: &Request) {
@@ -125,9 +138,25 @@ impl Tray {
             let _ = tokio::time::timeout(AGING, self.changed.notified()).await;
         };
         tokio::select! {
-            () = self.urgent.notified() => {}
-            () = paced => {}
+            () = self.urgent.notified() => {
+                self.wait_gap().await;
+            }
+            () = paced => {
+                *self.last_look.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some(tokio::time::Instant::now());
+            }
         }
+    }
+
+    async fn wait_gap(&self) {
+        let last = *self.last_look.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(last) = last {
+            let elapsed = last.elapsed();
+            if elapsed < MIN_GAP {
+                tokio::time::sleep(MIN_GAP - elapsed).await;
+            }
+        }
+        *self.last_look.lock().unwrap_or_else(PoisonError::into_inner) = Some(tokio::time::Instant::now());
     }
 
     pub fn has_input(&self, input: &str) -> bool {

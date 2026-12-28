@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use bitwire_desktop::tray::Tray;
+use bitwire_desktop::tray::limits::Limits;
 use bw_core::api::Request;
 use serde_json::json;
 use tokio::time::{Instant, sleep, timeout};
@@ -77,5 +78,44 @@ async fn a_limit_that_did_not_change_draws_nothing_at_once() {
 
     tray.follow_limits(&limits(5_000_000));
 
+    assert!(timeout(AT_ONCE, tray.next_look()).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_urgent_request_right_after_a_draw_waits_for_the_gap() {
+    let tray = Tray::default();
+
+    tray.refresh_now();
+    tray.next_look().await;
+
+    tray.refresh_now();
+    let began = Instant::now();
+    let waited = timeout(AT_ONCE, tray.next_look()).await;
+
+    assert!(waited.is_ok());
+    assert!(
+        began.elapsed() >= Duration::from_millis(50),
+        "redrew after {:?}, before the gap",
+        began.elapsed()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn set_limits_redraws_only_on_change() {
+    let tray = Tray::default();
+
+    tray.set_limits(Limits::default());
+    assert!(timeout(AT_ONCE, tray.next_look()).await.is_err());
+
+    tray.set_limits(Limits {
+        current: Some(1_000_000),
+        presets: vec![],
+    });
+    assert!(timeout(AT_ONCE, tray.next_look()).await.is_ok());
+
+    tray.set_limits(Limits {
+        current: Some(1_000_000),
+        presets: vec![],
+    });
     assert!(timeout(AT_ONCE, tray.next_look()).await.is_err());
 }
