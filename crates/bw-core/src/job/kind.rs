@@ -35,7 +35,6 @@ impl JobState {
         }
     }
 
-    /// The store keeps the same ranks in `state_rank`.
     pub fn from_rank(rank: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|state| state.rank() == rank)
     }
@@ -55,6 +54,7 @@ impl JobState {
         Self::Paused,
     ];
 
+    /// The store keeps the same ranks in `state_rank`.
     pub fn rank(self) -> u8 {
         match self {
             Self::Queued => 0,
