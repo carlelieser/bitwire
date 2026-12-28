@@ -1,6 +1,7 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 
-import { VIEW_LABELS } from "../jobs/format";
+import { viewLabel } from "../jobs/format";
+import { message } from "../i18n";
 import { countOf } from "./counts";
 import { isNavKey, moveFocus } from "./navigation";
 import type { QueueControls } from "./queueControls";
@@ -66,17 +67,17 @@ export function Sidebar(props: SidebarProps) {
     />
   );
   return (
-    <nav class="sidebar" aria-label="Views" onKeyDown={navigate(keys)}>
-      <span class="wordmark">Bitwire</span>
-      <ul>{item(ALL, () => "All")}</ul>
-      <Group title="States">
-        <For each={STATE_VIEWS}>{(view) => item(view, () => (view.kind === "state" ? VIEW_LABELS[view.state] : ""))}</For>
+    <nav class="sidebar" aria-label={message("sidebar-views-label")} onKeyDown={navigate(keys)}>
+      <span class="wordmark">{message("sidebar-wordmark")}</span>
+      <ul>{item(ALL, () => message("sidebar-all"))}</ul>
+      <Group title={message("sidebar-states-heading")}>
+        <For each={STATE_VIEWS}>{(view) => item(view, () => (view.kind === "state" ? viewLabel(view.state) : ""))}</For>
       </Group>
       <Show when={state.queues() !== null}>
         <QueueGroup queues={queues()} controls={props.controls} isDimmed={props.isDimmed()} isMac={props.isMac} item={item} />
         <QueueDialogs state={state} controls={props.controls} chooseFolder={props.chooseFolder} />
       </Show>
-      <Group title="Categories">
+      <Group title={message("sidebar-categories-heading")}>
         <For each={categoryIds()}>{(id) => item({ kind: "category", id }, () => categoryName(id))}</For>
       </Group>
     </nav>

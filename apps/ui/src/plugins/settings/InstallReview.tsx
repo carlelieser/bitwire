@@ -6,6 +6,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { Button, InlineAlert, PluginText, Prose, Sheet } from "../../components";
+import { message } from "../../i18n";
 import { withoutStop } from "../../engine/errors";
 import { sentence, type Words } from "../../i18n";
 import type { Plugins } from "../context";
@@ -45,7 +46,7 @@ function About(props: { review: PluginInspectResult }) {
         <PublisherLine publisher={plugin().publisher?.name} trust={trust()} />
       </p>
       <Show when={trust() !== "verified"}>
-        <InlineAlert severity="warning">Unverified plugin. Bitwire can't confirm who made it.</InlineAlert>
+        <InlineAlert severity="warning">{message("plugins-unverified")}</InlineAlert>
       </Show>
       <p class="plugin-message">
         <PluginText text={plugin().description} />
@@ -57,7 +58,7 @@ function About(props: { review: PluginInspectResult }) {
 function Adds(props: { review: PluginInspectResult }) {
   return (
     <Show when={props.review.extensions.length > 0}>
-      <ul class="plugin-review-list" aria-label="What it adds">
+      <ul class="plugin-review-list" aria-label={message("plugins-what-it-adds-label")}>
         <For each={props.review.extensions}>{(extension) => <li class="plugin-review-row"><Prose text={extensionLine(extension)} /></li>}</For>
       </ul>
     </Show>
@@ -80,9 +81,9 @@ export function InstallReview(props: InstallReviewProps) {
   };
   const footer = (
     <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button onClick={() => props.onClose()}>{message("add-cancel")}</Button>
       <Button variant="primary" isBusy={isBusy()} disabled={!isConsented(capabilities(), isUnderstood())} onClick={install}>
-        Install
+        {message("plugins-install-button")}
       </Button>
     </>
   );
@@ -90,7 +91,7 @@ export function InstallReview(props: InstallReviewProps) {
     <Sheet title={sentence("plugins-install-title", { plugin: name() })} fromPlugin={name()} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="plugin-sheet-body">
         <About review={props.review} />
-        <CapabilityList label="Permissions it asks for" capabilities={capabilities()} />
+        <CapabilityList label={message("plugins-permissions-asks-for")} capabilities={capabilities()} />
         <Adds review={props.review} />
         <HighRiskConsent pluginName={name()} capabilities={capabilities()} isUnderstood={isUnderstood()} onChange={setUnderstood} />
         <Show when={problem()}>{(text) => <InlineAlert severity="danger"><Prose text={text()} /></InlineAlert>}</Show>

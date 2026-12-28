@@ -1,4 +1,5 @@
 import { Button } from "../../components";
+import { message } from "../../i18n";
 import type { Problem } from "../../engine/errors";
 import type { EngineSettingsStore } from "../engine";
 import { Row } from "../Row";
@@ -32,7 +33,7 @@ export function BuiltinRow(props: RowsProps) {
         <Items {...props} kind="builtin" />
         <div>
           <Button disabled={!props.state.editor.isEditable("builtin")} onClick={() => props.state.setRestoring(true)}>
-            Restore built-in categories
+            {message("settings-categories-restore-builtin")}
           </Button>
         </div>
       </div>
@@ -42,7 +43,7 @@ export function BuiltinRow(props: RowsProps) {
 
 export function UserRow(props: RowsProps) {
   const { editor } = props.state;
-  const limitNote = () => (canAddCategory(props.state.itemsOf("user").length) ? undefined : `There can be at most ${MAX_USER_CATEGORIES}.`);
+  const limitNote = () => (canAddCategory(props.state.itemsOf("user").length) ? undefined : message("settings-categories-max-categories", { max: MAX_USER_CATEGORIES }));
   const note = () => [limitNote(), props.engine.fixedBy("categories.user")].filter((text) => text !== undefined).join(" ") || undefined;
   return (
     <Row label={props.label} messageId="categories.user-message" problem={wholeProblem(props.state, "user")} note={note()}>
@@ -50,7 +51,7 @@ export function UserRow(props: RowsProps) {
         <Items {...props} kind="user" />
         <div>
           <Button disabled={!editor.isEditable("user") || limitNote() !== undefined} onClick={() => props.state.openSheet({})}>
-            Add category…
+            {message("settings-categories-add-category-dots")}
           </Button>
         </div>
       </div>

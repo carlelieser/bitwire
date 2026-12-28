@@ -26,7 +26,7 @@ export function PaletteHost(props: { context: () => PaletteContext }) {
   createPaletteShortcut(props.context().isMac, () => setOpen((open) => (open ? false : !isDialogShowing())));
   const choose = (item: Item) => {
     setOpen(false);
-    if (item.group === "Commands" || item.group === "Recent") {
+    if (item.group === "commands" || item.group === "recent") {
       remember(localStorage, item.id);
       setRecent(loadRecent(localStorage));
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { JobView, ListResult } from "../engine/rpc.gen";
 import { menuGroups, sizeLimit } from "./actions";
-import { isWithinCap, MAX_BY_ID, OVER_CAP_TEXT, READ_RUN, readAllById, readExistingIds, readJobsById } from "./byId";
+import { isWithinCap, MAX_BY_ID, overCapText, READ_RUN, readAllById, readExistingIds, readJobsById } from "./byId";
 import { menuModel } from "./menuItems";
 
 const job = (id: string) => ({ id, state: "failed", queue: "q" }) as JobView;
@@ -33,7 +33,7 @@ describe("readJobsById", () => {
     const { api, calls } = engine([]);
     const ids = Array.from({ length: MAX_BY_ID + 1 }, (_, index) => `j${index}`);
 
-    await expect(readJobsById(api, ids)).rejects.toThrow("Reading 1001 downloads by id: at most 1000 at once");
+    await expect(readJobsById(api, ids)).rejects.toThrow("Reading 1,001 downloads by id: at most 1,000 at once");
     expect(calls).toEqual([]);
   });
 
@@ -96,7 +96,7 @@ describe("readExistingIds", () => {
   it("refuses more ids than one read takes", async () => {
     const { api } = engine([]);
 
-    await expect(readExistingIds(api, Array.from({ length: MAX_BY_ID + 1 }, (_, index) => `j${index}`))).rejects.toThrow("at most 1000 at once");
+    await expect(readExistingIds(api, Array.from({ length: MAX_BY_ID + 1 }, (_, index) => `j${index}`))).rejects.toThrow("at most 1,000 at once");
   });
 });
 
@@ -109,8 +109,8 @@ describe("the selection size an action that reads jobs works on", () => {
   });
 
   it("disables each of Copy URL, Open, Reveal, Edit… and Re-download from 1,001, with the message", () => {
-    reading.forEach((action) => expect(sizeLimit(action, 1001)).toEqual({ isDisabled: true, hint: OVER_CAP_TEXT }));
-    expect(OVER_CAP_TEXT).toBe("Select at most 1,000 downloads for this.");
+    reading.forEach((action) => expect(sizeLimit(action, 1001)).toEqual({ isDisabled: true, hint: overCapText() }));
+    expect(overCapText()).toBe("Select at most 1,000 downloads for this.");
   });
 
   it("leaves the actions that read nothing at any size", () => {

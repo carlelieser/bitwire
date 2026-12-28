@@ -3,6 +3,7 @@
 import { createUniqueId, For, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, SegmentedControl } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import type { CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
 import { describedBy } from "./describe";
@@ -10,22 +11,22 @@ import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
 import {
-  ALLOW_UNENCRYPTED,
-  ALLOWED_UNENCRYPTED,
+  allowUnencrypted,
+  allowedUnencrypted,
   hasLinkLogin,
   isLoginSentUnencrypted,
   isUnencrypted,
-  LINK_LOGIN_NOTE,
-  LINK_LOGIN_UNENCRYPTED_NOTE,
+  linkLoginNote,
+  linkLoginUnencryptedNote,
   replacementOf,
-  SAVED_WORD,
+  savedWord,
   type SignInDraft,
-  UNENCRYPTED_WARNING,
+  unencryptedWarning,
 } from "./signIn";
 
 const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
-  { value: "password", label: "User name and password" },
-  { value: "bearer", label: "Bearer token" },
+  { value: "password", label: message("request-sign-in-kind-password") },
+  { value: "bearer", label: message("request-sign-in-kind-bearer") },
 ];
 
 
@@ -40,7 +41,7 @@ interface Messages {
 }
 
 export function linkMovedText(origin: string): string {
-  return `The link changed to ${origin}. Type the sign-in again to send it there.`;
+  return message("request-link-changed", { origin });
 }
 
 interface FieldsProps extends RequestFieldsProps {
@@ -67,7 +68,7 @@ function UserNameInput(props: FieldsProps & { id: string; passwordId: string }) 
   };
   return (
     <div class="bw-field">
-      <label for={props.id}>User name</label>
+      <label for={props.id}>{message("request-user-name-label")}</label>
       <input
         id={props.id}
         class="bw-input request-mono"
@@ -107,9 +108,9 @@ function HttpChoice(props: Omit<FieldsProps, "messages"> & { warningId: string }
   return (
     <>
       <Show when={props.httpWarningId === undefined}>
-        <FieldMessage id={props.warningId} severity="warning" text={UNENCRYPTED_WARNING} />
+        <FieldMessage id={props.warningId} severity="warning" text={unencryptedWarning()} />
       </Show>
-      <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.value.allowUnencrypted} describedBy={props.warningId} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+      <Checkbox label={allowUnencrypted()} isChecked={props.value.allowUnencrypted} describedBy={props.warningId} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
     </>
   );
 }
@@ -134,17 +135,17 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
       onFocusOut={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && props.onSignInDone?.()}
     >
       <span class="request-label" id={`${id}-heading`}>
-        Sign-in
+        {message("request-sign-in")}
       </span>
       <Show when={kinds().length > 1}>
-        <SegmentedControl label="Sign in with" value={props.value.scheme} options={kinds()} onChange={(scheme) => props.edit({ scheme })} />
+        <SegmentedControl label={message("request-sign-in-with")} value={props.value.scheme} options={kinds()} onChange={(scheme) => props.edit({ scheme })} />
       </Show>
       <Show
         when={props.value.scheme === "password"}
-        fallback={<SecretField {...fields()} id={`${id}-token`} part="token" label="Token" />}
+        fallback={<SecretField {...fields()} id={`${id}-token`} part="token" label={message("request-token-label")} />}
       >
         <UserNameInput {...fields()} id={`${id}-user`} passwordId={`${id}-password`} />
-        <SecretField {...fields()} id={`${id}-password`} part="password" label="Password" />
+        <SecretField {...fields()} id={`${id}-password`} part="password" label={message("request-password-label")} />
       </Show>
       <Show when={isWarned()}>
         <HttpChoice {...props} warningId={warningId()} />
@@ -157,19 +158,19 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
 
 function SavedFields(props: { saved: CredentialsView }) {
   const id = createUniqueId();
-  const labels = props.saved.scheme === "bearer" ? ["Token"] : ["User name", "Password"];
+  const labels = props.saved.scheme === "bearer" ? [message("request-token-label")] : [message("request-user-name-label"), message("request-password-label")];
   return (
     <div class="request-signin">
       <For each={labels}>
         {(label, index) => (
           <div class="bw-field">
             <label for={`${id}-${index()}`}>{label}</label>
-            <input id={`${id}-${index()}`} class="bw-input request-mono" disabled={true} value={SAVED_WORD} />
+            <input id={`${id}-${index()}`} class="bw-input request-mono" disabled={true} value={savedWord()} />
           </div>
         )}
       </For>
       <Show when={props.saved.allowUnencrypted}>
-        <FieldMessage id={`${id}-http`} severity="info" text={ALLOWED_UNENCRYPTED} />
+        <FieldMessage id={`${id}-http`} severity="info" text={allowedUnencrypted()} />
       </Show>
     </div>
   );
@@ -186,8 +187,8 @@ export function SignInOption(props: RequestFieldsProps) {
   return (
     <>
       <SavedChoice
-        label="Sign-in"
-        summary={props.saved?.signIn === undefined ? undefined : SAVED_WORD}
+        label={message("request-sign-in")}
+        summary={props.saved?.signIn === undefined ? undefined : savedWord()}
         preview={props.saved?.signIn === undefined ? undefined : <SavedFields saved={props.saved.signIn} />}
         kind={props.draft.signIn.kind}
         onKeep={() => props.onChange({ signIn: { kind: "keep" } })}
@@ -197,8 +198,8 @@ export function SignInOption(props: RequestFieldsProps) {
         <Show when={value()}>{(shown) => <Fields {...props} value={shown()} edit={edit} noteId={hasNote() ? noteId : undefined} isGroup={props.saved?.signIn === undefined} />}</Show>
       </SavedChoice>
       <Show when={hasNote()}>
-        <Show when={isLoginSentUnencrypted(props.input, value())} fallback={<FieldMessage id={noteId} severity="info" text={LINK_LOGIN_NOTE} />}>
-          <FieldMessage id={noteId} severity="warning" text={LINK_LOGIN_UNENCRYPTED_NOTE} />
+        <Show when={isLoginSentUnencrypted(props.input, value())} fallback={<FieldMessage id={noteId} severity="info" text={linkLoginNote()} />}>
+          <FieldMessage id={noteId} severity="warning" text={linkLoginUnencryptedNote()} />
         </Show>
       </Show>
     </>

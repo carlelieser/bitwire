@@ -2,6 +2,7 @@
 
 import { type Accessor, createSignal } from "solid-js";
 
+import { message } from "../i18n";
 import { endSentence, reasonOf } from "./errors";
 
 export type LoadKind = "downloads" | "queues" | "categories" | "history" | "counts";
@@ -11,26 +12,20 @@ export interface LoadReport {
   recovered: () => void;
 }
 
-interface Wording {
-  what: string;
-  endsWithStop: boolean;
-}
-
-// Key order is the order the banner shows them when several fail at once.
-const WORDINGS: Record<LoadKind, Wording> = {
-  downloads: { what: "downloads", endsWithStop: false },
-  queues: { what: "queues", endsWithStop: false },
-  categories: { what: "categories", endsWithStop: false },
-  history: { what: "download history", endsWithStop: false },
-  counts: { what: "download counts", endsWithStop: true },
+const LOAD_IDS: Readonly<Record<LoadKind, string>> = {
+  downloads: "engine-load-failed-downloads",
+  queues: "engine-load-failed-queues",
+  categories: "engine-load-failed-categories",
+  history: "engine-load-failed-history",
+  counts: "engine-load-failed-counts",
 };
 
-const KINDS = Object.keys(WORDINGS) as LoadKind[];
+// Key order is the order the banner shows them when several fail at once.
+const KINDS = Object.keys(LOAD_IDS) as LoadKind[];
 
 function messageOf(kind: LoadKind, error: unknown): string {
-  const { what, endsWithStop } = WORDINGS[kind];
   const reason = reasonOf(error);
-  return `Bitwire couldn't load your ${what}: ${endsWithStop ? endSentence(reason) : reason}`;
+  return message(LOAD_IDS[kind], { reason: kind === "counts" ? endSentence(reason) : reason });
 }
 
 export interface LoadFailures {

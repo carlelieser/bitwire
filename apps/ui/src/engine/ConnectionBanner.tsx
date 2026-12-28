@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Match, on, onCleanup, Switch } from "solid-js";
 
 import { Banner, Button, ProgressBar } from "../components";
+import { message } from "../i18n";
 import { followBannerFocus } from "./bannerFocus";
 import { banner, type Connection } from "./connection";
 import { failureMessage } from "./failure";
@@ -17,29 +18,29 @@ export function ConnectionBanner(props: { connection: Connection; onRestart: () 
     <Switch>
       <Match when={props.connection.kind === "failed" && props.connection}>
         {(failed) => (
-          <Banner severity="danger" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
+          <Banner severity="danger" actions={<Button onClick={props.onRestart}>{message("engine-banner-restart")}</Button>}>
             {failureMessage(failed() as Extract<Connection, { kind: "failed" }>)}
           </Banner>
         )}
       </Match>
       <Match when={state() === "starting"}>
-        <Banner severity="info" actions={<ProgressBar label="Starting engine" />}>
-          Starting engine…
+        <Banner severity="info" actions={<ProgressBar label={message("engine-banner-starting-label")} />}>
+          {message("engine-banner-starting")}
         </Banner>
       </Match>
       <Match when={state() === "slow"}>
-        <Banner severity="warning" actions={<ProgressBar label="Starting engine" />}>
-          The engine is taking longer than usual.
+        <Banner severity="warning" actions={<ProgressBar label={message("engine-banner-starting-label")} />}>
+          {message("engine-banner-slow")}
         </Banner>
       </Match>
       <Match when={state() === "restarting"}>
-        <Banner severity="info" actions={<ProgressBar label="Restarting engine" />}>
-          Restarting engine…
+        <Banner severity="info" actions={<ProgressBar label={message("engine-banner-restarting-label")} />}>
+          {message("engine-banner-restarting")}
         </Banner>
       </Match>
       <Match when={state() === "stopped"}>
-        <Banner severity="warning" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
-          Engine stopped. Reconnecting…
+        <Banner severity="warning" actions={<Button onClick={props.onRestart}>{message("engine-banner-restart")}</Button>}>
+          {message("engine-banner-stopped")}
         </Banner>
       </Match>
     </Switch>

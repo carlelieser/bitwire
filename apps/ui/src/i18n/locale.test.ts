@@ -51,7 +51,7 @@ describe("the window's language", () => {
         message(id, {});
         return false;
       } catch (error) {
-        return String(error).includes(`no message ${id}`);
+        return String(error).includes(`catalogue: ${id}`);
       }
     };
 

@@ -144,7 +144,7 @@ describe("watchLog", () => {
     await vi.advanceTimersByTimeAsync(250);
 
     expect(heard.onFailure).toHaveBeenCalledTimes(2);
-    expect(heard.onFailure.mock.calls[1]?.[0]).toEqual(new Error("job.get for j1 returned no log"));
+    expect(heard.onFailure.mock.calls[1]?.[0]).toEqual(new Error("job.get: j1"));
     expect(fake.calls).toHaveLength(3);
     stop();
   });

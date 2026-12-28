@@ -1,4 +1,5 @@
-import { isWithinCap, OVER_CAP_TEXT } from "./byId";
+import { isWithinCap, overCapText } from "./byId";
+import { message } from "../i18n";
 import { applicable, type Command } from "./commands";
 import type { Row } from "./table";
 
@@ -19,7 +20,7 @@ const READING_ACTIONS: ReadonlySet<JobAction> = new Set(["copy", "open", "reveal
 
 export function sizeLimit(action: JobAction, count: number): { isDisabled: boolean; hint?: string } {
   const isOver = READING_ACTIONS.has(action) && !isWithinCap(count);
-  return isOver ? { isDisabled: true, hint: OVER_CAP_TEXT } : { isDisabled: false };
+  return isOver ? { isDisabled: true, hint: overCapText() } : { isDisabled: false };
 }
 
 const isComplete = (row: Row) => row.job.state === "complete";
@@ -39,22 +40,26 @@ export function openOnEnter(rows: readonly Row[]): string[] {
   return openable.length === rows.length ? openable : [];
 }
 
-export const ACTION_LABELS: Record<JobAction, string> = {
-  pause: "Pause",
-  resume: "Resume",
-  retry: "Retry",
-  restart: "Re-download",
-  open: "Open",
-  reveal: "Reveal",
-  copy: "Copy URL",
-  edit: "Edit…",
-  addChecksum: "Add checksum…",
-  moveTop: "Move to top",
-  moveBottom: "Move to bottom",
-  moveToQueue: "Move to queue",
-  cancel: "Cancel…",
-  remove: "Remove…",
+const ACTION_LABEL_IDS: Record<JobAction, string> = {
+  pause: "jobs-action-pause",
+  resume: "jobs-action-resume",
+  retry: "jobs-action-retry",
+  restart: "jobs-action-redownload",
+  open: "jobs-action-open",
+  reveal: "jobs-action-reveal",
+  copy: "jobs-action-copy",
+  edit: "jobs-action-edit",
+  addChecksum: "jobs-action-add-checksum",
+  moveTop: "jobs-action-move-top",
+  moveBottom: "jobs-action-move-bottom",
+  moveToQueue: "jobs-action-move-to-queue",
+  cancel: "jobs-action-cancel",
+  remove: "jobs-action-remove",
 };
+
+export function actionLabel(action: JobAction): string {
+  return message(ACTION_LABEL_IDS[action]);
+}
 
 export interface QueueTarget {
   id: string;

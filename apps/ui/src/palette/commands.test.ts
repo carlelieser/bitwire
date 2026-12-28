@@ -176,7 +176,7 @@ describe("downloads", () => {
     const { built } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
     const sources = buildSources(built);
 
-    expect(sources.downloadsAway).toMatchObject({ group: "Downloads", label: "Downloads can't be searched while Bitwire's engine is disconnected.", isDisabled: true });
+    expect(sources.downloadsAway).toMatchObject({ group: "downloads", label: "Downloads can't be searched while Bitwire's engine is disconnected.", isDisabled: true });
   });
 
   it("offers no away note while the engine is there", () => {
@@ -189,7 +189,7 @@ describe("downloads", () => {
     const found = await buildSources(built).findDownloads("x");
 
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ group: "Downloads", label: "Bitwire couldn't search your downloads: The search is too long.", isDisabled: true });
+    expect(found[0]).toMatchObject({ group: "downloads", label: "Bitwire couldn't search your downloads: The search is too long.", isDisabled: true });
   });
 });
 

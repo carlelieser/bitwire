@@ -1,5 +1,6 @@
 import type { Section } from "../plugins/addFields";
 import type { OptionRow } from "../plugins/wire";
+import { message } from "../i18n";
 import { linkWithoutLogin } from "../request/signIn";
 import { displayName, type Entry } from "./model";
 import type { Batch } from "./pluginRows";
@@ -10,18 +11,18 @@ const MAX_LINK_BYTES = 8 * 1024;
 
 const ENCODER = new TextEncoder();
 
-export const rowLabel = (section: Section, entry: Entry) => `${section.pluginName} options for ${displayName(entry)}`;
+export const rowLabel = (section: Section, entry: Entry) => message("add-plugin-options-for", { plugin: section.pluginName, name: displayName(entry) });
 
-export const sharedLabel = (shared: { section: Section; rows: number }) => `${shared.section.pluginName} options for ${shared.rows === 1 ? "1 row" : `${shared.rows} rows`}`;
+export const sharedLabel = (shared: { section: Section; rows: number }) => message("add-plugin-options-for-shared", { plugin: shared.section.pluginName, count: shared.rows });
 
-const ROWS_OF: Readonly<Record<Batch, string>> = { skip: "", replace: " that replace a download", add: " added again" };
-
-export const SPLIT_NOTE = "These rows are more than one add takes, so they are added in several batches, and this step runs once for each, with these options.";
+export function splitNote(): string {
+  return message("add-split-note");
+}
 
 export function appliesTo(shared: { rows: number; batch: Batch; isLater: boolean }, isSplit: boolean): string {
-  const count = shared.rows === 1 ? "1 row" : `${shared.rows.toLocaleString("en-US")} rows`;
-  const applies = `Applies to ${count}${shared.isLater ? ROWS_OF[shared.batch] : ""}`;
-  return isSplit ? `${applies}. ${SPLIT_NOTE}` : applies;
+  const id = !shared.isLater || shared.batch === "skip" ? "add-applies-to" : shared.batch === "replace" ? "add-applies-to-replace" : "add-applies-to-add";
+  const applies = message(id, { count: shared.rows });
+  return isSplit ? `${applies}. ${splitNote()}` : applies;
 }
 
 /** No more than its extension is given anyway. */

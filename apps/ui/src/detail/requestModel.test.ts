@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RequestView } from "../engine/rpc.gen";
-import { CUT, omittedText, requestRows, requestText, responseLines, withheldText } from "./requestModel";
+import { cut, omittedText, requestRows, requestText, responseLines, withheldText } from "./requestModel";
 
 const LINK = "https://example.com/a.iso";
 const SAVED: RequestView = {
@@ -117,7 +117,7 @@ describe("method and last response", () => {
       headers: [{ name: "etag", value: '"v1"' }, { name: "set-cookie" }, { name: "vary", value: "Accept", count: 2 }, { name: "content-disposition", value: "attachment", isValueCut: true }],
     });
 
-    expect(lines.map((line) => line.text)).toEqual(['"v1"', "Accept (sent 2 times)", `attachment ${CUT}`]);
+    expect(lines.map((line) => line.text)).toEqual(['"v1"', "Accept (sent 2 times)", `attachment ${cut()}`]);
   });
 
   it("sums up every header whose value is not shown in one line, from the typed data", () => {

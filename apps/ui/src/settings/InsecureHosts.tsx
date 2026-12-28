@@ -4,7 +4,7 @@ import { Button, ConfirmDialog, InlineAlert } from "../components";
 import { isComposingKey } from "../components/composition";
 import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
-import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, RISK, skipChecksBody } from "./hosts";
+import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, risk, skipChecksBody } from "./hosts";
 import { Row } from "./Row";
 
 const MESSAGE_ID = `${INSECURE_HOSTS}-message`;
@@ -15,7 +15,7 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
   return (
     <Row label={props.label} messageId={MESSAGE_ID} problem={editor.problem()} note={fromFile(props.engine.view()?.sources?.[INSECURE_HOSTS])} fixedBy={props.engine.fixedBy(INSECURE_HOSTS)}>
       <div class="setting-hosts">
-        <InlineAlert severity="warning">{RISK}</InlineAlert>
+        <InlineAlert severity="warning">{risk()}</InlineAlert>
         <HostList editor={editor} label={props.label} />
         <AddHost editor={editor} />
       </div>
@@ -23,10 +23,10 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
       <Show when={editor.asking()} keyed>
         {(host) => (
           <ConfirmDialog
-            title={`Skip certificate checks for ${host}?`}
+            title={message("settings-skip-checks-title", { host })}
             body={skipChecksBody(host, navigator.platform)}
-            keep="Cancel"
-            confirm="Skip checks"
+            keep={message("add-cancel")}
+            confirm={message("settings-skip-checks-confirm")}
             busy={message("settings-skipping")}
             isHeld={true}
             onClose={editor.cancel}
@@ -40,14 +40,14 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
 
 function HostList(props: { editor: HostEditor; label: string }) {
   return (
-    <Show when={props.editor.hosts().length > 0} fallback={<p class="settings-empty">No hosts.</p>}>
+    <Show when={props.editor.hosts().length > 0} fallback={<p class="settings-empty">{message("settings-no-hosts")}</p>}>
       <ul class="setting-host-list" aria-label={props.label}>
         <For each={props.editor.hosts()}>
           {(host) => (
             <li>
               <span class="setting-host">{host}</span>
-              <Button disabled={!props.editor.isEditable()} label={`Remove ${host}`} onClick={() => props.editor.remove(host)}>
-                Remove
+              <Button disabled={!props.editor.isEditable()} label={message("settings-remove-host", { host })} onClick={() => props.editor.remove(host)}>
+                {message("settings-remove")}
               </Button>
             </li>
           )}
@@ -73,8 +73,8 @@ function AddHost(props: { editor: HostEditor }) {
         class="bw-input"
         type="text"
         spellcheck={false}
-        placeholder="Host name or IP address"
-        aria-label="Host to add"
+        placeholder={message("settings-host-placeholder")}
+        aria-label={message("settings-host-to-add")}
         aria-invalid={editor().problem() !== undefined}
         aria-describedby={editor().problem() === undefined ? undefined : MESSAGE_ID}
         disabled={!editor().isEditable()}
@@ -83,7 +83,7 @@ function AddHost(props: { editor: HostEditor }) {
         onKeyDown={askOnEnter}
       />
       <Button disabled={!editor().isEditable()} onClick={editor().ask}>
-        Add…
+        {message("settings-add-dots")}
       </Button>
     </div>
   );

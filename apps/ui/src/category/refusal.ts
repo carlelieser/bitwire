@@ -4,9 +4,12 @@
 // the id; the sentence is the window's.
 
 import { engineData } from "../engine/errors";
+import { message } from "../i18n";
 
 /** Why a refused category cannot be used: the engine knows no category by that id. */
-export const CATEGORY_REFUSED = "This category no longer exists. Choose another, or Automatic.";
+export function categoryRefused(): string {
+  return message("category-refused");
+}
 
 const PATH = /^(?:inputs\[(\d+)\]\.)?(?:options\.)?category$/;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BARE_SHA256_LABEL, parseChecksum, readChecksum } from "./text";
+import { parseChecksum, readChecksum } from "./text";
 
 const label = (text: string) => {
   const read = readChecksum(text);
@@ -13,8 +13,7 @@ describe("readChecksum", () => {
   });
 
   it("says how to mark a bare digest as long as SHA-256's as BLAKE3", () => {
-    expect(BARE_SHA256_LABEL).toMatch(/^SHA-256 .*blake3:/);
-    expect(label(" " + "a".repeat(64))).toBe(BARE_SHA256_LABEL);
+    expect(label(" " + "a".repeat(64))).toMatch(/^SHA-256 .*blake3:/);
   });
 
   it("reads the algorithm from a prefix, in any case and with or without a dash", () => {

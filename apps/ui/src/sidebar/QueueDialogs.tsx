@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { Menu } from "../components";
+import { message } from "../i18n";
 import type { QueueView } from "../engine/rpc.gen";
 import { countOf } from "./counts";
 import type { QueueControls } from "./queueControls";
@@ -59,12 +60,12 @@ export function QueueDialogs(props: QueueDialogsProps) {
   };
   return (
     <>
-      <Menu label={`Queue ${opened()?.queue.name ?? ""}`} anchor={opened()?.anchor ?? null} groups={groups()} onSelect={select} onClose={() => controls.setMenu(null)} />
+      <Menu label={message("sidebar-queue-label", { name: opened()?.queue.name ?? "" })} anchor={opened()?.anchor ?? null} groups={groups()} onSelect={select} onClose={() => controls.setMenu(null)} />
       <Show when={controls.editing()}>
         {(editing) => <QueueSheet queue={editing().queue} queues={queues()} save={controls.save} chooseFolder={props.chooseFolder} onClose={() => closeSheet(editing().queue?.id)} />}
       </Show>
       <Show when={controls.deleting()}>
-        {(queue) => <QueueDeleteDialog queue={queue()} count={count(queue().id)} defaultName={defaultQueue()?.name ?? "Default"} onClose={() => closeQuestion(queue().id)} onConfirm={confirmDelete} />}
+        {(queue) => <QueueDeleteDialog queue={queue()} count={count(queue().id)} defaultName={defaultQueue()?.name ?? message("sidebar-default-name")} onClose={() => closeQuestion(queue().id)} onConfirm={confirmDelete} />}
       </Show>
     </>
   );

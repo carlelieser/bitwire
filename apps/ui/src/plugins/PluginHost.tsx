@@ -1,7 +1,7 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { Button, ConfirmDialog, Prose, Sheet } from "../components";
-import { sentence } from "../i18n";
+import { message, sentence } from "../i18n";
 import { startForm } from "./form";
 import type { Plugins } from "./context";
 import { PluginFormSheet } from "./PluginFormSheet";
@@ -35,7 +35,7 @@ function FormHost(props: { plugins: Plugins; runner: PluginRunner; open: OpenFor
 
 function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
   return (
-    <Sheet title={sentence("plugins-sign-in-title", { plugin: props.signIn.pluginName })} fromPlugin={props.signIn.pluginName} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>Cancel</Button>}>
+    <Sheet title={sentence("plugins-sign-in-title", { plugin: props.signIn.pluginName })} fromPlugin={props.signIn.pluginName} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>{message("add-cancel")}</Button>}>
       <p class="plugin-message" aria-busy={true}>
         <Prose text={sentence("plugins-sign-in-waiting", { plugin: props.signIn.pluginName })} />
       </p>
@@ -47,7 +47,7 @@ function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
 function LinkQuestion(props: { link: AskedLink; onOpen: () => void; onCancel: () => void }) {
   const plugin = () => props.link.pluginName;
   const title = () => sentence(props.link.signIn === undefined ? "plugins-link-title" : "plugins-sign-in-question-title", { plugin: plugin() });
-  return <ConfirmDialog title={title()} fromPlugin={plugin()} body={sentence("plugins-link-body", { plugin: plugin(), place: props.link.place })} keep="Cancel" confirm="Open" confirmVariant="primary" isHeld={true} onClose={props.onCancel} onConfirm={props.onOpen} />;
+  return <ConfirmDialog title={title()} fromPlugin={plugin()} body={sentence("plugins-link-body", { plugin: plugin(), place: props.link.place })} keep={message("add-cancel")} confirm={message("plugins-open")} confirmVariant="primary" isHeld={true} onClose={props.onCancel} onConfirm={props.onOpen} />;
 }
 
 export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {

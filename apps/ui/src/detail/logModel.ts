@@ -1,14 +1,18 @@
 // The Log tab's entries: what a read adds, which levels show, how they copy.
 
 import type { JobLogView, LogEntryView, LogLevel } from "../engine/rpc.gen";
-import { dayKey, dayLabel, clockTime, describe, EARLIER_REMOVED, type Wording } from "./logWording";
+import { dayKey, dayLabel, clockTime, describe, earlierRemoved, type Wording } from "./logWording";
+import { message } from "../i18n";
 
 /** A job keeps its newest entries up to this many (ARCHITECTURE §8.1); the tab holds no more. */
 export const LOG_LIMIT = 500;
 
 export const LEVELS: readonly LogLevel[] = ["info", "warning", "error"];
 
-export const LEVEL_NAMES: Record<LogLevel, string> = { info: "Info", warning: "Warning", error: "Error" };
+const LEVEL_NAME_IDS: Record<LogLevel, string> = { info: "detail-log-level-info", warning: "detail-log-level-warning", error: "detail-log-level-error" };
+export function levelName(level: LogLevel): string {
+  return message(LEVEL_NAME_IDS[level]);
+}
 
 export interface LogState {
   entries: readonly LogEntryView[];
@@ -49,7 +53,7 @@ export function dayHeader(previous: LogEntryView | undefined, entry: LogEntryVie
 
 export function logText(entries: readonly LogEntryView[], hasEarlier: boolean, wording: Wording): string {
   const lines = entries.map((entry) => `${dayKey(entry.at, wording.zone)} ${clockTime(entry.at, wording.zone)} ${entry.level} ${describe(entry, wording)}`);
-  return (hasEarlier ? [EARLIER_REMOVED, ...lines] : lines).join("\n");
+  return (hasEarlier ? [earlierRemoved(), ...lines] : lines).join("\n");
 }
 
 export function announcement(added: readonly LogEntryView[], wording: Wording): string {
@@ -57,6 +61,6 @@ export function announcement(added: readonly LogEntryView[], wording: Wording): 
   if (latest === undefined) {
     return "";
   }
-  const text = `${LEVEL_NAMES[latest.level]}: ${describe(latest, wording)}`;
-  return added.length === 1 ? text : `${added.length} new entries. Latest, ${text}`;
+  const text = `${levelName(latest.level)}: ${describe(latest, wording)}`;
+  return added.length === 1 ? text : message("detail-log-new-entries", { count: added.length, text });
 }

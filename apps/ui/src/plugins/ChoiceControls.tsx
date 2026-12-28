@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 
 import { Checkbox, PluginText, Prose, Select } from "../components";
-import { sentence, valueRun } from "../i18n";
+import { message, sentence, valueRun } from "../i18n";
 import type { ControlProps } from "./PluginField";
 import type { Choice } from "./schema";
 
@@ -37,7 +37,7 @@ function Pending(props: ControlProps) {
       when={failure()}
       fallback={
         <p class="bw-field-message plugin-loading" aria-busy={true}>
-          Loading choices…
+          {message("plugins-loading-choices")}
         </p>
       }
     >
@@ -45,7 +45,7 @@ function Pending(props: ControlProps) {
         <p class="bw-field-message plugin-failed" data-severity="danger" role="alert">
           <Prose text={sentence("plugins-choices-failed", { reason: reason() })} />{" "}
           <button type="button" class="bw-link-button" disabled={props.isDisabled} onClick={() => props.onRetry()}>
-            Retry
+            {message("add-retry")}
           </button>
         </p>
       )}
@@ -57,7 +57,7 @@ export function ChoiceControl(props: ControlProps) {
   const options = () => {
     const choices = choicesOf(props) ?? [];
     const isChosen = typeof props.value === "string" && props.value !== NOTHING_CHOSEN;
-    return isChosen ? choices : [{ value: NOTHING_CHOSEN, label: props.field.placeholder ?? "Choose…" }, ...choices];
+    return isChosen ? choices : [{ value: NOTHING_CHOSEN, label: props.field.placeholder ?? message("plugins-choose") }, ...choices];
   };
   return (
     <SourceState {...props}>
@@ -89,7 +89,7 @@ export function MultiChoiceControl(props: ControlProps) {
           <PluginText text={props.field.label} />
         </span>
         <Show when={all().length > CHECKBOX_CHOICES}>
-          <input class="bw-input" type="search" placeholder="Filter" aria-label={`Filter ${props.field.label}`} value={filter()} onInput={(event) => setFilter(event.currentTarget.value)} />
+          <input class="bw-input" type="search" placeholder={message("plugins-filter")} aria-label={message("plugins-filter-label", { label: props.field.label })} value={filter()} onInput={(event) => setFilter(event.currentTarget.value)} />
         </Show>
         <div class="plugin-choice-list" data-is-scrolling={all().length > CHECKBOX_CHOICES}>
           <For each={shown()}>{(choice) => <Checkbox label={valueRun(choice.label)} isChecked={chosen().includes(choice.value)} disabled={props.isDisabled} onChange={(isOn) => toggle(choice.value, isOn)} />}</For>

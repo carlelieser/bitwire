@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { plain } from "../i18n";
+
 import { ToastQueue } from "../components/toasts";
 import { EngineError } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
@@ -48,7 +50,7 @@ describe("paletteActions", () => {
     await actions.showDownload("j1", "a.iso");
 
     expect(shown).toEqual([]);
-    expect(queue.items.map((toast) => toast.message)).toEqual(["a.iso was removed from Bitwire."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["a.iso was removed from Bitwire."]);
   });
 
   it.each([
@@ -60,7 +62,7 @@ describe("paletteActions", () => {
     await actions.showDownload("j1", "a.iso");
 
     expect(shown).toEqual([]);
-    expect(queue.items.map((toast) => toast.message)).toEqual([message]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual([message]);
   });
 
   it("rejects with the engine's refusal and shows no toast", async () => {
@@ -90,7 +92,7 @@ describe("paletteActions", () => {
 
     await actions.pauseAll();
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't pause the downloads: the engine is busy."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't pause the downloads: the engine is busy."]);
   });
 
   it("says why an update check failed", async () => {
@@ -98,7 +100,7 @@ describe("paletteActions", () => {
 
     await actions.checkForUpdates();
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't check for updates: The update server did not answer."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't check for updates: The update server did not answer."]);
   });
 
   it("opens the settings at a section, and changes client settings", async () => {
@@ -129,7 +131,7 @@ describe("paletteActions", () => {
 
     await actions.setSpeedLimit(5_000_000);
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: limits.download is set by BITWIRE_LIMITS_DOWNLOAD."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't set the speed limit: limits.download is set by BITWIRE_LIMITS_DOWNLOAD."]);
   });
 
   it("words a speed limit the policy fixes from its layer, not the engine's text", async () => {
@@ -138,7 +140,7 @@ describe("paletteActions", () => {
 
     await actions.setSpeedLimit(5_000_000);
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
   });
 
   it("words a refused speed limit from the rule it broke", async () => {
@@ -147,6 +149,6 @@ describe("paletteActions", () => {
 
     await actions.setSpeedLimit(5_000_000);
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Enter a speed such as 5 or 500k."]);
+    expect(queue.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't set the speed limit: Enter a speed such as 5 or 500k."]);
   });
 });

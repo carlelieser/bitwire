@@ -4,6 +4,7 @@
 import { createSignal } from "solid-js";
 
 import { EngineError } from "../engine/errors";
+import { message } from "../i18n";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { PluginGateway } from "./gateway";
@@ -13,7 +14,7 @@ import type { PluginChangedEvent, PluginInvokeParams, PluginInvokeResult, Plugin
 const METHOD_NOT_FOUND = -32601;
 
 function absent(method: string): () => Promise<never> {
-  return () => Promise.reject(new Error(`${method} is not served by this engine, so no plugin call can be made`));
+  return () => Promise.reject(new Error(message("plugins-method-not-served", { method })));
 }
 
 type Link = Pick<EngineTransport, "call" | "listen">;
@@ -29,7 +30,7 @@ function createHidden() {
       setHidden((parts) => new Set([...parts, ...partsUsing(method)]));
       if (!warned.has(method)) {
         warned.add(method);
-        console.warn(`The engine does not serve ${method}; the plugin parts that need it are hidden.`);
+        console.warn(message("plugins-engine-not-serve", { method }));
       }
     },
   };

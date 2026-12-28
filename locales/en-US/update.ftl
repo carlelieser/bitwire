@@ -10,3 +10,10 @@ update-downloading = Downloading Bitwire { $version }…
 update-downloading-share = Downloading Bitwire { $version }… { NUMBER($done, style: "percent", maximumFractionDigits: 0) }
 # $version (version)
 update-ready = Bitwire { $version } is ready. It installs the next time Bitwire starts.
+
+# The status bar's notice for an update that is ready.
+# $version (version)
+update-ready-notice = Bitwire { $version } is ready.
+# $cause (the shell's reason) Without its closing period: the message ends the sentence.
+update-not-ready = Bitwire wasn't updated: { $cause }.
+update-restart-to-update = Restart to update

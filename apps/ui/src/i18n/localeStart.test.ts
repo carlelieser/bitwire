@@ -28,7 +28,7 @@ describe("the window's language as a build starts it", () => {
   it("throws on a missing message off a release build", async () => {
     const { message } = await freshLocale(true, "known = Known");
 
-    expect(() => message("no-such-message")).toThrow("The en-US catalogue has no message no-such-message");
+    expect(() => message("no-such-message")).toThrow("catalogue: no-such-message");
   });
 
   it("formats numbers in en-US's region until the locale starts, whatever the machine's", async () => {

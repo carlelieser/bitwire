@@ -4,6 +4,7 @@
 import { Show } from "solid-js";
 
 import { Button, InlineAlert, Prose, Sheet } from "../../components";
+import { message } from "../../i18n";
 import { isComposingKey } from "../../components/composition";
 import { ExtensionsField, FolderField, NameField } from "./SheetFields";
 import { type CategorySheetProps, createSheetState, type SheetState } from "./sheetState";
@@ -12,9 +13,9 @@ export type { CategorySheetProps } from "./sheetState";
 
 function titleOf(props: CategorySheetProps): string {
   if (props.item === undefined) {
-    return "Add category";
+    return message("settings-categories-add");
   }
-  return `${props.isReadOnly === true ? "View" : "Edit"} ${props.item.name}`;
+  return message(props.isReadOnly === true ? "settings-categories-view" : "settings-categories-edit", { name: props.item.name });
 }
 
 function Footer(props: { sheet: CategorySheetProps; state: SheetState }) {
@@ -23,13 +24,13 @@ function Footer(props: { sheet: CategorySheetProps; state: SheetState }) {
       when={props.sheet.isReadOnly !== true}
       fallback={
         <Button variant="primary" onClick={() => props.sheet.onClose()}>
-          Close
+          {message("plugins-close")}
         </Button>
       }
     >
-      <Button onClick={() => props.sheet.onClose()}>Cancel</Button>
+      <Button onClick={() => props.sheet.onClose()}>{message("add-cancel")}</Button>
       <Button variant="primary" disabled={!props.state.canSave()} onClick={() => void props.state.submit()}>
-        {props.sheet.item === undefined ? "Add" : "Save"}
+        {props.sheet.item === undefined ? message("plugins-add") : message("edit-save")}
       </Button>
     </Show>
   );
@@ -47,7 +48,7 @@ export function CategorySheet(props: CategorySheetProps) {
   return (
     <Sheet title={titleOf(props)} width={480} isOpen={true} onClose={() => props.onClose()} footer={<Footer sheet={props} state={state} />}>
       <div class="category-form" onKeyDown={onKeyDown}>
-        <Show when={props.isReadOnly === true && props.fixedBy}>{(text) => <InlineAlert severity="info">{`${text()} Its categories can be read here, not changed.`}</InlineAlert>}</Show>
+        <Show when={props.isReadOnly === true && props.fixedBy}>{(text) => <InlineAlert severity="info">{message("settings-categories-fixed-note", { text: text() })}</InlineAlert>}</Show>
         <Show when={state.wholeProblem()}>
           {(text) => (
             <InlineAlert severity={state.isWholeUnknown() ? "warning" : "danger"}>

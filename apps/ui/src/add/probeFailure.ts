@@ -4,45 +4,44 @@ import { message } from "../i18n";
 import { failureWords } from "../request/credentials";
 import type { Busy } from "./model";
 
-/** Reason phrases (RFC 9110 §15, RFC 6585, RFC 7725) of the statuses that fail a download. */
-const STATUS_PHRASES: Readonly<Record<number, string>> = {
-  400: "Bad Request",
-  401: "Unauthorized",
-  402: "Payment Required",
-  403: "Forbidden",
-  404: "Not Found",
-  405: "Method Not Allowed",
-  406: "Not Acceptable",
-  407: "Proxy Authentication Required",
-  408: "Request Timeout",
-  409: "Conflict",
-  410: "Gone",
-  411: "Length Required",
-  412: "Precondition Failed",
-  413: "Content Too Large",
-  414: "URI Too Long",
-  415: "Unsupported Media Type",
-  416: "Range Not Satisfiable",
-  417: "Expectation Failed",
-  421: "Misdirected Request",
-  422: "Unprocessable Content",
-  426: "Upgrade Required",
-  428: "Precondition Required",
-  429: "Too Many Requests",
-  431: "Request Header Fields Too Large",
-  451: "Unavailable For Legal Reasons",
-  500: "Internal Server Error",
-  501: "Not Implemented",
-  502: "Bad Gateway",
-  503: "Service Unavailable",
-  504: "Gateway Timeout",
-  505: "HTTP Version Not Supported",
-  511: "Network Authentication Required",
+const STATUS_IDS: Readonly<Record<number, string>> = {
+  400: "add-probe-status-400",
+  401: "add-probe-status-401",
+  402: "add-probe-status-402",
+  403: "add-probe-status-403",
+  404: "add-probe-status-404",
+  405: "add-probe-status-405",
+  406: "add-probe-status-406",
+  407: "add-probe-status-407",
+  408: "add-probe-status-408",
+  409: "add-probe-status-409",
+  410: "add-probe-status-410",
+  411: "add-probe-status-411",
+  412: "add-probe-status-412",
+  413: "add-probe-status-413",
+  414: "add-probe-status-414",
+  415: "add-probe-status-415",
+  416: "add-probe-status-416",
+  417: "add-probe-status-417",
+  421: "add-probe-status-421",
+  422: "add-probe-status-422",
+  426: "add-probe-status-426",
+  428: "add-probe-status-428",
+  429: "add-probe-status-429",
+  431: "add-probe-status-431",
+  451: "add-probe-status-451",
+  500: "add-probe-status-500",
+  501: "add-probe-status-501",
+  502: "add-probe-status-502",
+  503: "add-probe-status-503",
+  504: "add-probe-status-504",
+  505: "add-probe-status-505",
+  511: "add-probe-status-511",
 };
 
 const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
-  unresolved_host: "Couldn't resolve host",
-  untrusted_certificate: "Certificate not trusted",
+  unresolved_host: "add-probe-unresolved-host",
+  untrusted_certificate: "add-probe-untrusted-certificate",
 };
 
 const CATALOGUED_DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
@@ -79,10 +78,14 @@ export function probeFailure(error: unknown): string {
   if (id !== undefined) {
     return message(id);
   }
-  const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
+  const detailId = cause?.detail === undefined ? undefined : DETAILS[cause.detail];
+  if (detailId !== undefined) {
+    return message(detailId);
+  }
+  const worded = failureWords(error);
   if (worded !== undefined) {
     return worded;
   }
-  const phrase = cause?.status === undefined ? undefined : STATUS_PHRASES[cause.status];
-  return phrase === undefined ? reasonOf(error) : `${cause?.status} ${phrase}`;
+  const statusId = cause?.status === undefined ? undefined : STATUS_IDS[cause.status];
+  return statusId === undefined ? reasonOf(error) : `${cause?.status} ${message(statusId)}`;
 }

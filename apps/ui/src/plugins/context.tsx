@@ -1,6 +1,7 @@
 import { type Accessor, createContext, createEffect, createSignal, type JSX, on, onCleanup, Show, useContext } from "solid-js";
 
 import { toasts } from "../components";
+import { message } from "../i18n";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import { type ContributionsState, type PluginEntry, PluginContributions } from "./contributions";
 import { noGateway } from "./engineGateway";
@@ -21,7 +22,7 @@ export interface Plugins {
 const NONE = noGateway();
 
 /** A window with no shell of its own opens nothing. */
-const NO_PORTS: WindowPorts = { openWebLink: () => Promise.reject(new Error("This window can't open links")) };
+const NO_PORTS: WindowPorts = { openWebLink: () => Promise.reject(new Error(message("plugins-window-cant-open-links"))) };
 
 const PluginsContext = createContext<Plugins>();
 

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components/toasts";
 import type { JobView } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { job } from "../sidebar/fixtures";
 import { engine, OTHER, Pane, paused, rowOf, SAVED, tabbed } from "../testing/requestPane";
 import { person, settleReads } from "../testing/user";
@@ -218,6 +219,6 @@ describe("request tab", () => {
 
     await user.click(screen.getByRole("button", { name: "Copy request" }));
 
-    expect(toasts.items.map((toast) => toast.message)).toContain("Couldn't copy the request: the document is not focused");
+    expect(toasts.items.map((toast) => plain(toast.message))).toContain("Couldn't copy the request: the document is not focused");
   });
 });

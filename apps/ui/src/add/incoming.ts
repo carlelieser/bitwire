@@ -2,6 +2,7 @@ import { onCleanup } from "solid-js";
 
 import { toasts } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import type { AddText, Shell } from "../shell";
 
 type Source = Pick<Shell, "onAddDownload" | "takeAddText">;
@@ -15,7 +16,7 @@ export function receiveAddRequests(shell: Source, receive: (text: string, isFrom
   const take = (isRequested: boolean) =>
     shell.takeAddText().then(
       ({ text, isFromStart }: AddText) => (isRequested || text !== "") && receive(text, isFromStart),
-      (error: unknown) => toasts.show({ message: `Bitwire couldn't open the add dialog: ${reasonOf(error)}` }),
+      (error: unknown) => toasts.show({ message: message("add-dialog-open-failed", { reason: reasonOf(error) }) }),
     );
   onCleanup(shell.onAddDownload(() => void take(true)));
   void take(false);

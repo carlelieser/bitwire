@@ -4,12 +4,13 @@
 import { createEffect, For, on, Show } from "solid-js";
 
 import { Button, InlineAlert } from "../components";
+import { message } from "../i18n";
 import type { EngineApi } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
 import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { createVisibility } from "./live";
-import { LOADING, requestRows, requestText } from "./requestModel";
+import { requestRows, requestText } from "./requestModel";
 import { LastResponse } from "./LastResponse";
 import { createRequest } from "./requestLive";
 import "./request.css";
@@ -41,14 +42,14 @@ export function RequestTab(props: RequestTabProps) {
   return (
     <div ref={tab} class="request-tab" tabIndex={-1} aria-busy={isLoading()}>
       <Show when={live.failure()}>
-        <InlineAlert severity="danger" action={{ label: "Retry", onClick: live.retry, isBusy: live.isRetrying() }}>
+        <InlineAlert severity="danger" action={{ label: message("detail-request-retry"), onClick: live.retry, isBusy: live.isRetrying() }}>
           <Show when={live.failureRun()} keyed>
-            {(_run) => <span>Bitwire couldn't read this download's saved options: {failureReason(live.failure())}</span>}
+            {(_run) => <span>{message("detail-request-load-failed", { reason: failureReason(live.failure()) })}</span>}
           </Show>
         </InlineAlert>
       </Show>
       <Show when={isLoading()}>
-        <p class="detail-muted">{LOADING}</p>
+        <p class="detail-muted">{message("detail-request-loading")}</p>
       </Show>
       <Show when={rows().length > 0}>
         <dl class="detail-list request-tab-list">
@@ -71,10 +72,10 @@ export function RequestTab(props: RequestTabProps) {
       <Show when={rows().length > 0 || canEdit()}>
         <div class="request-tab-actions">
           <Show when={rows().length > 0}>
-            <Button onClick={() => void copyText(requestText(rows()), "request")}>Copy request</Button>
+            <Button onClick={() => void copyText(requestText(rows()), "request")}>{message("detail-request-copy")}</Button>
           </Show>
           <Show when={canEdit()}>
-            <Button onClick={props.onEdit}>Edit…</Button>
+            <Button onClick={props.onEdit}>{message("detail-request-edit")}</Button>
           </Show>
         </div>
       </Show>

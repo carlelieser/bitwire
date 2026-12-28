@@ -18,7 +18,7 @@ function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const baselines = createBaselines();
   const value = (field: Field) => draft()[field] ?? startValue(jobs(), field);
   const moved = (field: Field) => baselines.movedTo(field, startValue(jobs(), field), draft()[field]);
-  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs(), field) ? "Mixed" : "");
+  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs(), field) ? message("edit-mixed") : "");
   const set = (field: Field, next: string) => {
     const { [field]: _dropped, ...rest } = draft();
     if (next === startValue(jobs(), field)) {
@@ -45,7 +45,7 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
         setFailure(message("edit-folder-not-unicode"));
       }
     } catch (error: unknown) {
-      setFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
+      setFailure(message("edit-folder-picker-failed", { reason: reasonOf(error) }));
     }
   };
   return { failure, clear: () => setFailure(undefined), choose };
@@ -62,7 +62,7 @@ function movedOption(saved: () => SavedRequest, typed: () => Partial<RequestDraf
       return undefined;
     }
     const { downloadLimit: limit, maxConnections: connections } = saved();
-    return key === "connections" ? (connections === undefined ? undefined : String(connections)) : limit === null || limit === undefined ? "no limit" : formatRate(limit);
+    return key === "connections" ? (connections === undefined ? undefined : String(connections)) : limit === null || limit === undefined ? message("edit-no-limit") : formatRate(limit);
   };
 }
 

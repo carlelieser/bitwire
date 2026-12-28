@@ -4,13 +4,13 @@ import { ToastQueue } from "../components/toasts";
 import type { Refusal } from "../engine/errors";
 import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
 import { clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
-import { search, SECTIONS, sectionsFor } from "./catalog";
+import { search, sections, sectionsFor } from "./catalog";
 import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { createDraft } from "./draft";
 import { shared } from "../design/tokens";
-import { REMOTE_CHANGE, segmentSizes, wholeNumber } from "./values";
+import { remoteChangeChoices, segmentSizes, wholeNumber } from "./values";
 
 function memory(text: string | null = null) {
   let stored = text;
@@ -67,7 +67,7 @@ describe("values", () => {
   });
 
   it("names each reaction to a changed file as the spec does", () => {
-    expect(REMOTE_CHANGE).toEqual([
+    expect(remoteChangeChoices()).toEqual([
       { value: "restart", label: "Restart" },
       { value: "fail", label: "Fail" },
       { value: "trust", label: "Keep going" },
@@ -82,18 +82,18 @@ describe("values", () => {
 
 describe("search", () => {
   it("finds settings by their label and sections by theirs", () => {
-    expect(search(SECTIONS, "")).toEqual(SECTIONS);
-    expect(search(SECTIONS, "retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
-    expect(Object.keys(search(SECTIONS, "appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
-    expect(search(SECTIONS, "zzz")).toEqual([]);
-    expect(search(SECTIONS, "categor").map((section) => [section.id, Object.keys(section.settings)])).toEqual([
+    expect(search(sections(), "")).toEqual(sections());
+    expect(search(sections(), "retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
+    expect(Object.keys(search(sections(), "appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
+    expect(search(sections(), "zzz")).toEqual([]);
+    expect(search(sections(), "categor").map((section) => [section.id, Object.keys(section.settings)])).toEqual([
       ["general", ["sortByCategory"]],
       ["categories", ["builtin", "user"]],
     ]);
   });
 
   it("lists the connection limits in the order of the spec", () => {
-    const connections = SECTIONS.find((section) => section.id === "connections");
+    const connections = sections().find((section) => section.id === "connections");
     expect(connections?.settings).toEqual({
       perJob: "Per download",
       perHost: "Per server",
@@ -104,11 +104,11 @@ describe("search", () => {
       maxAttempts: "Retries per source",
       maxAfter: "Longest requested wait",
     });
-    expect(search(SECTIONS, "per server").map((section) => Object.keys(section.settings))).toEqual([["perHost"]]);
+    expect(search(sections(), "per server").map((section) => Object.keys(section.settings))).toEqual([["perHost"]]);
   });
 
   it("finds the changed-file setting under Advanced", () => {
-    const found = search(SECTIONS, "file changes");
+    const found = search(sections(), "file changes");
     expect(found.map((section) => [section.id, Object.keys(section.settings)])).toEqual([["advanced", ["onRemoteChange"]]]);
     expect(found[0]?.settings.onRemoteChange).toBe("If the server's file changes");
   });

@@ -1,7 +1,7 @@
 // What the client does is behind ports, so each surface gives its own.
 
 import { endSentence, reasonOf, withoutStop } from "../engine/errors";
-import { sentence, valueRun, type Words } from "../i18n";
+import { message, sentence, valueRun, type Words } from "../i18n";
 import { type Effect, effectsOf } from "./effects";
 import type { PluginGateway } from "./gateway";
 import { pluginReason } from "./pluginText";
@@ -38,9 +38,9 @@ async function perform(effect: Effect, ports: EffectPorts, source: EffectSource)
     case "showToast":
       return ports.toast(valueRun(effect.message));
     case "copyText":
-      return ports.copy(effect.text).catch((error: unknown) => ports.toast(`Couldn't copy the text: ${endSentence(reasonOf(error))}`));
+      return ports.copy(effect.text).catch((error: unknown) => ports.toast(message("plugins-copy-text-failed", { reason: endSentence(reasonOf(error)) })));
     case "openUrl":
-      return ports.openUrl(effect.url).catch((error: unknown) => ports.toast(`Bitwire couldn't open the link: ${endSentence(reasonOf(error))}`));
+      return ports.openUrl(effect.url).catch((error: unknown) => ports.toast(message("plugins-open-url-failed", { reason: endSentence(reasonOf(error)) })));
     case "revealJob":
       return ports.revealJob(effect.jobId);
     case "showForm":

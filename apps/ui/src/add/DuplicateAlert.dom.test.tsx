@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScenarioName } from "../preview/scenario";
 import { fakeApi } from "../request/fakeApi";
 import { isUnavailable, settleReads } from "../testing/user";
-import { AddDialog, DUPLICATE_CHECK_REFUSED } from "./AddDialog";
+import { AddDialog } from "./AddDialog";
 
 const LINK = "https://files.example/a.iso";
 
@@ -19,7 +19,7 @@ async function open(scenario: ScenarioName) {
   return { checks };
 }
 
-const alert = () => screen.queryByText(DUPLICATE_CHECK_REFUSED);
+const alert = () => screen.queryByText("Bitwire couldn't check these links against your downloads, so one you already have may be added again.");
 
 describe("the add dialog when the duplicate check is refused", () => {
   it("says so in an info alert and keeps Download enabled", async () => {

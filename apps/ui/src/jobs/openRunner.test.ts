@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
 import type { Shell } from "../shell";
-import { OVER_CAP_TEXT } from "./byId";
+import { overCapText } from "./byId";
 import { fileReader } from "./runners";
 
 function setup(existing: string[]) {
@@ -42,6 +42,6 @@ describe("Open and Reveal", () => {
     await run("reveal", Array.from({ length: 1001 }, (_, index) => `j${index}`));
 
     expect(reads).toEqual([]);
-    expect(queue.items.map((toast) => toast.message)).toEqual([OVER_CAP_TEXT]);
+    expect(queue.items.map((toast) => toast.message)).toEqual([overCapText()]);
   });
 });

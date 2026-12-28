@@ -4,7 +4,7 @@ import { EngineError } from "../engine/errors";
 import { EngineApi, type ErrorData, type JobUpdateParams, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { AUTOMATIC } from "../category/match";
-import { CATEGORY_REFUSED } from "../category/refusal";
+import { categoryRefused } from "../category/refusal";
 import { fieldsFor, isMixed, problems, refusal, remainingBytes, save, saveRefusal, spaceWarning, startValue, updates } from "./model";
 
 const job = (id: string, more: Partial<JobView> = {}): JobView =>
@@ -250,8 +250,8 @@ describe("category", () => {
   it("shows the engine's refusal of a category under the field, whatever else changed", () => {
     const unknown = refused("category is not a category", { kind: "invalid_input", field: "category", path: "category" });
 
-    expect(saveRefusal({ category: "gone" }, unknown)).toEqual({ field: "category", text: CATEGORY_REFUSED });
-    expect(saveRefusal({ name: "b.zip", category: "gone" }, unknown)).toEqual({ field: "category", text: CATEGORY_REFUSED });
+    expect(saveRefusal({ category: "gone" }, unknown)).toEqual({ field: "category", text: categoryRefused() });
+    expect(saveRefusal({ name: "b.zip", category: "gone" }, unknown)).toEqual({ field: "category", text: categoryRefused() });
   });
 
   it("does not call a failed category change a failed move", () => {

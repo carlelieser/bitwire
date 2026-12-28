@@ -39,7 +39,7 @@
   background: transparent;
   color: var(--ink);
   font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
-  text-align: left;
+  text-align: start;
   cursor: default;
   transition: background var(--motion-hover);
 }
@@ -85,7 +85,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  margin-right: var(--space-1);
+  margin-inline-end: var(--space-1);
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
@@ -113,8 +113,8 @@
 
 .sidebar li[data-drop]::after {
   position: absolute;
-  right: var(--space-2);
-  left: var(--space-2);
+  inset-inline-end: var(--space-2);
+  inset-inline-start: var(--space-2);
   height: 2px;
   border-radius: 1px;
   background: var(--accent);

@@ -31,7 +31,7 @@ describe("the settings a welcome step holds", () => {
   it("refuses a reset, which cannot wait", async () => {
     const { staged } = await start();
 
-    await expect(staged.store.reset()).rejects.toThrow("cannot reset");
+    await expect(staged.store.reset()).rejects.toThrow("welcome-reset");
   });
 
   it("drops what is held for one setting, or for all", async () => {

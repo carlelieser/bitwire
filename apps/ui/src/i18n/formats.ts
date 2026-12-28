@@ -51,7 +51,7 @@ function regionalNumber(region: string | undefined): FluentFunction {
     if (value instanceof FluentDateTime) {
       return new RegionalNumber(value.toNumber(), options(named, NUMBER_OPTIONS), region);
     }
-    throw new TypeError("Invalid argument to NUMBER");
+    throw new TypeError("NUMBER");
   };
 }
 
@@ -63,7 +63,7 @@ function regionalDateTime(region: string | undefined): FluentFunction {
     if (value instanceof FluentDateTime || value instanceof FluentNumber) {
       return new RegionalDateTime(value instanceof FluentDateTime ? value.toNumber() : value.valueOf(), options(named, DATETIME_OPTIONS), region);
     }
-    throw new TypeError("Invalid argument to DATETIME");
+    throw new TypeError("DATETIME");
   };
 }
 

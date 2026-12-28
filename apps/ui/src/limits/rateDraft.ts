@@ -3,6 +3,7 @@
 // combination stands for in bytes per second.
 
 import type { ErrorField } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { isBareAmount, parseRate, parseTypedRate } from "./rate";
 import { limitProblem } from "./refusal";
 
@@ -10,10 +11,12 @@ export const RATE_RANGE = { min: 1_000, max: 100_000_000_000 } as const;
 
 export type RateUnit = "KB" | "MB";
 
-export const RATE_UNITS: readonly { value: RateUnit; label: string }[] = [
-  { value: "KB", label: "KB/s" },
-  { value: "MB", label: "MB/s" },
-];
+export function rateUnits(): readonly { value: RateUnit; label: string }[] {
+  return [
+    { value: "KB", label: message("limits-unit-kb") },
+    { value: "MB", label: message("limits-unit-mb") },
+  ];
+}
 
 export interface RateDraft {
   isOn: boolean;

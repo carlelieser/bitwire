@@ -4,6 +4,7 @@
 import { fieldsAt } from "./decodeFields";
 import { depthOf, isNumber, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
 import type { Column, ContextAction, Description, ExtensionFields, Field, Format, FormDocument, GlobalAction, Group, JobPanel, PanelRow } from "./schema";
+import { message } from "../i18n";
 
 export const DOCUMENT_BOUNDS = {
   /** PLUGINS §3.2: a document's JSON text, in bytes. */
@@ -115,10 +116,10 @@ function formOf(read: JsonReader): FormDocument {
 /** The size bound, checked before anything is read: a document past it is never walked. */
 function sizeProblem(raw: unknown): string | undefined {
   if (depthOf(raw, DOCUMENT_BOUNDS.depth) > DOCUMENT_BOUNDS.depth) {
-    return "The document nests too deep.";
+    return message("plugins-document-too-deep");
   }
   const bytes = new TextEncoder().encode(JSON.stringify(raw) ?? "").length;
-  return bytes > DOCUMENT_BOUNDS.bytes ? "The document is larger than 64 KiB." : undefined;
+  return bytes > DOCUMENT_BOUNDS.bytes ? message("plugins-document-too-large") : undefined;
 }
 
 function checked<T>(raw: unknown, read: (reader: JsonReader) => T): Checked<T> {

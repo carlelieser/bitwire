@@ -3,13 +3,14 @@
 import { algorithmLabel } from "../checksum/algorithm";
 import type { ChecksumOriginView, ChecksumView, JobView } from "../engine/rpc.gen";
 import { formatAbsolute, formatAdded } from "../jobs/format";
+import { message } from "../i18n";
 
-const ORIGINS: Record<ChecksumOriginView, string> = {
-  user: "You",
-  header: "Server header",
-  metalink: "Metalink",
-  sidecar: "Sidecar file",
-  plugin: "Plugin",
+const ORIGIN_IDS: Record<ChecksumOriginView, string> = {
+  user: "detail-checksum-origin-user",
+  header: "detail-checksum-origin-header",
+  metalink: "detail-checksum-origin-metalink",
+  sidecar: "detail-checksum-origin-sidecar",
+  plugin: "detail-checksum-origin-plugin",
 };
 
 const SHOWN_DIGITS = 13;
@@ -33,16 +34,16 @@ export interface IntegrityRow {
   reason?: string;
 }
 
-const IGNORED_REASON = "The server's digest of these bytes failed the same bytes twice, so it is no longer checked.";
+const IGNORED_REASON_ID = "detail-checksum-ignored-reason";
 /** Why a digest with no computed one is ignored: no read of the range asked for could check it. */
-const OVERREACHING_REASON = "The server sent this digest for more bytes than were asked for, so it is no longer checked.";
+const OVERREACHING_REASON_ID = "detail-checksum-overreaching-reason";
 
 function ignoredReason(checksum: ChecksumView): string {
-  return checksum.actual === undefined ? OVERREACHING_REASON : IGNORED_REASON;
+  return message(checksum.actual === undefined ? OVERREACHING_REASON_ID : IGNORED_REASON_ID);
 }
 
 function bytesText([start, end]: number[]): string {
-  return `Bytes ${(start ?? 0).toLocaleString()}–${Math.max((end ?? 0) - 1, 0).toLocaleString()}`;
+  return message("detail-checksum-bytes", { start: (start ?? 0).toLocaleString(), end: Math.max((end ?? 0) - 1, 0).toLocaleString() });
 }
 
 export type Verifying = { isVerifying: false } | { isVerifying: true; percent: number | undefined };
@@ -56,13 +57,13 @@ export interface Moment {
 function statusText(checksum: ChecksumView, moment: Moment): string {
   switch (checksum.status) {
     case "unsupported":
-      return "Unsupported algorithm";
+      return message("detail-checksum-unsupported");
     case "mismatch":
-      return "Mismatch";
+      return message("detail-checksum-mismatch");
     case "ignored":
-      return "Ignored";
+      return message("detail-checksum-ignored");
     case "verified":
-      return checksum.verifiedAt === undefined ? "Verified" : verifiedText(checksum.verifiedAt, moment.now);
+      return checksum.verifiedAt === undefined ? message("detail-checksum-verified") : verifiedText(checksum.verifiedAt, moment.now);
     case "unverified":
       return unverifiedText(moment.verifying);
   }
@@ -70,14 +71,14 @@ function statusText(checksum: ChecksumView, moment: Moment): string {
 
 function verifiedText(at: number, now: number): string {
   const when = formatAdded(at, now);
-  return when === "Just now" ? "Verified just now" : `Verified ${when}`;
+  return when === "Just now" ? message("detail-checksum-verified-just-now") : message("detail-checksum-verified-at", { when });
 }
 
 function unverifiedText(verifying: Verifying): string {
   if (!verifying.isVerifying) {
-    return "Not yet verified";
+    return message("detail-checksum-not-yet-verified");
   }
-  return verifying.percent === undefined ? "Verifying" : `Verifying ${verifying.percent}%`;
+  return verifying.percent === undefined ? message("detail-checksum-verifying") : message("detail-checksum-verifying-percent", { percent: verifying.percent });
 }
 
 export function integrityRows(job: Pick<JobView, "checksums">, moment: Moment): IntegrityRow[] {
@@ -85,7 +86,7 @@ export function integrityRows(job: Pick<JobView, "checksums">, moment: Moment): 
     algorithm: algorithmLabel(checksum.algorithm),
     isWeak: checksum.isWeak,
     expected: checksum.expected,
-    origin: ORIGINS[checksum.origin],
+    origin: message(ORIGIN_IDS[checksum.origin]),
     status: statusText(checksum, moment),
     ...(checksum.status === "verified" && checksum.verifiedAt !== undefined ? { statusTitle: formatAbsolute(checksum.verifiedAt) } : {}),
     isMismatch: checksum.status === "mismatch",
@@ -105,5 +106,6 @@ export function hasServerChecksum(job: Pick<JobView, "checksums">): boolean {
   return (job.checksums ?? []).some((checksum) => checksum.range === undefined && SERVER_ORIGINS.includes(checksum.origin));
 }
 
-export const SERVER_CHECKSUM_NOTE =
-  "A checksum from the server, or from a file it publishes next to the download, shows the file arrived as that server sent it. It does not show who made the file; only a checksum from the publisher, entered as yours, does.";
+export function serverChecksumNote(): string {
+  return message("detail-checksum-server-note");
+}

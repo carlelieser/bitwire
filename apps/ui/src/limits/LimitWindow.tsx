@@ -8,6 +8,7 @@ import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
+import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { createLimitForm } from "./createLimitForm";
 import { LimitFields } from "./LimitFields";
@@ -39,15 +40,15 @@ function LimitPanel(props: LimitWindowProps & { isConnected: () => boolean }) {
   const form = createLimitForm({ initial: limit.current, apply: limit.set, onDone: close });
   const footer = (
     <>
-      <Button onClick={close}>Cancel</Button>
+      <Button onClick={close}>{message("limits-cancel")}</Button>
       <Button variant="primary" disabled={!form.canSubmit() || !props.isConnected()} onClick={() => void form.submit()}>
-        Set limit
+        {message("limits-set-limit")}
       </Button>
     </>
   );
   return (
-    <Panel title="Custom speed limit" onClose={close} footer={footer}>
-      <LimitFields form={form} idPrefix="limit-window" label="Speed limit" isAutofocus />
+    <Panel title={message("limits-custom-speed-limit")} onClose={close} footer={footer}>
+      <LimitFields form={form} idPrefix="limit-window" label={message("limits-speed-limit")} isAutofocus />
     </Panel>
   );
 }

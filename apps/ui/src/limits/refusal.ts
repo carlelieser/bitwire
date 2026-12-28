@@ -5,9 +5,8 @@
 import { engineData } from "../engine/errors";
 import { lockedRefusal } from "../engine/locked";
 import type { ErrorField, LimitRule, RefusedRule } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { formatRate } from "./rate";
-
-const EXAMPLE = "such as 5 or 500k";
 
 function isPresetField(field: ErrorField): boolean {
   return field === "limits.presets";
@@ -17,11 +16,11 @@ function isPresetField(field: ErrorField): boolean {
 export function limitProblem(field: ErrorField, rule: LimitRule): string {
   switch (rule.name) {
     case "outOfRange":
-      return `${isPresetField(field) ? "Each preset must be" : "Enter a speed"} from ${formatRate(rule.min)} to ${formatRate(rule.max)}.`;
+      return message(isPresetField(field) ? "limits-preset-out-of-range" : "limits-out-of-range", { min: formatRate(rule.min), max: formatRate(rule.max) });
     case "tooManyPresets":
-      return `Keep at most ${rule.max} presets.`;
+      return message("limits-too-many-presets", { max: rule.max });
     case "notARate":
-      return `Enter ${isPresetField(field) ? "a preset" : "a speed"} ${EXAMPLE}.`;
+      return message(isPresetField(field) ? "limits-preset-not-a-rate" : "limits-not-a-rate");
   }
 }
 

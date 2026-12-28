@@ -3,6 +3,7 @@
 // never a value (FEATURES §5 "Advanced").
 
 import type { CredentialsParams, CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 
 /** What was typed for a sign-in; both kinds are kept so switching back loses nothing, and only the chosen one is sent. */
 export interface SignInDraft {
@@ -34,14 +35,22 @@ export function isSignInComplete(draft: SignInDraft): boolean {
   return draft.scheme === "bearer" ? draft.token !== "" : draft.userName !== "" && draft.password !== "";
 }
 
-export const SAVED_WORD = "Saved";
+export function savedWord(): string {
+  return message("request-saved");
+}
 
 /** The box that lets a sign-in cross an `http` link, worded alike wherever it or its refusal is said. */
-export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
+export function allowUnencrypted(): string {
+  return message("request-allow-unencrypted");
+}
 
-export const UNENCRYPTED_WARNING = `This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose ${ALLOW_UNENCRYPTED}.`;
+export function unencryptedWarning(): string {
+  return message("request-unencrypted-warning", { allow: allowUnencrypted() });
+}
 
-export const ALLOWED_UNENCRYPTED = "It may be sent over an unencrypted link.";
+export function allowedUnencrypted(): string {
+  return message("request-allowed-unencrypted");
+}
 
 export function isUnencrypted(link: string | undefined): boolean {
   return link !== undefined && URL.parse(link)?.protocol === "http:";
@@ -52,10 +61,14 @@ export function originOf(link: string): string {
   return origin === undefined || origin === "null" ? link : origin;
 }
 
-export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
+export function linkLoginNote(): string {
+  return message("request-link-login-note");
+}
 
 /** The same, for an `http` link: the engine sends that login unencrypted whatever the box says, since the person wrote it into the link. */
-export const LINK_LOGIN_UNENCRYPTED_NOTE = `This link holds a user name and password and uses http, so Bitwire will send them unencrypted, and anyone on the network could read them. Use an https link, or type a sign-in here, and the ${ALLOW_UNENCRYPTED} box then decides.`;
+export function linkLoginUnencryptedNote(): string {
+  return message("request-link-login-unencrypted-note", { allow: allowUnencrypted() });
+}
 
 /** Whether a link holds a user name of its own, with or without a password: the engine moves that login into the job's sign-in, and drops a password that has no user name. */
 export function hasLinkLogin(link: string): boolean {

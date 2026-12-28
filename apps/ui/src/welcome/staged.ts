@@ -21,7 +21,7 @@ export function createStagedSettings(engine: EngineSettingsStore) {
     patch: hold,
     tryPatch: hold,
     reset: async () => {
-      throw new Error("A welcome step cannot reset settings: its choices wait for Continue.");
+      throw new Error("welcome-reset");
     },
   };
   return {

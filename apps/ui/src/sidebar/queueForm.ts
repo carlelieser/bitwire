@@ -1,7 +1,7 @@
 import { isAbsoluteFolder } from "../add/model";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
-import { plain, sentence, type Words } from "../i18n";
+import { message, plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { folderWords } from "../settings/folderRefusal";
@@ -38,10 +38,10 @@ export function draftOf(queue: QueueView | undefined): QueueDraft {
 function nameProblem(name: string, others: readonly QueueView[]): Words | undefined {
   const trimmed = name.trim();
   if (trimmed === "") {
-    return "Enter a name.";
+    return message("sidebar-queue-name-required");
   }
   if ([...trimmed].length > MAX_NAME_CHARS) {
-    return `Use at most ${MAX_NAME_CHARS} characters.`;
+    return message("sidebar-queue-name-too-long", { max: MAX_NAME_CHARS });
   }
   const existing = others.find((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
   return existing === undefined ? undefined : sentence("sidebar-queue-name-taken", { name: existing.name });
@@ -53,7 +53,7 @@ export function draftProblems(draft: QueueDraft, others: readonly QueueView[]): 
   return {
     name: nameProblem(draft.name, others),
     concurrency: "problem" in concurrency ? plain(concurrency.problem) : undefined,
-    folder: isFolderValid ? undefined : "Enter a full folder path.",
+    folder: isFolderValid ? undefined : message("sidebar-queue-folder-not-full"),
     limit: limitProblem(draft.limit),
   };
 }
@@ -113,5 +113,5 @@ export function saveRefusal(error: unknown): { field: "limit" | "folder" | "shee
 }
 
 export function saveFailure(reason: string): string {
-  return `Bitwire couldn't save the queue: ${endSentence(reason)}`;
+  return message("sidebar-queue-save-failed", { reason: endSentence(reason) });
 }

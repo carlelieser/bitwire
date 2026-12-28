@@ -1,14 +1,19 @@
 import { createSignal, untrack } from "solid-js";
 
 import { engineData } from "../engine/errors";
+import { message } from "../i18n";
 import type { RowPreview } from "../engine/rpc.gen";
 import { type Entry, toAdd } from "./model";
 import type { NameState } from "./namePreview";
 
-export const PATH_TOO_LONG = "Path too long";
+export function pathTooLong(): string {
+  return message("add-path-too-long");
+}
 
 /** Never the engine's own words. */
-export const PATH_TOO_LONG_REASON = "The folder and name together are too long. Choose a shorter folder or name.";
+export function pathTooLongReason(): string {
+  return message("add-path-too-long-reason");
+}
 
 const ROW = /^inputs\[(\d+)\]$/;
 

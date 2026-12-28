@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { InlineAlert, ToastHost, toasts } from "../components";
+import { message } from "../i18n";
 import { failureMessage } from "../engine/failure";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection, type EngineConnection } from "../engine/session";
@@ -59,7 +60,7 @@ function SettingsContent(props: SettingsWindowProps & { connection: EngineConnec
       <SettingsNav found={found()} query={query()} chosen={chosen()} onQuery={setQuery} onChoose={choose} />
       <main class="settings-content">
         <ConnectionAlert connection={connection} failure={engine.failure()} />
-        <For each={shown()} fallback={<p class="settings-empty">No settings for "{query().trim()}"</p>}>
+        <For each={shown()} fallback={<p class="settings-empty">{message("settings-no-settings-for", { query: query().trim() })}</p>}>
           {(section) => <SectionContent section={section} api={api} engine={engine} client={props.client} shell={props.shell} connection={connection} dataDir={dataDir()} />}
         </For>
       </main>
@@ -69,8 +70,8 @@ function SettingsContent(props: SettingsWindowProps & { connection: EngineConnec
 
 function SettingsNav(props: { found: readonly Section[]; query: string; chosen: SectionId; onQuery: (query: string) => void; onChoose: (id: SectionId) => void }) {
   return (
-    <nav class="settings-nav" aria-label="Settings sections">
-      <input class="bw-input" type="search" placeholder="Search settings" aria-label="Search settings" value={props.query} onInput={(event) => props.onQuery(event.currentTarget.value)} />
+    <nav class="settings-nav" aria-label={message("settings-sections-label")}>
+      <input class="bw-input" type="search" placeholder={message("settings-search-placeholder")} aria-label={message("settings-search-label")} value={props.query} onInput={(event) => props.onQuery(event.currentTarget.value)} />
       <For each={props.found}>
         {(section) => (
           <button type="button" class="settings-nav-item" aria-current={props.query.trim() === "" && props.chosen === section.id ? "page" : undefined} onClick={() => props.onChoose(section.id)}>
@@ -88,19 +89,19 @@ function ConnectionAlert(props: { connection: EngineConnection; failure: string 
     const current = state();
     return current.kind === "failed" ? failureMessage(current) : undefined;
   };
-  const restart = { label: "Restart engine", onClick: () => props.connection.restart() };
+  const restart = { label: message("settings-restart-engine"), onClick: () => props.connection.restart() };
   return (
     <Switch>
       <Match when={state().kind === "stopped" || state().kind === "failed"}>
         <InlineAlert severity="warning" action={restart}>
-          Settings are unavailable while the engine is disconnected.
+          {message("settings-unavailable-disconnected")}
           <Show when={cause()}>{(text) => <p>{text()}</p>}</Show>
         </InlineAlert>
       </Match>
       <Match when={state().kind === "restarting"}>
-        <InlineAlert severity="info">Restarting engine…</InlineAlert>
+        <InlineAlert severity="info">{message("settings-restarting-engine")}</InlineAlert>
       </Match>
-      <Match when={props.failure}>{(text) => <InlineAlert severity="danger">Bitwire couldn't load your settings: {text()}</InlineAlert>}</Match>
+      <Match when={props.failure}>{(text) => <InlineAlert severity="danger">{message("settings-load-failed", { reason: text() })}</InlineAlert>}</Match>
     </Switch>
   );
 }

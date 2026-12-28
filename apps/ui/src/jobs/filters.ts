@@ -1,6 +1,7 @@
 import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
 import type { View } from "../sidebar/views";
 import { type SizeBase, type ViewState, viewState } from "./format";
+import { message } from "../i18n";
 
 export type FilterParams = Pick<JobListParams, "states" | "queue" | "category" | "addedSince" | "addedBefore" | "minSize" | "maxSize">;
 
@@ -48,11 +49,21 @@ export interface ResolvedFilters {
   problems: FilterProblems;
 }
 
-export const DATE_PROBLEM = "Enter dates as year, month, and day.";
-export const DATE_YEAR_PROBLEM = "Enter a year with four digits, from 1000 to 9999.";
-export const DATE_ORDER_PROBLEM = "The first date is after the last.";
-export const NOT_A_SIZE = "Enter a number, such as 5 or 1.5.";
-export const SIZE_ORDER_PROBLEM = "The smallest size is larger than the largest.";
+export function dateProblem(): string {
+  return message("jobs-filter-date-problem");
+}
+export function dateYearProblem(): string {
+  return message("jobs-filter-date-year-problem");
+}
+export function dateOrderProblem(): string {
+  return message("jobs-filter-date-order-problem");
+}
+export function notASize(): string {
+  return message("jobs-filter-not-a-size");
+}
+export function sizeOrderProblem(): string {
+  return message("jobs-filter-size-order-problem");
+}
 
 /** Every engine state, as keys, so a state the engine adds does not compile until it is listed here. */
 const ENGINE_STATES: Record<JobState, true> = { queued: true, starting: true, resolving: true, active: true, waiting: true, verifying: true, post_processing: true, complete: true, failed: true, paused: true };
@@ -65,14 +76,14 @@ const MIN_YEAR = 1000;
 function dayProblem(text: string): string | undefined {
   const parts = DAY_TEXT.exec(text);
   if (parts === null) {
-    return DATE_PROBLEM;
+    return dateProblem();
   }
   const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
   if ((parts[1] ?? "").length !== 4 || year < MIN_YEAR) {
-    return DATE_YEAR_PROBLEM;
+    return dateYearProblem();
   }
   const isReal = month >= 1 && month <= 12 && new Date(year, month - 1, day).getDate() === day;
-  return isReal ? undefined : DATE_PROBLEM;
+  return isReal ? undefined : dateProblem();
 }
 
 /** Unix seconds at local midnight; the text must pass `dayProblem`. */
@@ -95,7 +106,7 @@ function dateParams(filters: JobFilters): { params: FilterParams; problem?: Filt
   const since = filters.addedFrom === "" ? undefined : dayStart(filters.addedFrom, 0);
   const before = filters.addedTo === "" ? undefined : dayStart(filters.addedTo, 1);
   if (since !== undefined && before !== undefined && since >= before) {
-    return { params: {}, problem: { text: DATE_ORDER_PROBLEM, ends: BOTH_ENDS } };
+    return { params: {}, problem: { text: dateOrderProblem(), ends: BOTH_ENDS } };
   }
   return { params: { ...(since === undefined ? {} : { addedSince: since }), ...(before === undefined ? {} : { addedBefore: before }) } };
 }
@@ -114,10 +125,10 @@ function sizeParams(filters: JobFilters, base: SizeBase): { params: FilterParams
   const max = filters.maxSize.trim() === "" ? undefined : bytesOf(filters.maxSize, filters, base);
   const ends = badEnds(min, max);
   if (ends.length > 0) {
-    return { params: {}, problem: { text: NOT_A_SIZE, ends } };
+    return { params: {}, problem: { text: notASize(), ends } };
   }
   if (min !== undefined && max !== undefined && min > max) {
-    return { params: {}, problem: { text: SIZE_ORDER_PROBLEM, ends: BOTH_ENDS } };
+    return { params: {}, problem: { text: sizeOrderProblem(), ends: BOTH_ENDS } };
   }
   return { params: { ...(min === undefined ? {} : { minSize: min }), ...(max === undefined ? {} : { maxSize: max }) } };
 }

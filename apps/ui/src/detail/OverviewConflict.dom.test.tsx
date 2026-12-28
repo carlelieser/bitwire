@@ -5,7 +5,7 @@ import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import { recordingEngine, rowOf } from "../testing/signIn";
 import { person } from "../testing/user";
-import { FILE_REPLACED, REPLACES } from "./model";
+import { fileReplaced, replaces } from "./model";
 import { Overview } from "./Overview";
 
 function show(entry: JobView) {
@@ -49,13 +49,13 @@ describe("a finished download whose file another download replaced", () => {
   it("says so, as a warning, and a finished one that still owns its file says nothing", () => {
     show({ ...job("j2", { state: "complete" }), fileReplaced: true });
 
-    expect(screen.getByRole("status").textContent).toBe(FILE_REPLACED);
+    expect(screen.getByRole("status").textContent).toBe(fileReplaced());
   });
 
   it("says nothing of it when the file is its own", () => {
     show(job("j3", { state: "complete" }));
 
-    expect(screen.queryByText(FILE_REPLACED)).toBeNull();
+    expect(screen.queryByText(fileReplaced())).toBeNull();
   });
 });
 
@@ -65,15 +65,15 @@ describe("a download added with Overwrite", () => {
   it("says it replaces a file of its name while it is queued, running or paused", () => {
     for (const state of ["queued", "active", "paused"] as const) {
       const { unmount } = render(() => <Overview api={recordingEngine().api} row={rowOf(added(state, "overwrite"))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
-      expect(screen.getByRole("status").textContent).toBe(REPLACES);
+      expect(screen.getByRole("status").textContent).toBe(replaces());
       unmount();
     }
   });
 
   it("says nothing of it for another policy, or once the download is done", () => {
     show(added("active", "rename"));
-    expect(screen.queryByText(REPLACES)).toBeNull();
+    expect(screen.queryByText(replaces())).toBeNull();
     show(added("complete", "overwrite"));
-    expect(screen.queryByText(REPLACES)).toBeNull();
+    expect(screen.queryByText(replaces())).toBeNull();
   });
 });

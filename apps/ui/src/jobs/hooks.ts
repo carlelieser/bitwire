@@ -113,7 +113,7 @@ export function urlCopier(reader: Pick<JobReader, "jobs">, copy: ReturnType<type
       const { text, what } = urlCopy(jobs);
       await copy(text, what);
     } catch (error) {
-      queue.show({ message: readFailedText("copy the URL of", ids.length, error) });
+      queue.show({ message: readFailedText("copy-the-url-of", ids.length, error) });
     }
   };
 }
@@ -151,13 +151,13 @@ export function createRedownload(api: EngineApi, queue: ToastQueue = toasts) {
           return;
         }
         if (read.length === 0) {
-          queue.show({ message: allGoneText("download again") });
+          queue.show({ message: allGoneText("download-again") });
           return;
         }
         setJobs(read);
       } catch (error) {
         if (mine === turn) {
-          queue.show({ message: readFailedText("download again", ids.length, error) });
+          queue.show({ message: readFailedText("download-again", ids.length, error) });
         }
       }
     },

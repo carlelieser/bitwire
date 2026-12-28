@@ -2,6 +2,7 @@
 // complete, in flight, missing, or failed.
 
 import type { ConnectionView, SegmentsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 
 export type CellStatus = "done" | "active" | "missing" | "failed";
 
@@ -56,11 +57,10 @@ export function cells(segments: SegmentsView, connections: readonly ConnectionVi
 
 export function summary(all: readonly CellStatus[]): string {
   const count = (status: CellStatus) => all.filter((cell) => cell === status).length;
-  const blocks = `${countFormat.format(count("done"))} of ${countFormat.format(all.length)} blocks complete`;
-  const extra = [
-    [count("active"), "in progress"],
-    [count("failed"), "failed"],
-  ] as const;
-  const parts = extra.filter(([counted]) => counted > 0).map(([counted, label]) => `${countFormat.format(counted)} ${label}`);
+  const blocks = message("detail-segment-summary", { done: countFormat.format(count("done")), total: countFormat.format(all.length) });
+  const extra: [number, string][] = [];
+  if (count("active") > 0) extra.push([count("active"), "detail-segment-summary-active"]);
+  if (count("failed") > 0) extra.push([count("failed"), "detail-segment-summary-failed"]);
+  const parts = extra.map(([counted, id]) => message(id, { count: countFormat.format(counted) }));
   return [blocks, ...parts].join(", ");
 }

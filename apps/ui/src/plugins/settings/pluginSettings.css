@@ -131,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-left: var(--space-1);
+  margin-inline-start: var(--space-1);
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);

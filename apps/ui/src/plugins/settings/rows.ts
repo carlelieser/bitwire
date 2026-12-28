@@ -1,7 +1,7 @@
 // What Settings → Plugins says of each plugin (FEATURES §5 "Plugins"): its
 // status row and switch, and its capabilities in words.
 
-import { sentence, type Words } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 import { formatSize } from "../../jobs/format";
 import type { CapabilityView, PluginView } from "../wire";
 import { shownText } from "../text";
@@ -20,30 +20,30 @@ export function statusRow(plugin: PluginView): StatusRow {
     case "disabled":
       return { isOn: false, isSwitchDisabled: false };
     case "updateNeedsApproval":
-      return { note: { severity: "info", text: "Update needs approval" }, isOn: true, isSwitchDisabled: false };
+      return { note: { severity: "info", text: message("plugins-update-needs-approval-note") }, isOn: true, isSwitchDisabled: false };
     case "faulted":
-      return { note: { severity: "danger", text: "Turned off after repeated errors" }, isOn: false, isSwitchDisabled: false };
+      return { note: { severity: "danger", text: message("plugins-faulted") }, isOn: false, isSwitchDisabled: false };
     case "blocklisted":
-      return { note: { severity: "danger", text: sentence("plugins-removed-by-bitwire", { reason: shownText(plugin.blockReason ?? "no reason given", "prose") }) }, isOn: false, isSwitchDisabled: true };
+      return { note: { severity: "danger", text: sentence("plugins-removed-by-bitwire", { reason: shownText(plugin.blockReason ?? message("plugins-no-reason-given"), "prose") }) }, isOn: false, isSwitchDisabled: true };
   }
 }
 
-const TITLES: Readonly<Record<CapabilityView["name"], string>> = {
-  network: "Connect to the internet",
-  sockets: "Open network connections",
-  credentials: "Use saved credentials",
-  storage: "Keep its own data",
-  "files.read": "Read downloaded files",
-  "files.write": "Change downloaded files",
-  "files.fs": "Use folders you choose",
-  exec: "Run programs",
-  "engine.jobs": "See and manage downloads",
-  notify: "Show notifications",
+const TITLE_IDS: Readonly<Record<CapabilityView["name"], string>> = {
+  network: "plugins-title-network",
+  sockets: "plugins-title-sockets",
+  credentials: "plugins-title-credentials",
+  storage: "plugins-title-storage",
+  "files.read": "plugins-title-files-read",
+  "files.write": "plugins-title-files-write",
+  "files.fs": "plugins-title-files-fs",
+  exec: "plugins-title-exec",
+  "engine.jobs": "plugins-title-engine-jobs",
+  notify: "plugins-title-notify",
 };
 
-const RISKS: Readonly<Record<CapabilityView["risk"], string>> = { low: "Low risk", medium: "Medium risk", high: "High risk" };
+const RISK_IDS: Readonly<Record<CapabilityView["risk"], string>> = { low: "plugins-risk-low", medium: "plugins-risk-medium", high: "plugins-risk-high" };
 
-const ACCESS: Readonly<Record<"read" | "write" | "control", string>> = { read: "Read only", write: "Can add downloads", control: "Can add and control downloads" };
+const ACCESS_IDS: Readonly<Record<"read" | "write" | "control", string>> = { read: "plugins-access-read", write: "plugins-access-write", control: "plugins-access-control" };
 
 const list = (items: readonly string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(items.map((item) => shownText(item, "value")));
 
@@ -52,16 +52,16 @@ function scopeParts(capability: CapabilityView): string[] {
   const scope = capability.scope;
   const hosts = [...(scope.hosts ?? []), ...(scope.fieldHosts ?? []).map((entry) => entry.host)];
   return [
-    scope.isAnyHost === true ? "Any server" : "",
+    scope.isAnyHost === true ? message("plugins-scope-any-server") : "",
     hosts.length > 0 ? list(hosts) : "",
-    scope.ports === undefined ? "" : `Ports ${scope.ports.join(", ")}`,
-    scope.isLocal === true ? "This device only" : "",
-    scope.keys === undefined ? "" : `Keys: ${list(scope.keys)}`,
+    scope.ports === undefined ? "" : message("plugins-scope-ports", { ports: scope.ports.join(", ") }),
+    scope.isLocal === true ? message("plugins-scope-this-device") : "",
+    scope.keys === undefined ? "" : message("plugins-scope-keys", { keys: list(scope.keys) }),
     scope.purpose === undefined ? "" : shownText(scope.purpose, "prose"),
-    scope.quota === undefined ? "" : `Up to ${formatSize(scope.quota, 1000)}`,
+    scope.quota === undefined ? "" : message("plugins-scope-up-to", { size: formatSize(scope.quota, 1000) }),
     scope.programs === undefined ? "" : list(scope.programs),
-    scope.access === undefined ? "" : ACCESS[scope.access],
-    scope.folders === undefined ? "" : scope.folders.length === 0 ? "No folder chosen yet" : list(scope.folders),
+    scope.access === undefined ? "" : message(ACCESS_IDS[scope.access]),
+    scope.folders === undefined ? "" : scope.folders.length === 0 ? message("plugins-scope-no-folder") : list(scope.folders),
   ].filter((part) => part !== "");
 }
 
@@ -74,6 +74,6 @@ export interface CapabilityRow {
 }
 
 export function capabilityRow(capability: CapabilityView): CapabilityRow {
-  const scope = capability.state === "unavailable" ? "Not available on this device" : scopeParts(capability).join(" · ");
-  return { title: TITLES[capability.name], scope, risk: RISKS[capability.risk], state: capability.state };
+  const scope = capability.state === "unavailable" ? message("plugins-not-available-device") : scopeParts(capability).join(" · ");
+  return { title: message(TITLE_IDS[capability.name]), scope, risk: message(RISK_IDS[capability.risk]), state: capability.state };
 }

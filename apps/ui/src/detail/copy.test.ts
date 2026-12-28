@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import { copier } from "./copy";
 
-const messages = (queue: ToastQueue) => queue.items.map((toast) => toast.message);
+const messages = (queue: ToastQueue) => queue.items.map((toast) => plain(toast.message));
 
 describe("copier", () => {
   it("confirms a successful copy with a toast naming what was copied", async () => {

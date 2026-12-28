@@ -1,6 +1,7 @@
 // Refusals are worded from the refusal's field and rule, never its message.
 
 import { engineData } from "../engine/errors";
+import { message } from "../i18n";
 import type { CountRange, RetentionRule } from "../engine/rpc.gen";
 
 export type KeepUnit = "forever" | "days" | "items";
@@ -13,15 +14,15 @@ export interface Kept {
 export const RETENTION_KEY = "history.retention";
 
 export const KEEP_CHOICES: { value: KeepUnit; label: string }[] = [
-  { value: "forever", label: "Forever" },
-  { value: "days", label: "Days…" },
-  { value: "items", label: "Items…" },
+  { value: "forever", label: message("settings-retention-forever") },
+  { value: "days", label: message("settings-retention-days") },
+  { value: "items", label: message("settings-retention-items") },
 ];
 
 /** The engine holds the same bounds and has the last word. */
 export const KEEP_BOUNDS: Record<Exclude<KeepUnit, "forever">, { min: number; max: number; label: string }> = {
-  days: { min: 1, max: 36_500, label: "Days to keep" },
-  items: { min: 1, max: 1_000_000, label: "Downloads to keep" },
+  days: { min: 1, max: 36_500, label: message("settings-retention-days-label") },
+  items: { min: 1, max: 1_000_000, label: message("settings-retention-items-label") },
 };
 
 export function keptOf(value: string): Kept {
@@ -41,20 +42,19 @@ export function keptValue(unit: KeepUnit, count: string): string {
   if (unit === "days") {
     return `${text}d`;
   }
-  return `${text} ${text === "1" ? "item" : "items"}`;
+  return text === "1" ? message("settings-retention-one-item") : message("settings-retention-many-items", { text });
 }
 
 function rangeProblem(range: CountRange): string {
-  const noun = range.unit === "days" ? "days" : "downloads";
-  return `Enter a number of ${noun} from ${range.min.toLocaleString()} to ${range.max.toLocaleString()}.`;
+  return range.unit === "days" ? message("settings-range-days", { min: range.min.toLocaleString(), max: range.max.toLocaleString() }) : message("settings-range-downloads", { min: range.min.toLocaleString(), max: range.max.toLocaleString() });
 }
 
 function ruleProblem(rule: RetentionRule): string {
   switch (rule.name) {
     case "notARetention":
-      return "Enter a number of days or downloads, or choose Forever.";
+      return message("settings-retention-enter-number");
     case "notACount":
-      return "Enter a whole number.";
+      return message("settings-enter-whole-number");
     case "tooLarge":
     case "tooSmall":
       return rangeProblem(rule.range);

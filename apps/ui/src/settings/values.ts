@@ -1,5 +1,5 @@
 import type { SettingsView } from "../engine/rpc.gen";
-import type { Words } from "../i18n";
+import { message, type Words } from "../i18n";
 
 export type Checked<Value> = { value: Value } | { problem: Words };
 
@@ -7,7 +7,7 @@ export function wholeNumber(text: string, min: number, max: number): Checked<num
   const trimmed = text.trim();
   const value = Number(trimmed);
   if (!/^\d+$/.test(trimmed) || value < min || value > max) {
-    return { problem: `Enter a whole number from ${min} to ${max}.` };
+    return { problem: message("settings-whole-number-range", { min, max }) };
   }
   return { value };
 }
@@ -17,44 +17,54 @@ export function countShown(text: string, fallback: number, min: number, max: num
   return /^\d+$/.test(trimmed) ? Math.min(max, Math.max(min, Number(trimmed))) : fallback;
 }
 
-export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: string }[] = [
-  { value: "auto", label: "Automatic" },
-  { value: "full", label: "Always" },
-  { value: "none", label: "Never" },
-];
+export function preallocateChoices(): { value: SettingsView["storage.preallocate"]; label: string }[] {
+  return [
+    { value: "auto", label: message("settings-preallocate-auto") },
+    { value: "full", label: message("settings-preallocate-full") },
+    { value: "none", label: message("settings-preallocate-none") },
+  ];
+}
 
 type Policy = SettingsView["storage.conflict"];
 
-export const CONFLICT: { value: Policy; label: string }[] = [
-  { value: "rename", label: "Rename" },
-  { value: "overwrite", label: "Overwrite" },
-  { value: "skip", label: "Skip" },
-  { value: "fail", label: "Fail" },
-];
-
-/** A policy stored by an engine of another version is kept first, so the list shows what the setting holds. */
-export function conflictChoices(current: string): typeof CONFLICT {
-  const isKnown = CONFLICT.some((choice) => choice.value === current);
-  return isKnown ? CONFLICT : [{ value: current as Policy, label: current }, ...CONFLICT];
+export function conflictChoicesList(): { value: Policy; label: string }[] {
+  return [
+    { value: "rename", label: message("settings-conflict-rename") },
+    { value: "overwrite", label: message("settings-conflict-overwrite") },
+    { value: "skip", label: message("settings-conflict-skip") },
+    { value: "fail", label: message("settings-conflict-fail") },
+  ];
 }
 
-export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; label: string }[] = [
-  { value: "restart", label: "Restart" },
-  { value: "fail", label: "Fail" },
-  { value: "trust", label: "Keep going" },
-];
+/** A policy stored by an engine of another version is kept first, so the list shows what the setting holds. */
+export function conflictChoices(current: string): { value: Policy; label: string }[] {
+  const choices = conflictChoicesList();
+  const isKnown = choices.some((choice) => choice.value === current);
+  return isKnown ? choices : [{ value: current as Policy, label: current }, ...choices];
+}
 
-const IDLE_EXITS = [
-  { value: "5m", label: "5 min" },
-  { value: "10m", label: "10 min" },
-  { value: "30m", label: "30 min" },
-  { value: "never", label: "Never" },
-];
+export function remoteChangeChoices(): { value: SettingsView["resume.on_remote_change"]; label: string }[] {
+  return [
+    { value: "restart", label: message("settings-remote-change-restart") },
+    { value: "fail", label: message("settings-remote-change-fail") },
+    { value: "trust", label: message("settings-remote-change-trust") },
+  ];
+}
+
+function idleExitsList(): { value: string; label: string }[] {
+  return [
+    { value: "5m", label: message("settings-idle-5m") },
+    { value: "10m", label: message("settings-idle-10m") },
+    { value: "30m", label: message("settings-idle-30m") },
+    { value: "never", label: message("settings-idle-never") },
+  ];
+}
 
 /** The offered idle times, with one set elsewhere, such as by a script, kept first. */
 export function idleExits(current: string): { value: string; label: string }[] {
-  const isOffered = IDLE_EXITS.some((choice) => choice.value === current);
-  return isOffered ? IDLE_EXITS : [{ value: current, label: current }, ...IDLE_EXITS];
+  const offered = idleExitsList();
+  const isOffered = offered.some((choice) => choice.value === current);
+  return isOffered ? offered : [{ value: current, label: current }, ...offered];
 }
 
 const SEGMENT_SIZES = ["256KiB", "512KiB", "1MiB", "4MiB", "16MiB"];

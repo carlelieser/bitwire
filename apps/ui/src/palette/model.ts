@@ -7,7 +7,7 @@ import { parseRate } from "../limits/rate";
 import { rank } from "./match";
 
 /** `Top` is the typed link, listed first with no heading. */
-export type GroupName = "Top" | "Recent" | "Selection" | "Downloads" | "Go to" | "Commands" | "Plugin actions";
+export type GroupName = "top" | "recent" | "selection" | "downloads" | "go-to" | "commands" | "plugin-actions";
 
 export interface Item {
   id: string;
@@ -59,7 +59,7 @@ const texts = (item: Item) => [item.label, ...(item.aliases ?? [])];
 export function whenEmpty(sources: Sources, recent: readonly string[]): Item[] {
   const recents = recent.flatMap((id) => sources.commands.find((command) => command.id === id) ?? []);
   const listed = new Set(recents.map((item) => item.id));
-  return [...recents.map((item): Item => ({ ...item, group: "Recent" })), ...sources.commands.filter((item) => !listed.has(item.id)), ...(sources.pluginActions ?? [])];
+  return [...recents.map((item): Item => ({ ...item, group: "recent" })), ...sources.commands.filter((item) => !listed.has(item.id)), ...(sources.pluginActions ?? [])];
 }
 
 /** A link first, then each group's matches in the spec's order, with `downloads` the engine's answer for this query; when nothing matches, the search fallback. */

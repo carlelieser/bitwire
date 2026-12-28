@@ -4,7 +4,7 @@ import { addRefusal } from "../add/addRefusal";
 import { checking } from "../add/model";
 import { AddFailure } from "../add/submit";
 import { EngineError } from "../engine/errors";
-import { categoryPlace, CATEGORY_REFUSED } from "./refusal";
+import { categoryPlace, categoryRefused } from "./refusal";
 
 const refusedAt = (path: string) => new EngineError({ code: 1104, message: "no such category", data: { kind: "invalid_input", field: "category", path } });
 
@@ -33,6 +33,6 @@ describe("addRefusal for a category", () => {
   });
 
   it("goes to the alert when it names no row", () => {
-    expect(addRefusal(new AddFailure(refusedAt("options.category"), rows))).toEqual({ alert: CATEGORY_REFUSED });
+    expect(addRefusal(new AddFailure(refusedAt("options.category"), rows))).toEqual({ alert: categoryRefused() });
   });
 });

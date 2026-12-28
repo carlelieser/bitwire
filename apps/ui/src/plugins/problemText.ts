@@ -4,14 +4,15 @@ import { type FormState, isAsSaved, shownFields, shownProblems } from "./form";
 import type { OptionsState } from "./options";
 import type { Field } from "./schema";
 import type { FieldProblem } from "./validate";
+import { message } from "../i18n";
 
 const CHOSEN: ReadonlySet<string> = new Set(["select", "multiselect"]);
 
 function required(field: Field): string {
   if (CHOSEN.has(field.type)) {
-    return "Choose an option.";
+    return message("plugins-required-select");
   }
-  return field.type === "path" ? "Choose a folder." : "Enter a value.";
+  return field.type === "path" ? message("plugins-required-folder") : message("plugins-required-value");
 }
 
 const schemes = (names: readonly string[]) => new Intl.ListFormat("en", { type: "disjunction" }).format(names.map((name) => `${name}://`));
@@ -23,57 +24,57 @@ export function problemText(problem: FieldProblem, field: Field): string {
     case "required":
       return required(field);
     case "wrongType":
-      return "This isn't the kind of value the plugin expects.";
+      return message("plugins-wrong-kind");
     case "pattern":
-      return "This isn't in the form the plugin expects.";
+      return message("plugins-wrong-form");
     case "tooShort":
-      return `Use at least ${number(problem.min)} characters.`;
+      return message("plugins-too-short", { min: number(problem.min) });
     case "tooLong":
-      return `Use at most ${number(problem.max)} characters.`;
+      return message("plugins-too-long", { max: number(problem.max) });
     case "notANumber":
-      return "Enter a number.";
+      return message("plugins-not-a-number");
     case "belowMin":
-      return `Enter ${number(problem.min)} or more.`;
+      return message("plugins-too-small", { min: number(problem.min) });
     case "aboveMax":
-      return `Enter ${number(problem.max)} or less.`;
+      return message("plugins-too-large", { max: number(problem.max) });
     case "notAStep":
-      return `Enter a value in steps of ${number(problem.step)}.`;
+      return message("plugins-step", { step: number(problem.step) });
     case "notAChoice":
-      return "Choose one of the options.";
+      return message("plugins-not-an-option");
     case "tooMany":
-      return `Use at most ${number(problem.max)} entries.`;
+      return message("plugins-too-many-entries", { max: number(problem.max) });
     case "itemPattern":
-      return `Entry ${problem.index + 1} isn't in the form the plugin expects.`;
+      return message("plugins-entry-form", { index: problem.index + 1 });
     case "keyPattern":
-      return `Key ${problem.index + 1} is empty or isn't in the form the plugin expects.`;
+      return message("plugins-key-empty", { index: problem.index + 1 });
     case "duplicateKey":
-      return `Key ${problem.index + 1} is used twice.`;
+      return message("plugins-key-duplicate", { index: problem.index + 1 });
     case "itemTooLong":
-      return `Entry ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+      return message("plugins-entry-too-long", { index: problem.index + 1, max: number(problem.max) });
     case "keyTooLong":
-      return `Key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+      return message("plugins-key-too-long", { index: problem.index + 1, max: number(problem.max) });
     case "valueTooLong":
-      return `The value of key ${problem.index + 1} is longer than ${number(problem.max)} characters.`;
+      return message("plugins-value-too-long", { index: problem.index + 1, max: number(problem.max) });
     case "tooMuchWork":
-      return `Checking these entries against the plugin's pattern takes more than ${number(problem.steps)} steps, the most Bitwire spends on one field. Use fewer or shorter entries.`;
+      return message("plugins-pattern-too-many-steps", { steps: number(problem.steps) });
     case "notAUrl":
-      return "Enter a full address, such as https://example.com.";
+      return message("plugins-not-a-url");
     case "scheme":
-      return `Use an address that starts with ${schemes(problem.schemes)}.`;
+      return message("plugins-wrong-scheme", { schemes: schemes(problem.schemes) });
     case "userInfo":
-      return "Take the user name and password out of the address. Enter them in the plugin's password or token field instead.";
+      return message("plugins-user-info");
     case "portRequired":
-      return "Add the port to the address, such as example.com:7000.";
+      return message("plugins-port-missing");
     case "portZero":
-      return "Use a port from 1 to 65,535.";
+      return message("plugins-port-zero");
   }
 }
 
-const USER_INFO_REMOVED = "Bitwire took the user name and password out of this address. Enter them in the plugin's password or token field.";
+
 
 /** A note under a field that is no problem: a saved address the engine cleaned, until the field is edited. */
 export function fieldNotes(form: FormState): Map<string, string> {
-  return new Map(shownFields(form).flatMap((field) => (form.userInfoRemoved.has(field.id) && isAsSaved(form, field.id) ? [[field.id, USER_INFO_REMOVED] as const] : [])));
+  return new Map(shownFields(form).flatMap((field) => (form.userInfoRemoved.has(field.id) && isAsSaved(form, field.id) ? [[field.id, message("plugins-user-info-removed")] as const] : [])));
 }
 
 /** What shows under each shown field, by field id: the engine's refusal first, else the client's own problem. */

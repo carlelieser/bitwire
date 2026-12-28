@@ -51,33 +51,33 @@ export function formatEta(seconds: number | undefined): string {
   }
   const minutes = Math.ceil(seconds / 60);
   if (seconds < 60) {
-    return "<1 min";
+    return message("jobs-format-less-than-min");
   }
   if (minutes < 60) {
-    return `${minutes} min`;
+    return message("jobs-format-minutes", { minutes });
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
-    return `${hours} h ${minutes % 60} min`;
+    return message("jobs-format-hours-minutes", { hours, minutes: minutes % 60 });
   }
-  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+  return message("jobs-format-days-hours", { days: Math.floor(hours / 24), hours: hours % 24 });
 }
 
 export function formatRetryIn(seconds: number): string {
   const whole = Math.ceil(seconds);
-  return whole < 60 ? `${whole} s` : formatEta(whole);
+  return whole < 60 ? message("jobs-format-seconds", { seconds: whole }) : formatEta(whole);
 }
 
 export function formatAdded(addedAt: number, now: number, locale?: string): string {
   const elapsed = Math.max(0, now - addedAt);
   if (elapsed < 60) {
-    return "Just now";
+    return message("jobs-format-just-now");
   }
   if (elapsed < 3600) {
-    return `${Math.floor(elapsed / 60)} min ago`;
+    return message("jobs-format-min-ago", { minutes: Math.floor(elapsed / 60) });
   }
   if (elapsed < 86_400) {
-    return `${Math.floor(elapsed / 3600)} h ago`;
+    return message("jobs-format-hour-ago", { hours: Math.floor(elapsed / 3600) });
   }
   return dateFormat(locale, "date").format(addedAt * 1000);
 }
@@ -132,20 +132,24 @@ export function viewState(state: JobState): ViewState {
   }
 }
 
-export const VIEW_LABELS: Record<ViewState, string> = {
-  downloading: "Downloading",
-  queued: "Queued",
-  waiting: "Waiting",
-  paused: "Paused",
-  completed: "Completed",
-  failed: "Failed",
+const VIEW_LABEL_IDS: Record<ViewState, string> = {
+  downloading: "jobs-view-label-downloading",
+  queued: "jobs-view-label-queued",
+  waiting: "jobs-view-label-waiting",
+  paused: "jobs-view-label-paused",
+  completed: "jobs-view-label-completed",
+  failed: "jobs-view-label-failed",
 };
 
-const PAUSE_DETAILS: Partial<Record<PausedReason, string>> = {
-  queue: "queue paused",
-  disk_full: "disk full",
-  adapter_disabled: "downloader turned off",
-  input_required: "needs input",
+export function viewLabel(state: ViewState): string {
+  return message(VIEW_LABEL_IDS[state]);
+}
+
+const PAUSE_DETAIL_IDS: Partial<Record<PausedReason, string>> = {
+  queue: "jobs-pause-detail-queue",
+  disk_full: "jobs-pause-detail-disk-full",
+  adapter_disabled: "jobs-pause-detail-adapter",
+  input_required: "jobs-pause-detail-input",
 };
 
 /** Shared with the shell's notifications. */
@@ -173,9 +177,9 @@ function failedDetail(error: JobView["error"]): string {
 export type Tone = "normal" | "warning" | "danger";
 
 function waitingLabel(retryAt: number | undefined, now: number | undefined): string {
-  const label = VIEW_LABELS.waiting;
+  const label = message("jobs-view-label-waiting");
   const secondsToRetry = retryAt === undefined || now === undefined ? 0 : retryAt - now;
-  return secondsToRetry > 0 ? `${label} · retry in ${formatRetryIn(secondsToRetry)}` : label;
+  return secondsToRetry > 0 ? message("jobs-format-retry-in", { label, time: formatRetryIn(secondsToRetry) }) : label;
 }
 
 export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" | "retryAt">, now?: number): { label: string; tone: Tone } {
@@ -183,17 +187,18 @@ export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" 
     return { label: waitingLabel(job.retryAt, now), tone: "normal" };
   }
   if (job.state === "verifying") {
-    return { label: "Verifying", tone: "normal" };
+    return { label: message("jobs-view-label-verifying"), tone: "normal" };
   }
   if (job.state === "post_processing") {
-    return { label: "Processing", tone: "normal" };
+    return { label: message("jobs-view-label-processing"), tone: "normal" };
   }
-  const label = VIEW_LABELS[viewState(job.state)];
+  const label = viewLabel(viewState(job.state));
   if (job.state === "failed") {
     const detail = failedDetail(job.error);
     return { label: detail === "" ? label : `${label} · ${detail}`, tone: "danger" };
   }
-  const detail = job.pausedReason === undefined ? undefined : PAUSE_DETAILS[job.pausedReason];
+  const detailId = job.pausedReason === undefined ? undefined : PAUSE_DETAIL_IDS[job.pausedReason];
+  const detail = detailId === undefined ? undefined : message(detailId);
   return detail === undefined ? { label, tone: "normal" } : { label: `${label} · ${detail}`, tone: "warning" };
 }
 

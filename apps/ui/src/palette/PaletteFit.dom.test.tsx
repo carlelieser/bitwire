@@ -66,7 +66,7 @@ const actions: Actions = {
   restartEngine: () => undefined,
   checkForUpdates: () => Promise.resolve(),
 };
-const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions, pluginActions: ["One", "Two", "Three", "Four"].map((label) => ({ id: `plugin:${label}`, group: "Plugin actions", label, run: () => undefined })) };
+const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions, pluginActions: ["One", "Two", "Three", "Four"].map((label) => ({ id: `plugin:${label}`, group: "plugin-actions", label, run: () => undefined })) };
 
 async function openPalette(windowHeight: number, query = ""): Promise<HTMLElement> {
   stubLayout(windowHeight);

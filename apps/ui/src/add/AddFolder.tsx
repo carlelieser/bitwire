@@ -4,10 +4,10 @@ import type { LiveCategories } from "../categories/list";
 import { keptAtAdd } from "../category/kept";
 import { Button, FieldMessage } from "../components";
 import type { FsFreeSpaceParams, QueueView } from "../engine/rpc.gen";
-import type { Words } from "../i18n";
+import { type Words, message } from "../i18n";
 import type { AddForm } from "./form";
 import { type NameState, previewOf } from "./namePreview";
-import { PATH_TOO_LONG_REASON } from "./pathRefusal";
+import { pathTooLongReason } from "./pathRefusal";
 import { folderSource } from "./queues";
 import type { SortedFolders } from "./sorted";
 
@@ -34,7 +34,7 @@ export function spaceQuestion(form: AddForm, context: FolderContext): FsFreeSpac
 }
 
 interface Kept {
-  text: string;
+  text: Words;
   folder: string;
 }
 
@@ -48,7 +48,7 @@ export function keptSource(form: AddForm, names: NameState, categories: LiveCate
 function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undefined): { severity: "info" | "danger"; text: Words } {
   const failure = form.folderFailure();
   if (!form.isFolderValid()) {
-    return { severity: "danger", text: "Enter a full folder path." };
+    return { severity: "danger", text: message("add-folder-not-full") };
   }
   if (failure !== undefined) {
     return { severity: "danger", text: failure };
@@ -58,7 +58,7 @@ function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undef
     return { severity: "danger", text: refusal };
   }
   if (form.tally.amount("pathRefused") > 0) {
-    return { severity: "danger", text: PATH_TOO_LONG_REASON };
+    return { severity: "danger", text: pathTooLongReason() };
   }
   return { severity: "info", text: kept?.text ?? folderSource(form.folder(), context.queue, sortedFor(form, context)) };
 }
@@ -71,17 +71,17 @@ function folderPlaceholder(form: AddForm, context: FolderContext): string {
   }
   const sorted = sortedFor(form, context);
   if (sorted !== undefined) {
-    return sorted.folders.length === 1 ? (sorted.folders[0] ?? "") : "Each file's category folder";
+    return sorted.folders.length === 1 ? (sorted.folders[0] ?? "") : message("add-folder-each-category");
   }
   return categories.isLoaded ? categories.downloadFolder : "";
 }
 
 export function FolderField(props: { form: AddForm; context: Accessor<FolderContext>; kept: () => Kept | undefined; onChoose: () => void }) {
-  const message = () => folderMessage(props.form, props.context(), props.kept());
+  const fieldMessage = () => folderMessage(props.form, props.context(), props.kept());
   const isValid = () => props.form.isFolderValid() && props.form.tally.amount("pathRefused") === 0;
   return (
     <div class="bw-field">
-      <label for="add-folder">Folder</label>
+      <label for="add-folder">{message("add-folder-label")}</label>
       <div class="add-folder">
         <input
           id="add-folder"
@@ -93,9 +93,9 @@ export function FolderField(props: { form: AddForm; context: Accessor<FolderCont
           aria-describedby="add-folder-message"
           onInput={(event) => props.form.setFolder(event.currentTarget.value)}
         />
-        <Button onClick={() => props.onChoose()}>Choose…</Button>
+        <Button onClick={() => props.onChoose()}>{message("add-choose")}</Button>
       </div>
-      <FieldMessage id="add-folder-message" severity={message().severity} text={message().text} />
+      <FieldMessage id="add-folder-message" severity={fieldMessage().severity} text={fieldMessage().text} />
     </div>
   );
 }

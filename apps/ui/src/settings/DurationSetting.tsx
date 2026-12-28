@@ -5,6 +5,7 @@ import { createDraft } from "./draft";
 import { boundsIn, checkDuration, type DurationKey, splitDuration, type TimeUnit, unitsFor } from "./durations";
 import type { EngineSettingsStore } from "./engine";
 import { Row } from "./Row";
+import { message } from "../i18n";
 import { countShown } from "./values";
 
 export function DurationSetting(props: { engine: EngineSettingsStore; setting: DurationKey; label: string }) {
@@ -40,7 +41,7 @@ export function DurationSetting(props: { engine: EngineSettingsStore; setting: D
           onCancel={draft.clear}
         />
         <Select<TimeUnit>
-          label={`${props.label}, unit`}
+          label={message("settings-unit-label", { label: props.label })}
           value={shown().unit}
           options={unitsFor(props.setting, shown().unit)}
           disabled={isDisabled()}

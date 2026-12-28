@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-solid";
 import { Index, Show } from "solid-js";
 
 import { PluginText } from "../components";
+import { message } from "../i18n";
 import { focusAfterAdd, focusAfterRemove, type FocusTarget } from "../request/headerRows";
 import type { ControlProps } from "./PluginField";
 import type { MapRows } from "./schema";
@@ -26,9 +27,9 @@ function RowsFrame(props: ControlProps & { count: number; onAdd: () => void; ref
       </span>
       {props.children as never}
       <Show when={props.count < maxItems(props)}>
-        <button type="button" class="bw-button plugin-add" data-variant="secondary" data-add aria-label={`Add to ${props.field.label}`} disabled={props.isDisabled} onClick={() => props.onAdd()}>
+        <button type="button" class="bw-button plugin-add" data-variant="secondary" data-add aria-label={message("plugins-add-to", { label: props.field.label })} disabled={props.isDisabled} onClick={() => props.onAdd()}>
           <Plus size={14} stroke-width={1.75} aria-hidden={true} />
-          Add
+          {message("plugins-add")}
         </button>
       </Show>
     </div>
@@ -62,8 +63,8 @@ export function ListControl(props: ControlProps) {
       <Index each={items()}>
         {(item, index) => (
           <div class="plugin-row">
-            <input class="bw-input" data-row={index} spellcheck={false} maxLength={TEXT_BOUNDS.input} placeholder={props.field.placeholder} aria-label={`${props.field.label} ${index + 1}`} disabled={props.isDisabled} value={item()} onInput={(event) => edit(index, event.currentTarget.value)} />
-            <RemoveButton label={`Remove ${props.field.label} ${index + 1}`} isDisabled={props.isDisabled} onRemove={() => remove(index)} />
+            <input class="bw-input" data-row={index} spellcheck={false} maxLength={TEXT_BOUNDS.input} placeholder={props.field.placeholder} aria-label={message("plugins-field-index", { label: props.field.label, index: index + 1 })} disabled={props.isDisabled} value={item()} onInput={(event) => edit(index, event.currentTarget.value)} />
+            <RemoveButton label={message("plugins-remove-index", { label: props.field.label, index: index + 1 })} isDisabled={props.isDisabled} onRemove={() => remove(index)} />
           </div>
         )}
       </Index>
@@ -93,9 +94,9 @@ export function MapControl(props: ControlProps) {
       <Index each={rows()}>
         {(row, index) => (
           <div class="plugin-row">
-            <input class="bw-input" data-row={index} spellcheck={false} maxLength={TEXT_BOUNDS.input} aria-label={`${props.field.label} ${index + 1} key`} disabled={props.isDisabled} value={row()[0]} onInput={(event) => edit(index, 0, event.currentTarget.value)} />
-            <input class="bw-input" spellcheck={false} maxLength={TEXT_BOUNDS.input} aria-label={`${props.field.label} ${index + 1} value`} disabled={props.isDisabled} value={row()[1]} onInput={(event) => edit(index, 1, event.currentTarget.value)} />
-            <RemoveButton label={`Remove ${props.field.label} ${index + 1}`} isDisabled={props.isDisabled} onRemove={() => remove(index)} />
+            <input class="bw-input" data-row={index} spellcheck={false} maxLength={TEXT_BOUNDS.input} aria-label={message("plugins-field-index-key", { label: props.field.label, index: index + 1 })} disabled={props.isDisabled} value={row()[0]} onInput={(event) => edit(index, 0, event.currentTarget.value)} />
+            <input class="bw-input" spellcheck={false} maxLength={TEXT_BOUNDS.input} aria-label={message("plugins-field-index-value", { label: props.field.label, index: index + 1 })} disabled={props.isDisabled} value={row()[1]} onInput={(event) => edit(index, 1, event.currentTarget.value)} />
+            <RemoveButton label={message("plugins-remove-index", { label: props.field.label, index: index + 1 })} isDisabled={props.isDisabled} onRemove={() => remove(index)} />
           </div>
         )}
       </Index>

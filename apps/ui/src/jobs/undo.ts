@@ -5,11 +5,11 @@
 import { toasts, type ToastQueue, type ToastSpec } from "../components/toasts";
 import type { EngineApi } from "../engine/rpc.gen";
 import { EngineError, reasonOf } from "../engine/errors";
-import { UNDO } from "../components/undoKey";
+import { undoLabel } from "../components/undoKey";
+import { message } from "../i18n";
 
 export function notBroughtBack(count: number): string {
-  const files = count === 1 ? "1 file" : `${count} files`;
-  return `Bitwire couldn't bring back ${files} from the Trash.`;
+  return count === 1 ? message("jobs-not-brought-back-one") : message("jobs-not-brought-back-many", { count });
 }
 
 export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueue = toasts): Promise<void> {
@@ -21,11 +21,11 @@ export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueu
     }
     if ((remainingCount ?? 0) > 0) {
       // The rest stay removed under the same Undo, which can bring them back.
-      const reason = error === undefined ? "some downloads didn't come back" : reasonOf(new EngineError(error));
-      queue.show({ message: `Bitwire couldn't undo: ${reason}`, action: { label: UNDO, onClick: () => void undoRemoval(api, undo, queue) } });
+      const reason = error === undefined ? message("jobs-undo-no-reason") : reasonOf(new EngineError(error));
+      queue.show({ message: reason === "some downloads didn't come back" ? message("jobs-undo-failed-no-reason") : message("jobs-undo-failed", { reason }), action: { label: undoLabel(), onClick: () => void undoRemoval(api, undo, queue) } });
     }
   } catch (error) {
-    queue.show({ message: `Bitwire couldn't undo: ${reasonOf(error)}` });
+    queue.show({ message: message("jobs-undo-failed", { reason: reasonOf(error) }) });
   }
 }
 
@@ -33,5 +33,5 @@ export function removedToast(api: EngineApi, message: string, undo: string | und
   if (undo === undefined) {
     return { message };
   }
-  return { message, action: { label: UNDO, onClick: () => void undoRemoval(api, undo, queue) } };
+  return { message, action: { label: undoLabel(), onClick: () => void undoRemoval(api, undo, queue) } };
 }

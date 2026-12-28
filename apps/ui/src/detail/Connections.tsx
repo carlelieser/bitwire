@@ -1,5 +1,7 @@
 import { Index, Show } from "solid-js";
 
+import { message } from "../i18n";
+
 import type { JobView } from "../engine/rpc.gen";
 import { formatSpeed, type SizeBase } from "../jobs/format";
 import { rowLabel, splitHost } from "./connectionRow";
@@ -12,26 +14,26 @@ export function Connections(props: { detail: JobView | undefined; sizeBase: Size
   const count = () => connections().length;
   const inFileOrder = () => [...connections()].sort((left, right) => (left.remaining[0] ?? 0) - (right.remaining[0] ?? 0));
   return (
-    <Show when={count() > 0} fallback={<p class="detail-muted">No open connections. Connections open while the download is active.</p>}>
+    <Show when={count() > 0} fallback={<p class="detail-muted">{message("detail-connections-empty")}</p>}>
       <p class="detail-muted numeric">{connectionSummary(connections(), props.detail ?? {})}</p>
       <div class="connections">
         <table class="detail-table connections-table">
           <thead>
             <tr>
               <th scope="col" class="col-host">
-                Host
+                {message("detail-connections-host")}
               </th>
               <th scope="col" class="col-range">
-                Still to fetch
+                {message("detail-connections-still-to-fetch")}
               </th>
               <th scope="col" class="col-speed end">
-                Speed
+                {message("detail-connections-speed")}
               </th>
               <th scope="col" class="col-status">
-                Status
+                {message("detail-connections-status")}
               </th>
               <th scope="col" class="col-retries end">
-                Retries
+                {message("detail-connections-retries")}
               </th>
             </tr>
           </thead>

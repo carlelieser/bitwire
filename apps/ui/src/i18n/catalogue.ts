@@ -42,13 +42,13 @@ function withoutMarksIn(args: MessageArgs): MessageArgs {
 function bundleFor(sources: CatalogueSources, choice: CatalogueChoice): FluentBundle {
   const texts = sources[choice.locale];
   if (texts === undefined) {
-    throw new Error(`The catalogue has no locale ${choice.locale}`);
+    throw new Error(`catalogue: ${choice.locale}`);
   }
   const bundle = new FluentBundle(choice.locale, { functions: regionalFunctions(choice.region) });
   for (const text of texts) {
     const [problem] = bundle.addResource(new FluentResource(text));
     if (problem !== undefined) {
-      throw new Error(`The ${choice.locale} catalogue: ${problem.message}`);
+      throw new Error(`catalogue: ${problem.message}`);
     }
   }
   return bundle;
@@ -59,13 +59,13 @@ type FluentArgs = ReturnType<typeof regionalArgs>;
 function formatStrictly(bundle: FluentBundle, id: string, args: FluentArgs): string {
   const pattern = bundle.getMessage(id)?.value;
   if (pattern === undefined || pattern === null) {
-    throw new Error(`The ${bundle.locales[0] ?? ""} catalogue has no message ${id}`);
+    throw new Error(`catalogue: ${id}`);
   }
   const errors: Error[] = [];
   const text = bundle.formatPattern(pattern, args, errors);
   const [problem] = errors;
   if (problem !== undefined) {
-    throw new Error(`Formatting message ${id}: ${problem.message}`);
+    throw new Error(`format: ${problem.message}`);
   }
   return text;
 }

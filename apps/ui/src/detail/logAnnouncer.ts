@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-
 
 import type { LogEntryView, LogLevel } from "../engine/rpc.gen";
 import { announcement, filterLevels } from "./logModel";
-import { describe, UNKNOWN_EVENT, type Wording } from "./logWording";
+import { describe, unknownEvent, type Wording } from "./logWording";
 
 export const ANNOUNCE_MS = 2_000;
 
@@ -34,7 +34,7 @@ export function createAnnouncer(added: Accessor<readonly LogEntryView[]>, shown:
       added,
       (entries) => {
         const current = wording();
-        const heard = filterLevels(entries, shown()).filter((entry) => describe(entry, current) !== UNKNOWN_EVENT);
+        const heard = filterLevels(entries, shown()).filter((entry) => describe(entry, current) !== unknownEvent());
         waiting = [...waiting, ...heard];
         if (heard.length > 0 && timer === undefined) {
           announce();

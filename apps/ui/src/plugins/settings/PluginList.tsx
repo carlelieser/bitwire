@@ -92,7 +92,7 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<P
   return (
     <div class="plugin-install">
       <Button isBusy={isBusy()} onClick={() => void choose()}>
-        Install from file…
+        {message("plugins-install-from-file")}
       </Button>
       <Show when={problem()}>{(text) => <InlineAlert severity="danger"><Prose text={text()} /></InlineAlert>}</Show>
       <Show when={reviewing()} keyed>
@@ -117,18 +117,18 @@ export function PluginList(props: PluginListProps) {
     <Branch>
       <Match when={view().kind === "loading"}>
         <p class="settings-empty" aria-busy={true}>
-          Loading plugins…
+          {message("plugins-loading-plugins")}
         </p>
       </Match>
-      <Match when={view().kind === "failed" && view()}>{(failed) => <InlineAlert severity="danger">Couldn't read the plugins: {endSentence((failed() as { reason: string }).reason)}</InlineAlert>}</Match>
+      <Match when={view().kind === "failed" && view()}>{(failed) => <InlineAlert severity="danger">{message("plugins-read-failed", { reason: endSentence((failed() as { reason: string }).reason) })}</InlineAlert>}</Match>
       <Match when={view().kind === "loaded" && view()}>
         {(loaded) => (
           <>
             <Show when={(loaded() as { canSideload: boolean }).canSideload && props.plugins.gateway.has("install")}>
               <InstallButton plugins={props.plugins} choosePackage={props.choosePackage} />
             </Show>
-            <ul class="plugin-list" aria-label="Installed plugins">
-              <For each={props.plugins.entries()} fallback={<li class="settings-empty">No plugins installed.</li>}>
+            <ul class="plugin-list" aria-label={message("plugins-installed-label")}>
+              <For each={props.plugins.entries()} fallback={<li class="settings-empty">{message("plugins-no-plugins-installed")}</li>}>
                 {(entry) => <Row plugins={props.plugins} entry={entry} toggle={props.toggle} onOpen={() => props.onOpen(entry.plugin.id)} />}
               </For>
             </ul>

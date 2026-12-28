@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
 import { EngineError } from "../engine/errors";
+import { plain } from "../i18n";
 import { person, settle } from "../testing/user";
 import type { SpeedLimit } from "./speedLimit";
 import { StatusLimit } from "./StatusLimit";
@@ -92,7 +93,7 @@ describe("status bar speed limit popover", () => {
     await user.click(screen.getByRole("radio", { name: "10 MB/s" }));
     settle();
 
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't set the speed limit: Set by your organization's policy."]);
     expect(screen.getAllByRole("radio")).toHaveLength(4);
   });
 

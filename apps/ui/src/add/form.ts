@@ -2,7 +2,7 @@
 
 import { createSignal } from "solid-js";
 
-import { CATEGORY_REFUSED } from "../category/refusal";
+import { categoryRefused } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Words } from "../i18n";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
@@ -78,7 +78,7 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
       list.refuse(refusal.row.input, refusal.row.refusals);
     }
     if (refusal.category !== undefined) {
-      list.refuseCategory(refusal.category.input, CATEGORY_REFUSED);
+      list.refuseCategory(refusal.category.input, categoryRefused());
     }
     if (refusal.tooLarge !== undefined) {
       list.refuseSize(refusal.tooLarge.input, refusal.tooLarge.text);

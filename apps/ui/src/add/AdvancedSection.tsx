@@ -1,4 +1,5 @@
 import { Disclosure } from "../components";
+import { message } from "../i18n";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { DownloadLimitField } from "../request/DownloadLimitField";
 import { problemFields } from "../request/model";
@@ -27,7 +28,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
     onEdit: (field: Parameters<AddForm["edited"]>[1]) => props.form.edited(props.entry.input, field),
   });
   return (
-    <Disclosure title="Advanced" isOpen={props.state.isOpen()} onToggle={props.state.toggle}>
+    <Disclosure title={message("add-advanced")} isOpen={props.state.isOpen()} onToggle={props.state.toggle}>
       <ConnectionsField {...fields()} fallback={props.fallback} />
       <DownloadLimitField {...fields()} />
       <AdvancedFields {...fields()} />

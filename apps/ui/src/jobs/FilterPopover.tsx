@@ -22,7 +22,7 @@ export interface FilterPopoverProps {
 }
 
 export function filterLabel(count: number): string {
-  return count === 0 ? "Filter" : `Filter · ${count}`;
+  return count === 0 ? message("jobs-filter") : message("jobs-filter-count", { count });
 }
 
 export function FilterPopover(props: FilterPopoverProps) {
@@ -37,7 +37,7 @@ export function FilterPopover(props: FilterPopoverProps) {
   const fields = () => ({ filters: props.filters, onChange: props.onChange });
   return (
     <Popover
-      label="Filter downloads"
+      label={message("jobs-filter-downloads")}
       isOpen={isOpen()}
       onOpenChange={setOpen}
       placement="bottom-end"
@@ -59,7 +59,7 @@ export function FilterPopover(props: FilterPopoverProps) {
         <SizeField {...fields()} problems={props.resolved.problems} />
         <div class="filter-footer">
           <Button disabled={isUnfiltered(props.filters)} onClick={clear}>
-            Clear
+            {message("jobs-filter-clear")}
           </Button>
         </div>
       </div>

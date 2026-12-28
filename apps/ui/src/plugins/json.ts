@@ -3,6 +3,7 @@
 
 import { parsePredicate, type Predicate } from "./predicate";
 import { shownText, type TextKind } from "./text";
+import { message } from "../i18n";
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -13,13 +14,13 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const isId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
 
 /** A choice this client does not know, as `JsonReader.choice` reads it. */
-export const UNKNOWN_CHOICE = Symbol("unknown choice");
+export const UNKNOWN_CHOICE = Symbol("unknown-choice");
 
 /** A value that is not what the ui-schema allows; `path` says where it is. */
 export class Malformed extends Error {
   constructor(readonly path: string) {
-    super(`\`${path}\` is not valid`);
-    this.name = "Malformed";
+    super(message("plugins-json-invalid", { path }));
+    this.name = "malformed";
   }
 }
 

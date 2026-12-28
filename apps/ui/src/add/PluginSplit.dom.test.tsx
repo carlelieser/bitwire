@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { person, settleReads } from "../testing/user";
 import { download, MEDIA_DOC, OTHER, open, PACK, PLAIN, plan, RELEASE, RELEASES_DOC, section, sent, view } from "./pluginHarness";
-import { SPLIT_NOTE } from "./pluginWords";
+import { splitNote } from "./pluginWords";
 import type { Limits } from "./submit";
 
 const BOTH = [view("dev.gh", "GitHub Releases"), view("dev.media", "Media Grabber")];
@@ -22,7 +22,7 @@ describe("a batch step over more rows than one add takes", () => {
     const opened = await open(ROWS, BOTH, DOCS, { limits: limited(2) });
     await plan(opened, () => [PACK]);
 
-    expect(within(shared()).getByText(`Applies to 3 rows. ${SPLIT_NOTE}`).id).toBe(shared().getAttribute("aria-describedby"));
+    expect(within(shared()).getByText(`Applies to 3 rows. ${splitNote()}`).id).toBe(shared().getAttribute("aria-describedby"));
     await person().click(download());
     await settleReads();
 
@@ -36,6 +36,6 @@ describe("a batch step over more rows than one add takes", () => {
     await plan(opened, () => [PACK]);
 
     expect(within(shared()).getByText("Applies to 3 rows")).toBeTruthy();
-    expect(screen.queryByText(SPLIT_NOTE, { exact: false })).toBeNull();
+    expect(screen.queryByText(splitNote(), { exact: false })).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
 import { engineData, isOutcomeUnknown, reasonOf, unknownOutcome } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { CategorySetting } from "../../engine/rpc.gen";
-import { plain, type Words } from "../../i18n";
+import { message, plain, type Words } from "../../i18n";
 import { folderUnusable, folderWords } from "../folderRefusal";
 import { MAX_EXTENSIONS, MAX_NAME_CHARS, MAX_USER_CATEGORIES } from "./rules";
 
@@ -32,8 +32,8 @@ const FIELD_LISTS: Record<string, ListKey> = { "categories.builtin": "builtin", 
 const PATH = /^categories\.(?:builtin|user)(?:\[(\d+)\](?:\.(\w+))?)?$/;
 
 const LEAF_TEXT: Record<Exclude<Leaf, "folder">, string> = {
-  name: `The engine didn't accept this name. Use 1 to ${MAX_NAME_CHARS} characters that can name a folder, and no name another category has.`,
-  extensions: `The engine didn't accept these extensions. Use letters and digits, up to 16 each, and at most ${MAX_EXTENSIONS}.`,
+  name: message("settings-categories-leaf-name", { max: MAX_NAME_CHARS }),
+  extensions: message("settings-categories-leaf-extensions", { max: MAX_EXTENSIONS }),
 };
 
 function leafText(leaf: Leaf, error: unknown): Words {
@@ -41,14 +41,14 @@ function leafText(leaf: Leaf, error: unknown): Words {
 }
 
 const LEAF_ABOUT: Record<Leaf, (name: string) => string> = {
-  name: (name) => `The name of ${name} isn't one the engine accepts.`,
-  extensions: (name) => `The extensions of ${name} aren't ones the engine accepts.`,
-  folder: (name) => `The folder of ${name} doesn't exist, or Bitwire can't write to it.`,
+  name: (name) => message("settings-categories-leaf-about-name", { name }),
+  extensions: (name) => message("settings-categories-leaf-about-extensions", { name }),
+  folder: (name) => message("settings-categories-leaf-about-folder", { name }),
 };
 
 const LIST_TEXT: Record<ListKey, string> = {
-  builtin: "The engine didn't accept the built-in categories.",
-  user: `The engine didn't accept your categories. There can be at most ${MAX_USER_CATEGORIES}.`,
+  builtin: message("settings-categories-list-builtin"),
+  user: message("settings-categories-list-user", { max: MAX_USER_CATEGORIES }),
 };
 
 function isLeaf(name: string | undefined): name is Leaf {

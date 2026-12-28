@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-solid";
 import { createSignal, For } from "solid-js";
 
 import { closeUnderCover, useCover } from "./cover";
+import { message } from "../i18n";
 
 export interface SplitButtonProps {
   label: string;
@@ -25,7 +26,7 @@ export function SplitButton(props: SplitButtonProps) {
         {props.label}
       </button>
       <DropdownMenu open={isOpen() && !cover.isOn()} onOpenChange={setOpen}>
-        <DropdownMenu.Trigger ref={toggle} class="bw-button bw-split-toggle" data-variant="primary" disabled={props.disabled} aria-label={`More ways to ${props.label.toLowerCase()}`}>
+        <DropdownMenu.Trigger ref={toggle} class="bw-button bw-split-toggle" data-variant="primary" disabled={props.disabled} aria-label={message("components-more-ways", { label: props.label.toLowerCase() })}>
           <ChevronDown size={16} stroke-width={1.75} aria-hidden={true} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

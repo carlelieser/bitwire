@@ -8,6 +8,7 @@ import { queueKey } from "./navigation";
 import type { QueueControls } from "./queueControls";
 import { createQueueDrag, type QueueDrag } from "./queueDrag";
 import { queueActions } from "./queueMenu";
+import { message } from "../i18n";
 import { stepMove } from "./queueOrder";
 import type { QueueItemHandlers } from "./SidebarItem";
 import type { View } from "./views";
@@ -81,9 +82,9 @@ export function QueueGroup(props: QueueGroupProps) {
     <div role="group" aria-labelledby="sidebar-queues">
       <div class="sidebar-heading-row">
         <h2 id="sidebar-queues" class="sidebar-heading">
-          Queues
+          {message("sidebar-queues-heading")}
         </h2>
-        <button type="button" class="sidebar-add" aria-label="New queue" title="New queue" disabled={props.isDimmed} onClick={() => props.controls.setEditing({})}>
+        <button type="button" class="sidebar-add" aria-label={message("sidebar-new-queue")} title={message("sidebar-new-queue")} disabled={props.isDimmed} onClick={() => props.controls.setEditing({})}>
           <Plus size={14} stroke-width={1.75} aria-hidden={true} />
         </button>
       </div>

@@ -81,7 +81,8 @@ function createDrawn(rows: RowReader, view: ListWindow) {
 const isControl = (target: EventTarget | null) => target instanceof HTMLInputElement || target instanceof HTMLButtonElement;
 
 /** The controls of a drawn row that take focus, in the order they are drawn. */
-const controlsOf = (row: HTMLElement) => [...row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")].filter((control) => !control.disabled);
+const controlsOf = (row: HTMLElement) =>
+  [...row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input"), ...row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button")].filter((control) => !control.disabled);
 
 const SIDEWAYS: Readonly<Record<string, -1 | 1>> = { ArrowLeft: -1, ArrowRight: 1 };
 

@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import { Button, InlineAlert } from "../components";
 import { permissionMessage } from "../notify/permissionMessage";
 import type { Shell } from "../shell";
@@ -25,7 +26,7 @@ export function SystemSettingsLink(props: { shell: Shell; label: string }) {
   const [problem, setProblem] = createSignal<string>();
   const open = () => props.shell.openNotificationSettings().then(() => setProblem(undefined), (error: unknown) => setProblem(reasonOf(error)));
   return (
-    <Row label="System" messageId="notification-settings-message" problem={problem()}>
+    <Row label={message("settings-system-label")} messageId="notification-settings-message" problem={problem()}>
       <Button onClick={() => void open()}>{props.label}</Button>
     </Row>
   );

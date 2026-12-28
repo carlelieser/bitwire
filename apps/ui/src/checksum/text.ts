@@ -2,6 +2,7 @@
 // does (crates/bw-core/src/checksum.rs): `algorithm:hex`, or bare hex whose
 // length names the algorithm.
 
+import { message } from "../i18n";
 import { algorithmLabel, digestBytes, normalizeAlgorithm } from "./algorithm";
 
 export type ChecksumText =
@@ -56,14 +57,11 @@ export function parseChecksum(typed: string): ParsedChecksum | undefined {
   return { algorithm: found.algorithm, name: found.name, expected: found.hex.toLowerCase() };
 }
 
-/** A bare digest as long as SHA-256's may be BLAKE3, which only its prefix tells apart. */
-export const BARE_SHA256_LABEL = "SHA-256 (for BLAKE3, write blake3: before it)";
-
 function label(parsed: ParsedChecksum, isBare: boolean): string {
   if (digestBytes(parsed.algorithm) === undefined) {
     return parsed.name;
   }
-  return isBare && parsed.algorithm === "sha256" ? BARE_SHA256_LABEL : algorithmLabel(parsed.algorithm);
+  return isBare && parsed.algorithm === "sha256" ? message("checksum-bare-sha256") : algorithmLabel(parsed.algorithm);
 }
 
 export function readChecksum(typed: string): ChecksumText {
@@ -77,5 +75,3 @@ export function readChecksum(typed: string): ChecksumText {
   }
   return { kind: "recognized", label: label(parsed, !text.includes(":")) };
 }
-
-export const MALFORMED_TEXT = "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3).";

@@ -6,7 +6,7 @@ import { createSignal, Show } from "solid-js";
 
 import { Button, InlineAlert, Prose, Sheet } from "../../components";
 import { withoutStop } from "../../engine/errors";
-import { sentence, type Words } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
@@ -37,9 +37,9 @@ function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onAppro
   const canApprove = () => !props.reviewed.isMismatched && isConsented(props.reviewed.capabilities, isUnderstood());
   const footer = (
     <>
-      <Button onClick={() => props.onKeep()}>Keep current version</Button>
+      <Button onClick={() => props.onKeep()}>{message("plugins-keep-current-version")}</Button>
       <Button variant="primary" disabled={!canApprove()} onClick={() => props.onApprove()}>
-        Approve and update
+        {message("plugins-approve-and-update")}
       </Button>
     </>
   );
@@ -57,7 +57,7 @@ function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onAppro
             </InlineAlert>
           }
         >
-          <CapabilityList label="New permissions" capabilities={props.reviewed.capabilities} />
+          <CapabilityList label={message("plugins-new-permissions")} capabilities={props.reviewed.capabilities} />
           <HighRiskConsent pluginName={name()} capabilities={props.reviewed.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
         </Show>
       </div>
@@ -83,7 +83,7 @@ export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toas
       {(offered) => (
         <>
           <Button isBusy={isBusy()} onClick={() => start(offered())}>
-            {needsReview(offered()) ? `Update to ${offered().version}…` : `Update to ${offered().version}`}
+            {needsReview(offered()) ? message("plugins-update-to-version-dots", { version: offered().version }) : message("plugins-update-to-version", { version: offered().version })}
           </Button>
           <Show when={reviewing()} keyed>
             {(reviewed) => <UpdateApproval plugin={props.entry.plugin} reviewed={reviewed} onApprove={() => update(reviewed.version)} onKeep={() => setReviewing(undefined)} />}

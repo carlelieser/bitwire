@@ -6,6 +6,7 @@ import { createUniqueId, Show } from "solid-js";
 
 import { FieldMessage, Select } from "../components";
 import type { CategoryItem } from "../categories/list";
+import { message } from "../i18n";
 import { AUTOMATIC, categoryChoices, categoryName } from "./match";
 
 export interface CategoryFieldProps {
@@ -21,12 +22,9 @@ export interface CategoryFieldProps {
   onChange: (value: string) => void;
 }
 
-const HINT_AUTOMATIC = "Chosen from the name and type of the file.";
-const HINT_CHOSEN = "Chosen by hand. Choose Automatic to go back to the rules.";
-
 function automaticLabel(props: CategoryFieldProps): string {
   const picked = props.items === undefined || props.automatic === undefined ? undefined : categoryName(props.automatic, props.items);
-  return picked === undefined ? "Automatic" : `Automatic (${picked})`;
+  return picked === undefined ? message("category-automatic") : message("category-automatic-picked", { name: picked });
 }
 
 function options(props: CategoryFieldProps) {
@@ -36,12 +34,12 @@ function options(props: CategoryFieldProps) {
 
 export function CategoryField(props: CategoryFieldProps) {
   const id = createUniqueId();
-  const message = () => props.refusal ?? (props.failure === undefined ? undefined : `Bitwire couldn't read the categories: ${props.failure}`);
+  const refusal = () => props.refusal ?? (props.failure === undefined ? undefined : message("category-read-failed", { failure: props.failure }));
   return (
     <div class="bw-field">
-      <label for={id}>Category</label>
-      <Select id={id} label="Category" value={props.value} options={options(props)} disabled={props.items === undefined} describedBy={`${id}-message`} invalid={message() !== undefined} onChange={props.onChange} />
-      <Show when={message()} fallback={<FieldMessage id={`${id}-message`} severity="info" text={props.value === AUTOMATIC ? HINT_AUTOMATIC : HINT_CHOSEN} />}>
+      <label for={id}>{message("category-label")}</label>
+      <Select id={id} label={message("category-label")} value={props.value} options={options(props)} disabled={props.items === undefined} describedBy={`${id}-message`} invalid={refusal() !== undefined} onChange={props.onChange} />
+      <Show when={refusal()} fallback={<FieldMessage id={`${id}-message`} severity="info" text={message(props.value === AUTOMATIC ? "category-hint-automatic" : "category-hint-chosen")} />}>
         {(text) => <FieldMessage id={`${id}-message`} severity="danger" text={text()} />}
       </Show>
     </div>

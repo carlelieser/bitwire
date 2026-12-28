@@ -2,6 +2,7 @@
 // (FEATURES §5.1 "Confirmation dialogs").
 
 import type { ConfirmCheck } from "../components";
+import { message } from "../i18n";
 import type { JobRemoveParams } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "./format";
 import type { Row } from "./table";
@@ -24,7 +25,9 @@ export interface RemovalDialog {
 export const DATA_CHECK = "data";
 export const TRASH_CHECK = "trash";
 
-const CANCEL_CHECK: ConfirmCheck = { id: DATA_CHECK, label: "Delete downloaded data", isOn: true };
+function cancelCheck(): ConfirmCheck {
+  return { id: DATA_CHECK, label: message("jobs-removal-cancel-check"), isOn: true };
+}
 
 /** Whether the job's file is its own to trash: another download replaced the file of a replaced job, and the engine leaves it alone. */
 export function isTrashable(row: Row): boolean {
@@ -36,7 +39,7 @@ function trashChecks(finished: readonly Row[]): ConfirmCheck[] {
   if (files === 0) {
     return [];
   }
-  const label = files === finished.length ? "Move the file to the Trash" : `Move ${files} of ${finished.length} files to the Trash`;
+  const label = files === finished.length ? message("jobs-removal-move-file") : message("jobs-removal-move-files", { files, total: finished.length });
   return [{ id: TRASH_CHECK, label, isOn: false }];
 }
 
@@ -46,9 +49,9 @@ function replacedNote(finished: readonly Row[]): string {
     return "";
   }
   if (replaced === finished.length) {
-    return finished.length === 1 ? " Another download replaced this file, so it is left alone." : " Other downloads replaced these files, so they are left alone.";
+    return finished.length === 1 ? message("jobs-removal-replaced-one") : message("jobs-removal-replaced-many");
   }
-  return ` ${replaced} of them were replaced by other downloads and are left alone.`;
+  return message("jobs-removal-replaced-some", { count: replaced });
 }
 
 export function planRemoval(rows: readonly Row[]): RemovalPlan {
@@ -67,28 +70,29 @@ export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog 
   if (finished.length === 0) {
     const received = unfinished.reduce((sum, row) => sum + row.job.completedBytes, 0);
     return {
-      title: `Cancel ${downloads(unfinished)}?`,
-      body: `${formatSize(received, base)} downloaded so far.`,
-      keep: "Keep downloading",
-      confirm: "Cancel download",
-      checks: [CANCEL_CHECK],
+      title: message("jobs-removal-cancel-title", { what: downloads(unfinished) }),
+      body: message("jobs-removal-cancel-body", { size: formatSize(received, base) }),
+      keep: message("jobs-removal-keep-downloading"),
+      confirm: message("jobs-removal-cancel-confirm"),
+      checks: [cancelCheck()],
     };
   }
   if (unfinished.length === 0) {
+    const note = replacedNote(finished);
     return {
-      title: `Remove ${downloads(finished)} from the list?`,
-      body: `The file stays on disk unless you choose otherwise.${replacedNote(finished)}`,
-      keep: "Keep",
-      confirm: "Remove",
+      title: message("jobs-removal-title", { what: downloads(finished) }),
+      body: note === "" ? message("jobs-removal-body-no-note") : message("jobs-removal-body", { replacedNote: note }),
+      keep: message("jobs-removal-keep"),
+      confirm: message("jobs-removal-confirm"),
       checks: trashChecks(finished),
     };
   }
   return {
-    title: `Remove ${finished.length + unfinished.length} downloads?`,
-    body: `${unfinished.length} are still downloading and will be cancelled.`,
-    keep: "Keep",
-    confirm: "Remove",
-    checks: [CANCEL_CHECK, ...trashChecks(finished)],
+    title: message("jobs-removal-title-count", { count: finished.length + unfinished.length }),
+    body: message("jobs-removal-body-mixed", { count: unfinished.length }),
+    keep: message("jobs-removal-keep"),
+    confirm: message("jobs-removal-confirm"),
+    checks: [cancelCheck(), ...trashChecks(finished)],
   };
 }
 
@@ -110,8 +114,8 @@ export function removalToast(count: number, trashed: number): string | undefined
   if (count === 0) {
     return undefined;
   }
-  const removed = count === 1 ? "Removed 1 download." : `Removed ${count} downloads.`;
-  const moved = trashed === 1 ? "Moved 1 file to the Trash." : `Moved ${trashed} files to the Trash.`;
+  const removed = count === 1 ? message("jobs-removed-one") : message("jobs-removed-many", { count });
+  const moved = trashed === 1 ? message("jobs-moved-one") : message("jobs-moved-many", { count: trashed });
   if (trashed === 0) {
     return removed;
   }
@@ -123,8 +127,8 @@ export function cancelToast(count: number, kept: number): string | undefined {
   if (kept === 0) {
     return undefined;
   }
-  const canceled = count === 1 ? "Canceled 1 download." : `Canceled ${count} downloads.`;
-  const stayed = kept === 1 ? "The partial data of 1 download stayed in its folder." : `The partial data of ${kept} downloads stayed in their folders.`;
+  const canceled = count === 1 ? message("jobs-canceled-one") : message("jobs-canceled-many", { count });
+  const stayed = kept === 1 ? message("jobs-stayed-one") : message("jobs-stayed-many", { count: kept });
   return `${canceled} ${stayed}`;
 }
 
@@ -132,5 +136,5 @@ export function keptNote(kept: number): string {
   if (kept === 0) {
     return "";
   }
-  return kept === 1 ? " 1 file stayed in its folder." : ` ${kept} files stayed in their folders.`;
+  return kept === 1 ? message("jobs-kept-one") : message("jobs-kept-many", { count: kept });
 }

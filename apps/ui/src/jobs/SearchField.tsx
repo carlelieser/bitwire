@@ -2,6 +2,7 @@ import { Search, X } from "lucide-solid";
 import { Show } from "solid-js";
 
 import { createFocusShortcut, handleFieldKey } from "./searchKeys";
+import { message } from "../i18n";
 import { searchKey } from "./searchText";
 import "./search.css";
 
@@ -26,8 +27,8 @@ function SearchInput(props: SearchFieldProps) {
       type="text"
       role="searchbox"
       class="search-input"
-      placeholder="Search"
-      aria-label="Search downloads"
+      placeholder={message("jobs-search-placeholder")}
+      aria-label={message("jobs-search-label")}
       aria-keyshortcuts={props.isMac ? "Meta+F" : "Control+F"}
       aria-describedby={props.describedBy}
       aria-invalid={props.describedBy === undefined ? undefined : true}
@@ -49,7 +50,7 @@ export function SearchField(props: SearchFieldProps) {
       <Search class="search-icon" size={14} stroke-width={1.75} aria-hidden={true} />
       <SearchInput {...props} attach={(element) => (input = element, props.attach(element))} />
       <Show when={props.value !== ""} fallback={<kbd class="search-key">{searchKey(props.isMac)}</kbd>}>
-        <button type="button" class="search-clear" aria-label="Clear search field" onClick={clear}>
+        <button type="button" class="search-clear" aria-label={message("jobs-search-clear-field")} onClick={clear}>
           <X size={14} stroke-width={1.75} aria-hidden={true} />
         </button>
       </Show>

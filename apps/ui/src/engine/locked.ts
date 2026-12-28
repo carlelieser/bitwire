@@ -1,5 +1,6 @@
 // Worded from the layer alone, never from the engine's message (FEATURES §5 "Engine errors").
 
+import { message } from "../i18n";
 import { engineData } from "./errors";
 import type { SettingLayer } from "./rpc.gen";
 
@@ -10,11 +11,11 @@ export function variableOf(key: string): string {
 export function lockedNote(layer: SettingLayer, variable: string | undefined): string | undefined {
   switch (layer) {
     case "environment":
-      return `Set by the ${variable} variable.`;
+      return message("engine-locked-environment", { variable: variable ?? "" });
     case "flag":
-      return "Set by the --set flag the engine started with.";
+      return message("engine-locked-flag");
     case "policy":
-      return "Set by your organization's policy.";
+      return message("engine-locked-policy");
     default:
       return undefined;
   }

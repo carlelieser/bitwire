@@ -1,13 +1,18 @@
 // Torrents while this build has none: removed with the gate.
 
 import { engineData } from "../engine/errors";
+import { message } from "../i18n";
 import type { Entry } from "./model";
 import { AddFailure } from "./submit";
 
-export const NOT_AVAILABLE = "Not available";
+export function notAvailable(): string {
+  return message("add-not-available");
+}
 
 /** Never the engine's own words. */
-export const TORRENTS_UNAVAILABLE = "Torrents aren't available in this build yet.";
+export function torrentsUnavailable(): string {
+  return message("add-torrents-unavailable");
+}
 
 export function torrentRows(error: unknown): string[] | undefined {
   const failure = error instanceof AddFailure ? error : undefined;

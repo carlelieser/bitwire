@@ -5,7 +5,7 @@ import { LinkError } from "../engine/errors";
 import type { JobAddParams } from "../engine/rpc.gen";
 import { fakeApi, type Intercept } from "../request/fakeApi";
 import { createAddForm } from "./form";
-import { LINK_TOO_LONG, MAX_INPUT_BYTES } from "./model";
+import { linkTooLong, MAX_INPUT_BYTES } from "./model";
 import type { Limits } from "./submit";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -53,14 +53,14 @@ describe("a row too large to send", () => {
     const { calls, form } = await dialogOf([long, atBound]);
 
     expect(form.entries().map((entry) => [entry.isChecked, entry.sizeRefusal])).toEqual([
-      [false, LINK_TOO_LONG],
+      [false, linkTooLong()],
       [true, undefined],
     ]);
     expect(calls.filter(([method]) => method === "job.probe").map(([, params]) => (params as { input: string }).input)).toEqual([atBound]);
 
     form.toggle(long);
 
-    expect(form.entries()[0]?.sizeRefusal).toBe(LINK_TOO_LONG);
+    expect(form.entries()[0]?.sizeRefusal).toBe(linkTooLong());
     expect(form.canSubmit()).toBe(false);
   });
 });

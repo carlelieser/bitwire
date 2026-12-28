@@ -1,7 +1,7 @@
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import { UNENCRYPTED_WARNING } from "../request/signIn";
+import { unencryptedWarning } from "../request/signIn";
 import { asked, signInError } from "../testing/signIn";
 import { fill, open, PASSWORD_ERROR } from "../testing/signInSheet";
 import { person, settleReads } from "../testing/user";
@@ -42,9 +42,9 @@ describe("the sign-in field the sheet shares with the add dialog and the editor"
   it("shows the http warning once, in the sheet's description, and the box names it", async () => {
     await open(signInError("sign_in_needed", asked(["basic"], undefined, "http://files.example.com")), {}, "http://files.example.com/a.iso");
 
-    const warnings = screen.getAllByText(UNENCRYPTED_WARNING);
+    const warnings = screen.getAllByText(unencryptedWarning());
     expect(warnings).toHaveLength(1);
     const box = screen.getByRole("checkbox", { name: "Allow sending it unencrypted" });
-    expect(document.getElementById(box.getAttribute("aria-describedby") ?? "")?.textContent).toBe(UNENCRYPTED_WARNING);
+    expect(document.getElementById(box.getAttribute("aria-describedby") ?? "")?.textContent).toBe(unencryptedWarning());
   });
 });

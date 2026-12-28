@@ -1,8 +1,9 @@
 import { Index, Show } from "solid-js";
 
 import { ProgressBar } from "../components";
+import { message } from "../i18n";
 import type { JobAction, QueueChoice } from "../jobs/actions";
-import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format";
+import { formatSize, percent, type SizeBase, viewLabel } from "../jobs/format";
 import { createJobMenu } from "../jobs/menuActions";
 import type { Row } from "../jobs/table";
 import { ActionBar } from "./ActionBar";
@@ -28,10 +29,10 @@ export function ManyJobs(props: ManyJobsProps) {
   const actions = createJobMenu({ rows: () => props.rows, queues: () => props.queues, isDimmed: () => props.isDisabled, onAction: (action, ids, queue) => props.onAction(action, ids, queue) });
   return (
     <div class="detail-many">
-      <h2>{countFormat.format(props.rows.length)} selected</h2>
-      <section aria-label="Combined progress">
+      <h2>{message("detail-many-selected", { count: countFormat.format(props.rows.length) })}</h2>
+      <section aria-label={message("detail-many-label")}>
         <Show when={all().totalBytes !== undefined}>
-          <ProgressBar label="Combined progress" value={percent(all()) ?? 100} />
+          <ProgressBar label={message("detail-many-label")} value={percent(all()) ?? 100} />
         </Show>
         <p class="detail-progress numeric">{amount()}</p>
       </section>
@@ -39,7 +40,7 @@ export function ManyJobs(props: ManyJobsProps) {
         <Index each={all().states}>
           {(group) => (
             <>
-              <dt>{VIEW_LABELS[group().state]}</dt>
+              <dt>{viewLabel(group().state)}</dt>
               <dd class="numeric">{group().count}</dd>
             </>
           )}

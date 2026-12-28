@@ -1,7 +1,8 @@
 // The views the sidebar offers and which jobs each holds (FEATURES §5 "Sidebar").
 
 import type { JobView } from "../engine/rpc.gen";
-import { VIEW_LABELS, type ViewState, viewState } from "../jobs/format";
+import { type ViewState, viewLabel, viewState } from "../jobs/format";
+import { message } from "../i18n";
 
 export type View = { kind: "all" } | { kind: "state"; state: ViewState } | { kind: "queue"; id: string } | { kind: "category"; id: string };
 
@@ -80,12 +81,12 @@ export function resolveView(view: View, known: KnownIds): View {
 export function viewName(view: View, names: { queues: ReadonlyMap<string, string>; categories: ReadonlyMap<string, string> }): string {
   switch (view.kind) {
     case "all":
-      return "All";
+      return message("sidebar-all");
     case "state":
-      return VIEW_LABELS[view.state];
+      return viewLabel(view.state);
     case "queue":
-      return names.queues.get(view.id) ?? "Queue";
+      return names.queues.get(view.id) ?? message("sidebar-queue-not-found");
     case "category":
-      return names.categories.get(view.id) ?? "Category";
+      return names.categories.get(view.id) ?? message("sidebar-category-not-found");
   }
 }

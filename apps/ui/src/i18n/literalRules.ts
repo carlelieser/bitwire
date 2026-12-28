@@ -10,7 +10,7 @@ export const PERSON_FACING: ReadonlySet<string> = new Set([
 
 export const UI_TEXT_CALLS: ReadonlySet<string> = new Set(["notifyAdded", "toast", "removedToast"]);
 
-const CODE_ATTRIBUTES: ReadonlySet<string> = new Set(["className", "class", "data-testid"]);
+const CODE_ATTRIBUTES: ReadonlySet<string> = new Set(["className", "class", "data-testid", "triggerClass"]);
 
 const WRAPPERS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.ParenthesizedExpression, SyntaxKind.AsExpression, SyntaxKind.SatisfiesExpression, SyntaxKind.NonNullExpression, SyntaxKind.JsxExpression,

@@ -11,6 +11,7 @@ import { carryOver, edit as editForm, type FormState, problemsOf, shownProblems,
 import type { OptionsState } from "../plugins/options";
 import type { FieldValue } from "../plugins/schema";
 import type { FormView } from "../plugins/session";
+import { message } from "../i18n";
 import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
 import { type Entry, toAdd, typedName } from "./model";
 import { createPlan, plannedFacts } from "./plan";
@@ -44,7 +45,7 @@ export interface SharedView extends SectionView {
 }
 
 export interface PluginBlocker {
-  text: "Options refused" | "Options not valid";
+  text: string;
   plugin: string;
 }
 
@@ -94,10 +95,10 @@ function checksOf(view: SectionView) {
 function blockerOf(views: readonly SectionView[]): PluginBlocker | undefined {
   const refused = views.find((each) => each.refusal !== undefined || each.view.form.refusals.size > 0);
   if (refused !== undefined) {
-    return { text: "Options refused", plugin: refused.section.pluginName };
+    return { text: message("add-row-options-refused"), plugin: refused.section.pluginName };
   }
   const invalid = views.find((each) => checksOf(each).isShownInvalid);
-  return invalid === undefined ? undefined : { text: "Options not valid", plugin: invalid.section.pluginName };
+  return invalid === undefined ? undefined : { text: message("add-row-options-not-valid"), plugin: invalid.section.pluginName };
 }
 
 const hasProblems = (views: readonly SectionView[]) => views.some((each) => checksOf(each).isInvalid);

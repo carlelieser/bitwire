@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { Button, FieldMessage, PluginText, Stepper, Switch } from "../components";
+import { message } from "../i18n";
 import { createFolderPick } from "../folderPick";
 import { SecretInput } from "../request/SecretInput";
 import type { ControlProps } from "./PluginField";
@@ -100,7 +101,7 @@ export function SecretControl(props: ControlProps) {
       value={textOf(props.value)}
       isInvalid={props.isInvalid}
       describedBy={props.describedBy}
-      placeholder={props.isSaved ? "Saved" : props.field.placeholder}
+      placeholder={props.isSaved ? message("plugins-saved") : props.field.placeholder}
       autocomplete="new-password"
       onInput={props.onChange}
     />
@@ -120,8 +121,8 @@ export function PathControl(props: ControlProps) {
     <>
       <div class="plugin-path">
         <input id={props.inputId} class="bw-input" spellcheck={false} disabled={props.isDisabled} aria-invalid={props.isInvalid || pick.problem() !== undefined} aria-describedby={describedBy()} value={textOf(props.value)} onInput={(event) => (pick.clear(), props.onChange(event.currentTarget.value))} />
-        <Button disabled={props.isDisabled || props.chooseFolder === undefined} label={`Choose a folder for ${props.field.label}`} onClick={() => void choose()}>
-          Choose…
+        <Button disabled={props.isDisabled || props.chooseFolder === undefined} label={message("plugins-choose-folder-for", { label: props.field.label })} onClick={() => void choose()}>
+          {message("add-choose")}
         </Button>
       </div>
       <Show when={pick.problem()}>{(text) => <FieldMessage id={pickId()} severity="danger" text={text()} />}</Show>

@@ -10,7 +10,7 @@ import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
-import { SECTIONS } from "../settings/catalog";
+import { sections } from "../settings/catalog";
 import { createClientSettings } from "../settings/client";
 import { RestoreDefaults } from "../settings/RestoreDefaults";
 import { CategoriesRows } from "../settings/categories/CategoriesSection";
@@ -42,7 +42,7 @@ export async function openCategories(scenario: ScenarioName | Scenario = "catego
   await transport.connect();
   const api = new EngineApi(transport);
   const settings = createRoot(() => createEngineSettings(api, transport, () => true));
-  const section = SECTIONS.find((candidate) => candidate.id === "categories");
+  const section = sections().find((candidate) => candidate.id === "categories");
   if (section === undefined) {
     throw new Error("The settings catalog has no Categories section.");
   }

@@ -5,6 +5,7 @@ import { Ellipsis } from "lucide-solid";
 import { type Accessor, Match, Show, Switch } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import { InlineAlert, type MenuAnchor, Tabs } from "../components";
 import type { EngineApi, ProxyMode } from "../engine/rpc.gen";
 import { type JobAction, queueChoices } from "../jobs/actions";
@@ -57,7 +58,7 @@ export function DetailPane(props: DetailPaneProps) {
   return (
     <>
       <Divider layout={props.layout} />
-      <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
+      <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label={message("detail-pane-label")} tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
           <Match when={props.rows.length > 1}>
             <ManyJobs rows={props.rows} queues={queueChoices(props.queueNames())} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onAction={props.onAction} />
@@ -95,19 +96,19 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const log = () => <LogTab api={props.pane.api} row={props.row} sizeBase={props.pane.sizeBase} isConnected={!props.pane.isDimmed} />;
   const request = () => <RequestTab api={props.pane.api} row={props.row} isConnected={!props.pane.isDimmed} onEdit={() => props.pane.onAction("edit", [job().id])} />;
   const tabs = [
-    { value: "overview" as const, label: "Overview", content: overview },
-    { value: "connections" as const, label: "Connections", content: connections },
-    { value: "integrity" as const, label: "Integrity", content: integrity },
-    { value: "log" as const, label: "Log", content: log },
-    { value: "request" as const, label: "Request", content: request },
+    { value: "overview" as const, label: message("detail-tab-overview"), content: overview },
+    { value: "connections" as const, label: message("detail-tab-connections"), content: connections },
+    { value: "integrity" as const, label: message("detail-tab-integrity"), content: integrity },
+    { value: "log" as const, label: message("detail-tab-log"), content: log },
+    { value: "request" as const, label: message("detail-tab-request"), content: request },
   ];
   return (
     <>
       <Header row={props.row} isDimmed={props.pane.isDimmed} hasMenu={props.pane.hasMenu} onAction={(action) => props.pane.onAction(action, [job().id])} onMenu={props.pane.onMenu} />
       <Show when={live.failure()}>
-        {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reasonOf(failure())}</InlineAlert>}
+        {(failure) => <InlineAlert severity="danger">{message("detail-load-failed", { reason: reasonOf(failure()) })}</InlineAlert>}
       </Show>
-      <Tabs label="Details" value={layout.tab()} onChange={layout.show} tabs={tabs} />
+      <Tabs label={message("detail-pane-label")} value={layout.tab()} onChange={layout.show} tabs={tabs} />
     </>
   );
 }
@@ -126,7 +127,7 @@ function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction
         </p>
       </div>
       <ActionButton row={props.row} isTabStop isDisabled={props.isDimmed} onAction={props.onAction} />
-      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget, event.detail === 0))}>
+      <button type="button" class="row-action" aria-label={message("detail-more-actions-label")} title={message("detail-more-actions-label")} aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget, event.detail === 0))}>
         <Ellipsis size={16} stroke-width={1.75} aria-hidden={true} />
       </button>
     </header>
@@ -155,7 +156,7 @@ function Divider(props: { layout: Layout }) {
     <div
       class="detail-divider"
       role="separator"
-      aria-label="Resize details"
+      aria-label={message("detail-resize-label")}
       aria-orientation="vertical"
       aria-valuenow={props.layout.width()}
       aria-valuemin={MIN_WIDTH}

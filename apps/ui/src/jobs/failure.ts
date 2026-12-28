@@ -1,4 +1,5 @@
 import { toasts, type ToastQueue } from "../components/toasts";
+import { message } from "../i18n";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 import { type Command, send } from "./commands";
@@ -20,8 +21,7 @@ export function commandRunner(api: EngineApi, queue: ToastQueue = toasts, nameOf
 }
 
 function refusalText(command: Command, ids: string[], error: unknown): string {
-  const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
-  return `Bitwire couldn't ${command} ${what}: ${reasonOf(error)}`;
+  return message("jobs-command-failed", { command, ids: ids.length, reason: reasonOf(error) });
 }
 
 /** Returns the refusal for the open question to show; an unknown outcome and skipped jobs still toast. */
@@ -49,5 +49,5 @@ export function resumeAllRunner(api: EngineApi, queue: ToastQueue = toasts) {
     api
       .jobResume({ filter: { state: "paused" } })
       .then((result) => showSkipped(queue, "resume", result, (result.changedCount ?? 0) + (result.skippedCount ?? 0)))
-      .catch((error: unknown) => queue.show(unknownOutcomeToast(error, { ids: [] }) ?? { message: `Bitwire couldn't resume the downloads: ${reasonOf(error)}` }));
+      .catch((error: unknown) => queue.show(unknownOutcomeToast(error, { ids: [] }) ?? { message: message("jobs-resume-failed", { reason: reasonOf(error) }) }));
 }

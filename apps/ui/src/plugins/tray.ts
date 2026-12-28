@@ -4,6 +4,7 @@
 import type { Contributor } from "./surfaces";
 import type { ActionCall } from "./perform";
 import { shownText } from "./text";
+import { message } from "../i18n";
 
 export const TRAY_ITEMS = 32;
 
@@ -100,7 +101,7 @@ export class TrayPlugins {
     } catch {
       if (generation === this.generation) {
         this.sent = undefined;
-        this.ports.toast("The tray's Plugins menu couldn't be updated.");
+        this.ports.toast(message("plugins-tray-menu-failed"));
       }
     }
   }
@@ -109,7 +110,7 @@ export class TrayPlugins {
   choose(token: string): void {
     const call = this.current.get(token);
     if (call === undefined) {
-      this.ports.toast("That Plugins menu item is no longer available.");
+      this.ports.toast(message("plugins-tray-item-gone"));
       return;
     }
     this.ports.run(call);

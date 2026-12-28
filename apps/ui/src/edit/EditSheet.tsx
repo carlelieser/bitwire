@@ -9,7 +9,7 @@ import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, Disclosure, FieldMessage, InlineAlert, Prose, Select, Sheet } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { plain, type Words } from "../i18n";
+import { message, plain, type Words } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { AdvancedFields, ConnectionsField, movedHint } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
@@ -44,7 +44,7 @@ export function EditSheet(props: EditSheetProps) {
   const fallback = createDefaultConnections(props.api);
   const isRemoved = () => (props.removed ?? []).length > 0;
   const canSave = () => form.canSave() && !isRemoved();
-  const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
+  const title = props.jobs.length === 1 ? message("edit-title-one") : message("edit-title-many", { count: props.jobs.length });
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !isComposingKey(event) && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
@@ -66,7 +66,7 @@ export function EditSheet(props: EditSheetProps) {
     <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} canSave={canSave()} onCancel={() => props.onClose()} />}>
       <div class="edit-form" onKeyDown={onKeyDown} on:keydown={{ handleEvent: onlyFieldKeyDown, capture: true }}>
         <Show when={isFinishedWhileOpen()}>
-          <InlineAlert severity="info">{FINISHED_TEXT}</InlineAlert>
+          <InlineAlert severity="info">{message("edit-finished")}</InlineAlert>
         </Show>
         <Show when={isRemoved()}>
           <InlineAlert severity="warning">{removedText(props.removed?.length ?? 0, props.jobs.length)}</InlineAlert>
@@ -95,36 +95,36 @@ export function EditSheet(props: EditSheetProps) {
   );
 }
 
-const FINISHED_TEXT = "This download finished; only its category can change.";
+
 
 function removedText(removed: number, total: number): string {
   if (total === 1) {
-    return "This download was removed, so there is nothing to save.";
+    return message("edit-removed-one");
   }
-  return `${removed === 1 ? "1 of these downloads was" : `${removed} of these downloads were`} removed. Close this sheet and edit the rest again.`;
+  return message("edit-removed-many", { removed });
 }
 
 function Footer(props: { form: EditForm; canSave: boolean; onCancel: () => void }) {
   return (
     <>
-      <Button onClick={() => props.onCancel()}>Cancel</Button>
+      <Button onClick={() => props.onCancel()}>{message("edit-cancel")}</Button>
       <Button variant="primary" disabled={!props.canSave} onClick={() => void props.form.submit()}>
-        {props.form.isSaving() ? (props.form.isMoving() ? "Moving…" : "Saving…") : "Save"}
+        {props.form.isSaving() ? (props.form.isMoving() ? message("edit-moving") : message("edit-saving")) : message("edit-save")}
       </Button>
     </>
   );
 }
 
-function message(form: EditForm, field: "name" | "folder"): Words | undefined {
+function fieldMessage(form: EditForm, field: "name" | "folder"): Words | undefined {
   const refused = form.refused();
   return form.problems()[field] ?? (refused?.field === field ? refused.text : undefined);
 }
 
 function NameField(props: { form: EditForm; isFocused: boolean }) {
-  const text = () => message(props.form, "name");
+  const text = () => fieldMessage(props.form, "name");
   return (
     <div class="bw-field">
-      <label for="edit-name">Name</label>
+      <label for="edit-name">{message("edit-name-label")}</label>
       <input id="edit-name" class="bw-input" spellcheck={false} value={props.form.value("name")} aria-invalid={text() !== undefined} aria-describedby="edit-name-message" onInput={(event) => props.form.set("name", event.currentTarget.value)} autofocus={props.isFocused} />
       <Show when={text()}>{(shown) => <FieldMessage id="edit-name-message" severity="danger" text={shown()} />}</Show>
       <Show when={props.form.moved("name")}>{(now) => <FieldMessage id="edit-name-moved" severity="info" text={movedHint(now())} />}</Show>
@@ -134,7 +134,7 @@ function NameField(props: { form: EditForm; isFocused: boolean }) {
 
 function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
   const { form, sheet } = props;
-  const text = () => message(form, "folder") ?? form.pickFailure();
+  const text = () => fieldMessage(form, "folder") ?? form.pickFailure();
   const question = () => (form.draft().folder === undefined || form.problems().folder !== undefined ? undefined : { directory: form.value("folder").trim() });
   const space = createFreeSpace(sheet.api, question);
   const warning = () => {
@@ -143,10 +143,10 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
   };
   return (
     <div class="bw-field">
-      <label for="edit-folder">Folder</label>
+      <label for="edit-folder">{message("edit-folder-label")}</label>
       <div class="edit-folder">
         <input id="edit-folder" class="bw-input" spellcheck={false} placeholder={form.placeholder("folder")} value={form.value("folder")} aria-invalid={text() !== undefined} aria-describedby="edit-folder-message" onInput={(event) => form.set("folder", event.currentTarget.value)} />
-        <Button onClick={() => void form.chooseFolder(sheet.chooseFolder)}>Choose…</Button>
+        <Button onClick={() => void form.chooseFolder(sheet.chooseFolder)}>{message("edit-choose")}</Button>
       </div>
       <Show when={text()}>{(shown) => <FieldMessage id="edit-folder-message" severity="danger" text={shown()} />}</Show>
       <Show when={form.moved("folder")}>{(now) => <FieldMessage id="edit-folder-moved" severity="info" text={movedHint(now())} />}</Show>
@@ -188,13 +188,13 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
   const { sheet, form } = props;
   const isMixedStart = () => isMixed(sheet.jobs, "queue") && form.draft().queue === undefined;
   const options = () => [
-    ...(isMixedStart() ? [{ value: MIXED, label: "Mixed" }] : []),
+    ...(isMixedStart() ? [{ value: MIXED, label: message("edit-mixed") }] : []),
     ...[...sheet.queues].map(([value, label]) => ({ value, label })),
   ];
   return (
     <div class="bw-field">
-      <label for="edit-queue">Queue</label>
-      <Select id="edit-queue" label="Queue" value={isMixedStart() ? MIXED : form.value("queue")} options={options()} onChange={(id) => id !== MIXED && form.set("queue", id)} />
+      <label for="edit-queue">{message("edit-queue-label")}</label>
+      <Select id="edit-queue" label={message("edit-queue-label")} value={isMixedStart() ? MIXED : form.value("queue")} options={options()} onChange={(id) => id !== MIXED && form.set("queue", id)} />
       <Show when={form.moved("queue")}>{(now) => <FieldMessage id="edit-queue-moved" severity="info" text={movedHint(sheet.queues.get(now()) ?? now())} />}</Show>
     </div>
   );
@@ -232,11 +232,11 @@ function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
   revealOnChange(() => refused().join(), () => setOpen(true));
   const isRunning = () => props.job !== undefined && RUNNING.has(props.job.state);
   return (
-    <Disclosure title="Advanced" isOpen={isOpen()} onToggle={setOpen}>
-      <Show when={request.failure()}>{(reason) => <InlineAlert severity="danger">{`Bitwire couldn't read this download's saved options: ${reason()}`}</InlineAlert>}</Show>
+    <Disclosure title={message("edit-advanced")} isOpen={isOpen()} onToggle={setOpen}>
+      <Show when={request.failure()}>{(reason) => <InlineAlert severity="danger">{message("edit-advanced-load-failed", { reason: reason() })}</InlineAlert>}</Show>
       <Show when={request.isLoaded()}>
         <Show when={isRunning()}>
-          <InlineAlert severity="info">A running download keeps the options it started with; pause and resume it to use the new ones.</InlineAlert>
+          <InlineAlert severity="info">{message("edit-running-options")}</InlineAlert>
         </Show>
         <AdvancedFields {...fieldProps(props.form, props.job?.input)} />
       </Show>

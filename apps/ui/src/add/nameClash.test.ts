@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RowPreview } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { checking, type Entry } from "./model";
 import { clashLine, isReplaceRuledOut, MAX_PREVIEW_ROWS, previewInput, previewQuestion } from "./nameClash";
 
@@ -58,7 +59,10 @@ describe("the question about the checked rows", () => {
 });
 
 describe("the words for what the engine said of a name", () => {
-  const line = (preview: RowPreview) => clashLine(preview);
+  const line = (preview: RowPreview) => {
+    const found = clashLine(preview);
+    return found === undefined ? undefined : { text: plain(found.text), severity: found.severity };
+  };
 
   it("names the new name only when numbering changed it", () => {
     expect(line({ kind: "save_as", name: "a (1).zip", numbered: true })).toEqual({ text: "Will save as a (1).zip", severity: "info" });

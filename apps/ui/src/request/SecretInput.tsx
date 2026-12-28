@@ -1,6 +1,8 @@
 import { Eye, EyeOff } from "lucide-solid";
 import { createSignal } from "solid-js";
 
+import { message } from "../i18n";
+
 export interface SecretInputProps {
   id?: string;
   label: string;
@@ -33,7 +35,7 @@ export function SecretInput(props: SecretInputProps) {
         value={props.value}
         onInput={(event) => props.onInput(event.currentTarget.value)}
       />
-      <button type="button" class="bw-icon-button" aria-label={`${isShown() ? "Hide" : "Show"} ${props.label.toLowerCase()}`} aria-pressed={isShown()} onClick={() => setShown(!isShown())}>
+      <button type="button" class="bw-icon-button" aria-label={message(isShown() ? "request-hide" : "request-show", { label: props.label.toLowerCase() })} aria-pressed={isShown()} onClick={() => setShown(!isShown())}>
         {isShown() ? <EyeOff size={14} stroke-width={1.75} aria-hidden={true} /> : <Eye size={14} stroke-width={1.75} aria-hidden={true} />}
       </button>
     </div>
