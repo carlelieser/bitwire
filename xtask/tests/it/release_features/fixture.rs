@@ -51,6 +51,7 @@ pub fn release_tree() -> tempfile::TempDir {
     for (relative, text) in files {
         write(root.path(), relative, text);
     }
+    fs::create_dir_all(root.path().join("bins")).expect("create the bins folder");
     for manifest in SUPPORTED {
         write(root.path(), manifest, &support_manifest(manifest));
     }
