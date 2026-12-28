@@ -14,7 +14,9 @@ const KEY = "storage.conflict";
 /** The dialog returns focus here: the list item that had it is gone once the question opens. */
 const TRIGGER_ID = `${KEY}-select`;
 
-export const OVERWRITE_NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";
+export function overwriteNote(): string {
+  return message("settings-overwrite-note");
+}
 
 export function ConflictSetting(props: { engine: EngineSettingsStore; label: string }) {
   const [problem, setProblem] = createSignal<Problem>();
@@ -25,16 +27,16 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
   const choose = (next: Policy) => (next === "overwrite" ? ask() : void change(next));
   const current = () => props.engine.view()?.[KEY];
   return (
-    <Row label={props.label} messageId={`${KEY}-message`} problem={problem()} note={current() === "overwrite" ? OVERWRITE_NOTE : undefined} fixedBy={props.engine.fixedBy(KEY)}>
+    <Row label={props.label} messageId={`${KEY}-message`} problem={problem()} note={current() === "overwrite" ? overwriteNote() : undefined} fixedBy={props.engine.fixedBy(KEY)}>
       <Show when={current()} fallback="—">
         {(value) => <Select<Policy> id={TRIGGER_ID} label={props.label} value={value()} options={conflictChoices(value())} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
       </Show>
       <Show when={isAsking()}>
         <ConfirmDialog
-          title="Overwrite existing files?"
-          body={`${OVERWRITE_NOTE} This applies to every download you add, including suggested names, quick add, and clipboard adds.`}
-          keep="Keep current setting"
-          confirm="Use Overwrite"
+          title={message("settings-overwrite-title")}
+          body={message("settings-overwrite-body", { note: overwriteNote() })}
+          keep={message("settings-keep-current-setting")}
+          confirm={message("settings-use-overwrite")}
           busy={message("settings-overwriting")}
           isHeld={true}
           opener={() => document.getElementById(TRIGGER_ID)}

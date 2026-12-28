@@ -93,7 +93,7 @@
 }
 
 .empty-key {
-  margin-left: var(--space-1);
+  margin-inline-start: var(--space-1);
   font-family: inherit;
   opacity: 0.7;
 }

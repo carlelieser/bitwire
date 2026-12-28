@@ -3,10 +3,11 @@
 import { Index, Show } from "solid-js";
 
 import { Button } from "../components";
+import { message } from "../i18n";
 import { createClock } from "../jobs/hooks";
 import { verifiedPercent } from "../jobs/progress";
 import type { Row } from "../jobs/table";
-import { hasServerChecksum, type IntegrityRow, integrityRows, SERVER_CHECKSUM_NOTE, shortDigest, type Verifying } from "./checksumRows";
+import { hasServerChecksum, type IntegrityRow, integrityRows, serverChecksumNote, shortDigest, type Verifying } from "./checksumRows";
 import { copier } from "./copy";
 
 export interface IntegrityProps {
@@ -25,15 +26,15 @@ export function Integrity(props: IntegrityProps) {
   const canAdd = () => job().state !== "complete" && !props.isDisabled;
   return (
     <div class="detail-sections">
-      <Show when={rows().length > 0} fallback={<p class="detail-muted">No checksum to verify against. Add one to confirm the file is intact.</p>}>
+      <Show when={rows().length > 0} fallback={<p class="detail-muted">{message("detail-integrity-empty")}</p>}>
         <div class="integrity-scroll">
           <table class="detail-table integrity-table">
             <thead>
               <tr>
-                <th scope="col">Algorithm</th>
-                <th scope="col">Expected</th>
-                <th scope="col">Origin</th>
-                <th scope="col">Status</th>
+                <th scope="col">{message("detail-integrity-algorithm")}</th>
+                <th scope="col">{message("detail-integrity-expected")}</th>
+                <th scope="col">{message("detail-integrity-origin")}</th>
+                <th scope="col">{message("detail-integrity-status")}</th>
               </tr>
             </thead>
             <tbody>
@@ -42,12 +43,12 @@ export function Integrity(props: IntegrityProps) {
           </table>
         </div>
         <Show when={hasServerChecksum(job())}>
-          <p class="detail-muted integrity-note">{SERVER_CHECKSUM_NOTE}</p>
+          <p class="detail-muted integrity-note">{serverChecksumNote()}</p>
         </Show>
       </Show>
       <Show when={canAdd()}>
         <div>
-          <Button onClick={props.onAdd}>Add checksum…</Button>
+          <Button onClick={props.onAdd}>{message("detail-integrity-add")}</Button>
         </div>
       </Show>
     </div>
@@ -65,15 +66,15 @@ function ChecksumRow(props: { row: IntegrityRow }) {
         {props.row.algorithm}
         <Show when={props.row.bytes}>{(bytes) => <span class="integrity-bytes">{bytes()}</span>}</Show>
         <Show when={props.row.isWeak}>
-          <span class="integrity-weak" title="No longer resists deliberate tampering">
-            Weak
+          <span class="integrity-weak" title={message("detail-integrity-weak-title")}>
+            {message("detail-integrity-weak")}
           </span>
         </Show>
       </td>
       <td>
         <Digest hex={props.row.expected} class="integrity-digest" />
-        <button type="button" class="bw-link-button" aria-label={`Copy ${props.row.algorithm} checksum`} onClick={() => void copyText(props.row.expected, "checksum")}>
-          Copy
+        <button type="button" class="bw-link-button" aria-label={message("detail-integrity-copy-label", { algorithm: props.row.algorithm })} onClick={() => void copyText(props.row.expected, "checksum")}>
+          {message("detail-integrity-copy")}
         </button>
       </td>
       <td>{props.row.origin}</td>
@@ -83,7 +84,7 @@ function ChecksumRow(props: { row: IntegrityRow }) {
         <Show when={props.row.computed}>
           {(computed) => (
             <span class="integrity-computed">
-              Computed <Digest hex={computed()} />
+              {message("detail-integrity-computed")} <Digest hex={computed()} />
             </span>
           )}
         </Show>

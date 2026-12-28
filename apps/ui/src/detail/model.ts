@@ -19,41 +19,52 @@ export interface ProblemFacts {
   isProxyManual?: boolean | undefined;
 }
 
-const RETRY = { label: "Retry", does: "retry" } as const;
-const UPDATE_LINK = { label: "Update link…", does: "updateLink" } as const;
-const SIGN_IN = { label: "Sign in…", does: "signIn" } as const;
-
-const PAUSED: Partial<Record<string, Problem>> = {
-  adapter_disabled: { text: "Paused because its downloader is turned off." },
-  input_required: { text: "The download needs more information." },
-};
-
+function retryAction(): Problem["action"] {
+  return { label: message("detail-problem-retry"), does: "retry" };
+}
+function updateLinkAction(): Problem["action"] {
+  return { label: message("detail-problem-update-link"), does: "updateLink" };
+}
+function signInAction(): Problem["action"] {
+  return { label: message("detail-problem-sign-in"), does: "signIn" };
+}
+function pausedProblem(reason: string | undefined): Problem | undefined {
+  if (reason === "adapter_disabled") return { text: message("detail-problem-paused-adapter") };
+  if (reason === "input_required") return { text: message("detail-problem-paused-input") };
+  return undefined;
+}
 /** A sign-in saved from the sheet whose retry failed: the failure the job still reports is answered, the retry is what is left. */
-export const SIGN_IN_SAVED: Problem = { text: "The sign-in is saved, but the download wasn't restarted.", action: RETRY };
-
-const NOT_SENT: Problem = { text: "Another site asked for a sign-in. This download's credentials only go to its own site." };
-
-const NAME_HELD = "A file in the folder already has this name";
-const FIX_NAME = "Move that file or rename this download with Edit…, then retry.";
-
-const NAME_CLASH: Problem = { text: `${NAME_HELD}, so the download stopped. ${FIX_NAME}`, action: RETRY };
-
-const FAILED: Partial<Record<string, Problem>> = {
-  link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
-  no_source: { text: "The link no longer works.", action: UPDATE_LINK },
-  file_exists: NAME_CLASH,
-  checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
-  remote_changed: { text: "The file changed on the server.", action: { label: "Re-download", does: "restart" } },
-  internal: {
-    text: "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics.",
-    action: RETRY,
-  },
-};
+export function signInSaved(): Problem {
+  return { text: message("detail-problem-sign-in-saved"), action: retryAction() };
+}
+function notSent(): Problem {
+  return { text: message("detail-problem-not-sent") };
+}
+function nameClash(): Problem {
+  return { text: message("detail-problem-file-exists"), action: retryAction() };
+}
+function failedProblem(kind: string): Problem | undefined {
+  switch (kind) {
+    case "link_expired":
+    case "no_source":
+      return { text: message("detail-problem-link-expired"), action: updateLinkAction() };
+    case "file_exists":
+      return nameClash();
+    case "checksum_mismatch":
+      return { text: message("detail-problem-checksum-mismatch"), action: { label: message("detail-problem-redownload"), does: "restart" } };
+    case "remote_changed":
+      return { text: message("detail-problem-remote-changed"), action: { label: message("detail-problem-redownload"), does: "restart" } };
+    case "internal":
+      return { text: message("detail-problem-internal"), action: retryAction() };
+    default:
+      return undefined;
+  }
+}
 
 /** A torrent's text leaves out renaming. */
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
   const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
-  return { text: sentence("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+  return { text: sentence("detail-names-exhausted", { name: job.name ?? "", kind }), action: retryAction() };
 }
 
 /** **Retry** is the pane's own button, beside the alert's one action (DESIGN §4.3). */
@@ -77,54 +88,69 @@ function certificate(detail: FailureDetail | undefined, input: string | undefine
   return undefined;
 }
 
-const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
-  conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
-  conflict_fail: NAME_CLASH,
-  folder_in_the_way: { text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.", action: RETRY },
-  credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
-  credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
-  sign_in_not_sent: NOT_SENT,
-  proxy_sign_in_needed: { text: "The proxy needs a sign-in." },
-};
+function failedDetailProblem(detail: FailureDetail): Problem | undefined {
+  switch (detail) {
+    case "conflict_skip":
+      return { text: message("detail-problem-conflict-skip"), action: retryAction() };
+    case "conflict_fail":
+      return nameClash();
+    case "folder_in_the_way":
+      return { text: message("detail-problem-folder-in-the-way"), action: retryAction() };
+    case "credentials_unavailable":
+      return { text: message("detail-problem-credentials-unavailable"), action: retryAction() };
+    case "credentials_unreadable":
+      return { text: message("detail-problem-credentials-unreadable") };
+    case "sign_in_not_sent":
+      return notSent();
+    case "proxy_sign_in_needed":
+      return { text: message("detail-problem-proxy-sign-in") };
+    default:
+      return undefined;
+  }
+}
 
 /** For another site, `sign_in_not_sent`'s words: nothing typed would reach it. */
 function signIn(error: JobErrorView, link: string): Problem {
-  const text = error.detail === "sign_in_rejected" ? "The server refused the sign-in." : "The server needs a sign-in.";
+  const text = message(error.detail === "sign_in_rejected" ? "detail-problem-sign-in-rejected" : "detail-problem-sign-in-needed");
   if (askOf(error, link) !== undefined) {
-    return { text, action: SIGN_IN };
+    return { text, action: signInAction() };
   }
-  return askedKinds(error).length === 0 ? { text: "The server asked for a sign-in that Bitwire can't answer." } : NOT_SENT;
+  return askedKinds(error).length === 0 ? { text: message("detail-problem-sign-in-unanswerable") } : notSent();
 }
 
-const UNEXPLAINED: Partial<Record<string, string>> = {
-  network: "The connection to the server failed.",
-  http_status: "The server answered with an error.",
-  tls: "Bitwire couldn't make a secure connection to the server.",
-  storage: "Bitwire couldn't write the file.",
+const UNEXPLAINED_IDS: Partial<Record<string, string>> = {
+  network: "detail-problem-connection-failed",
+  http_status: "detail-problem-server-error",
+  tls: "detail-problem-tls",
+  storage: "detail-problem-storage",
 };
 
-export const FILE_REPLACED = "Another download replaced this file. Open and Reveal are off for this one, and removing it with its file leaves the new file alone.";
+export function fileReplaced(): string {
+  return message("detail-problem-file-replaced");
+}
 
-export const REPLACES = "Replaces an existing file with the same name.";
+export function replaces(): string {
+  return message("detail-problem-replaces");
+}
 
 export function isReplacing(job: Pick<JobView, "conflict" | "state">): boolean {
   return job.conflict === "overwrite" && job.state !== "complete" && job.state !== "failed";
 }
 
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
-  const action = { label: "Resume", does: "resume" } as const;
+  const action = { label: message("detail-problem-resume"), does: "resume" } as const;
   const full = job.diskFull;
   if (full?.dataFolder === true) {
     const text = full.volume === undefined ? message("detail-data-folder-full-unknown") : message("detail-data-folder-full", { volume: full.volume });
     return { text, action };
   }
   if (full?.volume === undefined) {
-    return { text: "The disk ran out of space.", action };
+    return { text: message("detail-problem-disk-full"), action };
   }
   if (full.neededBytes === undefined) {
-    return { text: `${full.volume} ran out of space.`, action };
+    return { text: message("detail-problem-volume-full", { volume: full.volume }), action };
   }
-  return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
+  return { text: message("detail-problem-volume-needs", { volume: full.volume, needed: formatSize(full.neededBytes, base) }), action };
 }
 
 /** A 403 on an `http` link under a manual proxy: the proxy's refusal can't yet be told from the site's (#390). Read from the status the engine reports, never from the message's text. */
@@ -134,7 +160,7 @@ function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView
 
 export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name" | "lastError">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
-    return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
+    return job.pausedReason === "disk_full" ? diskFull(job, base) : pausedProblem(job.pausedReason);
   }
   if (job.state === "waiting") {
     return job.lastError?.detail === "proxy_not_set" ? proxyNotSet(facts) : undefined;
@@ -151,13 +177,14 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
     return namesExhausted(job);
   }
   if (detail === "file_in_the_way") {
-    return { text: message("detail-file-in-the-way"), action: RETRY };
+    return { text: message("detail-file-in-the-way"), action: retryAction() };
   }
   if (detail === "proxy_not_set") {
     return proxyNotSet(facts);
   }
-  const worded = certificate(detail, job.input) ?? (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
-  const fallback = worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
+  const worded = certificate(detail, job.input) ?? (detail === undefined ? undefined : failedDetailProblem(detail)) ?? failedProblem(kind);
+  const unexplainedId = UNEXPLAINED_IDS[kind];
+  const fallback = worded ?? { text: job.error?.message ?? (unexplainedId === undefined ? message("detail-problem-failed") : message(unexplainedId)), action: retryAction() };
   if (isProxyRefusalLikely(job, facts)) {
     return { ...fallback, text: `${fallback.text} ${message("detail-proxy-may-refuse")}` };
   }
@@ -168,7 +195,7 @@ export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
   if (job.hasRanges === undefined) {
     return undefined;
   }
-  return job.hasRanges ? "Yes" : "No";
+  return job.hasRanges ? message("detail-resumable-yes") : message("detail-resumable-no");
 }
 
 /** `now` is in Unix seconds. */
@@ -206,10 +233,11 @@ export function combine(rows: readonly Row[]): Combined {
 export function connectionSummary(connections: readonly ConnectionView[], job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
   const open = connections.filter((connection) => connection.status !== "retrying").length;
   const of = job.targetConnections;
-  const noun = (of ?? open) === 1 ? "connection" : "connections";
-  const counted = of === undefined ? `${open} ${noun}` : `${open} of ${of} ${noun}`;
+  const counted = of === undefined ? `${open} ` : `${open} of ${of} `;
+  const noun = (of ?? open) === 1 ? message("detail-connection-noun-one") : message("detail-connection-noun-many");
+  const base = `${counted}${noun}`;
   const limit = job.hostConnectionLimit;
-  return limit === undefined ? counted : `${counted} · this host allows ${limit}`;
+  return limit === undefined ? base : message("detail-connection-limit", { counted: base, limit });
 }
 
 export function formatRange(start: number, end: number, base: SizeBase): string {
@@ -218,14 +246,14 @@ export function formatRange(start: number, end: number, base: SizeBase): string 
   return unit === to.split(" ")[1] ? `${value}–${to}` : `${from}–${to}`;
 }
 
-const CONNECTION_STATUS: Record<ConnectionView["status"], string> = {
-  connecting: "Connecting",
-  downloading: "Downloading",
-  stalled: "Stalled",
-  retrying: "Retrying",
+const CONNECTION_STATUS_IDS: Record<ConnectionView["status"], string> = {
+  connecting: "detail-connection-status-connecting",
+  downloading: "detail-connection-status-downloading",
+  stalled: "detail-connection-status-stalled",
+  retrying: "detail-connection-status-retrying",
 };
 
 export function connectionStatus(connection: ConnectionView): string {
   const isRacing = connection.status === "downloading" && connection.isRacer;
-  return isRacing ? "Racing a slow connection" : CONNECTION_STATUS[connection.status];
+  return isRacing ? message("detail-connection-racing") : message(CONNECTION_STATUS_IDS[connection.status]);
 }

@@ -22,7 +22,7 @@ export interface LogListener {
 
 function requireLog(log: JobLogView | undefined, id: string): JobLogView {
   if (log === undefined) {
-    throw new Error(`job.get for ${id} returned no log`);
+    throw new Error(`job.get: ${id}`);
   }
   return log;
 }

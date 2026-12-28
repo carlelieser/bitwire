@@ -2,6 +2,7 @@
 // (FEATURES §5 "Job list"): while verifying, the bar tracks the hashing.
 
 import { formatSize, percent, type SizeBase } from "./format";
+import { message } from "../i18n";
 import type { Row } from "./table";
 
 export interface ShownProgress {
@@ -22,7 +23,7 @@ export function verifiedPercent(row: Pick<Row, "job" | "verifiedBytes">): number
 export function shownProgress(row: Pick<Row, "job" | "verifiedBytes">, base: SizeBase): ShownProgress {
   if (row.job.state === "verifying") {
     const value = verifiedPercent(row);
-    return { value, label: value === undefined ? "Verifying" : `Verifying ${value}%` };
+    return { value, label: value === undefined ? message("jobs-format-verifying") : message("jobs-format-verifying-percent", { percent: value }) };
   }
   const value = percent(row.job);
   return { value, label: value === undefined ? formatSize(row.job.completedBytes, base) : `${value}%` };

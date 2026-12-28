@@ -2,8 +2,8 @@
 // choosing each one does.
 
 import type { MenuItemSpec } from "../components";
-import { OVER_CAP_NOTE, OVER_CAP_TEXT } from "./byId";
-import { ACTION_LABELS, type JobAction, type MenuEntry } from "./actions";
+import { overCapNote, overCapText } from "./byId";
+import { actionLabel, type JobAction, type MenuEntry } from "./actions";
 
 export interface Choice {
   action: JobAction;
@@ -27,8 +27,8 @@ function queueItems(entry: MenuEntry, choices: Map<string, Choice>): MenuItemSpe
 }
 
 function unavailableGroup(entries: readonly MenuEntry[]): MenuItemSpec[] {
-  const items = entries.map((entry): MenuItemSpec => ({ id: entry.action, label: ACTION_LABELS[entry.action], isUnavailable: true, describedBy: "bw-menu-cap-note", hint: entry.hint ?? OVER_CAP_TEXT }));
-  return [...items, { id: "cap-note", label: OVER_CAP_NOTE, isNote: true }];
+  const items = entries.map((entry): MenuItemSpec => ({ id: entry.action, label: actionLabel(entry.action), isUnavailable: true, describedBy: "bw-menu-cap-note", hint: entry.hint ?? overCapText() }));
+  return [...items, { id: "cap-note", label: overCapNote(), isNote: true }];
 }
 
 const isRemoval = (entry: MenuEntry) => entry.action === "cancel" || entry.action === "remove";
@@ -40,7 +40,7 @@ export function menuModel(entries: readonly (readonly MenuEntry[])[]): MenuModel
   const available = entries.map((group) => group.filter((entry) => entry.isDisabled !== true)).filter((group) => group.length > 0);
   const groups = available.map((group) =>
     group.map((entry): MenuItemSpec => {
-      const label = ACTION_LABELS[entry.action];
+      const label = actionLabel(entry.action);
       if (entry.targets === undefined) {
         choices.set(entry.action, { action: entry.action, ids: entry.ids });
         return { id: entry.action, label };

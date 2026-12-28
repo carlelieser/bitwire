@@ -4,6 +4,7 @@ import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { ProgressBar } from "../components";
+import { message } from "../i18n";
 import {
   formatAbsolute,
   formatAdded,
@@ -175,7 +176,7 @@ function ProgressCell(props: { row: Row; sizeBase: SizeBase; hasRoomForPercent: 
   const shown = () => shownProgress(props.row, props.sizeBase);
   return (
     <div class="cell progress" role="gridcell">
-      <ProgressBar label={`${props.row.job.name} progress`} value={shown().value} />
+      <ProgressBar label={message("detail-progress-label-for", { name: props.row.job.name })} value={shown().value} />
       <Show when={props.hasRoomForPercent}>
         <span class="numeric">{shown().label}</span>
       </Show>

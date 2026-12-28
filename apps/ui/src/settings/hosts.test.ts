@@ -5,9 +5,9 @@ import { EngineError } from "../engine/errors";
 import { plain } from "../i18n";
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
-import { SECTIONS } from "./catalog";
+import { sections } from "./catalog";
 import { createEngineSettings } from "./engine";
-import { createHostEditor, fromFile, hostEntry, RISK, skipChecksBody } from "./hosts";
+import { createHostEditor, fromFile, hostEntry, risk, skipChecksBody } from "./hosts";
 
 function subject(hosts: string[], answer: (params: unknown) => Promise<unknown> = (params) => Promise.resolve(params)) {
   let notify: (notification: EngineNotification) => void = () => undefined;
@@ -45,9 +45,9 @@ describe("insecure hosts", () => {
   });
 
   it("states the risk in the spec's words, under the spec's label", () => {
-    const advanced = SECTIONS.find((section) => section.id === "advanced");
+    const advanced = sections().find((section) => section.id === "advanced");
 
-    expect(RISK).toBe("Downloads from these hosts aren't protected against tampering.");
+    expect(risk()).toBe("Downloads from these hosts aren't protected against tampering.");
     expect(advanced?.settings.insecureHosts).toBe("Skip certificate checks for");
   });
 

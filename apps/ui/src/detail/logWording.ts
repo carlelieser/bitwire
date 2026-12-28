@@ -5,6 +5,7 @@ import { algorithmLabel } from "../checksum/algorithm";
 import type { LogEntryView, PausedReason, StorageErrorKind } from "../engine/rpc.gen";
 import failureDetails from "../jobs/failureDetails.json";
 import { formatSize, type SizeBase } from "../jobs/format";
+import { message } from "../i18n";
 
 export interface Wording {
   sizeBase: SizeBase;
@@ -18,26 +19,30 @@ export interface Wording {
 
 /** Keyed by the engine's text, which may be newer than this table. */
 const PAUSE_REASONS: ReadonlyMap<string, string> = new Map<PausedReason, string>([
-  ["all", " with all downloads"],
-  ["queue", " with its queue"],
-  ["disk_full", " because the disk is full"],
-  ["adapter_disabled", " because a plugin is off"],
-  ["input_required", " until you answer"],
+  ["all", "detail-log-pause-all"],
+  ["queue", "detail-log-pause-queue"],
+  ["disk_full", "detail-log-pause-disk-full"],
+  ["adapter_disabled", "detail-log-pause-adapter"],
+  ["input_required", "detail-log-pause-input"],
 ]);
 
 const STORAGE_REASONS: ReadonlyMap<string, string> = new Map<StorageErrorKind, string>([
-  ["no_space", "the disk is full"],
-  ["permission_denied", "Bitwire can't write to this folder"],
-  ["not_found", "the folder is gone"],
-  ["already_exists", "a file of that name is in the way"],
+  ["no_space", "detail-log-storage-no-space"],
+  ["permission_denied", "detail-log-storage-permission"],
+  ["not_found", "detail-log-storage-not-found"],
+  ["already_exists", "detail-log-storage-exists"],
 ]);
 
 /** Keyed by the engine's text, worded as the State column words it. */
 const FAILURE_DETAILS: Readonly<Record<string, string>> = failureDetails;
 
-export const UNKNOWN_EVENT = "An event this version doesn't know";
+export function unknownEvent(): string {
+  return message("detail-log-unknown-event");
+}
 
-export const EARLIER_REMOVED = "Earlier entries were removed.";
+export function earlierRemoved(): string {
+  return message("detail-log-earlier-removed");
+}
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
 
@@ -74,65 +79,66 @@ type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
 function failedText(entry: Failed): string {
   const detail = entry.detail === undefined ? undefined : FAILURE_DETAILS[entry.detail];
   if (detail !== undefined) {
-    return `Failed: ${detail}`;
+    return message("detail-log-failed-detail", { detail });
   }
   if (entry.error === "internal") {
-    return entry.message === undefined ? "Failed: a problem in Bitwire" : `Failed: a problem in Bitwire (${entry.message})`;
+    return entry.message === undefined ? message("detail-log-failed-internal") : message("detail-log-failed-internal-detail", { message: entry.message });
   }
   if (entry.storage === undefined) {
-    return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
+    return entry.message === undefined ? message("detail-log-failed") : message("detail-log-failed-reason", { reason: entry.message });
   }
-  const reason = STORAGE_REASONS.get(entry.storage.kind) ?? entry.message;
-  const written = `Failed: couldn't write ${entry.storage.file ?? "the file"}`;
-  return reason === undefined ? written : `${written}: ${reason}`;
+  const reasonId = STORAGE_REASONS.get(entry.storage.kind);
+  const reason = reasonId === undefined ? entry.message : message(reasonId);
+  const written = message("detail-log-failed-write", { file: entry.storage.file ?? message("detail-log-failed-file-fallback") });
+  return reason === undefined ? written : message("detail-log-failed-write-reason", { written, reason });
 }
 
 function connectionFailedText(entry: ConnectionFailed, wording: Wording): string {
   if (entry.count <= 1) {
-    return `A connection failed: ${entry.message}. Retrying it.`;
+    return message("detail-log-connection-failed-one", { message: entry.message });
   }
-  return `Connections failed ${entry.count} times from ${momentText(entry.firstAt, wording)} to ${momentText(entry.at, wording)}: ${entry.message}. Retrying.`;
+  return message("detail-log-connection-failed-many", { count: entry.count, from: momentText(entry.firstAt, wording), to: momentText(entry.at, wording), message: entry.message });
 }
 
 function sizeText(totalBytes: number | undefined, sizeBase: SizeBase): string {
-  return totalBytes === undefined ? "size unknown" : formatSize(totalBytes, sizeBase);
+  return totalBytes === undefined ? message("detail-log-size-unknown") : formatSize(totalBytes, sizeBase);
 }
 
 function algorithmList(algorithms: readonly string[], locale: string | undefined): string {
   return new Intl.ListFormat(locale, { type: "conjunction" }).format(algorithms.map(algorithmLabel));
 }
 
-const FIXED: ReadonlyMap<string, string> = new Map(Object.entries({
-  added: "Added",
-  started: "Started",
-  offline: "Waiting for the network.",
-  resumed: "Resumed",
-  verifying: "Verifying",
-  completed: "Completed",
-  stopped: "Bitwire quit. Queued again at the next start.",
-  interrupted: "Bitwire stopped while this was running. Queued again.",
-  retried: "Retried",
-  link_updated: "Link updated",
+const FIXED_IDS: ReadonlyMap<string, string> = new Map(Object.entries({
+  added: "detail-log-added",
+  started: "detail-log-started",
+  offline: "detail-log-offline",
+  resumed: "detail-log-resumed",
+  verifying: "detail-log-verifying",
+  completed: "detail-log-completed",
+  stopped: "detail-log-stopped",
+  interrupted: "detail-log-interrupted",
+  retried: "detail-log-retried",
+  link_updated: "detail-log-link-updated",
 }));
 
 function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
   switch (entry.kind) {
     case "redirected":
-      return `Redirected to ${entry.to}`;
+      return message("detail-log-redirected", { to: entry.to });
     case "downloading":
-      return `Downloading ${sizeText(entry.totalBytes, wording.sizeBase)}, ${entry.hasRanges ? "resumable" : "not resumable"}`;
+      return message(entry.hasRanges ? "detail-log-downloading-resumable" : "detail-log-downloading", { size: sizeText(entry.totalBytes, wording.sizeBase) });
     case "connection_failed":
       return connectionFailedText(entry, wording);
     case "retrying":
-      return `${entry.message}. Retrying at ${momentText(entry.retryAt, wording)}.`;
+      return message("detail-log-retrying", { message: entry.message, at: momentText(entry.retryAt, wording) });
     case "host_busy":
-      return `The server asked to wait until ${momentText(entry.retryAt, wording)}.`;
+      return message("detail-log-host-busy", { at: momentText(entry.retryAt, wording) });
     case "paused":
-      return `Paused${PAUSE_REASONS.get(entry.reason) ?? ""}`;
+      { const pauseId = PAUSE_REASONS.get(entry.reason); return pauseId === undefined ? message("detail-log-paused") : message(pauseId); }
     case "verified":
-      return `Matches its ${algorithmList(entry.algorithms, wording.locale)} checksum`;
+      return message("detail-log-verified", { algorithms: algorithmList(entry.algorithms, wording.locale) });
     case "checksum_mismatch":
-      return `Doesn't match its ${algorithmLabel(entry.algorithm)} checksum. Downloading again.`;
+      return message("detail-log-checksum-mismatch", { algorithm: algorithmLabel(entry.algorithm) });
     case "failed":
       return failedText(entry);
     default:
@@ -141,5 +147,6 @@ function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
 }
 
 export function describe(entry: LogEntryView, wording: Wording): string {
-  return FIXED.get(entry.kind) ?? fieldText(entry, wording) ?? UNKNOWN_EVENT;
+  const fixedId = FIXED_IDS.get(entry.kind);
+  return (fixedId === undefined ? undefined : message(fixedId)) ?? fieldText(entry, wording) ?? unknownEvent();
 }

@@ -1,4 +1,5 @@
 import { Menu, type MenuAnchor } from "../components";
+import { message } from "../i18n";
 import type { ColumnState } from "./columnState";
 import { columnChoice, columnMenuGroups } from "./columnChoices";
 
@@ -11,5 +12,5 @@ export function ColumnMenu(props: { columns: ColumnState; anchor: MenuAnchor | n
       props.columns.toggle(choice.key);
     }
   };
-  return <Menu label="Columns" anchor={props.anchor} groups={columnMenuGroups(props.columns.layout())} onSelect={select} onClose={props.onClose} />;
+  return <Menu label={message("jobs-columns")} anchor={props.anchor} groups={columnMenuGroups(props.columns.layout())} onSelect={select} onClose={props.onClose} />;
 }

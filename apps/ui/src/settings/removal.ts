@@ -1,7 +1,6 @@
 import type { CountExpiredResult } from "../engine/rpc.gen";
 import { keptOf } from "./retention";
-
-const SECOND_SENTENCE = "once Bitwire has confirmed this computer's clock";
+import { message } from "../i18n";
 
 export interface Removal {
   now: number;
@@ -21,23 +20,23 @@ export function removalOf(counted: CountExpiredResult): Removal | undefined {
 export function removalTitle(value: string): string {
   const { unit, count } = keptOf(value);
   if (unit === "days") {
-    return `Remove downloads older than ${count === "1" ? "1 day" : `${Number(count).toLocaleString()} days`} from history?`;
+    return count === "1" ? message("settings-removal-title-days-one") : message("settings-removal-title-days-many", { count: Number(count).toLocaleString() });
   }
-  return `Remove all but the last ${count === "1" ? "download" : `${Number(count).toLocaleString()} downloads`} from history?`;
+  return count === "1" ? message("settings-removal-title-items-one") : message("settings-removal-title-items-many", { count: Number(count).toLocaleString() });
 }
 
 function minutesOf(count: number): string {
-  return `${count} ${count === 1 ? "minute" : "minutes"}`;
+  return message(count === 1 ? "settings-minute-one" : "settings-minute-many", { count });
 }
 
 function nowSentence(count: number): string {
-  return count === 1 ? "1 download will be removed from history. The file stays." : `${count.toLocaleString()} downloads will be removed from history. The files stay.`;
+  return count === 1 ? message("settings-removal-now-one") : message("settings-removal-now-many", { count: count.toLocaleString() });
 }
 
 function laterSentence(removal: Removal): string {
   const lead = removal.later === 1 ? "1" : removal.later.toLocaleString();
   const more = removal.now === 0 ? "" : " more";
-  return `${lead}${more} will be removed ${SECOND_SENTENCE}, after about ${minutesOf(removal.minutes)} of running.`;
+  return message("settings-removal-later", { lead, more, sentence: message("settings-removal-second-sentence"), minutes: minutesOf(removal.minutes) });
 }
 
 export function removalBody(removal: Removal): string {
@@ -45,7 +44,7 @@ export function removalBody(removal: Removal): string {
     return nowSentence(removal.now);
   }
   if (removal.now === 0) {
-    return `No downloads are removed now. ${laterSentence(removal)} The files stay.`;
+    return message("settings-removal-none-now", { later: laterSentence(removal) });
   }
-  return `${nowSentence(removal.now)} ${laterSentence(removal)}`;
+  return message("settings-removal-both", { now: nowSentence(removal.now), later: laterSentence(removal) });
 }

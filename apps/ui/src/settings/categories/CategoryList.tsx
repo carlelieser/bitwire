@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";
 import { Button, FieldMessage } from "../../components";
+import { message } from "../../i18n";
 import { extensionsSummary, folderSummary } from "./model";
 import type { Problem } from "./problems";
 
@@ -21,7 +22,7 @@ export interface CategoryListProps {
 
 export function CategoryList(props: CategoryListProps) {
   return (
-    <Show when={props.items.length > 0} fallback={<p class="settings-empty">None yet.</p>}>
+    <Show when={props.items.length > 0} fallback={<p class="settings-empty">{message("settings-categories-none")}</p>}>
       <ul class="category-list" aria-label={props.label}>
         <For each={props.items}>{(item) => <CategoryRow {...props} item={item} />}</For>
       </ul>
@@ -39,12 +40,12 @@ function CategoryRow(props: CategoryListProps & { item: CategoryItem }) {
         <span class="category-detail">{extensionsSummary(props.item.extensions)}</span>
         <span class="category-detail">{folderSummary(props.item)}</span>
       </div>
-      <Button disabled={!props.isEditable && !props.isLocked} label={`${props.isLocked ? "View" : "Edit"} ${props.item.name}`} onClick={() => props.onEdit(props.item)}>
-        {props.isLocked ? "View…" : "Edit…"}
+      <Button disabled={!props.isEditable && !props.isLocked} label={message(props.isLocked ? "settings-categories-view" : "settings-categories-edit", { name: props.item.name })} onClick={() => props.onEdit(props.item)}>
+        {props.isLocked ? message("settings-categories-view-dots") : message("settings-categories-edit-dots")}
       </Button>
       <Show when={!props.item.isBuiltin}>
-        <Button disabled={!props.isEditable || props.counting !== undefined} label={`Remove ${props.item.name}`} onClick={() => props.onRemove(props.item)}>
-          {isCounting() ? "Counting…" : "Remove"}
+        <Button disabled={!props.isEditable || props.counting !== undefined} label={message("settings-categories-remove", { name: props.item.name })} onClick={() => props.onRemove(props.item)}>
+          {isCounting() ? message("settings-categories-counting") : message("settings-categories-remove-button")}
         </Button>
       </Show>
       <Show when={problem()}>{(text) => <FieldMessage id={`category-${props.item.id}-message`} severity="danger" text={text()} />}</Show>

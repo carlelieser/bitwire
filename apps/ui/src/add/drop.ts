@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import { toasts } from "../components/toasts";
+import { message } from "../i18n";
 import { isTextField } from "./triggers";
 
 /** A file this big is not a list of links. */
@@ -51,15 +52,14 @@ function fromTransfer(transfer: DataTransfer): DropSource {
 }
 
 export function isAddable(types: readonly string[]): boolean {
-  return types.some((type) => ["Files", "text/uri-list", "text/plain"].includes(type));
+  return types.some((type) => type === "Files" || type === "text/uri-list" || type === "text/plain");
 }
 
 export function unreadableMessage(names: readonly string[]): string | undefined {
   if (names.length === 0) {
     return undefined;
   }
-  const what = names.length === 1 ? names[0] : `${names.length} files`;
-  return `Bitwire can't add ${what}. Drop links, or a text file of links.`;
+  return names.length === 1 ? message("add-unreadable-one", { name: names[0] ?? "" }) : message("add-unreadable-many", { count: names.length });
 }
 
 export function createDropTarget(receive: (text: string) => void): () => boolean {

@@ -8,13 +8,14 @@ import { BadgeCheck, ShieldAlert } from "lucide-solid";
 import { Show } from "solid-js";
 
 import { PluginText } from "../../components";
+import { message } from "../../i18n";
 import type { PluginView } from "../wire";
 
 export function VerifiedBadge() {
   return (
     <span class="plugin-badge plugin-badge-verified">
       <BadgeCheck size={12} aria-hidden={true} />
-      Verified
+      {message("plugins-verified")}
     </span>
   );
 }
@@ -23,7 +24,7 @@ export function UnverifiedBadge() {
   return (
     <span class="plugin-badge plugin-badge-unverified">
       <ShieldAlert size={12} aria-hidden={true} />
-      Unverified
+      {message("plugins-unverified-badge")}
     </span>
   );
 }

@@ -1,14 +1,15 @@
 // The palette's items, built from what the window can do right now
 // (FEATURES §5 "Command palette").
 
-import { ACTION_LABELS, type JobAction, type MenuEntry } from "../jobs/actions";
-import { type ViewState, VIEW_LABELS } from "../jobs/format";
+import { actionLabel, type JobAction, type MenuEntry } from "../jobs/actions";
+import { type ViewState, viewLabel } from "../jobs/format";
 import { sectionsFor, type SectionId } from "../settings/catalog";
 import type { ClientSettings } from "../settings/client";
 import type { Counts } from "../sidebar/counts";
 import { ALL, STATE_ORDER, type View } from "../sidebar/views";
 import type { JobView } from "../engine/rpc.gen";
 import { endSentence, reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import { formatRate } from "../limits/rate";
 import type { Item, Sources } from "./model";
 
@@ -60,12 +61,12 @@ function selectionItems(context: PaletteContext): Item[] {
     if (entry.targets !== undefined) {
       return entry.targets.map((target) => ({
         id: `selection:${entry.action}:${target.id}`,
-        group: "Selection",
-        label: `${ACTION_LABELS[entry.action]}: ${target.name}`,
+        group: "selection",
+        label: `${actionLabel(entry.action)}: ${target.name}`,
         run: () => actions.jobAction(entry.action, target.ids, target.id),
       }));
     }
-    return [{ id: `selection:${entry.action}`, group: "Selection", label: ACTION_LABELS[entry.action], run: () => actions.jobAction(entry.action, entry.ids) }];
+    return [{ id: `selection:${entry.action}`, group: "selection", label: actionLabel(entry.action), run: () => actions.jobAction(entry.action, entry.ids) }];
   });
 }
 
@@ -81,20 +82,20 @@ function toldApart(views: readonly { label: string; view: View }[]): string[] {
 function viewItems(context: PaletteContext): Item[] {
   const { actions } = context;
   const views: { id: string; label: string; view: View }[] = [
-    { id: "all", label: "All", view: ALL },
-    ...STATE_ORDER.map((state) => ({ id: state, label: VIEW_LABELS[state], view: { kind: "state", state } as View })),
+    { id: "all", label: message("palette-all"), view: ALL },
+    ...STATE_ORDER.map((state) => ({ id: state, label: viewLabel(state), view: { kind: "state", state } as View })),
     ...[...context.queueNames].map(([id, name]) => ({ id: `queue:${id}`, label: name, view: { kind: "queue", id } as View })),
     ...[...context.categoryNames].map(([id, name]) => ({ id: `category:${id}`, label: name, view: { kind: "category", id } as View })),
   ];
   const labels = toldApart(views);
-  return views.map(({ id, label, view }, index) => ({ id: `go:${id}`, group: "Go to", label: `Go to ${labels[index]}`, aliases: [label], run: () => actions.showView(view) }));
+  return views.map(({ id, label, view }, index) => ({ id: `go:${id}`, group: "go-to", label: message("palette-go-to", { label: labels[index] ?? label }), aliases: [label], run: () => actions.showView(view) }));
 }
 
 function settingsItems(context: PaletteContext): Item[] {
   const { actions } = context;
   const hint = context.isMac ? "⌘," : "Ctrl+,";
-  const sections = sectionsFor(navigator.platform, context.hasPlugins === true).map(({ id, label }): Item => ({ id: `go:settings:${id}`, group: "Go to", label: `Go to Settings: ${label}`, aliases: [label], run: () => void actions.openSettings(id) }));
-  return [{ id: "go:settings", group: "Go to", label: "Go to Settings", hint, aliases: ["preferences"], run: () => void actions.openSettings() }, ...sections];
+  const sections = sectionsFor(navigator.platform, context.hasPlugins === true).map(({ id, label }): Item => ({ id: `go:settings:${id}`, group: "go-to", label: message("palette-go-to-settings-section", { label }), aliases: [label], run: () => void actions.openSettings(id) }));
+  return [{ id: "go:settings", group: "go-to", label: message("palette-go-to-settings"), hint, aliases: ["preferences"], run: () => void actions.openSettings() }, ...sections];
 }
 
 function pauseItems(context: PaletteContext): Item[] {
@@ -104,8 +105,8 @@ function pauseItems(context: PaletteContext): Item[] {
   }
   const hasActive = ACTIVE_STATES.some((state) => counts.states[state] > 0);
   return [
-    ...(hasActive ? [{ id: "pause-all", group: "Commands", label: "Pause all", run: () => void actions.pauseAll() } satisfies Item] : []),
-    ...(counts.states.paused > 0 ? [{ id: "resume-all", group: "Commands", label: "Resume all", run: () => void actions.resumeAll() } satisfies Item] : []),
+    ...(hasActive ? [{ id: "pause-all", group: "commands", label: message("palette-pause-all"), run: () => void actions.pauseAll() } satisfies Item] : []),
+    ...(counts.states.paused > 0 ? [{ id: "resume-all", group: "commands", label: message("palette-resume-all"), run: () => void actions.resumeAll() } satisfies Item] : []),
   ];
 }
 
@@ -114,8 +115,8 @@ function appearanceItems(context: PaletteContext): Item[] {
   const themes = (["system", "light", "dark"] as const).filter((theme) => theme !== settings.theme);
   const densities = (["comfortable", "compact"] as const).filter((density) => density !== settings.density);
   return [
-    ...themes.map((theme): Item => ({ id: `theme:${theme}`, group: "Commands", label: `Theme: ${capitalized(theme)}`, aliases: ["appearance"], run: () => actions.patchSettings({ theme }) })),
-    ...densities.map((density): Item => ({ id: `density:${density}`, group: "Commands", label: `Density: ${capitalized(density)}`, aliases: ["row height"], run: () => actions.patchSettings({ density }) })),
+    ...themes.map((theme): Item => ({ id: `theme:${theme}`, group: "commands", label: message("palette-theme", { name: capitalized(theme) }), aliases: ["appearance"], run: () => actions.patchSettings({ theme }) })),
+    ...densities.map((density): Item => ({ id: `density:${density}`, group: "commands", label: message("palette-density", { name: capitalized(density) }), aliases: ["height"], run: () => actions.patchSettings({ density }) })),
   ];
 }
 
@@ -126,9 +127,9 @@ function speedLimitItem(context: PaletteContext, bytesPerSecond: number | null):
   const isNone = bytesPerSecond === null;
   return {
     id: limitId(bytesPerSecond),
-    group: "Commands",
-    label: `Set speed limit to ${formatRate(bytesPerSecond)}`,
-    aliases: isNone ? ["Remove speed limit", "speed"] : ["speed"],
+    group: "commands",
+    label: message("palette-set-speed-limit", { rate: formatRate(bytesPerSecond) }),
+    aliases: isNone ? ["remove", "speed"] : ["speed"],
     run: () => void context.actions.setSpeedLimit(bytesPerSecond),
   };
 }
@@ -144,26 +145,25 @@ function speedLimitItems(context: PaletteContext): Item[] {
 function commandItems(context: PaletteContext): Item[] {
   const { actions } = context;
   return [
-    { id: "add", group: "Commands", label: "Add download", hint: context.isMac ? "⌘N" : "Ctrl+N", aliases: ["new", "link", "url"], run: () => actions.add("") },
+    { id: "add", group: "commands", label: message("palette-add-download"), hint: message(context.isMac ? "palette-add-key" : "palette-add-key-alt"), aliases: ["new", "link", "url"], run: () => actions.add("") },
     ...pauseItems(context),
     ...speedLimitItems(context),
     ...appearanceItems(context),
-    { id: "restart-engine", group: "Commands", label: "Restart engine", run: actions.restartEngine },
-    { id: "check-for-updates", group: "Commands", label: "Check for updates", aliases: ["upgrade", "version"], run: () => void actions.checkForUpdates() },
+    { id: "restart-engine", group: "commands", label: message("palette-restart-engine"), run: actions.restartEngine },
+    { id: "check-for-updates", group: "commands", label: message("palette-check-for-updates"), aliases: ["upgrade", "version"], run: () => void actions.checkForUpdates() },
   ];
 }
 
-const noteItem = (id: string, label: string): Item => ({ id: `downloads:${id}`, group: "Downloads", label, isDisabled: true, run: () => undefined });
+const noteItem = (id: string, label: string): Item => ({ id: `downloads:${id}`, group: "downloads", label, isDisabled: true, run: () => undefined });
 
-const DOWNLOADS_AWAY = "Downloads can't be searched while Bitwire's engine is disconnected.";
 
 /** A failed read is a row in the group's place; `createDownloads` drops it when the text has moved on. */
 async function downloadItems(context: PaletteContext, query: string): Promise<Item[]> {
   try {
     const jobs = await context.actions.findDownloads(query, DOWNLOAD_MATCHES);
-    return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => void context.actions.showDownload(job.id, job.name) }));
+    return jobs.map((job) => ({ id: `job:${job.id}`, group: "downloads", label: job.name, run: () => void context.actions.showDownload(job.id, job.name) }));
   } catch (error) {
-    return [noteItem("failed", `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`)];
+    return [noteItem("failed", message("palette-search-failed", { reason: endSentence(reasonOf(error)) }))];
   }
 }
 
@@ -172,8 +172,8 @@ function typedLimit(context: PaletteContext, bytesPerSecond: number | null): Ite
   if (context.isDimmed || context.speedLimit.current === undefined) {
     return undefined;
   }
-  const label = bytesPerSecond === null ? "Remove speed limit" : `Set speed limit to ${formatRate(bytesPerSecond)}`;
-  return { ...speedLimitItem(context, bytesPerSecond), group: "Top", iconOf: "Commands", label };
+  const label = bytesPerSecond === null ? message("palette-remove-speed-limit") : message("palette-set-speed-limit", { rate: formatRate(bytesPerSecond) });
+  return { ...speedLimitItem(context, bytesPerSecond), group: "top", iconOf: "commands", label };
 }
 
 export function buildSources(context: PaletteContext): Sources {
@@ -183,9 +183,9 @@ export function buildSources(context: PaletteContext): Sources {
     commands: commandItems(context),
     pluginActions: context.isDimmed ? [] : (context.pluginActions ?? []),
     findDownloads: (query) => downloadItems(context, query),
-    downloadsAway: context.isDimmed ? noteItem("away", DOWNLOADS_AWAY) : undefined,
-    addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
+    downloadsAway: context.isDimmed ? noteItem("away", message("palette-downloads-away")) : undefined,
+    addLink: (url) => ({ id: "add-link", group: "top", label: message("palette-add", { url }), run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
-    searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", isFallback: true, label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),
+    searchDownloads: (query) => ({ id: "search-downloads", group: "top", iconOf: "downloads", isFallback: true, label: message("palette-search-downloads", { query }), run: () => context.actions.searchDownloads(query) }),
   };
 }

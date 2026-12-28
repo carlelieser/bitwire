@@ -2,7 +2,7 @@ import { createSignal, For, onCleanup } from "solid-js";
 
 import { Toast } from "./Toast";
 import type { ToastQueue } from "./toasts";
-import { isUndoKey, UNDO } from "./undoKey";
+import { isUndoKey, undoLabel } from "./undoKey";
 
 import "./toast.css";
 
@@ -12,7 +12,7 @@ export function ToastHost(props: { queue: ToastQueue }) {
   onCleanup(props.queue.subscribe(() => setItems(props.queue.items)));
   const isMac = /mac/i.test(navigator.platform);
   const onKey = (event: KeyboardEvent) => {
-    if (isUndoKey(event, isMac) && props.queue.runNewest(UNDO)) {
+    if (isUndoKey(event, isMac) && props.queue.runNewest(undoLabel())) {
       event.preventDefault();
     }
   };

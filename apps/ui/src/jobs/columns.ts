@@ -1,4 +1,5 @@
 import type { SortKey } from "./table";
+import { message } from "../i18n";
 
 export type ColumnKey = SortKey;
 
@@ -13,7 +14,7 @@ export interface ColumnWidth {
 export type ColumnLayout = readonly ColumnWidth[];
 
 interface ColumnSpec {
-  label: string;
+  labelId: string;
   width: number;
   min: number;
   isEnd: boolean;
@@ -23,15 +24,15 @@ interface ColumnSpec {
 
 /** In default order. */
 const SPECS: Record<ColumnKey, ColumnSpec> = {
-  name: { label: "Name", width: 200, min: 112, isEnd: false },
-  size: { label: "Size", width: 76, min: 72, isEnd: true },
-  progress: { label: "Progress", width: 120, min: 48, isEnd: false },
-  speed: { label: "Speed", width: 84, min: 80, isEnd: true },
-  eta: { label: "ETA", width: 64, min: 56, isEnd: true },
-  state: { label: "State", width: 216, min: 140, isEnd: false },
-  added: { label: "Added", width: 88, min: 80, isEnd: false },
-  connections: { label: "Connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
-  checksum: { label: "Checksum", width: 112, min: 104, isEnd: false, isHiddenByDefault: true },
+  name: { labelId: "jobs-column-name", width: 200, min: 112, isEnd: false },
+  size: { labelId: "jobs-column-size", width: 76, min: 72, isEnd: true },
+  progress: { labelId: "jobs-column-progress", width: 120, min: 48, isEnd: false },
+  speed: { labelId: "jobs-column-speed", width: 84, min: 80, isEnd: true },
+  eta: { labelId: "jobs-column-eta", width: 64, min: 56, isEnd: true },
+  state: { labelId: "jobs-column-state", width: 216, min: 140, isEnd: false },
+  added: { labelId: "jobs-column-added", width: 88, min: 80, isEnd: false },
+  connections: { labelId: "jobs-column-connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
+  checksum: { labelId: "jobs-column-checksum", width: 112, min: 104, isEnd: false, isHiddenByDefault: true },
 };
 
 export const MAX_WIDTH = 640;
@@ -49,7 +50,7 @@ export const STATE_ROOM_FOR_ACTION = 168;
 const KEYS = Object.keys(SPECS) as ColumnKey[];
 
 export function columnLabel(key: ColumnKey): string {
-  return SPECS[key].label;
+  return message(SPECS[key].labelId);
 }
 
 export function isEndColumn(key: ColumnKey): boolean {

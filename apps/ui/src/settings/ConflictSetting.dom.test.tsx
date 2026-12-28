@@ -11,7 +11,7 @@ import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { afterTypedAhead, person } from "../testing/user";
-import { SECTIONS } from "./catalog";
+import { sections } from "./catalog";
 import { createClientSettings } from "./client";
 import { createEngineSettings } from "./engine";
 import { SectionContent } from "./SectionContent";
@@ -27,7 +27,7 @@ async function open(scenario: ScenarioName | Scenario) {
   const api = new EngineApi(transport);
   const settings = createRoot(() => createEngineSettings(api, transport, () => true));
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
-  const section = SECTIONS.find((candidate) => candidate.id === "downloads");
+  const section = sections().find((candidate) => candidate.id === "downloads");
   if (section === undefined) {
     throw new Error("The settings catalog has no Downloads section.");
   }

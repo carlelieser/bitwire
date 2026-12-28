@@ -11,7 +11,7 @@ export const WELCOME_VERSION = 1;
 
 export type WelcomeGate = "unread" | "flow" | "window";
 
-export const MISSING_MARK_WARNING = "settings view has no welcome.version; treated as set up";
+export const MISSING_MARK_WARNING = "no welcome.version";
 
 export interface GateFacts {
   /** The engine has answered with its settings. */

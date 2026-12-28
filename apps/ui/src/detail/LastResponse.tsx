@@ -4,20 +4,21 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { Disclosure } from "../components";
+import { message } from "../i18n";
 import type { ProbeResponse } from "../engine/rpc.gen";
 import { omittedText, responseLines, withheldText } from "./requestModel";
 
 export function LastResponse(props: { response: ProbeResponse }) {
   const [isOpen, setOpen] = createSignal(false);
   return (
-    <Disclosure title="Last response" isOpen={isOpen()} onToggle={setOpen}>
+    <Disclosure title={message("detail-last-response")} isOpen={isOpen()} onToggle={setOpen}>
       <dl class="detail-list request-response">
-        <dt>Status</dt>
+        <dt>{message("detail-last-response-status")}</dt>
         <dd class="request-tab-mono">{props.response.status}</dd>
         <Show when={props.response.answeredBy}>
           {(site) => (
             <>
-              <dt>Answered by</dt>
+              <dt>{message("detail-last-response-answered-by")}</dt>
               <dd class="request-tab-mono">{site()}</dd>
             </>
           )}

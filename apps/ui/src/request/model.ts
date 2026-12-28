@@ -2,7 +2,7 @@
 // form is open and are never read back from the engine (FEATURES §5 "Advanced").
 
 import type { CredentialsParams, CredentialsView, JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
-import { plain } from "../i18n";
+import { message, plain } from "../i18n";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { type Checked, wholeNumber } from "../settings/values";
 import { blankSignIn, isSignInComplete, type SignInDraft, signInParams } from "./signIn";
@@ -66,7 +66,7 @@ export function savedSummary(noun: "header" | "cookie", names: readonly string[]
     return undefined;
   }
   const listed = names.length === 0 ? "" : `: ${names.join(", ")}`;
-  return `${count} ${noun}${count === 1 ? "" : "s"} saved${listed}. ${count === 1 ? "Its value is" : "Values are"} not shown.`;
+  return count === 1 ? message("request-saved-one", { noun, listed }) : message("request-saved-many", { noun, listed, count });
 }
 
 export function draftOf(saved: SavedRequest): RequestDraft {

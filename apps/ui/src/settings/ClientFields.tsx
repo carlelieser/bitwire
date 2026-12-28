@@ -1,18 +1,19 @@
 import { Show } from "solid-js";
 
 import { Row } from "./Row";
+import { message } from "../i18n";
 import { SegmentedControl, Switch as Toggle } from "../components";
 import type { ClientSettingsStore } from "./client";
 
 const THEME_OPTIONS = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+  { value: "system", label: message("settings-theme-system") },
+  { value: "light", label: message("settings-theme-light") },
+  { value: "dark", label: message("settings-theme-dark") },
 ] as const;
 
 const DENSITY_OPTIONS = [
-  { value: "comfortable", label: "Comfortable" },
-  { value: "compact", label: "Compact" },
+  { value: "comfortable", label: message("settings-density-comfortable") },
+  { value: "compact", label: message("settings-density-compact") },
 ] as const;
 
 export function AppearanceChoice(props: { client: ClientSettingsStore; label: string; setting: "theme" | "density" }) {

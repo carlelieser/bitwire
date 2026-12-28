@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import countCases from "../../../../api/count-event-cases.json";
 import groups from "../../../../api/sidebar-groups.json";
 import type { JobState } from "../engine/rpc.gen";
-import { VIEW_LABELS, viewState } from "../jobs/format";
+import { viewState } from "../jobs/format";
 import { changesCounts } from "./countEvents";
 
 // The engine's own test (crates/bw-core/tests/sidebar_groups.rs) checks that the groups name every engine state once.
@@ -14,7 +14,7 @@ describe("the sidebar's groups", () => {
         expect(viewState(state as JobState), state).toBe(group);
       }
     }
-    expect(groups.map(({ group }) => group).sort()).toEqual(Object.keys(VIEW_LABELS).sort());
+    expect(groups.map(({ group }) => group).sort()).toEqual(["completed", "downloading", "failed", "paused", "queued", "waiting"]);
   });
 });
 

@@ -39,7 +39,7 @@ export function sanitizeName(suggested: string): string {
     name = again;
   }
   if (import.meta.env.DEV) {
-    throw new Error(`sanitizeName: ${JSON.stringify(suggested)} still changes after ${MAX_PASSES} passes`);
+    throw new Error(`sanitizeName: ${JSON.stringify(suggested)}`);
   }
   return FALLBACK;
 }

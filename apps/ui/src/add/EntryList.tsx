@@ -3,6 +3,7 @@
 import { For, Show } from "solid-js";
 
 import { InlineAlert } from "../components";
+import { message } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { EntryRow } from "./EntryRow";
 import { createEntryWindow, type EntryWindow } from "./entryWindow";
@@ -22,7 +23,7 @@ export function EntryList(props: ListProps) {
   const { layout, view } = list;
   return (
     <>
-      <div ref={view.attach} class="add-entries" role="list" aria-label="Downloads to add" onScroll={view.onScroll} onKeyDown={list.onKeyDown} onFocusIn={list.onFocusIn} onFocusOut={list.onFocusOut}>
+      <div ref={view.attach} class="add-entries" role="list" aria-label={message("add-list-label")} onScroll={view.onScroll} onKeyDown={list.onKeyDown} onFocusIn={list.onFocusIn} onFocusOut={list.onFocusOut}>
         <div class="add-entries-space" style={{ height: `${layout.top(layout.count())}px` }}>
           <For each={[...list.drawn().keys()]}>{(input) => <Slot {...props} list={list} input={input} index={list.drawn().get(input) ?? 0} />}</For>
         </div>
@@ -52,8 +53,8 @@ function ProblemRows(props: { form: AddForm; list: EntryWindow }) {
   };
   return (
     <Show when={count() > 0}>
-      <InlineAlert severity="danger" action={{ label: "Show next", onClick: showNext }}>
-        {count() === 1 ? "1 row needs a change before Download." : `${count()} rows need a change before Download.`}
+      <InlineAlert severity="danger" action={{ label: message("add-show-next"), onClick: showNext }}>
+        {count() === 1 ? message("add-row-needs-change-one") : message("add-row-needs-change-many", { count: count() })}
       </InlineAlert>
     </Show>
   );

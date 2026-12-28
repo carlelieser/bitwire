@@ -260,15 +260,15 @@
 }
 
 .bw-split-button > .bw-button:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
 }
 
 .bw-split-toggle {
   padding: 0 var(--space-1);
-  border-left-color: var(--on-accent);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+  border-inline-start-color: var(--on-accent);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
 .bw-menu {
@@ -323,7 +323,9 @@
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
-  padding: var(--space-1) var(--space-1) var(--space-1) 0;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-1);
+  padding-inline-start: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;

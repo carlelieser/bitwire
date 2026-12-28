@@ -10,7 +10,7 @@ import { fakeApi, type Intercept } from "../request/fakeApi";
 import { settleReads } from "../testing/user";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm } from "./form";
-import { NOT_AVAILABLE, TORRENTS_UNAVAILABLE } from "./torrentGate";
+import { notAvailable, torrentsUnavailable } from "./torrentGate";
 
 const MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 const LINK = "https://files.example/f1-small.zip";
@@ -32,7 +32,7 @@ describe("torrent rows", () => {
     const { form, calls } = await open([MAGNET, LINK]);
 
     const [torrent, link] = screen.getAllByRole("listitem");
-    expect(within(torrent as HTMLElement).getByRole("status").textContent).toBe(`${NOT_AVAILABLE}${TORRENTS_UNAVAILABLE}`);
+    expect(within(torrent as HTMLElement).getByRole("status").textContent).toBe(`${notAvailable()}${torrentsUnavailable()}`);
     expect((within(torrent as HTMLElement).getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
     expect((within(link as HTMLElement).getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
     form.toggle(MAGNET);

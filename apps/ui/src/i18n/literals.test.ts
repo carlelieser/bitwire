@@ -85,7 +85,11 @@ describe("the strings the code writes outside the catalogue", () => {
 
     expect(skipped.filter((path) => !isTestFile(path)).sort()).toEqual([
       "src/add/pluginHarness.tsx",
+      "src/design/css.ts",
+      "src/design/tokens.ts",
+      "src/engine/codegen.ts",
       "src/i18n/allowlist.ts",
+      "src/i18n/catalogueModule.ts",
       "src/i18n/literalRules.ts",
       "src/i18n/literalSources.ts",
       "src/i18n/literals.fixtures.ts",

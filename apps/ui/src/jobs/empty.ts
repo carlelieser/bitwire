@@ -1,4 +1,5 @@
 import type { View } from "../sidebar/views";
+import { message } from "../i18n";
 
 export type EmptyAction = "add" | "addToQueue" | "resumeAll";
 
@@ -15,13 +16,13 @@ export interface EmptyFacts {
   hasHadJobs: boolean;
 }
 
-const STATE_MESSAGES = {
-  downloading: "Nothing downloading",
-  queued: "Queue is empty",
-  waiting: "No downloads waiting to retry",
-  paused: "No paused downloads",
-  completed: "No completed downloads",
-  failed: "No failed downloads",
+const STATE_MESSAGE_IDS = {
+  downloading: "jobs-view-empty-downloading",
+  queued: "jobs-view-empty-queued",
+  waiting: "jobs-view-empty-waiting",
+  paused: "jobs-view-empty-paused",
+  completed: "jobs-view-empty-completed",
+  failed: "jobs-view-empty-failed",
 } as const;
 
 function only(message: string, actions: EmptyAction[] = []): EmptyContent {
@@ -31,24 +32,24 @@ function only(message: string, actions: EmptyAction[] = []): EmptyContent {
 export function emptyContent(view: View, facts: EmptyFacts): EmptyContent {
   switch (view.kind) {
     case "all":
-      return facts.hasHadJobs ? only("No downloads", ["add"]) : { message: "No downloads yet", actions: ["add"], hasPasteHint: true };
+      return facts.hasHadJobs ? only(message("jobs-view-empty-none"), ["add"]) : { message: message("jobs-view-empty-none-yet"), actions: ["add"], hasPasteHint: true };
     case "queue":
-      return only("No downloads in this queue", ["addToQueue"]);
+      return only(message("jobs-view-empty-queue"), ["addToQueue"]);
     case "category":
-      return only("No downloads in this category");
+      return only(message("jobs-view-empty-category"));
     case "state": {
       const canResume = view.state === "downloading" && facts.hasPaused;
-      return only(STATE_MESSAGES[view.state], canResume ? ["resumeAll"] : []);
+      return only(message(STATE_MESSAGE_IDS[view.state]), canResume ? ["resumeAll"] : []);
     }
   }
 }
 
 export function pasteHint(isMac: boolean): string {
-  return `Or paste a URL anywhere with ${isMac ? "⌘V" : "Ctrl+V"}.`;
+  return message("jobs-paste-hint", { key: isMac ? "⌘V" : "Ctrl+V" });
 }
 
 export function addKey(isMac: boolean): string {
-  return isMac ? "⌘N" : "Ctrl+N";
+  return message(isMac ? "jobs-empty-add-key" : "jobs-empty-add-key-alt");
 }
 
 /** All waits for the history to tell a first run from a cleared one; other views need nothing more. */

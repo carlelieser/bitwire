@@ -51,13 +51,13 @@ function Header(props: PluginPageProps) {
         <Show when={homepage()}>
           {(url) => (
             <button type="button" class="bw-link-button plugin-homepage" onClick={() => props.plugins.runner.openLink(url(), plugin().name)}>
-              Homepage
+              {message("plugins-homepage")}
             </button>
           )}
         </Show>
       </div>
       <Show when={signIn()}>
-        {(actionId) => <Button onClick={() => void props.plugins.runner.run({ pluginId: plugin().id, pluginName: plugin().name, actionId: actionId(), label: "Sign in", jobIds: [] })}>Sign in</Button>}
+        {(actionId) => <Button onClick={() => void props.plugins.runner.run({ pluginId: plugin().id, pluginName: plugin().name, actionId: actionId(), label: message("plugins-sign-in"), jobIds: [] })}>{message("plugins-sign-in")}</Button>}
       </Show>
       <Show when={props.plugins.gateway.has("toggle")}>
         <Switch label={sentence("plugins-turn-on-label", { plugin: plugin().name })} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
@@ -81,15 +81,15 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
   return (
     <>
       <Button variant="destructive" onClick={() => setAsking(true)}>
-        Uninstall…
+        {message("plugins-uninstall-dots")}
       </Button>
       <Show when={isAsking()}>
         <ConfirmDialog
           title={sentence("plugins-uninstall-title", { plugin: props.entry.plugin.name })}
           body={sentence("plugins-uninstall-body", { plugin: props.entry.plugin.name })}
-          keep="Keep plugin"
-          confirm="Uninstall"
-          checks={[{ id: "keep", label: "Keep saved credentials", isOn: false }]}
+          keep={message("plugins-keep-plugin")}
+          confirm={message("plugins-uninstall")}
+          checks={[{ id: "keep", label: message("plugins-keep-saved-credentials"), isOn: false }]}
           busy={message("plugins-uninstalling")}
           isHeld={true}
           onClose={() => setAsking(false)}
@@ -117,10 +117,10 @@ export function PluginPage(props: PluginPageProps) {
   const tabs = createMemo(() => {
     const has = props.plugins.gateway.has.bind(props.plugins.gateway);
     const all: { value: TabId; label: string; isShown: boolean; content: () => JSX.Element }[] = [
-      { value: "settings", label: "Settings", isShown: has("settingsTab"), content: settings },
-      { value: "permissions", label: "Permissions", isShown: true, content: () => <PermissionsTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
-      { value: "activity", label: "Activity", isShown: has("activity"), content: () => <ActivityTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
-      { value: "about", label: "About", isShown: true, content: () => <AboutTab plugin={props.entry.plugin} /> },
+      { value: "settings", label: message("plugins-tab-settings"), isShown: has("settingsTab"), content: settings },
+      { value: "permissions", label: message("plugins-tab-permissions"), isShown: true, content: () => <PermissionsTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
+      { value: "activity", label: message("plugins-tab-activity"), isShown: has("activity"), content: () => <ActivityTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
+      { value: "about", label: message("plugins-tab-about"), isShown: true, content: () => <AboutTab plugin={props.entry.plugin} /> },
     ];
     return all.filter((each) => each.isShown);
   });
@@ -130,7 +130,7 @@ export function PluginPage(props: PluginPageProps) {
     <div class="plugin-page">
       <button type="button" class="bw-link-button plugin-back" onClick={() => props.onBack()}>
         <ChevronLeft size={16} aria-hidden={true} />
-        Back
+        {message("plugins-back")}
       </button>
       <Header {...props} />
       <Tabs label={sentence("plugins-tabs-label", { plugin: props.entry.plugin.name })} value={tab()} onChange={setTab} tabs={tabs()} />

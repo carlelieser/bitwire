@@ -5,16 +5,16 @@ import { type Item, nextEnabled, results, type Sources } from "./model";
 const item = (id: string, group: Item["group"], label: string, aliases: string[] = []): Item => ({ id, group, label, aliases, run: () => undefined });
 
 const sources: Sources = {
-  selection: [item("selection:pause", "Selection", "Pause")],
-  goTo: [item("go:paused", "Go to", "Go to Paused")],
-  commands: [item("add", "Commands", "Add download"), item("pause-all", "Commands", "Pause all"), item("restart-engine", "Commands", "Restart engine")],
+  selection: [item("selection:pause", "selection", "Pause")],
+  goTo: [item("go:paused", "go-to", "Go to Paused")],
+  commands: [item("add", "commands", "Add download"), item("pause-all", "commands", "Pause all"), item("restart-engine", "commands", "Restart engine")],
   findDownloads: () => Promise.resolve([]),
-  addLink: (url) => item("add-link", "Top", `Add ${url}`),
-  speedLimit: (rate) => item(`limit:${rate ?? "off"}`, "Top", rate === null ? "Remove speed limit" : `Set speed limit to ${rate}`),
-  searchDownloads: (query) => item("search-downloads", "Top", `Search downloads for '${query}'`),
+  addLink: (url) => item("add-link", "top", `Add ${url}`),
+  speedLimit: (rate) => item(`limit:${rate ?? "off"}`, "top", rate === null ? "Remove speed limit" : `Set speed limit to ${rate}`),
+  searchDownloads: (query) => item("search-downloads", "top", `Search downloads for '${query}'`),
 };
 
-const pauseVideo = [item("job:1", "Downloads", "pause-video.mp4")];
+const pauseVideo = [item("job:1", "downloads", "pause-video.mp4")];
 const ids = (query: string, recent: string[] = []) => results(query, sources, recent, query === "pau" ? pauseVideo : []).map((found) => found.id);
 
 describe("results", () => {
@@ -26,9 +26,9 @@ describe("results", () => {
     const found = results("", sources, ["restart-engine", "gone"], []);
 
     expect(found.map((entry) => [entry.id, entry.group])).toEqual([
-      ["restart-engine", "Recent"],
-      ["add", "Commands"],
-      ["pause-all", "Commands"],
+      ["restart-engine", "recent"],
+      ["add", "commands"],
+      ["pause-all", "commands"],
     ]);
   });
 
@@ -60,7 +60,7 @@ describe("results", () => {
   });
 
   it("lists a limit once when a command for it matches too", () => {
-    const withLimit: Sources = { ...sources, commands: [...sources.commands, item("limit:5000000", "Commands", "Set speed limit to 5 MB/s")] };
+    const withLimit: Sources = { ...sources, commands: [...sources.commands, item("limit:5000000", "commands", "Set speed limit to 5 MB/s")] };
 
     expect(results("limit 5", withLimit, [], []).map((found) => found.id).filter((id) => id === "limit:5000000")).toHaveLength(1);
   });
@@ -85,7 +85,7 @@ describe("results", () => {
 });
 
 describe("a note in the Downloads group's place", () => {
-  const note = { ...item("downloads:away", "Downloads", "Downloads can't be searched"), isDisabled: true };
+  const note = { ...item("downloads:away", "downloads", "Downloads can't be searched"), isDisabled: true };
 
   it("replaces the group while the engine is away, with the commands still matching", () => {
     const away: Sources = { ...sources, downloadsAway: note };
@@ -102,7 +102,7 @@ describe("a note in the Downloads group's place", () => {
   });
 
   it("skips a note when stepping", () => {
-    const items = [item("a", "Commands", "a"), note, item("b", "Commands", "b")];
+    const items = [item("a", "commands", "a"), note, item("b", "commands", "b")];
 
     expect([nextEnabled(items, 0, 1), nextEnabled(items, 2, -1), nextEnabled(items, 2, 1), nextEnabled([note], 0, 1)]).toEqual([2, 0, 0, -1]);
   });

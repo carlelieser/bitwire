@@ -5,11 +5,12 @@ import { ArrowDown } from "lucide-solid";
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
 import { Button } from "../components";
+import { message } from "../i18n";
 import type { LogEntryView } from "../engine/rpc.gen";
 import { createFollower } from "./follow";
 import { LEVEL_ICONS } from "./logIcons";
-import { dayHeader, LEVEL_NAMES } from "./logModel";
-import { clockTime, describe, EARLIER_REMOVED, type Wording } from "./logWording";
+import { dayHeader, levelName } from "./logModel";
+import { clockTime, describe, earlierRemoved, type Wording } from "./logWording";
 
 export interface LogListProps {
   /** The job the entries belong to; a new one starts at its latest entry. */
@@ -38,11 +39,11 @@ export function LogList(props: LogListProps) {
   };
   return (
     <div class="log-frame">
-      <div ref={scroller} class="log-scroll" role="region" aria-label="Log entries" aria-busy={props.isBusy} tabIndex={0} onScroll={() => follower.scrolled()}>
+      <div ref={scroller} class="log-scroll" role="region" aria-label={message("detail-log-entries-label")} aria-busy={props.isBusy} tabIndex={0} onScroll={() => follower.scrolled()}>
         <Show when={props.hasEarlier || props.entries.length > 0}>
           <ol class="log-list">
             <Show when={props.hasEarlier}>
-              <li class="log-note">{EARLIER_REMOVED}</li>
+              <li class="log-note">{earlierRemoved()}</li>
             </Show>
             <For each={props.entries}>{(entry, index) => <Entry entry={entry} previous={props.entries[index() - 1]} wording={props.wording} />}</For>
           </ol>
@@ -53,7 +54,7 @@ export function LogList(props: LogListProps) {
         <div class="log-jump">
           <Button onClick={jump}>
             <ArrowDown size={16} stroke-width={1.75} aria-hidden={true} />
-            Jump to latest
+            {message("detail-jump-to-latest")}
           </Button>
         </div>
       </Show>
@@ -82,7 +83,7 @@ function Entry(props: { entry: LogEntryView; previous: LogEntryView | undefined;
         </time>
         <Icon size={16} stroke-width={1.75} aria-hidden={true} />
         <span class="log-message">
-          <span class="log-level-word">{LEVEL_NAMES[props.entry.level]}: </span>
+          <span class="log-level-word">{levelName(props.entry.level)}: </span>
           {describe(props.entry, props.wording)}
         </span>
       </li>

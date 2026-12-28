@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { accessMessage } from "../clipboard/accessMessage";
-import { PERMISSION_TEXTS, permissionMessage } from "../notify/permissionMessage";
+import { permissionMessage } from "../notify/permissionMessage";
 import { canRestore } from "./actions";
-import { search, SECTIONS, sectionsFor } from "./catalog";
+import { search, sections, sectionsFor } from "./catalog";
 import { DEFAULTS, parseClientSettings } from "./client";
 
 describe("the notification switches", () => {
@@ -23,12 +23,12 @@ describe("the Notifications section", () => {
   });
 
   it("follows Appearance and can be restored", () => {
-    expect(SECTIONS.map((section) => section.id).slice(0, 3)).toEqual(["general", "appearance", "notifications"]);
+    expect(sections().map((section) => section.id).slice(0, 3)).toEqual(["general", "appearance", "notifications"]);
     expect(canRestore("notifications")).toBe(true);
   });
 
   it("is found by searching for the clipboard, along with the monitor itself", () => {
-    expect(search(SECTIONS, "clipboard").map((section) => section.id)).toEqual(["general", "notifications"]);
+    expect(search(sections(), "clipboard").map((section) => section.id)).toEqual(["general", "notifications"]);
   });
 });
 
@@ -53,8 +53,8 @@ describe("what the system's refusal says under the clipboard switch", () => {
 
 describe("what the system allows of notifications, above the switches", () => {
   it("warns when notifications are off for Bitwire, and informs before the system asked", () => {
-    expect(permissionMessage({ kind: "known", value: "denied" })).toEqual({ severity: "warning", text: PERMISSION_TEXTS.denied });
-    expect(permissionMessage({ kind: "known", value: "unknown" })).toEqual({ severity: "info", text: PERMISSION_TEXTS.unknown });
+    expect(permissionMessage({ kind: "known", value: "denied" })).toEqual({ severity: "warning", text: "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden." });
+    expect(permissionMessage({ kind: "known", value: "unknown" })).toEqual({ severity: "info", text: "The system will ask whether Bitwire may show notifications the first time one is due." });
   });
 
   it("informs that Bitwire run as administrator is answered only on the screen", () => {

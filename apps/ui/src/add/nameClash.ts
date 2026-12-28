@@ -1,4 +1,5 @@
 import type { JobPreviewNamesParams, RowPreview, PreviewInput } from "../engine/rpc.gen";
+import { type Words, message, sentence } from "../i18n";
 import { type Entry, isOverwritten, toAdd } from "./model";
 
 export interface Choices {
@@ -36,16 +37,16 @@ export function previewQuestion(choices: Choices, isFolderValid: boolean): JobPr
 }
 
 export interface ClashLine {
-  text: string;
+  text: Words;
   severity: "info" | "warning";
 }
 
 const LINES: Readonly<Record<RowPreview["kind"], (preview: RowPreview) => ClashLine | undefined>> = {
-  save_as: (preview) => (preview.kind === "save_as" && preview.numbered ? { text: `Will save as ${preview.name}`, severity: "info" } : undefined),
-  replace: (preview) => (preview.kind === "replace" ? { text: `Will replace ${preview.name}; the old file goes to the Trash`, severity: "info" } : undefined),
-  left_out: () => ({ text: "Won't be added: a file has this name", severity: "warning" }),
-  will_fail: () => ({ text: "Will stop at once: a file has this name", severity: "warning" }),
-  folder_in_the_way: () => ({ text: "Can't replace: a folder has this name", severity: "warning" }),
+  save_as: (preview) => (preview.kind === "save_as" && preview.numbered ? { text: sentence("add-clash-save-as", { name: preview.name }), severity: "info" } : undefined),
+  replace: (preview) => (preview.kind === "replace" ? { text: sentence("add-clash-replace", { name: preview.name }), severity: "info" } : undefined),
+  left_out: () => ({ text: message("add-clash-left-out"), severity: "warning" }),
+  will_fail: () => ({ text: message("add-clash-will-fail"), severity: "warning" }),
+  folder_in_the_way: () => ({ text: message("add-clash-folder-in-the-way"), severity: "warning" }),
   unnamed: () => undefined,
   invalid_name: () => undefined,
   // The row's status says it: "Path too long".

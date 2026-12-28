@@ -2,8 +2,9 @@
 
 import { Select, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
+import { message } from "../i18n";
 import "./rate.css";
-import { RATE_UNITS, type RateDraft, type RateUnit, settled, withSwitch, withUnit } from "./rateDraft";
+import { type RateDraft, type RateUnit, rateUnits, settled, withSwitch, withUnit } from "./rateDraft";
 
 export interface RateFieldProps {
   id: string;
@@ -32,7 +33,7 @@ export function RateField(props: RateFieldProps) {
         type="text"
         inputmode="decimal"
         spellcheck={false}
-        aria-label={`${props.label}, amount`}
+        aria-label={message("limits-amount-label", { label: props.label })}
         aria-invalid={props.isInvalid}
         aria-describedby={props.describedBy}
         disabled={isDisabled() || !props.draft.isOn}
@@ -42,9 +43,9 @@ export function RateField(props: RateFieldProps) {
         onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && commit({ ...props.draft, amount: event.currentTarget.value })}
       />
       <Select<RateUnit>
-        label={`${props.label}, unit`}
+        label={message("limits-unit-label", { label: props.label })}
         value={props.draft.unit}
-        options={[...RATE_UNITS]}
+        options={[...rateUnits()]}
         disabled={isDisabled() || !props.draft.isOn}
         onChange={(unit) => commit(withUnit(props.draft, unit))}
       />

@@ -4,6 +4,7 @@ import type { MenuAnchor } from "../components";
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, QueueMoveParams, QueueView } from "../engine/rpc.gen";
 import { reasonOf, type Refusal, refusalOf } from "../engine/errors";
+import { message } from "../i18n";
 import type { QueueAction } from "./queueMenu";
 import { createParams, type QueueDraft, updateParams } from "./queueForm";
 import type { SidebarState } from "./state";
@@ -16,8 +17,8 @@ export function createQueueControls(api: EngineApi, sidebar: SidebarState, notic
   const [menu, setMenu] = createSignal<{ queue: QueueView; anchor: MenuAnchor } | null>(null);
   const [editing, setEditing] = createSignal<Editing | null>(null);
   const [deleting, setDeleting] = createSignal<QueueView | null>(null);
-  const failed = (what: string) => (error: unknown) => {
-    notices.show({ message: `Bitwire couldn't ${what}: ${reasonOf(error)}` });
+  const failed = (what: "pause" | "resume" | "move", name: string) => (error: unknown) => {
+    notices.show({ message: message(what === "pause" ? "sidebar-queue-pause-failed" : what === "resume" ? "sidebar-queue-resume-failed" : "sidebar-queue-move-failed", { name, reason: reasonOf(error) }) });
   };
   const run = (action: QueueAction, queue: QueueView) => {
     const id = { id: queue.id };
@@ -25,9 +26,9 @@ export function createQueueControls(api: EngineApi, sidebar: SidebarState, notic
       case "edit":
         return setEditing({ queue });
       case "pause":
-        return void api.queuePause(id).catch(failed(`pause the queue ${queue.name}`));
+        return void api.queuePause(id).catch(failed("pause", queue.name));
       case "resume":
-        return void api.queueResume(id).catch(failed(`resume the queue ${queue.name}`));
+        return void api.queueResume(id).catch(failed("resume", queue.name));
       case "delete":
         return setDeleting(queue);
     }
@@ -36,10 +37,10 @@ export function createQueueControls(api: EngineApi, sidebar: SidebarState, notic
   const remove = (queue: QueueView): Promise<Refusal | undefined> =>
     api.queueRemove({ id: queue.id }).then(
       () => undefined,
-      (error: unknown) => refusalOf(error, `Bitwire couldn't delete the queue ${queue.name}: ${reasonOf(error)}`),
+      (error: unknown) => refusalOf(error, message("sidebar-queue-delete-failed", { name: queue.name, reason: reasonOf(error) })),
     );
   const move = (params: QueueMoveParams, name: string) =>
-    api.queueMove(params).then((result) => sidebar.setQueues(result.queues), failed(`move the queue ${name}`));
+    api.queueMove(params).then((result) => sidebar.setQueues(result.queues), failed("move", name));
   /** Creates or changes the queue, sending nothing when nothing changed; rejects with the engine's reason. */
   const save = (queue: QueueView | undefined, draft: QueueDraft): Promise<QueueView> => {
     if (queue === undefined) {

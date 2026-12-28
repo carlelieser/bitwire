@@ -1,6 +1,7 @@
 import { createResource, For, Show } from "solid-js";
 
 import { InlineAlert, Prose } from "../components";
+import { message } from "../i18n";
 import type { Shell } from "../shell";
 import type { SectionId } from "./catalog";
 import { configNotPrivate, configNotPrivateText } from "./configNotPrivate";
@@ -29,7 +30,7 @@ export function LeftOverNotice(props: { shell: Shell }) {
   return (
     <Show when={left.notice()}>
       {(leftOver) => (
-        <InlineAlert severity="info" action={{ label: "Dismiss", onClick: left.dismiss }}>
+        <InlineAlert severity="info" action={{ label: message("settings-dismiss"), onClick: left.dismiss }}>
           {leftOverText(leftOver())}
         </InlineAlert>
       )}
@@ -42,7 +43,7 @@ export function TrayNotice(props: { shell: Shell }) {
   const [hasTray] = createResource(() => props.shell.hasTray());
   return (
     <Show when={hasTray() === false}>
-      <InlineAlert severity="info">Your desktop doesn't show tray icons. Closing the window minimizes Bitwire.</InlineAlert>
+      <InlineAlert severity="info">{message("settings-no-tray-icons")}</InlineAlert>
     </Show>
   );
 }

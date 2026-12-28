@@ -1,9 +1,7 @@
 export type NavKey = "ArrowUp" | "ArrowDown" | "Home" | "End";
 
-const NAV_KEYS: readonly string[] = ["ArrowUp", "ArrowDown", "Home", "End"];
-
 export function isNavKey(key: string): key is NavKey {
-  return NAV_KEYS.includes(key);
+  return key === "ArrowUp" || key === "ArrowDown" || key === "Home" || key === "End";
 }
 
 /** The first key when `current` is not in `keys`; neither end wraps. */

@@ -3,6 +3,7 @@ import { createSignal, For } from "solid-js";
 
 import { isComposingKey } from "./composition";
 import { tagKeyAction, wordsIn } from "./tags";
+import { message } from "../i18n";
 
 export interface TagListProps {
   label: string;
@@ -58,7 +59,7 @@ function TagInput(props: TagInputProps) {
       spellcheck={false}
       autocapitalize="off"
       placeholder={props.placeholder}
-      aria-label={`Add to ${props.label}`}
+      aria-label={message("components-add-to", { label: props.label })}
       aria-invalid={props.isInvalid}
       aria-describedby={props.describedBy}
       disabled={props.disabled}
@@ -74,7 +75,7 @@ function Tag(props: { value: string; disabled?: boolean; onRemove: () => void })
   return (
     <li class="bw-tag">
       <span class="numeric">{props.value}</span>
-      <button type="button" class="bw-tag-remove" aria-label={`Remove ${props.value}`} disabled={props.disabled} onClick={() => props.onRemove()}>
+      <button type="button" class="bw-tag-remove" aria-label={message("components-remove", { value: props.value })} disabled={props.disabled} onClick={() => props.onRemove()}>
         <X size={12} stroke-width={1.75} aria-hidden={true} />
       </button>
     </li>

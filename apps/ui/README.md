@@ -227,8 +227,8 @@ shows the message's id.
 ### What the checks see
 
 `pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
-(201 files, 1335 strings when the check was widened) and
-`src/i18n/physicalCss.allowlist.json` (13 files, 39 declarations):
+(2 files, 25 strings: the `errorDetails.json` and `failureDetails.json` wording, which the desktop shell reads at compile time until it gains its own catalogue) and
+`src/i18n/physicalCss.allowlist.json` (2 files, 3 declarations, all `translateX` motions):
 
 - In every non-test `.ts` and `.tsx` file under `src`, inside JSX and outside
   it, three things are counted. Left out are tests (`*.test.ts(x)`),
@@ -244,10 +244,10 @@ shows the message's id.
   every `FakeEngine` carries, so it catches a bundled fake engine, not a bundled
   `fakeSettings.ts` alone), and by exact path the check
   itself (`src/i18n/literals.ts`, `literalRules.ts`, `literalSources.ts`,
-  `literals.fixtures.ts`, `allowlist.ts`) and `src/add/pluginHarness.tsx`
-  (test support). Of the 1335, 762 are in 108 `.ts` files and 551 in 91 `.tsx`
-  files (the sums of the allowlist's entries by extension), and 22 are the JSON
-  entries below, counted apart. Which rule found each string is not asserted
+  `literals.fixtures.ts`, `allowlist.ts`), `src/add/pluginHarness.tsx`
+  (test support), and `src/design/css.ts`, `src/design/tokens.ts`,
+  `src/engine/codegen.ts` and `src/i18n/catalogueModule.ts` (build/data
+  files). Which rule found each string is not asserted
   anywhere: a count by rule would change with every extraction.
   - JSX text with a letter, and a string or plain template between braces among
     an element's children (also as a branch of `?:`, `&&`, `||` or `??`).

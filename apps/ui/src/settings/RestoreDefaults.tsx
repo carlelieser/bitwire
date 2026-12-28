@@ -13,15 +13,15 @@ export function RestoreDefaults(props: Stores & { section: Section }) {
   return (
     <div class="settings-restore">
       <Button disabled={!isEnabled()} onClick={() => setAsking(true)}>
-        Restore defaults
+        {message("settings-restore-defaults")}
       </Button>
       <Show when={isAsking()}>
         <ConfirmDialog
-          title={`Restore defaults for ${props.section.label}?`}
-          body={block() ?? "Your changes in this section will be lost."}
+          title={message("settings-restore-title", { label: props.section.label })}
+          body={block() ?? message("settings-restore-body")}
           isConfirmOff={block() !== undefined}
-          keep="Keep"
-          confirm="Restore"
+          keep={message("settings-keep")}
+          confirm={message("settings-restore-confirm")} 
           busy={message("settings-restoring")}
           unknownText={sentence("settings-restore-unknown", { section: props.section.label })}
           isHeld={true}

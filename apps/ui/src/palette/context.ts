@@ -29,7 +29,7 @@ function pluginItems(plugins: Plugins | undefined): () => Item[] {
   return () =>
     paletteItems(contributors(plugins.entries())).map((item) => ({
       id: `plugin:${item.pluginId}/${item.action.id}`,
-      group: "Plugin actions",
+      group: "plugin-actions",
       label: `${item.pluginName}: ${item.action.label}`,
       words: sentence("plugins-palette-action", { plugin: item.pluginName, action: item.action.label }),
       run: () => void plugins.runner.run(globalCall(item)),

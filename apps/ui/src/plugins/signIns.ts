@@ -1,5 +1,5 @@
 import { endSentence, reasonOf } from "../engine/errors";
-import { sentence, type Words } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 import type { PluginChangedEvent } from "./wire";
 
 export interface OpenSignIn {
@@ -81,7 +81,7 @@ export class PluginLinks {
     if (link?.signIn !== undefined) {
       this.startSignIn(link.signIn, link.url);
     } else if (link !== undefined) {
-      this.deps.openWebLink(link.url).catch((error: unknown) => this.deps.toast(`Bitwire couldn't open the link: ${endSentence(reasonOf(error))}`));
+      this.deps.openWebLink(link.url).catch((error: unknown) => this.deps.toast(message("plugins-open-link-failed", { reason: endSentence(reasonOf(error)) })));
     }
   }
 
@@ -96,7 +96,7 @@ export class PluginLinks {
     this.deps.changed();
     this.deps.openWebLink(url).catch((error: unknown) => {
       this.closeSignIn(signIn.signInId);
-      this.deps.toast(`Bitwire couldn't open the sign-in: ${endSentence(reasonOf(error))}`);
+      this.deps.toast(message("plugins-open-sign-in-failed", { reason: endSentence(reasonOf(error)) }));
     });
   }
 

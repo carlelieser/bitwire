@@ -2,7 +2,7 @@ import { createMemo, For, type JSX, Show } from "solid-js";
 
 import { InlineAlert, PluginText, Prose } from "../components";
 import type { JobView } from "../engine/rpc.gen";
-import { plain, sentence, type Words } from "../i18n";
+import { message, plain, sentence, type Words } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "./context";
 import { formatMeta } from "./metaFormat";
@@ -10,7 +10,7 @@ import { contributors, panelsFor, type PanelRowValue, type PluginPause, pluginPa
 
 /** Each fix's words, its button, and how loud its alert is: a sign-in failure is a failure. */
 const PAUSES: Readonly<Record<PluginPause["kind"], { text: (plugin: string) => Words; label: (plugin: string) => Words; severity: "warning" | "danger" }>> = {
-  answer: { text: (plugin) => sentence("plugins-pause-answer", { plugin }), label: () => "Answer…", severity: "warning" },
+  answer: { text: (plugin) => sentence("plugins-pause-answer", { plugin }), label: () => message("plugins-answer"), severity: "warning" },
   turnOn: { text: (plugin) => sentence("plugins-pause-turn-on", { plugin }), label: (plugin) => sentence("plugins-pause-turn-on-action", { plugin }), severity: "warning" },
   signIn: { text: (plugin) => sentence("plugins-pause-sign-in", { plugin }), label: (plugin) => sentence("plugins-pause-sign-in-action", { plugin }), severity: "danger" },
 };
@@ -56,7 +56,7 @@ function RowValue(props: { row: PanelRowValue; pluginName: string; sizeBase: Siz
         <>
           <PluginText text={text()} />{" "}
           <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(link(), props.pluginName)}>
-            Open
+            {message("plugins-open")}
           </button>
         </>
       )}
@@ -70,7 +70,7 @@ export function PluginPanels(props: { job: JobView; sizeBase: SizeBase }) {
   return (
     <For each={panels()}>
       {(panel) => (
-        <section class="plugin-panel" aria-label={`${panel.panel.label}, from ${panel.pluginName}`}>
+        <section class="plugin-panel" aria-label={message("plugins-panel-from", { label: panel.panel.label, plugin: panel.pluginName })}>
           <h3 class="plugin-panel-title">
             <PluginText text={panel.panel.label} />
           </h3>

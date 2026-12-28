@@ -2,6 +2,7 @@ import { type Accessor, type JSX, Show } from "solid-js";
 
 import type { LiveCategories } from "../categories/list";
 import { AUTOMATIC } from "../category/match";
+import { message } from "../i18n";
 import { CategoryField } from "../category/CategoryField";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
@@ -31,7 +32,7 @@ interface EntryNameProps extends EntryFieldProps {
 export function EntryName(props: EntryNameProps) {
   return (
     <div class="bw-field">
-      <label for="add-name">Name</label>
+      <label for="add-name">{message("add-name-label")}</label>
       <input
         id="add-name"
         class="bw-input"
@@ -47,28 +48,28 @@ export function EntryName(props: EntryNameProps) {
 
 /** The dialog says which file Overwrite replaces, since a server's suggestion would change it. */
 function EntryOverwrite(props: EntryNameProps) {
-  const message = () => {
+  const overwriteMessage = () => {
     if (!canOverwrite(props.entry)) {
-      return "Type the name of the file to replace.";
+      return message("add-overwrite-type-name");
     }
-    const folder = props.destination(props.entry) ?? "the folder it is saved to";
+    const folder = props.destination(props.entry) ?? message("add-folder-fallback");
     const preview = props.names === undefined ? undefined : previewOf(props.names(), props.entry.input);
-    return isOverwritten(props.entry) && !isReplaceRuledOut(preview) ? `If ${typedName(props.entry)} exists in ${folder}, it goes to the Trash when the download is complete.` : undefined;
+    return isOverwritten(props.entry) && !isReplaceRuledOut(preview) ? message("add-overwrite-exists", { name: typedName(props.entry), folder }) : undefined;
   };
   return (
     <>
       <div class="add-overwrite">
         <Checkbox
-          label="Overwrite"
+          label={message("add-overwrite-label")}
           isChecked={isOverwritten(props.entry)}
           disabled={!canOverwrite(props.entry)}
-          describedBy={message() === undefined ? undefined : OVERWRITE_MESSAGE}
+          describedBy={overwriteMessage() === undefined ? undefined : OVERWRITE_MESSAGE}
           onChange={(isOn) => props.form.setOverwrite(props.entry.input, isOn)}
         />
       </div>
       {/* Always on the page, so a screen reader hears the words that arrive when the box is ticked. */}
       <div role="status" class="add-overwrite-status">
-        <Show when={message()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
+        <Show when={overwriteMessage()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
       </div>
     </>
   );
@@ -109,7 +110,7 @@ export function EntryChecksum(props: EntryFieldProps) {
           field?.focus();
         }}
       >
-        Use published checksum
+        {message("add-use-published-checksum")}
       </Button>
     </Show>
   );
@@ -129,9 +130,8 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
 }
 
 export function EntryDetail(props: EntryNameProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined; plugins?: JSX.Element; hasPlugins?: boolean }) {
-  const label = () => (props.hasPlugins === true ? "Name, category, checksum, and plugin options" : "Name, category, and checksum");
   return (
-    <div class="add-detail" role="group" aria-label={`${label()} of ${suggestedName(props.entry)}`}>
+    <div class="add-detail" role="group" aria-label={message(props.hasPlugins === true ? "add-detail-label-plugins" : "add-detail-label", { name: suggestedName(props.entry) })}>
       <EntryName form={props.form} entry={props.entry} destination={props.destination} names={props.names} />
       <EntryCategory form={props.form} entry={props.entry} categories={props.categories} />
       <EntryChecksum form={props.form} entry={props.entry} />

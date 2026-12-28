@@ -1,12 +1,17 @@
 import { toasts, type ToastQueue } from "../components/toasts";
+import { message } from "../i18n";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 
 export const MAX_BY_ID = 1000;
 
-export const OVER_CAP_TEXT = "Select at most 1,000 downloads for this.";
+export function overCapText(): string {
+  return message("jobs-over-cap");
+}
 
-export const OVER_CAP_NOTE = "Select at most 1,000 downloads for these.";
+export function overCapNote(): string {
+  return message("jobs-over-cap-note");
+}
 
 export function isWithinCap(count: number): boolean {
   return count <= MAX_BY_ID;
@@ -17,7 +22,7 @@ export const READ_RUN = 250;
 
 function refuseOverCap(ids: readonly string[]): void {
   if (!isWithinCap(ids.length)) {
-    throw new RangeError(`Reading ${ids.length} downloads by id: at most ${MAX_BY_ID} at once`);
+    throw new RangeError(message("jobs-read-by-id-too-many", { count: ids.length, max: MAX_BY_ID }));
   }
 }
 
@@ -63,14 +68,20 @@ export async function readAllById(api: Pick<EngineApi, "jobList">, ids: readonly
   return jobs;
 }
 
-export function allGoneText(verb: string): string {
-  return `The selected downloads were removed, so there's nothing to ${verb}.`;
+export type GoneVerb = "copy" | "download-again" | "edit" | "open" | "reveal";
+
+const GONE_IDS: Record<GoneVerb, string> = { copy: "jobs-all-gone-copy", "download-again": "jobs-all-gone-download-again", edit: "jobs-all-gone-edit", open: "jobs-all-gone-open", reveal: "jobs-all-gone-reveal" };
+
+export function allGoneText(verb: GoneVerb): string {
+  return message(GONE_IDS[verb]);
 }
 
 export function showOverCap(queue: ToastQueue = toasts): void {
-  queue.show({ message: OVER_CAP_TEXT });
+  queue.show({ message: overCapText() });
 }
 
-export function readFailedText(verb: string, count: number, error: unknown): string {
-  return `Bitwire couldn't ${verb} ${count === 1 ? "the download" : `${count.toLocaleString()} downloads`}: ${reasonOf(error)}`;
+const READ_IDS: Record<"copy-the-url-of" | "download-again" | "edit" | "read" | "show" | "open" | "reveal", string> = { "copy-the-url-of": "jobs-read-failed-copy-the-url-of", "download-again": "jobs-read-failed-download-again", edit: "jobs-read-failed-edit", read: "jobs-read-failed-read", show: "jobs-read-failed-show", open: "jobs-read-failed-open", reveal: "jobs-read-failed-reveal" };
+
+export function readFailedText(verb: "copy-the-url-of" | "download-again" | "edit" | "read" | "show" | "open" | "reveal", count: number, error: unknown): string {
+  return message(READ_IDS[verb], { count, reason: reasonOf(error) });
 }

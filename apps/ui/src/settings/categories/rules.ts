@@ -2,7 +2,7 @@
 
 import { sanitizeName } from "../../category/filename";
 import { folderKey } from "../../category/folderKey";
-import { sentence, type Words } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 import { isDeviceName, isShortName } from "../../category/windowsNames";
 import type { CategoryItem } from "../../categories/list";
 
@@ -32,13 +32,13 @@ export function applyTags(next: readonly string[]): Tags {
   for (const word of next) {
     const extension = normalizeExtension(word);
     if (extension === undefined) {
-      problem ??= `"${word}" isn't a file extension. Use letters and digits, up to ${MAX_EXTENSION_LENGTH}.`;
+      problem ??= message("settings-categories-extension-invalid", { word, max: MAX_EXTENSION_LENGTH });
     } else if (!extensions.includes(extension)) {
       extensions.push(extension);
     }
   }
   if (extensions.length > MAX_EXTENSIONS) {
-    problem ??= `Keep at most ${MAX_EXTENSIONS} extensions.`;
+    problem ??= message("settings-categories-too-many-extensions", { max: MAX_EXTENSIONS });
     extensions.length = MAX_EXTENSIONS;
   }
   return problem === undefined ? { extensions } : { extensions, problem };
@@ -48,11 +48,11 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
   const trimmed = name.trim().normalize("NFC");
   const length = Array.from(trimmed).length;
   if (length < 1 || length > MAX_NAME_CHARS) {
-    return `Use 1 to ${MAX_NAME_CHARS} characters.`;
+    return message("settings-categories-name-length", { max: MAX_NAME_CHARS });
   }
   const isPlain = sanitizeName(trimmed) === trimmed && !isDeviceName(trimmed);
   if (!isPlain || isShortName(trimmed)) {
-    return "This can't be a folder's name. Leave out / and \\, control characters, trailing dots or spaces, and names such as CON or REPORT~1.";
+    return message("settings-categories-name-not-folder");
   }
   const key = folderKey(trimmed);
   const existing = others.find((other) => folderKey(other.name) === key);

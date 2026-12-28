@@ -86,12 +86,12 @@ export function AddDialog(props: AddDialogProps) {
     <Show
       when={props.isStandalone === true}
       fallback={
-        <Sheet title="Add downloads" isOpen={true} onClose={() => props.onClose()} footer={footer}>
+        <Sheet title={message("add-title")} isOpen={true} onClose={() => props.onClose()} footer={footer}>
           {body}
         </Sheet>
       }
     >
-      <Panel title="Add downloads" onClose={() => props.onClose()} footer={footer}>
+      <Panel title={message("add-title")} onClose={() => props.onClose()} footer={footer}>
         {body}
       </Panel>
     </Show>
@@ -126,9 +126,9 @@ function AddBody(props: AddBodyProps) {
   return (
     <div class="add-form" onKeyDown={onKeyDown}>
       <Show when={form.failure()}>
-        {(message) => (
-          <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => props.onAdd(false) }}>
-            <Prose text={message()} />
+        {(failure) => (
+          <InlineAlert severity="danger" action={{ label: message("add-retry"), onClick: () => props.onAdd(false) }}>
+            <Prose text={failure()} />
           </InlineAlert>
         )}
       </Show>
@@ -149,7 +149,7 @@ function AddBody(props: AddBodyProps) {
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} names={props.names} />}</Show>
       <FolderField form={form} context={props.folderContext} kept={() => keptSource(form, props.names(), categories())} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
-        {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
+        {(failure) => <InlineAlert severity="warning">{message("engine-load-failed-queues", { reason: failure() })}</InlineAlert>}
       </Show>
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} onMoved={() => form.forgetOverwrites()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
@@ -163,12 +163,10 @@ function AddBody(props: AddBodyProps) {
 }
 
 /** A refused duplicate check says a link that is already a download may be added again. */
-export const DUPLICATE_CHECK_REFUSED = "Bitwire couldn't check these links against your downloads, so one you already have may be added again.";
-
 function DuplicateAlert(props: { isRefused: boolean }) {
   return (
     <Show when={props.isRefused}>
-      <InlineAlert severity="info">{DUPLICATE_CHECK_REFUSED}</InlineAlert>
+      <InlineAlert severity="info">{message("add-duplicate-check-refused")}</InlineAlert>
     </Show>
   );
 }
@@ -177,7 +175,7 @@ function ShortageAlert(props: AddBodyProps) {
   return (
     <Show when={shortage(props.form.tally, props.space())}>
       {(found) => (
-        <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void props.form.chooseFolder(props.chooseFolder) }}>
+        <InlineAlert severity="warning" action={{ label: message("add-change-folder"), onClick: () => void props.form.chooseFolder(props.chooseFolder) }}>
           {shortageText(found(), props.sizeBase)}
         </InlineAlert>
       )}
@@ -202,13 +200,13 @@ function Footer(props: { canSubmit: boolean; nothingToAdd: NothingToAdd | undefi
       <div class="add-footer-note" role="status">
         <Show when={props.nothingToAdd}>{(reason) => <FieldMessage id={NOTHING_TO_ADD_ID} severity="info" text={nothingToAddText(reason())} />}</Show>
       </div>
-      <Button onClick={() => props.onCancel()}>Cancel</Button>
+      <Button onClick={() => props.onCancel()}>{message("add-cancel")}</Button>
       <SplitButton
-        label="Download"
+        label={message("add-download")}
         disabled={!props.canSubmit}
         describedBy={props.nothingToAdd === undefined ? undefined : NOTHING_TO_ADD_ID}
         onClick={() => props.onAdd(false)}
-        alternatives={[{ label: "Add paused", onSelect: () => props.onAdd(true) }]}
+        alternatives={[{ label: message("add-download-paused"), onSelect: () => props.onAdd(true) }]}
       />
     </>
   );
@@ -219,13 +217,13 @@ function InputField(props: { form: AddForm }) {
   onMount(() => field?.focus());
   return (
     <div class="bw-field">
-      <label for="add-inputs">Links</label>
+      <label for="add-inputs">{message("add-links-label")}</label>
       <textarea
         id="add-inputs"
         ref={field}
         class="bw-input add-inputs"
         rows={3}
-        placeholder="One link per line"
+        placeholder={message("add-links-placeholder")}
         spellcheck={false}
         value={props.form.text()}
         onInput={(event) => props.form.edit(event.currentTarget.value)}
@@ -240,8 +238,8 @@ function Rejected(props: { lines: string[] }) {
   const count = () => props.lines.length;
   return (
     <Show when={count() > 0}>
-      <InlineAlert severity="warning" action={isShown() ? undefined : { label: "Show lines", onClick: () => setShown(true) }}>
-        {count() === 1 ? "1 line isn't a valid URL and was skipped." : `${count()} lines aren't valid URLs and were skipped.`}
+      <InlineAlert severity="warning" action={isShown() ? undefined : { label: message("add-show-lines"), onClick: () => setShown(true) }}>
+        {count() === 1 ? message("add-line-invalid-one") : message("add-line-invalid-many", { count: count() })}
         <Show when={isShown()}>
           <ul class="add-rejected">
             <For each={props.lines}>{(line) => <li>{line}</li>}</For>
@@ -256,10 +254,10 @@ function Rejected(props: { lines: string[] }) {
 function QueueField(props: { queues: Queues; queue: QueueView; onMoved: () => void }) {
   return (
     <div class="bw-field">
-      <label for="add-queue">Queue</label>
+      <label for="add-queue">{message("add-queue-label")}</label>
       <Select
         id="add-queue"
-        label="Queue"
+        label={message("add-queue-label")}
         value={props.queue.id}
         options={props.queues.queues().map((queue) => ({ value: queue.id, label: queue.name }))}
         onChange={(id) => {

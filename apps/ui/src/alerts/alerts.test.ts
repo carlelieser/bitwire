@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import type { CopiedLink } from "../notify/types";
 import { copiedLinksToast, createDesktopAlerts } from "./desktopAlerts";
 
@@ -30,7 +31,7 @@ describe("an offer of a copied link", () => {
     send.offer([LINK]);
 
     const [toast] = toasts.items;
-    expect([toast?.message, toast?.action?.label]).toEqual(["Copied link: disk.iso · mirror.example", "Download"]);
+    expect([toast?.message === undefined ? undefined : plain(toast.message), toast?.action?.label]).toEqual(["Copied link: disk.iso · mirror.example", "Download"]);
     toast?.action?.onClick();
     expect(added).toEqual([LINK.url]);
   });
@@ -41,13 +42,13 @@ describe("an offer of a copied link", () => {
     send.offer([LINK, { ...LINK, url: "https://mirror.example/b.iso", filename: "b.iso" }]);
     toasts.items[0]?.action?.onClick();
 
-    expect(toasts.items[0]?.message).toBe("Copied 2 links");
+    expect(toasts.items[0]?.message === undefined ? undefined : plain(toasts.items[0].message)).toBe("Copied 2 links");
     expect(added).toEqual([`${LINK.url}\nhttps://mirror.example/b.iso`]);
   });
 
   it("is worded the same for one link and for several", () => {
-    expect(copiedLinksToast([LINK])).toBe("Copied link: disk.iso · mirror.example");
-    expect(copiedLinksToast([LINK, LINK])).toBe("Copied 2 links");
+    expect(plain(copiedLinksToast([LINK]))).toBe("Copied link: disk.iso · mirror.example");
+    expect(plain(copiedLinksToast([LINK, LINK]))).toBe("Copied 2 links");
   });
 });
 
@@ -57,7 +58,7 @@ describe("what the shell could not do", () => {
 
     send.failed("Another program is using the clipboard.");
 
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire can't read the clipboard: Another program is using the clipboard."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Bitwire can't read the clipboard: Another program is using the clipboard."]);
   });
 
   it("says why a notification was refused", () => {
@@ -65,7 +66,7 @@ describe("what the shell could not do", () => {
 
     send.refused("Notifications are turned off for Bitwire in System Settings.");
 
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't show a notification: Notifications are turned off for Bitwire in System Settings."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Bitwire couldn't show a notification: Notifications are turned off for Bitwire in System Settings."]);
   });
 
   it("stops listening when the window's view goes", () => {

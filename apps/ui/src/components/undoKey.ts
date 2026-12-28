@@ -1,6 +1,10 @@
 // Not in a text field, where it undoes typing (FEATURES §5.1 "Confirmation dialogs").
 
-export const UNDO = "Undo";
+import { message } from "../i18n";
+
+export function undoLabel(): string {
+  return message("components-undo");
+}
 
 export interface UndoKeyInput {
   key: string;

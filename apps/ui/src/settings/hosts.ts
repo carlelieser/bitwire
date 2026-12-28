@@ -11,7 +11,9 @@ import type { Checked } from "./values";
 
 export const INSECURE_HOSTS = "tls.insecure_hosts";
 
-export const RISK = "Downloads from these hosts aren't protected against tampering.";
+export function risk(): string {
+  return message("settings-host-risk");
+}
 
 /** Characters that make the text more than a host: a scheme, port, path, or user. */
 const NOT_IN_A_HOST = /[:/?#@\s]/;
@@ -21,19 +23,19 @@ const HOST = /^([\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*|\[[0-9a-f:.]+\])$/u;
 export function hostEntry(text: string, listed: readonly string[]): Checked<string> {
   const host = text.trim().toLowerCase();
   if (host === "") {
-    return { problem: "Enter a host name, such as nas.local." };
+    return { problem: message("settings-host-enter-name") };
   }
   if (host.includes("*")) {
-    return { problem: "Enter each host by its full name. Wildcards aren't allowed." };
+    return { problem: message("settings-host-full-name") };
   }
   if (!host.startsWith("[") && NOT_IN_A_HOST.test(host)) {
-    return { problem: "Enter the host name alone, without https://, a port, or a path." };
+    return { problem: message("settings-host-alone") };
   }
   if (!HOST.test(host)) {
-    return { problem: "Enter a host name or IP address, such as nas.local or 192.168.1.20." };
+    return { problem: message("settings-host-enter-name-ip") };
   }
   if (listed.includes(host)) {
-    return { problem: `${host} is already on the list.` };
+    return { problem: message("settings-host-already-listed", { host }) };
   }
   return { value: host };
 }
@@ -44,7 +46,7 @@ export function skipChecksBody(host: string, platform: string): string {
 }
 
 export function fromFile(source: SettingSource | undefined): string | undefined {
-  return source?.layer === "file" ? `Set in ${source.origin}.` : undefined;
+  return source?.layer === "file" && source.origin !== undefined ? message("settings-set-in-file", { origin: source.origin }) : undefined;
 }
 
 export function createHostEditor(engine: EngineSettingsStore) {

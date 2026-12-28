@@ -2,6 +2,8 @@
 // palette"): `5`, `500k`, `1.5 MB/s`, `off`. Units are decimal, as the
 // engine's `5MB` is, so 1 KB/s is 1,000 bytes per second.
 
+import { message } from "../i18n";
+
 const UNLIMITED_WORDS: ReadonlySet<string> = new Set(["off", "unlimited", "none"]);
 
 /** Bytes per second in one of each unit; `k`, `m`, and `g` are the decimal ones. */
@@ -67,7 +69,7 @@ function oneDecimal(value: number): string {
 /** "5 MB/s" or "1.5 MB/s" in the largest unit that holds it; `null` is "Unlimited". */
 export function formatRate(bytesPerSecond: number | null): string {
   if (bytesPerSecond === null) {
-    return "Unlimited";
+    return message("limits-unlimited");
   }
   const index = UNITS.findIndex(([, size]) => bytesPerSecond >= size);
   const unit = UNITS[index];

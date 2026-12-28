@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fieldsFor, NOT_A_NUMBER, readEntry } from "./entry";
+import { fieldsFor, notANumber, readEntry } from "./entry";
 
 describe("fieldsFor", () => {
   it.each([
@@ -38,6 +38,6 @@ describe("readEntry", () => {
   });
 
   it.each(["abc", "off", "-5", "1,5", "5 5", "1e3"])("refuses %j", (amount) => {
-    expect(readEntry(amount, "KB")).toEqual({ kind: "invalid", message: NOT_A_NUMBER });
+    expect(readEntry(amount, "KB")).toEqual({ kind: "invalid", message: notANumber() });
   });
 });

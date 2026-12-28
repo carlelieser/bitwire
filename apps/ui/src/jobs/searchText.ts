@@ -3,6 +3,7 @@
 // never from its message.
 
 import { endSentence, reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import type { QueryLimit } from "../engine/rpc.gen";
 
 const count = new Intl.NumberFormat();
@@ -10,46 +11,50 @@ const count = new Intl.NumberFormat();
 export function refusalText(limit: QueryLimit): string {
   switch (limit.name) {
     case "tooLong":
-      return `That search is too long. A search holds at most ${count.format(limit.maxBytes)} bytes of text.`;
+      return message("jobs-search-too-long", { max: count.format(limit.maxBytes) });
     case "tooManyWords":
-      return `That search has too many words. A search uses at most ${count.format(limit.max)} words.`;
+      return message("jobs-search-too-many-words", { max: count.format(limit.max) });
   }
 }
 
 export function noResultsText(query: string, isFiltered: boolean): string {
   if (query === "") {
-    return "No results with these filters";
+    return message("jobs-search-no-results-filtered");
   }
-  return isFiltered ? `No results for "${query}" with these filters` : `No results for "${query}"`;
+  return isFiltered ? message("jobs-search-no-results-filtered-query", { query }) : message("jobs-search-no-results", { query });
 }
 
 export function searchFailureText(error: unknown, isShowingResults: boolean): string {
-  const failed = `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`;
-  return isShowingResults ? `${failed} The list shows the results from before.` : failed;
+  const failed = message("jobs-search-failed", { reason: endSentence(reasonOf(error)) });
+  return isShowingResults ? message("jobs-search-failed-showing", { failed }) : failed;
 }
 
-export const PENDING_TEXT = "Searching…";
+export function pendingText(): string {
+  return message("jobs-search-pending");
+}
 
-export const FAILED_TEXT = "Nothing is listed because the search did not finish. It is tried again on its own.";
+export function failedText(): string {
+  return message("jobs-search-failed-text");
+}
 
 export function readingCount(text: string | undefined): string | undefined {
-  return text === undefined ? undefined : `${text}, still reading`;
+  return text === undefined ? undefined : message("jobs-search-still-reading", { text });
 }
 
 export function resultsAnnouncement(matches: number): string {
   if (matches === 0) {
-    return "No results";
+    return message("jobs-search-no-results-simple");
   }
-  return matches === 1 ? "1 result" : `${count.format(matches)} results`;
+  return matches === 1 ? message("jobs-search-one-result") : message("jobs-search-many-results", { count: count.format(matches) });
 }
 
 export function searchKey(isMac: boolean): string {
-  return isMac ? "⌘F" : "Ctrl+F";
+  return message(isMac ? "jobs-search-key" : "jobs-search-key-alt");
 }
 
 export function titleCount(matches: number | undefined, total: number | undefined): string | undefined {
   if (total === undefined) {
     return matches === undefined ? undefined : count.format(matches);
   }
-  return matches === undefined ? count.format(total) : `${count.format(matches)} of ${count.format(total)}`;
+  return matches === undefined ? count.format(total) : message("jobs-search-count", { matches: count.format(matches), total: count.format(total) });
 }

@@ -12,7 +12,7 @@ import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { ManualScheduler } from "./manualScheduler";
 import { person } from "./user";
-import { SECTIONS } from "../settings/catalog";
+import { sections } from "../settings/catalog";
 import { createClientSettings } from "../settings/client";
 import { createEngineSettings } from "../settings/engine";
 import { SectionContent } from "../settings/SectionContent";
@@ -35,7 +35,7 @@ export async function open(scenario: ScenarioName) {
   const api = new EngineApi(transport);
   const settings = createRoot(() => createEngineSettings(api, transport, () => true));
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
-  const section = SECTIONS.find((candidate) => candidate.id === "downloads");
+  const section = sections().find((candidate) => candidate.id === "downloads");
   if (section === undefined) {
     throw new Error("The settings catalog has no Downloads section.");
   }

@@ -14,7 +14,7 @@ import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 import type { AddedJobs } from "./submit";
 import { NAME_DELAY_MS } from "./namePreview";
-import { PATH_TOO_LONG, PATH_TOO_LONG_REASON } from "./pathRefusal";
+import { pathTooLong, pathTooLongReason } from "./pathRefusal";
 
 const REPORT = "https://files.example/report.pdf";
 const DEEP = "https://files.example/backup.deep";
@@ -61,8 +61,8 @@ describe("a row whose folder and name together would be too long", () => {
     paste(NEARLY_TOO_LONG);
     await settled();
 
-    expect(statuses().join(" ")).toContain(`${PATH_TOO_LONG}${PATH_TOO_LONG_REASON}`);
-    expect(folderMessage()?.textContent).toBe(PATH_TOO_LONG_REASON);
+    expect(statuses().join(" ")).toContain(`${pathTooLong()}${pathTooLongReason()}`);
+    expect(folderMessage()?.textContent).toBe(pathTooLongReason());
     expect(folderMessage()?.getAttribute("role")).toBe("alert");
     expect(folder().getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("1 row needs a change before Download.")).toBeTruthy();
@@ -77,8 +77,8 @@ describe("a row whose folder and name together would be too long", () => {
     paste("/Users/preview/Elsewhere");
 
     expect(isUnavailable(download())).toBe(false);
-    expect(statuses().join(" ")).not.toContain(PATH_TOO_LONG);
-    expect(folderMessage()?.textContent).not.toBe(PATH_TOO_LONG_REASON);
+    expect(statuses().join(" ")).not.toContain(pathTooLong());
+    expect(folderMessage()?.textContent).not.toBe(pathTooLongReason());
   });
 
   it("lets Download go once the name is edited", async () => {
@@ -98,7 +98,7 @@ describe("a row whose folder and name together would be too long", () => {
     await settleReads();
 
     expect(onAdded).not.toHaveBeenCalled();
-    expect(statuses().join(" ")).toContain(PATH_TOO_LONG);
+    expect(statuses().join(" ")).toContain(pathTooLong());
     expect(document.body.textContent).not.toContain("bytes, more than");
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(isUnavailable(download())).toBe(true);
@@ -117,7 +117,7 @@ describe("rows of which one has a path too long", () => {
     await settled();
     const longRow = screen.getByRole("checkbox", { name: "Add a-much-longer-name.pdf" });
     expect(screen.getByText("1 row needs a change before Download.")).toBeTruthy();
-    expect(statuses().filter((status) => status.includes(PATH_TOO_LONG))).toHaveLength(1);
+    expect(statuses().filter((status) => status.includes(pathTooLong()))).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Show next" }));
     expect(document.activeElement).toBe(longRow);

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import type { QueueView } from "../engine/rpc.gen";
 import { plain, type Words } from "../i18n";
@@ -76,14 +77,14 @@ export function QueueSheet(props: QueueSheetProps) {
   };
   const footer = (
     <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button onClick={() => props.onClose()}>{message("sidebar-cancel")}</Button>
       <Button variant="primary" disabled={!canSave(state.problems()) || state.isSaving()} onClick={() => void state.submit()}>
-        Save
+        {message("sidebar-save")}
       </Button>
     </>
   );
   return (
-    <Sheet title={props.queue === undefined ? "New queue" : "Edit queue"} isOpen={true} onClose={() => props.onClose()} footer={footer}>
+    <Sheet title={props.queue === undefined ? message("sidebar-new-queue-title") : message("sidebar-edit-queue-title")} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="queue-form" onKeyDown={onKeyDown}>
         <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{saveFailure(plain(message()))}</InlineAlert>}</Show>
         <NameField state={state} />
@@ -99,7 +100,7 @@ function NameField(props: { state: SheetState }) {
   const problem = () => props.state.shown("name");
   return (
     <div class="bw-field">
-      <label for="queue-name">Name</label>
+      <label for="queue-name">{message("sidebar-name-label")}</label>
       <input id="queue-name" class="bw-input" spellcheck={false} value={props.state.draft().name} aria-invalid={problem() !== undefined} aria-describedby={problem() === undefined ? undefined : "queue-name-message"} onInput={(event) => props.state.edit({ name: event.currentTarget.value })} autofocus />
       <Show when={problem()}>{(text) => <FieldMessage id="queue-name-message" severity="danger" text={text()} />}</Show>
     </div>
@@ -111,9 +112,9 @@ function ConcurrencyField(props: { state: SheetState; fallback: number | undefin
   const text = () => props.state.draft().concurrency;
   return (
     <div class="bw-field">
-      <label for="queue-concurrency">Downloads at once</label>
+      <label for="queue-concurrency">{message("sidebar-concurrency-label")}</label>
       <Stepper
-        label="Downloads at once"
+        label={message("sidebar-concurrency-label")}
         text={text()}
         value={concurrencyValue(text(), props.fallback ?? CONCURRENCY.min)}
         min={CONCURRENCY.min}
@@ -133,19 +134,19 @@ function folderMessage(folder: string, refusal: Words | undefined, problems: Dra
   if (problem !== undefined) {
     return { severity: "danger", text: problem };
   }
-  return { severity: "info", text: folder.trim() === "" ? "Default folder" : "New downloads in this queue go here." };
+  return { severity: "info", text: folder.trim() === "" ? message("sidebar-folder-default") : message("sidebar-folder-new-downloads") };
 }
 
 function FolderField(props: { state: SheetState; onChoose: () => void }) {
-  const message = () => folderMessage(props.state.draft().folder, props.state.folderRefusal(), props.state.problems(), props.state.pickProblem());
+  const fieldMessage = () => folderMessage(props.state.draft().folder, props.state.folderRefusal(), props.state.problems(), props.state.pickProblem());
   return (
     <div class="bw-field">
-      <label for="queue-folder">Folder</label>
+      <label for="queue-folder">{message("sidebar-folder-label")}</label>
       <div class="queue-folder">
-        <input id="queue-folder" class="bw-input" spellcheck={false} placeholder="Default folder" value={props.state.draft().folder} aria-invalid={message().severity === "danger"} aria-describedby="queue-folder-message" onInput={(event) => props.state.edit({ folder: event.currentTarget.value })} />
-        <Button onClick={() => props.onChoose()}>Choose…</Button>
+        <input id="queue-folder" class="bw-input" spellcheck={false} placeholder={message("sidebar-folder-default")} value={props.state.draft().folder} aria-invalid={fieldMessage().severity === "danger"} aria-describedby="queue-folder-message" onInput={(event) => props.state.edit({ folder: event.currentTarget.value })} />
+        <Button onClick={() => props.onChoose()}>{message("sidebar-choose")}</Button>
       </div>
-      <FieldMessage id="queue-folder-message" severity={message().severity} text={message().text} />
+      <FieldMessage id="queue-folder-message" severity={fieldMessage().severity} text={fieldMessage().text} />
     </div>
   );
 }
@@ -154,20 +155,20 @@ function limitMessage(problem: string | undefined, isOn: boolean): { severity: "
   if (problem !== undefined) {
     return { severity: "danger", text: problem };
   }
-  return { severity: "info", text: isOn ? "Shared by every download in this queue." : "No limit" };
+  return { severity: "info", text: isOn ? message("sidebar-limit-shared") : message("sidebar-no-limit") };
 }
 
 function LimitField(props: { state: SheetState }) {
   const limit = () => props.state.draft().limit;
   const problem = () => props.state.limitRefusal() ?? props.state.shown("limit");
-  const message = () => limitMessage(problem(), limit().isOn);
+  const fieldMessage = () => limitMessage(problem(), limit().isOn);
   /** Leaving the number without typing is not a change, so a refusal stays. */
   const change = (next: RateDraft) => isSameRate(next, limit()) || props.state.edit({ limit: next });
   return (
     <div class="bw-field">
-      <label for="queue-limit">Speed limit</label>
-      <RateField id="queue-limit" label="Speed limit" draft={limit()} isInvalid={message().severity === "danger"} describedBy="queue-limit-message" onEdit={change} onCommit={change} />
-      <FieldMessage id="queue-limit-message" severity={message().severity} text={message().text} />
+      <label for="queue-limit">{message("sidebar-speed-limit-label")}</label>
+      <RateField id="queue-limit" label={message("sidebar-speed-limit-label")} draft={limit()} isInvalid={fieldMessage().severity === "danger"} describedBy="queue-limit-message" onEdit={change} onCommit={change} />
+      <FieldMessage id="queue-limit-message" severity={fieldMessage().severity} text={fieldMessage().text} />
     </div>
   );
 }

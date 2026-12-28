@@ -1,4 +1,5 @@
 import type { SettingsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { Checked } from "./values";
 
 export type DurationKey = "connections.read_timeout" | "connections.stall_after" | "retry.max_after";
@@ -25,12 +26,12 @@ export const DURATIONS: Record<DurationKey, DurationRule> = {
   "connections.read_timeout": {
     min: 5_000,
     max: 600_000,
-    above: { key: "connections.stall_after", problem: (limit) => `Enter more than the stalled time, ${limit}.` },
+    above: { key: "connections.stall_after", problem: (limit) => message("settings-enter-more-than-stalled", { limit }) },
   },
   "connections.stall_after": {
     min: 1_000,
     max: 600_000,
-    below: { key: "connections.read_timeout", problem: (limit) => `Enter less than the silent server timeout, ${limit}.` },
+    below: { key: "connections.read_timeout", problem: (limit) => message("settings-enter-less-than-silent", { limit }) },
   },
   "retry.max_after": { min: 1_000, max: 86_400_000 },
 };
@@ -48,7 +49,7 @@ export function milliseconds(text: string | undefined): number | undefined {
 export function inWords(ms: number): string {
   const unit = (["h", "m", "s", "ms"] as const).find((candidate) => ms % UNIT_MS[candidate] === 0) ?? "ms";
   const count = ms / UNIT_MS[unit];
-  return `${count} ${NAMES[unit][count === 1 ? 0 : 1]}`;
+  return message("settings-duration", { count, unit: NAMES[unit][count === 1 ? 0 : 1] });
 }
 
 export function unitsFor(key: DurationKey, current: TimeUnit): { value: TimeUnit; label: string }[] {
@@ -65,7 +66,7 @@ export function checkDuration(key: DurationKey, text: string, view: SettingsView
   const rule = DURATIONS[key];
   const ms = milliseconds(text);
   if (ms === undefined || ms < rule.min || ms > rule.max) {
-    return { problem: `Enter a time from ${inWords(rule.min)} to ${inWords(rule.max)}.` };
+    return { problem: message("settings-time-range", { min: inWords(rule.min), max: inWords(rule.max) }) };
   }
   const below = rule.below === undefined ? undefined : milliseconds(view?.[rule.below.key]);
   if (rule.below !== undefined && below !== undefined && ms >= below) {

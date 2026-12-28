@@ -126,7 +126,7 @@ export function FolderSetting(props: FolderSettingProps) {
       <div class="setting-folder">
         <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={edit} onCommit={(text) => void commit(text)} onLeave={(text) => void leave(text)} onCancel={cancel} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
-          Choose…
+          {message("add-choose")}
         </Button>
       </div>
     </Row>

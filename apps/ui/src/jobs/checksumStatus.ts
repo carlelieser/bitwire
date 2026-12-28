@@ -1,8 +1,9 @@
 import type { ChecksumView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 
 export type ListChecksumStatus = "mismatch" | "unverified" | "verified";
 
-const LABELS: Record<ListChecksumStatus, string> = { mismatch: "Mismatch", unverified: "Unverified", verified: "Verified" };
+const LABEL_IDS: Record<ListChecksumStatus, string> = { mismatch: "jobs-checksum-mismatch", unverified: "jobs-checksum-unverified", verified: "jobs-checksum-verified" };
 
 /** What needs a look sorts first. */
 const RANKS: Record<ListChecksumStatus, number> = { mismatch: 0, unverified: 1, verified: 2 };
@@ -22,7 +23,7 @@ export function listChecksumStatus(checksums: readonly ChecksumView[] | undefine
 }
 
 export function checksumStatusLabel(status: ListChecksumStatus | undefined): string {
-  return status === undefined ? "" : LABELS[status];
+  return status === undefined ? "" : message(LABEL_IDS[status]);
 }
 
 export function checksumStatusRank(status: ListChecksumStatus | undefined): number | undefined {

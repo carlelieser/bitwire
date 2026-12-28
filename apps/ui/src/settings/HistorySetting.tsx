@@ -72,8 +72,8 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
           <ConfirmDialog
             title={removalTitle(asked.value)}
             body={removalBody(asked.removal)}
-            keep="Keep current setting"
-            confirm="Remove from history"
+            keep={message("settings-keep-current-setting")}
+            confirm={message("settings-remove-from-history")}
             busy={message("settings-removing")}
             isHeld={true}
             isProblemAtTop={true}

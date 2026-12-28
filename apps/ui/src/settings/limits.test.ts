@@ -6,7 +6,7 @@ import { FakeEngine } from "../preview/engine";
 import { type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import { restore, type Stores } from "./actions";
-import { search, SECTIONS } from "./catalog";
+import { search, sections } from "./catalog";
 import { createDownloadLimit } from "./downloadLimit";
 import { createEngineSettings } from "./engine";
 import { fromFile } from "./hosts";
@@ -174,15 +174,15 @@ describe("the download limit", () => {
 
 describe("the Limits section", () => {
   it("lists the download limit and the presets in the spec's order, after Connections", () => {
-    const ids = SECTIONS.map((section) => section.id);
+    const ids = sections().map((section) => section.id);
     expect(ids.indexOf("limits")).toBe(ids.indexOf("connections") + 1);
-    expect(SECTIONS.find((section) => section.id === "limits")?.settings).toEqual({ download: "Limit download speed", presets: "Presets" });
+    expect(sections().find((section) => section.id === "limits")?.settings).toEqual({ download: "Limit download speed", presets: "Presets" });
   });
 
   it("is found by its name and by its settings", () => {
-    expect(search(SECTIONS, "limits").map((section) => section.id)).toEqual(["limits"]);
-    expect(search(SECTIONS, "download speed").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["limits", ["download"]]]);
-    expect(search(SECTIONS, "preset").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["limits", ["presets"]]]);
+    expect(search(sections(), "limits").map((section) => section.id)).toEqual(["limits"]);
+    expect(search(sections(), "download speed").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["limits", ["download"]]]);
+    expect(search(sections(), "preset").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["limits", ["presets"]]]);
   });
 
   it("restores the limit and the presets together, and shows the defaults and their source", async () => {

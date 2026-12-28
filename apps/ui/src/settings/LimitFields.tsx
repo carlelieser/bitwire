@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 
 import { Button } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import { RateField } from "../limits/RateField";
 import { formatRate } from "../limits/rate";
@@ -50,14 +51,14 @@ export function PresetsSetting(props: { engine: EngineSettingsStore; label: stri
 
 function PresetList(props: { editor: PresetEditor; label: string }) {
   return (
-    <Show when={props.editor.presets().length > 0} fallback={<p class="settings-empty">No presets.</p>}>
+    <Show when={props.editor.presets().length > 0} fallback={<p class="settings-empty">{message("settings-no-presets")}</p>}>
       <ul class="setting-host-list" aria-label={props.label}>
         <For each={props.editor.presets()}>
           {(preset, index) => (
             <li>
               <span class="setting-host numeric">{presetLabel(preset)}</span>
-              <Button disabled={!props.editor.isEditable()} label={`Remove ${presetLabel(preset)}`} onClick={() => void props.editor.remove(index())}>
-                Remove
+              <Button disabled={!props.editor.isEditable()} label={message("settings-remove-preset", { label: presetLabel(preset) })} onClick={() => void props.editor.remove(index())}>
+                {message("settings-remove")}
               </Button>
             </li>
           )}
@@ -81,8 +82,8 @@ function AddPreset(props: { editor: PresetEditor; messageId: string }) {
         class="bw-input numeric"
         type="text"
         spellcheck={false}
-        placeholder="5 or 500k"
-        aria-label="Preset to add"
+        placeholder={message("settings-preset-placeholder")}
+        aria-label={message("settings-preset-to-add")}
         aria-invalid={editor().problem() !== undefined}
         aria-describedby={editor().problem() === undefined ? undefined : props.messageId}
         disabled={!editor().isEditable()}
@@ -91,7 +92,7 @@ function AddPreset(props: { editor: PresetEditor; messageId: string }) {
         onKeyDown={onKeyDown}
       />
       <Button disabled={!editor().isEditable()} onClick={() => void editor().add()}>
-        Add
+        {message("settings-add")}
       </Button>
     </div>
   );

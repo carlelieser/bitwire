@@ -1,6 +1,6 @@
 import type { EngineApi } from "../engine/rpc.gen";
 import { reasonOf, withoutStop } from "../engine/errors";
-import { sentence, type Words } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 import { toasts, type ToastQueue } from "../components/toasts";
 import { loadAll } from "../jobs/sync";
 import { removedToast } from "../jobs/undo";
@@ -69,12 +69,12 @@ export async function countCompleted(api: EngineApi): Promise<number> {
 export async function clearCompleted(api: EngineApi, queue: ToastQueue = toasts): Promise<number> {
   const result = await api.jobRemove({ filter: { state: "complete" } });
   const removed = result.removedCount ?? 0;
-  queue.show(removedToast(api, `Cleared ${downloads(removed)}.`, result.undo, queue));
+  queue.show(removedToast(api, message("settings-cleared", { downloads: downloads(removed) }), result.undo, queue));
   return removed;
 }
 
 export function downloads(count: number, kind = ""): string {
-  return `${count.toLocaleString()} ${kind}${count === 1 ? "download" : "downloads"}`;
+  return kind === "" ? message("settings-download-count-plain", { count }) : message("settings-download-count", { count, kind });
 }
 
 export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Promise<string | undefined> {

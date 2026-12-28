@@ -5,7 +5,7 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert, Prose } from "../../components";
-import { sentence } from "../../i18n";
+import { message, sentence } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { shownFields, startForm } from "../form";
@@ -43,8 +43,8 @@ function AllowPlaces(props: { pluginName: string; places: readonly Place[]; onAl
       title={sentence("plugins-allow-places-title", { plugin: props.pluginName, places: places() })}
       fromPlugin={props.pluginName}
       body={sentence("plugins-allow-places-body", { plugin: props.pluginName, places: places() })}
-      keep="Cancel"
-      confirm="Allow"
+      keep={message("add-cancel")}
+      confirm={message("plugins-allow-button")}
       confirmVariant="primary"
       onClose={props.onClose}
       onConfirm={props.onAllow}
@@ -73,7 +73,7 @@ function Failure(props: { view: FormView; pluginName: string; onOpenPermissions:
   return (
     <Show when={failure()}>
       {(shown) => (
-        <InlineAlert severity="danger" {...(shown().kind === "capability" ? { action: { label: "Open Permissions", onClick: props.onOpenPermissions } } : {})}>
+        <InlineAlert severity="danger" {...(shown().kind === "capability" ? { action: { label: message("plugins-open-permissions"), onClick: props.onOpenPermissions } } : {})}>
           <Prose text={failureText(shown(), props.pluginName)} />
         </InlineAlert>
       )}
@@ -94,10 +94,10 @@ function SaveFooter(props: { view: FormView; isSaved: boolean; onSave: () => voi
   return (
     <div class="plugin-settings-footer">
       <Show when={props.isSaved}>
-        <span role="status">Saved.</span>
+        <span role="status">{message("plugins-saved-dot")}</span>
       </Show>
       <Button variant="primary" isBusy={props.view.pending.kind === "send"} onClick={() => props.onSave()}>
-        Save
+        {message("edit-save")}
       </Button>
     </div>
   );

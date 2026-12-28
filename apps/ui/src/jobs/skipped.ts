@@ -3,6 +3,7 @@
 
 import type { ToastQueue } from "../components/toasts";
 import type { RefusedBy, SkippedJob, SkipReason } from "../engine/rpc.gen";
+import { message } from "../i18n";
 
 export interface Skips {
   skipped?: SkippedJob[];
@@ -13,13 +14,13 @@ export interface Skips {
 function why(reason: SkipReason, refusedBy: RefusedBy | undefined): string {
   switch (reason) {
     case "gone":
-      return "it is no longer in the list";
+      return message("jobs-why-gone");
     case "not_allowed":
-      return "it can't do that in its state";
+      return message("jobs-why-not-allowed");
     case "state_changed":
-      return "it changed since you chose it";
+      return message("jobs-why-state-changed");
     case "failed":
-      return refusedBy === "disk" ? "the disk refused" : refusedBy === "engine" ? "the engine is stopping" : "the engine couldn't store the change";
+      return refusedBy === "disk" ? message("jobs-why-failed-disk") : refusedBy === "engine" ? message("jobs-why-failed-engine") : message("jobs-why-failed-store");
   }
 }
 
@@ -30,9 +31,9 @@ export function showSkipped(queue: ToastQueue, verb: string, skips: Skips, total
   }
   const only = skips.skipped?.[0];
   if (total === 1 && only !== undefined) {
-    queue.show({ message: `Bitwire couldn't ${verb} the download: ${why(only.reason, only.refused)}.` });
+    queue.show({ message: message("jobs-skip-failed-one", { verb, why: why(only.reason, only.refused) }) });
     return;
   }
-  const what = total === 1 ? "the download" : `${count.toLocaleString()} of ${total.toLocaleString()} downloads`;
-  queue.show({ message: `Couldn't ${verb} ${what}.` });
+  const what = total === 1 ? message("jobs-skip-failed-one-what") : message("jobs-skip-failed-many-count", { count, total });
+  queue.show({ message: message("jobs-skip-failed-many", { verb, what }) });
 }

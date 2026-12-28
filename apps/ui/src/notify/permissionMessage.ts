@@ -1,30 +1,24 @@
 // What the system allows of notifications, as the alert above the switches
 // says it (FEATURES §5 "Settings").
 
+import { message } from "../i18n";
 import type { Asked } from "../settings/asked";
 import type { NotificationPermission } from "./types";
 
-export const PERMISSION_TEXTS = {
-  denied: "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden.",
-  unknown: "The system will ask whether Bitwire may show notifications the first time one is due.",
-  screenOnly: "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center.",
-  failed: (why: string) => `Bitwire can't tell whether it may show notifications: ${why}`,
-} as const;
-
 export function permissionMessage(permission: Asked<NotificationPermission>): { severity: "info" | "warning"; text: string } | undefined {
   if (permission.kind === "failed") {
-    return { severity: "warning", text: PERMISSION_TEXTS.failed(permission.reason) };
+    return { severity: "warning", text: message("notify-permission-failed", { why: permission.reason }) };
   }
   if (permission.kind === "waiting") {
     return undefined;
   }
   switch (permission.value) {
     case "denied":
-      return { severity: "warning", text: PERMISSION_TEXTS.denied };
+      return { severity: "warning", text: message("notify-permission-denied") };
     case "unknown":
-      return { severity: "info", text: PERMISSION_TEXTS.unknown };
+      return { severity: "info", text: message("notify-permission-unknown") };
     case "screenOnly":
-      return { severity: "info", text: PERMISSION_TEXTS.screenOnly };
+      return { severity: "info", text: message("notify-permission-screen-only") };
     default:
       return undefined;
   }

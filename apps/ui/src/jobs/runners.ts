@@ -2,6 +2,7 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
+import { message } from "../i18n";
 import type { EngineApi, JobMoveParams, JobsResult } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
@@ -24,8 +25,8 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
     if (first === undefined) {
       return;
     }
-    const what = ids.length === 1 ? "the file" : `${failures.length} of ${ids.length} files`;
-    queue.show({ message: `Bitwire couldn't ${action} ${what}: ${reasonOf(first.reason)}` });
+    const what = ids.length === 1 ? message("jobs-file-one") : message("jobs-file-count", { failures: failures.length, total: ids.length });
+    queue.show({ message: message("jobs-file-action-failed", { action, what, reason: reasonOf(first.reason) }) });
   };
 }
 
@@ -59,7 +60,8 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
         const count = result.removedCount ?? 0;
         const kept = result.dataKeptCount ?? result.dataKept?.length ?? 0;
         const removed = removalToast(count, result.trashedCount ?? 0);
-        const message = isFinished ? removed && removed + keptNote(kept) : cancelToast(count, kept);
+        const note = keptNote(kept);
+        const message = isFinished ? removed && (note === "" ? removed : `${removed} ${note}`) : cancelToast(count, kept);
         if (message !== undefined) {
           queue.show(removedToast(api, message, result.undo, queue));
         }
@@ -67,10 +69,9 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
         showIfAny(queue, lostRunToast(result.lost, { done: "removed", nameOf: namesIn(plan) }));
       } catch (error) {
         const count = params.ids?.length ?? 0;
-        const what = count === 1 ? "the download" : `${count} downloads`;
         const unknown = failedActionToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
         if (unknown === undefined) {
-          refusal ??= `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}`;
+          refusal ??= message("jobs-removal-failed", { verb: isFinished ? "remove" : "cancel", count, reason: reasonOf(error) });
         } else {
           queue.show(unknown);
         }
@@ -115,9 +116,8 @@ export async function sendMove(api: EngineApi, params: JobMoveParams, report: Mo
     showIfAny(queue, lostRunToast(moved.lost, { done: "moved", nameOf: report.nameOf }));
   } catch (error) {
     const count = params.ids?.length ?? 0;
-    const what = count === 1 ? "the download" : `${count} downloads`;
     const unknown = failedActionToast(error, { done: "moved", ids: params.ids ?? [], nameOf: report.nameOf });
-    queue.show(unknown ?? { message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
+    queue.show(unknown ?? { message: message("jobs-move-failed", { count, reason: reasonOf(error) }) });
   }
 }
 

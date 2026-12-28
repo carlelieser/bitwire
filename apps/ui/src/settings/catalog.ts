@@ -10,7 +10,7 @@ export function parseSection(name: string | null): SectionId | undefined {
 export function labelOf(section: SectionId, setting: string): string {
   const label = allSections().find((candidate) => candidate.id === section)?.settings[setting];
   if (label === undefined) {
-    throw new Error(`labelOf: settings section ${section} has no setting ${setting}`);
+    throw new Error(message("settings-label-of-missing", { section, setting }));
   }
   return label;
 }
@@ -22,66 +22,68 @@ export interface Section {
 }
 
 /** Sections whose labels are written here; `sectionsFor` adds the ones built from the string catalogue (Proxies). */
-export const SECTIONS: readonly Section[] = [
+export function sections(): readonly Section[] {
+  return [
   {
     id: "general",
-    label: "General",
+    label: message("settings-section-general"),
     settings: {
-      folder: "Download folder",
-      sortByCategory: "Sort into category folders",
-      skipAddDialog: "Skip the add dialog",
-      clipboard: "Clipboard monitor",
-      updateCheck: "Check for updates automatically",
-      updateChannel: "Update channel",
-      updateNow: "Updates",
-      showSpeed: "Show speed in menu bar",
-      alwaysInDock: "Always show in Dock",
+      folder: message("settings-setting-download-folder"),
+      sortByCategory: message("settings-setting-sort-by-category"),
+      skipAddDialog: message("settings-setting-skip-add-dialog"),
+      clipboard: message("settings-setting-clipboard"),
+      updateCheck: message("settings-setting-update-check"),
+      updateChannel: message("settings-setting-update-channel"),
+      updateNow: message("settings-setting-updates"),
+      showSpeed: message("settings-setting-show-speed"),
+      alwaysInDock: message("settings-setting-always-in-dock"),
     },
   },
-  { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
+  { id: "appearance", label: message("settings-section-appearance"), settings: { theme: message("settings-setting-theme"), density: message("settings-setting-density") } },
   {
     id: "notifications",
-    label: "Notifications",
+    label: message("settings-section-notifications"),
     settings: {
-      finished: "Download finished",
-      failed: "Download failed",
-      added: "Added while the window is hidden",
-      clipboard: "Clipboard link detected",
-      system: "Open system notification settings",
+      finished: message("settings-setting-notification-finished"),
+      failed: message("settings-setting-notification-failed"),
+      added: message("settings-setting-notification-added"),
+      clipboard: message("settings-setting-notification-clipboard"),
+      system: message("settings-setting-notification-system"),
     },
   },
-  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", history: "Keep history", clear: "Clear completed" } },
+  { id: "downloads", label: message("settings-section-downloads"), settings: { conflict: message("settings-setting-conflict"), publishedChecksums: message("settings-setting-published-checksums"), history: message("settings-setting-history"), clear: message("settings-setting-clear-completed") } },
   {
     id: "connections",
-    label: "Connections",
+    label: message("settings-section-connections"),
     settings: {
-      perJob: "Per download",
-      perHost: "Per server",
-      total: "Total",
-      minSegment: "Smallest segment",
-      readTimeout: "Silent server timeout",
-      stallAfter: "Show stalled after",
-      maxAttempts: "Retries per source",
-      maxAfter: "Longest requested wait",
+      perJob: message("settings-setting-per-job"),
+      perHost: message("settings-setting-per-host"),
+      total: message("settings-setting-total"),
+      minSegment: message("settings-setting-min-segment"),
+      readTimeout: message("settings-setting-read-timeout"),
+      stallAfter: message("settings-setting-stall-after"),
+      maxAttempts: message("settings-setting-max-attempts"),
+      maxAfter: message("settings-setting-max-after"),
     },
   },
-  { id: "limits", label: "Limits", settings: { download: "Limit download speed", presets: "Presets" } },
-  { id: "categories", label: "Categories", settings: { builtin: "Built-in categories", user: "Your categories" } },
-  { id: "plugins", label: "Plugins", settings: { installed: "Installed plugins" } },
+  { id: "limits", label: message("settings-section-limits"), settings: { download: message("settings-setting-download-limit"), presets: message("settings-setting-presets") } },
+  { id: "categories", label: message("settings-section-categories"), settings: { builtin: message("settings-setting-builtin-categories"), user: message("settings-setting-user-categories") } },
+  { id: "plugins", label: message("settings-section-plugins"), settings: { installed: message("settings-setting-installed-plugins") } },
   {
     id: "advanced",
-    label: "Advanced",
+    label: message("settings-section-advanced"),
     settings: {
-      preallocate: "Reserve disk space up front",
-      onRemoteChange: "If the server's file changes",
-      insecureHosts: "Skip certificate checks for",
-      idleExit: "Stop engine when idle",
-      restart: "Restart engine",
-      dataFolder: "Data folder",
-      resetAll: "Reset all settings",
+      preallocate: message("settings-setting-preallocate"),
+      onRemoteChange: message("settings-setting-on-remote-change"),
+      insecureHosts: message("settings-setting-insecure-hosts"),
+      idleExit: message("settings-setting-idle-exit"),
+      restart: message("settings-setting-restart"),
+      dataFolder: message("settings-setting-data-folder"),
+      resetAll: message("settings-setting-reset-all"),
     },
   },
-];
+  ];
+}
 
 const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
 
@@ -101,8 +103,9 @@ function allSections(): readonly Section[] {
 }
 
 export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = false): readonly Section[] {
-  const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
-  const here = /mac/i.test(platform) ? sections : sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+  const all = sections();
+  const available = hasPlugins ? all : all.filter((section) => section.id !== "plugins");
+  const here = /mac/i.test(platform) ? available : available.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
   return withProxies(canRunSetup ? here.map(withRunSetup) : here);
 }
 

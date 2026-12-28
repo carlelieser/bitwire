@@ -2,6 +2,7 @@ import { Download } from "lucide-solid";
 import { For, Show } from "solid-js";
 
 import { Button } from "../components";
+import { message } from "../i18n";
 import type { View } from "../sidebar/views";
 import { addKey, type EmptyAction, emptyContent, pasteHint } from "./empty";
 
@@ -35,16 +36,16 @@ function ActionButton(props: EmptyStateProps & { action: EmptyAction }) {
     case "add":
       return (
         <Button variant="primary" onClick={() => props.onAdd()}>
-          Add download <kbd class="empty-key">{addKey(props.isMac)}</kbd>
+          {message("jobs-empty-add-download")} <kbd class="empty-key">{addKey(props.isMac)}</kbd>
         </Button>
       );
     case "addToQueue":
       return (
         <Button variant="primary" onClick={() => props.onAdd(queue())}>
-          Add download
+          {message("jobs-empty-add-download")}
         </Button>
       );
     case "resumeAll":
-      return <Button onClick={() => props.onResumeAll()}>Resume all</Button>;
+      return <Button onClick={() => props.onResumeAll()}>{message("jobs-empty-resume-all")}</Button>;
   }
 }

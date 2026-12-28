@@ -3,13 +3,14 @@
 import { type Accessor, createEffect, createResource, createSignal, onCleanup, Show } from "solid-js";
 
 import { InlineAlert, ProgressBar, Prose } from "../components";
+import { message } from "../i18n";
 import type { EngineApi, JobView, ProxyMode } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
 import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { Details } from "./Details";
-import { averageSpeed, FILE_REPLACED, type Fix, isReplacing, problem, REPLACES, runSeconds, SIGN_IN_SAVED } from "./model";
+import { averageSpeed, fileReplaced, type Fix, isReplacing, problem, replaces, runSeconds, signInSaved } from "./model";
 import { PluginPanels, PluginPauseAlert } from "../plugins/DetailPlugins";
 import { SegmentMap } from "./SegmentMap";
 import { SignIn } from "../signin/SignIn";
@@ -43,10 +44,10 @@ export function Overview(props: OverviewProps) {
         fallback={<ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} onOpenSettings={props.onOpenSettings} proxyMode={props.proxyMode} />}
       />
       <Show when={isReplacing(job())}>
-        <InlineAlert severity="info">{REPLACES}</InlineAlert>
+        <InlineAlert severity="info">{replaces()}</InlineAlert>
       </Show>
       <Show when={job().fileReplaced === true}>
-        <InlineAlert severity="warning">{FILE_REPLACED}</InlineAlert>
+        <InlineAlert severity="warning">{fileReplaced()}</InlineAlert>
       </Show>
       <Progress row={props.row} sizeBase={props.sizeBase} />
       <Show when={props.detail?.segments}>
@@ -83,7 +84,7 @@ function ProblemAlert(props: ProblemAlertProps) {
   const [savedFor, setSavedFor] = createSignal<string>();
   createEffect(() => props.job.state !== "failed" && setSavedFor(undefined));
   const isProxyModeByPolicy = createProxyModeByPolicy(props);
-  const shown = () => (savedFor() === props.job.id ? SIGN_IN_SAVED : problem(props.job, props.sizeBase, { isProxyModeByPolicy: isProxyModeByPolicy(), isProxyManual: props.proxyMode?.() === "manual" }));
+  const shown = () => (savedFor() === props.job.id ? signInSaved() : problem(props.job, props.sizeBase, { isProxyModeByPolicy: isProxyModeByPolicy(), isProxyManual: props.proxyMode?.() === "manual" }));
   const closeSignIn = (isSaved: boolean) => {
     setSigningIn(false);
     setSavedFor(isSaved ? props.job.id : undefined);
@@ -127,7 +128,7 @@ function Progress(props: { row: Row; sizeBase: SizeBase }) {
       return shown().label;
     }
     const completed = formatSize(job().completedBytes, props.sizeBase);
-    return job().totalBytes === undefined ? completed : `${completed} of ${formatSize(job().totalBytes, props.sizeBase)} · ${done() ?? 100}%`;
+    return job().totalBytes === undefined ? completed : message("detail-amount-of", { completed, total: formatSize(job().totalBytes, props.sizeBase) });
   };
   const isRunning = () => viewState(job().state) === "downloading";
   const isMoving = () => isRunning() && props.row.speed > 0;
@@ -136,12 +137,12 @@ function Progress(props: { row: Row; sizeBase: SizeBase }) {
   const pace = () => {
     const left = secondsLeft(job(), props.row.speed);
     const speed = formatSpeed(props.row.speed, props.sizeBase);
-    return left === undefined ? speed : `${speed} · ${formatEta(left)} left`;
+    return left === undefined ? speed : message("detail-speed-left", { speed, eta: formatEta(left) });
   };
   return (
-    <section aria-label="Progress">
+    <section aria-label={message("detail-progress-label")}>
       <Show when={hasBar()}>
-        <ProgressBar label={`${job().name} progress`} value={shown().value} />
+        <ProgressBar label={message("detail-progress-label-for", { name: job().name })} value={shown().value} />
       </Show>
       <p class="detail-progress numeric">
         <span>{amount()}</span>
@@ -162,10 +163,10 @@ function RunTime(props: { job: JobView; sizeBase: SizeBase }) {
   const text = () => {
     if (props.job.state === "complete") {
       const average = formatSpeed(averageSpeed(props.job), props.sizeBase);
-      return `Took ${formatEta(props.job.elapsedSeconds ?? 0)} · ${average} average`;
+      return message("detail-took", { time: formatEta(props.job.elapsedSeconds ?? 0), average });
     }
     const isRunning = viewState(props.job.state) === "downloading";
-    return isRunning ? `Elapsed ${formatEta(runSeconds(props.job, now()))}` : undefined;
+    return isRunning ? message("detail-elapsed", { time: formatEta(runSeconds(props.job, now())) }) : undefined;
   };
   return (
     <Show when={text()}>

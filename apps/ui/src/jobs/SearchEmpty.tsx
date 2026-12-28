@@ -2,8 +2,9 @@ import { Search, SearchX } from "lucide-solid";
 import { Show } from "solid-js";
 
 import { Button } from "../components";
+import { message } from "../i18n";
 import type { SearchPhase } from "./search";
-import { FAILED_TEXT, noResultsText, PENDING_TEXT } from "./searchText";
+import { failedText, noResultsText, pendingText } from "./searchText";
 
 export interface SearchEmptyProps {
   phase: SearchPhase;
@@ -20,9 +21,9 @@ export interface SearchEmptyProps {
 
 function wording(props: SearchEmptyProps): string {
   if (props.phase === "pending") {
-    return PENDING_TEXT;
+    return pendingText();
   }
-  return props.phase === "failed" ? FAILED_TEXT : (props.refusal ?? noResultsText(props.query, props.isFiltered));
+  return props.phase === "failed" ? failedText() : (props.refusal ?? noResultsText(props.query, props.isFiltered));
 }
 
 export function SearchEmpty(props: SearchEmptyProps) {
@@ -37,12 +38,12 @@ export function SearchEmpty(props: SearchEmptyProps) {
       </p>
       <Show when={!isPending() && props.query !== ""}>
         <Button variant="primary" onClick={() => props.onClear()}>
-          Clear search
+          {message("jobs-search-clear")}
         </Button>
       </Show>
       <Show when={!isPending() && props.isFiltered}>
         <Button variant={props.query === "" ? "primary" : "secondary"} onClick={() => props.onClearFilters()}>
-          Clear filters
+          {message("jobs-search-clear-filters")}
         </Button>
       </Show>
     </div>

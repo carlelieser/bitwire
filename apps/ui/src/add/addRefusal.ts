@@ -1,11 +1,11 @@
-import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
+import { categoryPlace, categoryRefused } from "../category/refusal";
 import { isOutcomeUnknown, LinkError } from "../engine/errors";
 import { sentence, type Words } from "../i18n";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
 import { displayName } from "./model";
-import { PATH_TOO_LONG_REASON, pathPlace } from "./pathRefusal";
+import { pathPlace, pathTooLongReason } from "./pathRefusal";
 import { AddFailure } from "./submit";
 
 export interface AddRefusal {
@@ -40,13 +40,13 @@ function sizeRefusal(failure: AddFailure | undefined, cause: LinkError): AddRefu
 
 function categoryRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
   const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
-  return row === undefined ? { alert: CATEGORY_REFUSED } : { category: { input: row.input } };
+  return row === undefined ? { alert: categoryRefused() } : { category: { input: row.input } };
 }
 
 /** Shown in the window's words, never the engine's. */
 function pathRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
   const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
-  return row === undefined ? { alert: PATH_TOO_LONG_REASON } : { path: { input: row.input } };
+  return row === undefined ? { alert: pathTooLongReason() } : { path: { input: row.input } };
 }
 
 export function addRefusal(error: unknown): AddRefusal {

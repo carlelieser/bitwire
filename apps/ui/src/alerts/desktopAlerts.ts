@@ -7,6 +7,7 @@
 import { onCleanup } from "solid-js";
 
 import { toasts as windowToasts, type ToastQueue } from "../components/toasts";
+import { type Words, message, sentence } from "../i18n";
 import type { CopiedLink } from "../notify/types";
 import type { Shell } from "../shell";
 
@@ -18,19 +19,19 @@ export interface AlertsDeps {
 }
 
 /** "Copied link: {filename} · {host}", or "Copied {n} links". */
-export function copiedLinksToast(links: readonly CopiedLink[]): string {
+export function copiedLinksToast(links: readonly CopiedLink[]): Words {
   const [first] = links;
-  return links.length === 1 && first !== undefined ? `Copied link: ${first.filename} · ${first.host}` : `Copied ${links.length} links`;
+  return links.length === 1 && first !== undefined ? sentence("alerts-copied-link", { filename: first.filename, host: first.host }) : sentence("alerts-copied-links", { count: links.length });
 }
 
 export function createDesktopAlerts(deps: AlertsDeps): void {
   const queue = deps.toasts ?? windowToasts;
   const offer = (links: CopiedLink[]) => {
     const text = links.map((link) => link.url).join("\n");
-    queue.show({ message: copiedLinksToast(links), action: { label: "Download", onClick: () => deps.add(text) } });
+    queue.show({ message: copiedLinksToast(links), action: { label: message("alerts-download"), onClick: () => deps.add(text) } });
   };
   onCleanup(deps.shell.onClipboardOffer(offer));
-  onCleanup(deps.shell.onClipboardFailed((cause) => queue.show({ message: `Bitwire can't read the clipboard: ${cause}` })));
+  onCleanup(deps.shell.onClipboardFailed((cause) => queue.show({ message: sentence("alerts-clipboard-unreadable", { cause }) })));
   onCleanup(deps.shell.onNotices((notices) => notices.forEach((message) => queue.show({ message }))));
-  onCleanup(deps.shell.onNotificationRefused((cause) => queue.show({ message: `Bitwire couldn't show a notification: ${cause}` })));
+  onCleanup(deps.shell.onNotificationRefused((cause) => queue.show({ message: sentence("alerts-notification-failed", { cause }) })));
 }

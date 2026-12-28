@@ -2,9 +2,10 @@ import { type JSX, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
 import { type FilterProblem, type FilterProblems, type JobFilters, type RangeEnd, SIZE_UNITS, type SizeUnit } from "./filters";
+import { message } from "../i18n";
 import type { CategoryItem } from "../categories/list";
 import { STATE_ORDER } from "../sidebar/views";
-import { VIEW_LABELS, type ViewState } from "./format";
+import { viewLabel, type ViewState } from "./format";
 
 export interface FieldsProps {
   filters: JobFilters;
@@ -20,9 +21,9 @@ function toggled(states: readonly ViewState[], state: ViewState, isOn: boolean):
 export function StateField(props: FieldsProps) {
   return (
     <fieldset class="filter-group">
-      <legend>State</legend>
+      <legend>{message("jobs-column-state")}</legend>
       {STATE_ORDER.map((state) => (
-        <Checkbox label={VIEW_LABELS[state]} isChecked={props.filters.states.includes(state)} onChange={(isOn) => props.onChange({ ...props.filters, states: toggled(props.filters.states, state, isOn) })} />
+        <Checkbox label={viewLabel(state)} isChecked={props.filters.states.includes(state)} onChange={(isOn) => props.onChange({ ...props.filters, states: toggled(props.filters.states, state, isOn) })} />
       ))}
     </fieldset>
   );
@@ -32,12 +33,12 @@ export function StateField(props: FieldsProps) {
 const ANY_QUEUE = "any";
 
 export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, string> }) {
-  const options = () => [{ value: ANY_QUEUE, label: "Any queue" }, ...[...props.queues].map(([value, label]) => ({ value, label }))];
+  const options = () => [{ value: ANY_QUEUE, label: message("jobs-filter-any-queue") }, ...[...props.queues].map(([value, label]) => ({ value, label }))];
   const choose = (value: string) => props.onChange({ ...props.filters, queue: value === ANY_QUEUE ? "" : value });
   return (
     <div class="bw-field">
-      <label for="filter-queue">Queue</label>
-      <Select id="filter-queue" label="Queue" value={props.filters.queue === "" ? ANY_QUEUE : props.filters.queue} options={options()} onChange={choose} />
+      <label for="filter-queue">{message("jobs-column-queue")}</label>
+      <Select id="filter-queue" label={message("jobs-column-queue")} value={props.filters.queue === "" ? ANY_QUEUE : props.filters.queue} options={options()} onChange={choose} />
     </div>
   );
 }
@@ -45,12 +46,12 @@ export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, st
 const ANY_CATEGORY = "any";
 
 export function CategoryField(props: FieldsProps & { categories: readonly CategoryItem[] }) {
-  const options = () => [{ value: ANY_CATEGORY, label: "Any category" }, ...props.categories.map(({ id, name }) => ({ value: id, label: name }))];
+  const options = () => [{ value: ANY_CATEGORY, label: message("jobs-filter-any-category") }, ...props.categories.map(({ id, name }) => ({ value: id, label: name }))];
   const choose = (value: string) => props.onChange({ ...props.filters, category: value === ANY_CATEGORY ? "" : value });
   return (
     <div class="bw-field">
-      <label for="filter-category">Category</label>
-      <Select id="filter-category" label="Category" value={props.filters.category === "" ? ANY_CATEGORY : props.filters.category} options={options()} onChange={choose} />
+      <label for="filter-category">{message("jobs-column-category")}</label>
+      <Select id="filter-category" label={message("jobs-column-category")} value={props.filters.category === "" ? ANY_CATEGORY : props.filters.category} options={options()} onChange={choose} />
     </div>
   );
 }
@@ -92,9 +93,9 @@ function Input(props: InputProps) {
 export function DateField(props: FieldsProps & { problems: FilterProblems }) {
   const range = () => ({ problem: props.problems.date, messageId: "filter-date-message", type: "date" as const });
   return (
-    <RangeField legend="Date added" problem={props.problems.date} messageId="filter-date-message">
-      <Input {...range()} label="From" end="first" value={props.filters.addedFrom} onInput={(addedFrom) => props.onChange({ ...props.filters, addedFrom })} />
-      <Input {...range()} label="To" end="last" value={props.filters.addedTo} onInput={(addedTo) => props.onChange({ ...props.filters, addedTo })} />
+    <RangeField legend={message("jobs-filter-date-added")} problem={props.problems.date} messageId="filter-date-message">
+      <Input {...range()} label={message("jobs-filter-from")} end="first" value={props.filters.addedFrom} onInput={(addedFrom) => props.onChange({ ...props.filters, addedFrom })} />
+      <Input {...range()} label={message("jobs-filter-to")} end="last" value={props.filters.addedTo} onInput={(addedTo) => props.onChange({ ...props.filters, addedTo })} />
     </RangeField>
   );
 }
@@ -102,10 +103,10 @@ export function DateField(props: FieldsProps & { problems: FilterProblems }) {
 export function SizeField(props: FieldsProps & { problems: FilterProblems }) {
   const range = () => ({ problem: props.problems.size, messageId: "filter-size-message", type: "text" as const });
   return (
-    <RangeField legend="Size" problem={props.problems.size} messageId="filter-size-message">
-      <Input {...range()} label="At least" end="first" value={props.filters.minSize} onInput={(minSize) => props.onChange({ ...props.filters, minSize })} />
-      <Input {...range()} label="At most" end="last" value={props.filters.maxSize} onInput={(maxSize) => props.onChange({ ...props.filters, maxSize })} />
-      <Select<SizeUnit> label="Size unit" value={props.filters.unit} options={UNIT_OPTIONS} onChange={(unit) => props.onChange({ ...props.filters, unit })} />
+    <RangeField legend={message("jobs-filter-size")} problem={props.problems.size} messageId="filter-size-message">
+      <Input {...range()} label={message("jobs-filter-at-least")} end="first" value={props.filters.minSize} onInput={(minSize) => props.onChange({ ...props.filters, minSize })} />
+      <Input {...range()} label={message("jobs-filter-at-most")} end="last" value={props.filters.maxSize} onInput={(maxSize) => props.onChange({ ...props.filters, maxSize })} />
+      <Select<SizeUnit> label={message("jobs-filter-size-unit")} value={props.filters.unit} options={UNIT_OPTIONS} onChange={(unit) => props.onChange({ ...props.filters, unit })} />
     </RangeField>
   );
 }

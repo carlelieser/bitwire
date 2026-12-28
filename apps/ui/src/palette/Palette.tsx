@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, 
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface, Prose } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import { createDownloads } from "./downloads";
 import { fitList } from "./fit";
@@ -23,21 +24,23 @@ interface Row {
   heading?: GroupName;
 }
 
-const ICONS: Record<GroupName, typeof Zap> = { Top: Plus, Recent: History, Selection: CircleCheck, Downloads: Download, "Go to": ArrowRight, Commands: Zap, "Plugin actions": Puzzle };
+const ICONS: Record<GroupName, typeof Zap> = { top: Plus, recent: History, selection: CircleCheck, downloads: Download, "go-to": ArrowRight, commands: Zap, "plugin-actions": Puzzle };
+
+const GROUP_LABEL_IDS: Record<Exclude<GroupName, "top">, string> = { recent: "palette-group-recent", selection: "palette-group-selection", downloads: "palette-group-downloads", "go-to": "palette-group-go-to", commands: "palette-group-commands", "plugin-actions": "palette-group-plugin-actions" };
 
 function withHeadings(items: readonly Item[]): Row[] {
-  return items.map((item, index) => ({ item, heading: item.group !== "Top" && item.group !== items[index - 1]?.group ? item.group : undefined }));
+  return items.map((item, index) => ({ item, heading: item.group !== "top" && item.group !== items[index - 1]?.group ? item.group : undefined }));
 }
 
 /** The fallback row is the offer of a search, not a result of one. */
 function countText(items: readonly Item[]): string {
   const count = items.filter((item) => item.isDisabled !== true).length;
-  return items.every((item) => item.isFallback || item.isDisabled) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
+  return items.every((item) => item.isFallback || item.isDisabled) ? message("palette-no-matches") : count === 1 ? message("palette-count-one") : message("palette-count-many", { count });
 }
 
 export function Palette(props: PaletteProps) {
   return (
-    <CommandSurface label="Command palette" isOpen={props.isOpen} onClose={props.onClose}>
+    <CommandSurface label={message("palette-label")} isOpen={props.isOpen} onClose={props.onClose}>
       <Show when={props.isOpen}>
         <PaletteBody {...props} />
       </Show>
@@ -93,8 +96,8 @@ function PaletteBody(props: PaletteProps) {
         aria-controls="palette-list"
         aria-activedescendant={highlight.index() >= 0 ? optionId(highlight.index()) : undefined}
         aria-autocomplete="list"
-        aria-label="Command palette"
-        placeholder="Type a command or search downloads"
+        aria-label={message("palette-label")}
+        placeholder={message("palette-placeholder")}
         spellcheck={false}
         autocomplete="off"
         value={query()}
@@ -104,11 +107,11 @@ function PaletteBody(props: PaletteProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }}>
+      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label={message("palette-results-label")} style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }}>
         <For each={rows()}>
           {(row, index) => (
             <>
-              <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
+              <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{message(GROUP_LABEL_IDS[heading() as Exclude<GroupName, "top">])}</li>}</Show>
               <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === highlight.index()} aria-disabled={row.item.isDisabled} onMouseMove={() => row.item.isDisabled !== true && highlight.point(row.item)} onClick={() => choose(row.item)}>
                 <GroupIcon group={row.item.iconOf ?? row.item.group} />
                 <span class="palette-label"><Prose text={row.item.words ?? row.item.label} /></span>

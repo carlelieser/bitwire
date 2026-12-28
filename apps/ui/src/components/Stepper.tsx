@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide-solid";
 
 import { isComposingKey } from "./composition";
+import { message } from "../i18n";
 
 export interface StepperProps {
   id?: string;
@@ -82,7 +83,7 @@ export function Stepper(props: StepperProps) {
   };
   return (
     <div class="bw-stepper">
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Decrease ${props.label}`} disabled={props.disabled || props.value <= props.min} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(-1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={message("components-decrease", { label: props.label })} disabled={props.disabled || props.value <= props.min} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(-1)}>
         <Minus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
       <input
@@ -111,7 +112,7 @@ export function Stepper(props: StepperProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <button type="button" class="bw-step" tabIndex={-1} aria-label={`Increase ${props.label}`} disabled={props.disabled || props.value >= props.max} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(1)}>
+      <button type="button" class="bw-step" tabIndex={-1} aria-label={message("components-increase", { label: props.label })} disabled={props.disabled || props.value >= props.max} onPointerDown={beginPress} onMouseDown={keepFocus} onClick={() => press(1)}>
         <Plus size={14} stroke-width={1.75} aria-hidden={true} />
       </button>
     </div>

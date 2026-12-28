@@ -37,7 +37,7 @@ export function createFolderField(onMoved: () => void) {
         setFolderFailure(message("add-folder-not-unicode"));
       }
     } catch (error: unknown) {
-      setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
+      setFolderFailure(message("add-folder-picker-failed", { reason: reasonOf(error) }));
     }
   };
   return { folder, setFolder, folderFailure, folderRefusal, refuseFolder, isFolderValid, chooseFolder };

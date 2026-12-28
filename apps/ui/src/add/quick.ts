@@ -1,5 +1,6 @@
 import { toasts, type ToastQueue } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
+import { message, sentence } from "../i18n";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { parseInputs } from "./model";
 import { pickQueue, QUEUE_KEY } from "./queues";
@@ -35,8 +36,8 @@ export function routeToAdd(deps: Routing): (text: string) => Promise<void> {
   const queue = deps.toasts ?? toasts;
   const confirm = (job: JobView) =>
     queue.show({
-      message: `Added ${job.name}`,
-      action: { label: "Undo", onClick: () => void undo(deps.api, job, queue) },
+      message: message("add-added", { name: job.name }),
+      action: { label: message("add-undo"), onClick: () => void undo(deps.api, job, queue) },
     });
   return async (text) => {
     const input = singleLink(text);
@@ -62,6 +63,6 @@ async function undo(api: EngineApi, job: JobView, queue: ToastQueue): Promise<vo
   try {
     await api.jobRemove({ ids: [job.id] });
   } catch (error) {
-    queue.show({ message: `Bitwire couldn't undo adding ${job.name}: ${reasonOf(error)}` });
+    queue.show({ message: sentence("add-undo-failed", { name: job.name, reason: reasonOf(error) }) });
   }
 }

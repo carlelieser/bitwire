@@ -4,6 +4,7 @@
 import { createUniqueId, Show } from "solid-js";
 
 import { FieldMessage, Stepper } from "../components";
+import { message } from "../i18n";
 import type { RequestFieldsProps } from "./fieldProps";
 import { HeaderList } from "./HeaderList";
 import { CONNECTIONS, connectionsOf, connectionsProblem, savedSummary } from "./model";
@@ -13,7 +14,7 @@ import { SignInOption } from "./SignInField";
 import "./request.css";
 
 export function movedHint(value: string): string {
-  return `Changed elsewhere to ${value}`;
+  return message("request-changed-elsewhere", { value });
 }
 
 export function ConnectionsField(props: RequestFieldsProps & { fallback: number | undefined }) {
@@ -29,13 +30,13 @@ export function ConnectionsField(props: RequestFieldsProps & { fallback: number 
   };
   return (
     <div class="bw-field">
-      <label for={id}>Connections</label>
+      <label for={id}>{message("request-connections-label")}</label>
       <div class="request-connections">
         <Stepper
           id={id}
-          label="Connections"
+          label={message("request-connections-label")}
           text={props.draft.connections}
-          placeholder={props.fallback === undefined ? "Default" : `Use default (${props.fallback})`}
+          placeholder={props.fallback === undefined ? message("request-fallback-default") : message("request-use-default", { fallback: props.fallback })}
           value={value()}
           min={CONNECTIONS.min}
           max={CONNECTIONS.max}
@@ -57,8 +58,8 @@ export function AdvancedFields(props: RequestFieldsProps) {
       <HeadersOption {...props} />
       <CookiesOption {...props} />
       <SignInOption {...props} />
-      <TextOption {...props} field="userAgent" label="User agent" placeholder="Bitwire's own" />
-      <TextOption {...props} field="referrer" label="Referrer" placeholder="https://example.com/page" />
+      <TextOption {...props} field="userAgent" label={message("request-user-agent-label")} placeholder={message("request-user-agent-placeholder")} />
+      <TextOption {...props} field="referrer" label={message("request-referrer-label")} placeholder="https://example.com/page" />
     </>
   );
 }
@@ -67,7 +68,7 @@ function HeadersOption(props: RequestFieldsProps) {
   const names = () => props.saved?.headerNames ?? [];
   return (
     <SavedChoice
-      label="Headers"
+      label={message("request-headers-label")}
       summary={savedSummary("header", names(), names().length)}
       kind={props.draft.headers.kind}
       onKeep={() => props.onChange({ headers: { kind: "keep" } })}
@@ -77,7 +78,7 @@ function HeadersOption(props: RequestFieldsProps) {
       <Show when={props.draft.headers.kind === "set" ? props.draft.headers.value : undefined} fallback={null}>
         {(rows) => (
           <div class="bw-field">
-            <span class="request-label">Headers</span>
+            <span class="request-label">{message("request-headers-label")}</span>
             <HeaderList
               rows={rows()}
               refusal={props.refusals.headers}
@@ -103,7 +104,7 @@ function CookiesOption(props: RequestFieldsProps) {
   };
   return (
     <SavedChoice
-      label="Cookies"
+      label={message("request-cookies-label")}
       summary={savedSummary("cookie", props.saved?.cookieNames ?? [], count())}
       kind={props.draft.cookies.kind}
       onKeep={() => props.onChange({ cookies: { kind: "keep" } })}
@@ -111,8 +112,8 @@ function CookiesOption(props: RequestFieldsProps) {
       onRemove={() => props.onChange({ cookies: { kind: "clear" } })}
     >
       <div class="bw-field">
-        <label for={id}>Cookies</label>
-        <SecretInput id={id} label="Cookies" placeholder="name=value; name=value" value={text()} isInvalid={props.refusals.cookies !== undefined} describedBy={props.refusals.cookies === undefined ? undefined : `${id}-message`} onInput={edit} />
+        <label for={id}>{message("request-cookies-label")}</label>
+        <SecretInput id={id} label={message("request-cookies-label")} placeholder={message("request-cookies-placeholder")} value={text()} isInvalid={props.refusals.cookies !== undefined} describedBy={props.refusals.cookies === undefined ? undefined : `${id}-message`} onInput={edit} />
         <Show when={props.refusals.cookies}>{(refusal) => <FieldMessage id={`${id}-message`} severity="danger" text={refusal().text} />}</Show>
       </div>
     </SavedChoice>
@@ -141,7 +142,7 @@ function TextOption(props: RequestFieldsProps & { field: "userAgent" | "referrer
       />
       <Show when={refusal()}>{(shown) => <FieldMessage id={`${id}-message`} severity="danger" text={shown().text} />}</Show>
       <Show when={props.field === "referrer" && (props.saved?.referrer ?? "") !== ""}>
-        <FieldMessage id={`${id}-note`} severity="info" text="Only its site is shown; the page is kept unless you change it." />
+        <FieldMessage id={`${id}-note`} severity="info" text={message("request-referrer-note")} />
       </Show>
     </div>
   );

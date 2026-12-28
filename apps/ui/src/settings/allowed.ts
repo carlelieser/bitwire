@@ -3,6 +3,7 @@
 import { engineData } from "../engine/errors";
 import type { AllowedValues } from "../engine/rpc.gen";
 import { inWords } from "./durations";
+import { message } from "../i18n";
 
 const IEC_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
@@ -19,13 +20,13 @@ function sizeInWords(bytes: number): string {
 export function allowedProblem(allowed: AllowedValues): string {
   switch (allowed.name) {
     case "oneOf":
-      return `Choose one of ${allowed.values.join(", ")}.`;
+      return message("settings-choose-one-of", { values: allowed.values.join(", ") });
     case "wholeNumber":
-      return `Enter a whole number from ${allowed.min} to ${allowed.max}.`;
+      return message("settings-whole-number-range-allowed", { min: allowed.min, max: allowed.max });
     case "size":
-      return `Enter a size from ${sizeInWords(allowed.min)} to ${sizeInWords(allowed.max)}.`;
+      return message("settings-size-range", { min: sizeInWords(allowed.min), max: sizeInWords(allowed.max) });
     case "duration":
-      return `Enter a time from ${inWords(allowed.min)} to ${inWords(allowed.max)}.`;
+      return message("settings-time-range", { min: inWords(allowed.min), max: inWords(allowed.max) });
   }
 }
 

@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { message } from "../i18n";
 import type { EngineApi, FreeSpaceResult, FsFreeSpaceParams } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { type Entry, toAdd } from "./model";
@@ -47,8 +48,8 @@ export function shortage(sizes: Sums, state: SpaceState): Shortage | undefined {
 }
 
 export function shortageText(found: Shortage, base: SizeBase): string {
-  const text = `Not enough space on ${found.volume}. Needs ${formatSize(found.total, base)}, ${formatSize(found.free, base)} free.`;
-  return found.hasUnknownSizes ? `${text} Some sizes are unknown.` : text;
+  const text = message("add-shortage", { volume: found.volume, total: formatSize(found.total, base), free: formatSize(found.free, base) });
+  return found.hasUnknownSizes ? `${text} ${message("add-shortage-unknown-sizes")}` : text;
 }
 
 const sameQuestion = (before: FsFreeSpaceParams | undefined, after: FsFreeSpaceParams | undefined) => JSON.stringify(before) === JSON.stringify(after);

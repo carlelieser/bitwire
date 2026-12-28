@@ -34,13 +34,13 @@ export class EngineError extends Error {
 function linkText(failure: LinkFailure): string {
   switch (failure.kind) {
     case "notConnected":
-      return "Bitwire isn't connected to the engine.";
+      return message("engine-link-not-connected");
     case "closed":
-      return `The engine connection closed: ${failure.cause}.`;
+      return message("engine-link-closed", { cause: failure.cause });
     case "badReply":
-      return `The engine's reply made no sense: ${failure.cause}.`;
+      return message("engine-link-bad-reply", { cause: failure.cause });
     case "tooLarge":
-      return `This is too much to send to the engine at once: ${mebibytes(failure.bytes)}, more than the ${mebibytes(failure.limit)} it takes.`;
+      return message("engine-link-too-large", { bytes: mebibytes(failure.bytes), limit: mebibytes(failure.limit) });
   }
 }
 
@@ -181,11 +181,9 @@ export function engineData(error: unknown): ErrorData | undefined {
   return error instanceof EngineError ? error.data : undefined;
 }
 
-const NO_REASON = "The engine gave no reason.";
-
 export function reasonOf(error: unknown): string {
   const text = typeof error === "string" ? error : error instanceof Error ? error.message : "";
-  return text.length > 0 ? text : NO_REASON;
+  return text.length > 0 ? text : message("engine-no-reason");
 }
 
 /** For a message that ends in "{ $reason }." itself, so a translator can move the period. */

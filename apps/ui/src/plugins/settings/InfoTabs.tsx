@@ -5,7 +5,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert, PluginText, Prose } from "../../components";
 import { withoutStop } from "../../engine/errors";
-import { sentence, type Words } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
 import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
@@ -30,12 +30,12 @@ export function RegrantQuestion(props: { plugin: PluginView; capability: Capabil
     <ConfirmDialog
       title={allowTitle(props.plugin.name, props.capability)}
       fromPlugin={props.plugin.name}
-      body="You turned this permission off before."
+      body={message("plugins-regrant-body")}
       warning={allowWarning(props.plugin.name, props.capability)}
       checks={[{ id: "understand", label: understandingWords([props.capability]) ?? "", isOn: false }]}
       requires="understand"
-      keep="Cancel"
-      confirm="Allow"
+      keep={message("add-cancel")}
+      confirm={message("plugins-allow-button")}
       confirmVariant="primary"
       onClose={props.onClose}
       onConfirm={props.onAllow}
@@ -54,13 +54,13 @@ function CapabilityItem(props: CapabilityItemProps) {
         <span class="plugin-list-meta">{[row().scope, row().risk].filter((part) => part !== "").join(" · ")}</span>
       </div>
       <Show when={props.canChange && row().state === "granted"}>
-        <Button isBusy={props.isBusy} label={`Revoke ${row().title}`} onClick={() => props.onChange(false)}>
-          Revoke
+        <Button isBusy={props.isBusy} label={message("plugins-revoke", { title: row().title })} onClick={() => props.onChange(false)}>
+          {message("plugins-revoke-button")}
         </Button>
       </Show>
       <Show when={props.canChange && row().state === "revoked"}>
-        <Button isBusy={props.isBusy} label={`Allow ${row().title}`} onClick={allow}>
-          Allow
+        <Button isBusy={props.isBusy} label={message("plugins-allow-named", { title: row().title })} onClick={allow}>
+          {message("plugins-allow-button")}
         </Button>
       </Show>
       <Show when={isAsking()}>
@@ -84,7 +84,7 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
   };
   return (
     <>
-      <ul class="plugin-capabilities" aria-label="Permissions">
+      <ul class="plugin-capabilities" aria-label={message("plugins-permissions-label")}>
         <For each={props.plugin.capabilities} fallback={<li class="settings-empty"><Prose text={sentence("plugins-no-permissions", { plugin: props.plugin.name })} /></li>}>
           {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} canChange={props.plugins.gateway.has("permissions")} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
         </For>
@@ -101,13 +101,13 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
 function Counters(props: { calls: number; faults: number; peak: number; dropped: number }) {
   return (
     <dl class="detail-list plugin-counters">
-      <dt>Calls</dt>
+      <dt>{message("plugins-calls")}</dt>
       <dd>{props.calls.toLocaleString()}</dd>
-      <dt>Errors in the last 10 minutes</dt>
+      <dt>{message("plugins-errors-last-10")}</dt>
       <dd>{props.faults.toLocaleString()}</dd>
-      <dt>Peak memory</dt>
+      <dt>{message("plugins-peak-memory")}</dt>
       <dd>{formatSize(props.peak, 1000)}</dd>
-      <dt>Dropped events</dt>
+      <dt>{message("plugins-dropped-events")}</dt>
       <dd>{props.dropped.toLocaleString()}</dd>
     </dl>
   );
@@ -115,7 +115,7 @@ function Counters(props: { calls: number; faults: number; peak: number; dropped:
 
 function Tasks(props: { tasks: readonly ShownTask[]; canRun: boolean; onRun: (task: ShownTask) => void }) {
   return (
-    <ul class="plugin-tasks" aria-label="Scheduled tasks">
+    <ul class="plugin-tasks" aria-label={message("plugins-scheduled-tasks-label")}>
       <For each={props.tasks}>
         {(task) => (
           <li class="plugin-capability">
@@ -123,11 +123,11 @@ function Tasks(props: { tasks: readonly ShownTask[]; canRun: boolean; onRun: (ta
               <span class="plugin-capability-title">
                 <PluginText text={task.label} />
               </span>
-              <span class="plugin-list-meta">{`Last run ${task.lastRunAt === undefined ? "never" : at(task.lastRunAt)} · Next ${task.nextRunAt === undefined ? "not scheduled" : at(task.nextRunAt)}`}</span>
+              <span class="plugin-list-meta">{message("plugins-task-last-run", { last: task.lastRunAt === undefined ? message("plugins-never") : at(task.lastRunAt), next: task.nextRunAt === undefined ? message("plugins-not-scheduled") : at(task.nextRunAt) })}</span>
             </div>
             <Show when={props.canRun}>
-              <Button label={`Run ${task.label} now`} onClick={() => props.onRun(task)}>
-                Run now
+              <Button label={message("plugins-run-task-now", { label: task.label })} onClick={() => props.onRun(task)}>
+                {message("plugins-run-now")}
               </Button>
             </Show>
           </li>
@@ -139,8 +139,8 @@ function Tasks(props: { tasks: readonly ShownTask[]; canRun: boolean; onRun: (ta
 
 function Log(props: { entries: ShownLogs["entries"] }) {
   return (
-    <ol class="plugin-log" aria-label="Log">
-      <For each={props.entries} fallback={<li class="settings-empty">Nothing logged yet.</li>}>
+    <ol class="plugin-log" aria-label={message("plugins-log-label")}>
+      <For each={props.entries} fallback={<li class="settings-empty">{message("plugins-nothing-logged")}</li>}>
         {(entry) => (
           <li class={`plugin-log-entry plugin-log-${entry.level}`}>
             <time>{at(entry.at)}</time> <span class="plugin-log-level">{entry.level}</span> <PluginText text={entry.message} />
@@ -160,7 +160,7 @@ export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast
     );
   return (
     <div class="plugin-activity">
-      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void refetch() }}><Prose text={sentence("plugins-activity-failed", { reason: withoutStop(pluginReason(error())) })} /></InlineAlert>}</Show>
+      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: message("add-retry"), onClick: () => void refetch() }}><Prose text={sentence("plugins-activity-failed", { reason: withoutStop(pluginReason(error())) })} /></InlineAlert>}</Show>
       <Show when={logs.latest}>
         {(found) => (
           <>

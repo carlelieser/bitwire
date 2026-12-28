@@ -3,6 +3,7 @@ import { type Accessor, createEffect, createMemo, Index, on, Show } from "solid-
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
 import { createListWindow, fixedRows } from "../components/listWindow";
+import { message } from "../i18n";
 import { showOverCap } from "./byId";
 import { editableIds, isAvailable, type JobAction, openableIds, sizeLimit } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
@@ -177,7 +178,7 @@ export function JobList(props: JobListProps) {
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label={message("jobs-list-label")} aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
       <JobHeader table={props.table} revision={props.revision} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div ref={rows} class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>

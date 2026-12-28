@@ -1,8 +1,12 @@
-// Tests, their support, the check itself and the dev-only `src/preview/` are left out; the release build never holds the preview (`src/testing/previewImports.test.ts`, `src/preview/guard.ts`).
+// Tests, their support, the check itself, the build script that regenerates `rpc.gen.ts` and the dev-only `src/preview/` are left out; the release build never holds the preview (`src/testing/previewImports.test.ts`, `src/preview/guard.ts`).
 
-/** Not named like tests, but test support or the check itself. */
+/** Not named like tests, but test support, the check itself, or a build script. */
 export const SUPPORT = [
   "src/add/pluginHarness.tsx",
+  "src/design/css.ts",
+  "src/design/tokens.ts",
+  "src/engine/codegen.ts",
+  "src/i18n/catalogueModule.ts",
   "src/i18n/allowlist.ts",
   "src/i18n/literalRules.ts",
   "src/i18n/literalSources.ts",

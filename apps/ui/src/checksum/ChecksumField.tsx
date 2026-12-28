@@ -4,7 +4,8 @@
 import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
-import { MALFORMED_TEXT, readChecksum } from "./text";
+import { message } from "../i18n";
+import { readChecksum } from "./text";
 import "./checksum.css";
 
 export interface ChecksumFieldProps {
@@ -22,13 +23,13 @@ export interface ChecksumFieldProps {
   inputRef?: (input: HTMLInputElement) => void;
 }
 
-function message(props: ChecksumFieldProps): { severity: "info" | "danger"; text: string } | undefined {
+function fieldMessage(props: ChecksumFieldProps): { severity: "info" | "danger"; text: string } | undefined {
   if (props.refusal !== undefined) {
     return { severity: "danger", text: props.refusal };
   }
   const read = readChecksum(props.value);
   if (read.kind === "malformed") {
-    return { severity: "danger", text: MALFORMED_TEXT };
+    return { severity: "danger", text: message("checksum-malformed") };
   }
   if (props.hint !== undefined) {
     return { severity: "info", text: props.hint };
@@ -38,10 +39,10 @@ function message(props: ChecksumFieldProps): { severity: "info" | "danger"; text
 
 export function ChecksumField(props: ChecksumFieldProps) {
   const id = createUniqueId();
-  const shown = () => message(props);
+  const shown = () => fieldMessage(props);
   return (
     <div class="bw-field">
-      <label for={id}>Checksum</label>
+      <label for={id}>{message("checksum-label")}</label>
       <div class="checksum-row">
         <input
           ref={(input) => props.inputRef?.(input)}
@@ -49,7 +50,7 @@ export function ChecksumField(props: ChecksumFieldProps) {
           class="bw-input checksum-input"
           spellcheck={false}
           autocomplete="off"
-          placeholder="Optional: algorithm:hex, or a bare hex digest"
+          placeholder={message("checksum-placeholder")}
           value={props.value}
           aria-invalid={shown()?.severity === "danger"}
           aria-describedby={shown() === undefined ? undefined : `${id}-message`}

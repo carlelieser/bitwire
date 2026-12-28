@@ -8,6 +8,7 @@ import { addRow, editRow, type FocusTarget, focusAfterAdd, focusAfterRemove, rem
 import type { HeaderRow } from "./model";
 import type { FieldRefusal, HeaderPart } from "./refusal";
 import { SecretInput } from "./SecretInput";
+import { message } from "../i18n";
 
 export interface HeaderListProps {
   rows: readonly HeaderRow[];
@@ -34,7 +35,7 @@ export function HeaderList(props: HeaderListProps) {
   const ofRow = (index: number) => (props.refusal?.header?.row === index ? props.refusal : undefined);
   const ofList = () => (props.refusal?.header === undefined ? props.refusal : undefined);
   return (
-    <div class="request-headers" ref={root} role="group" aria-label="Header list" aria-describedby={ofList() === undefined ? undefined : `${id}-message`}>
+    <div class="request-headers" ref={root} role="group" aria-label={message("request-header-list-label")} aria-describedby={ofList() === undefined ? undefined : `${id}-message`}>
       <Index each={props.rows}>
         {(row, index) => (
           <HeaderRowFields
@@ -50,7 +51,7 @@ export function HeaderList(props: HeaderListProps) {
       </Index>
       <div class="request-add">
         <button type="button" class="bw-button" data-add onClick={add}>
-          <Plus size={14} stroke-width={1.75} aria-hidden={true} /> Add header
+          <Plus size={14} stroke-width={1.75} aria-hidden={true} /> {message("request-add-header")}
         </button>
       </div>
       <Show when={ofList()}>{(refusal) => <FieldMessage id={`${id}-message`} severity="danger" text={refusal().text} />}</Show>
@@ -85,15 +86,15 @@ function HeaderRowFields(props: HeaderRowProps) {
           data-name={props.index}
           spellcheck={false}
           autocomplete="off"
-          aria-label={`Header ${number} name`}
+          aria-label={message("request-header-name", { number })}
           aria-invalid={isInvalid("name")}
           aria-describedby={describedBy("name")}
-          placeholder="Name"
+          placeholder={message("request-name-placeholder")}
           value={props.row.name}
           onInput={(event) => props.onChange({ name: event.currentTarget.value })}
         />
-        <SecretInput label={`Header ${number} value`} placeholder="Value" value={props.row.value} isInvalid={isInvalid("value")} describedBy={describedBy("value")} onInput={(value) => props.onChange({ value })} />
-        <button type="button" class="bw-icon-button" aria-label={`Remove header ${number}`} onClick={() => props.onRemove()}>
+        <SecretInput label={message("request-header-value", { number })} placeholder={message("request-value-placeholder")} value={props.row.value} isInvalid={isInvalid("value")} describedBy={describedBy("value")} onInput={(value) => props.onChange({ value })} />
+        <button type="button" class="bw-icon-button" aria-label={message("request-remove-header", { number })} onClick={() => props.onRemove()}>
           <X size={14} stroke-width={1.75} aria-hidden={true} />
         </button>
       </div>

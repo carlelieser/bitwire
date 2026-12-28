@@ -41,6 +41,43 @@ engine-unknown-outcome = Bitwire lost its connection to the engine before hearin
 # $reason (the shell's reason) Without its closing period.
 engine-restart-not-stopped = Bitwire couldn't restart the engine: { $reason }. It's still running.
 
+## A link failure's text, as a LinkError carries it.
+
+engine-link-not-connected = Bitwire isn't connected to the engine.
+# $cause (the shell's reason) Without its closing period: the message ends the sentence.
+engine-link-closed = The engine connection closed: { $cause }.
+# $cause (the shell's reason) Without its closing period: the message ends the sentence.
+engine-link-bad-reply = The engine's reply made no sense: { $cause }.
+# $bytes (size) How much was to be sent. $limit (size) How much the engine takes at once.
+engine-link-too-large = This is too much to send to the engine at once: { $bytes }, more than the { $limit } it takes.
+
+engine-no-reason = The engine gave no reason.
+
+## The connection banner.
+
+engine-banner-restart = Restart engine
+engine-banner-starting = Starting engine…
+engine-banner-starting-label = Starting engine
+engine-banner-slow = The engine is taking longer than usual.
+engine-banner-restarting = Restarting engine…
+engine-banner-restarting-label = Restarting engine
+engine-banner-stopped = Engine stopped. Reconnecting…
+
+## A load that failed.
+
+engine-load-failed-downloads = Bitwire couldn't load your downloads: { $reason }
+engine-load-failed-queues = Bitwire couldn't load your queues: { $reason }
+engine-load-failed-categories = Bitwire couldn't load your categories: { $reason }
+engine-load-failed-history = Bitwire couldn't load your download history: { $reason }
+engine-load-failed-counts = Bitwire couldn't load your download counts: { $reason }
+
+## A setting locked by a layer other than the person's.
+
+# $variable (environment variable name) The variable that sets it.
+engine-locked-environment = Set by the { $variable } variable.
+engine-locked-flag = Set by the --set flag the engine started with.
+engine-locked-policy = Set by your organization's policy.
+
 ## Why the engine refused a change: the disk under Bitwire's own data is full. It is the {reason} of the refused change's sentence.
 
 # $volume (volume label) The data folder's volume. No closing period: the sentence it goes in ends it.

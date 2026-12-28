@@ -22,7 +22,7 @@ import { CategoriesRows } from "./categories/CategoriesSection";
 import { PluginsSection } from "../plugins/settings/PluginsSection";
 import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
-import { idleExits, PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
+import { idleExits, preallocateChoices, remoteChangeChoices, segmentSizes } from "./values";
 
 export interface SectionsProps extends Stores {
   api: EngineApi;
@@ -99,8 +99,8 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <PluginsSection choosePackage={props.shell.choosePluginPackage} chooseFolder={props.shell.chooseFolder} />
         </Match>
         <Match when={props.section.id === "advanced"}>
-          {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
-          {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => REMOTE_CHANGE} />)}
+          {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => preallocateChoices()} />)}
+          {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => remoteChangeChoices()} />)}
           {row("insecureHosts", (label) => <InsecureHostsSetting engine={props.engine} label={label} />)}
           {row("idleExit", (label) => <ChoiceSetting engine={props.engine} setting="engine.idle_exit" label={label} options={idleExits} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}

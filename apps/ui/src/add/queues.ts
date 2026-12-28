@@ -2,6 +2,7 @@ import { createMemo, createSignal } from "solid-js";
 
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import { reasonOf } from "../engine/errors";
+import { type Words, message } from "../i18n";
 import type { SortedFolders } from "./sorted";
 
 export const QUEUE_KEY = "add-dialog-queue";
@@ -11,17 +12,17 @@ export function pickQueue(queues: readonly QueueView[], remembered: string | nul
   return find(preset) ?? find(remembered) ?? queues.find((queue) => queue.isDefault);
 }
 
-export function folderSource(folder: string, queue: QueueView | undefined, sorted?: SortedFolders): string {
+export function folderSource(folder: string, queue: QueueView | undefined, sorted?: SortedFolders): Words {
   if (folder.trim() !== "") {
     return "";
   }
   if (queue?.directory !== undefined) {
-    return `From queue ${queue.name}`;
+    return message("add-folder-from-queue", { queue: queue.name });
   }
   if (sorted === undefined) {
-    return "Default folder";
+    return message("add-folder-default");
   }
-  return sorted.names.length === 1 ? `From the ${sorted.names[0]} category` : "From each file's category";
+  return sorted.names.length === 1 ? message("add-folder-from-category", { category: sorted.names[0] ?? "" }) : message("add-folder-from-each-category");
 }
 
 /** `preset` is picked for this opening only; only the user's own pick is remembered. */

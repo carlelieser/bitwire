@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { parseInputs } from "../add/model";
 import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, Sheet } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi } from "../engine/rpc.gen";
 
@@ -34,16 +35,16 @@ export function UpdateLink(props: UpdateLinkProps) {
   };
   const footer = (
     <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button onClick={() => props.onClose()}>{message("add-cancel")}</Button>
       <Button variant="primary" disabled={!canSend()} onClick={() => void send()}>
-        Update link
+        {message("detail-update-link")}
       </Button>
     </>
   );
   return (
-    <Sheet title="Update link" isOpen={true} onClose={() => props.onClose()} footer={footer}>
+    <Sheet title={message("detail-update-link-title")} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="bw-field">
-        <label for="update-link">New link</label>
+        <label for="update-link">{message("detail-new-link-label")}</label>
         <input
           id="update-link"
           class="bw-input"
@@ -58,7 +59,7 @@ export function UpdateLink(props: UpdateLinkProps) {
           }}
           onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void send()}
         />
-        <FieldMessage id="update-link-message" severity={failure() === undefined ? "info" : "danger"} text={failure() ?? "Bitwire keeps what it has downloaded if the file is the same."} />
+        <FieldMessage id="update-link-message" severity={failure() === undefined ? "info" : "danger"} text={failure() ?? message("detail-update-link-keep")} />
       </div>
     </Sheet>
   );

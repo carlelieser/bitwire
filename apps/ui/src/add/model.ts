@@ -4,6 +4,7 @@ import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, ConnectionLimit, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
+import { message } from "../i18n";
 import { linkWithoutLogin } from "../request/signIn";
 
 export interface Parsed {
@@ -74,7 +75,9 @@ export const MAX_INPUT_BYTES = 64 * 1024;
 
 const ENCODER = new TextEncoder();
 
-export const LINK_TOO_LONG = "Links may be at most 64 KiB.";
+export function linkTooLong(): string {
+  return message("add-link-too-long");
+}
 
 export function isLinkTooLong(input: string): boolean {
   return input.length > MAX_INPUT_BYTES / 3 && ENCODER.encode(input).length > MAX_INPUT_BYTES;
@@ -82,7 +85,7 @@ export function isLinkTooLong(input: string): boolean {
 
 export function checking(input: string): Entry {
   if (isLinkTooLong(input)) {
-    return { input, status: { kind: "checking" }, isChecked: false, sizeRefusal: LINK_TOO_LONG, request: blankDraft(), refusals: {} };
+    return { input, status: { kind: "checking" }, isChecked: false, sizeRefusal: linkTooLong(), request: blankDraft(), refusals: {} };
   }
   const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
   return isTorrentInput(input) ? unavailable(entry) : entry;
@@ -239,11 +242,17 @@ export function automaticCategory(entry: Entry, items: readonly CategoryItem[]):
   return assignCategory(nameForRules(entry), probeOf(entry)?.mime, items);
 }
 
-const FRIENDLY_TYPES: Record<string, string> = {
-  "application/pdf": "PDF document",
-  "application/zip": "ZIP archive",
-  "application/x-iso9660-image": "Disk image",
-  "application/octet-stream": "File",
+const FRIENDLY_IDS: Record<string, string> = {
+  "application/pdf": "add-type-pdf",
+  "application/zip": "add-type-zip",
+  "application/x-iso9660-image": "add-type-disk-image",
+  "application/octet-stream": "add-type-file",
+};
+
+const NOUN_IDS: Readonly<Record<string, string>> = {
+  video: "add-type-video",
+  audio: "add-type-audio",
+  image: "add-type-image",
 };
 
 export function typeLabel(mime: string | undefined): string {
@@ -251,14 +260,16 @@ export function typeLabel(mime: string | undefined): string {
     return "—";
   }
   const essence = mime.split(";")[0]?.trim().toLowerCase() ?? "";
-  const friendly = FRIENDLY_TYPES[essence];
-  if (friendly !== undefined) {
-    return friendly;
+  const friendlyId = FRIENDLY_IDS[essence];
+  if (friendlyId !== undefined) {
+    return message(friendlyId);
   }
   const [kind, subtype] = essence.split("/");
-  const known: Record<string, string> = { video: "video", audio: "audio", image: "image", text: "text" };
-  const noun = known[kind ?? ""];
-  return noun === undefined ? essence : `${(subtype ?? "").toUpperCase()} ${noun}`;
+  if (kind === "text") {
+    return `${(subtype ?? "").toUpperCase()} ${message("add-type-text")}`;
+  }
+  const nounId = NOUN_IDS[kind ?? ""];
+  return nounId === undefined ? essence : `${(subtype ?? "").toUpperCase()} ${message(nounId)}`;
 }
 
 export function isAbsoluteFolder(folder: string): boolean {

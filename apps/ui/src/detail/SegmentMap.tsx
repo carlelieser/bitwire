@@ -1,11 +1,12 @@
 import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 
 import type { ConnectionView, SegmentsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { formatRange } from "./model";
 import { cellCapacity, cellRange, cells, type CellStatus, summary } from "./segments";
 
-const STATUS: Record<CellStatus, string> = { done: "Complete", active: "In progress", missing: "Not downloaded yet", failed: "Failed verification" };
+const STATUS_IDS: Record<CellStatus, string> = { done: "detail-segment-status-done", active: "detail-segment-status-active", missing: "detail-segment-status-missing", failed: "detail-segment-status-failed" };
 
 export interface SegmentMapProps {
   segments: SegmentsView;
@@ -33,7 +34,7 @@ export function SegmentMap(props: SegmentMapProps) {
       return undefined;
     }
     const [start, end] = cellRange(index, all().length, props.segments.size ?? 0);
-    return `${formatRange(start, end, props.sizeBase)} · ${STATUS[status]}`;
+    return `${formatRange(start, end, props.sizeBase)} · ${message(STATUS_IDS[status])}`;
   };
   const onMouseOver = (event: MouseEvent) => {
     const index = event.target instanceof HTMLElement ? event.target.dataset["index"] : undefined;
@@ -41,7 +42,7 @@ export function SegmentMap(props: SegmentMapProps) {
   };
   return (
     <div ref={(element) => (frame = element)}>
-      <Show when={(props.segments.size ?? 0) > 0} fallback={<p class="detail-muted">Shown once the file size is known.</p>}>
+      <Show when={(props.segments.size ?? 0) > 0} fallback={<p class="detail-muted">{message("detail-segment-shown-when-size-known")}</p>}>
         <div class="segment-map" role="img" aria-label={summary(all())} title={tooltip()} onMouseOver={onMouseOver}>
           <Index each={all()}>{(status, index) => <span data-index={index} data-status={status()} />}</Index>
         </div>

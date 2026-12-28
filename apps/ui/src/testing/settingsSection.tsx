@@ -10,7 +10,7 @@ import { FakeEngine } from "../preview/engine";
 import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
-import { type SectionId, SECTIONS } from "../settings/catalog";
+import { sections, type SectionId } from "../settings/catalog";
 import { createClientSettings } from "../settings/client";
 import { createEngineSettings } from "../settings/engine";
 import { SectionContent } from "../settings/SectionContent";
@@ -27,7 +27,7 @@ export async function openSection(id: SectionId, scenario: ScenarioName | Scenar
   const api = new EngineApi(transport);
   const settings = createRoot(() => createEngineSettings(api, transport, () => true));
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
-  const section = SECTIONS.find((candidate) => candidate.id === id);
+  const section = sections().find((candidate) => candidate.id === id);
   if (section === undefined) {
     throw new Error(`The settings catalog has no ${id} section.`);
   }

@@ -5,6 +5,7 @@ import { type Accessor, createMemo, createSignal } from "solid-js";
 import { categoriesOf, type CategoryItem } from "../../categories/list";
 import { reasonOf, type Refusal } from "../../engine/errors";
 import type { EngineApi } from "../../engine/rpc.gen";
+import { message } from "../../i18n";
 import type { EngineSettingsStore } from "../engine";
 import { type CategoryDraft, settingOf, withEntry, withoutEntry } from "./model";
 import { newCategoryId } from "./rules";
@@ -48,7 +49,7 @@ export interface CategoryEditor {
   fail: (list: ListKey, id: string, error: unknown) => void;
 }
 
-const REMOVED_ELSEWHERE = "This category was removed elsewhere.";
+const REMOVED_ELSEWHERE = message("settings-categories-removed-elsewhere");
 
 function savingChange(target: SaveTarget, draft: CategoryDraft, takenIds: () => ReadonlySet<string>): Change {
   return (current) => {
@@ -76,7 +77,7 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
   const save = async (target: SaveTarget, draft: CategoryDraft) => (await send(target.list, savingChange(target, draft, takenIds))) === undefined;
   const remove = async (item: CategoryItem) => {
     const problem = await send("user", (current) => ({ next: withoutEntry(current, item.id) }));
-    return problem === undefined ? undefined : `${item.name} was not removed. ${aboutOther(problem)}`;
+    return problem === undefined ? undefined : message("settings-categories-not-removed", { name: item.name, about: aboutOther(problem) });
   };
   const dropProblemsOf = (id: string | undefined) => {
     const isListed = (other: string) => live()?.items.some((item) => item.id === other) === true;

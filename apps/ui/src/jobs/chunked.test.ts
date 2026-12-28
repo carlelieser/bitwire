@@ -89,7 +89,7 @@ describe("commands on more jobs than one call takes", () => {
     const removes = calls.filter((call) => call.method === "job.remove");
     expect(removes.map((call) => call.params.ids?.length)).toEqual([MAX_COMMAND_IDS, MANY - MAX_COMMAND_IDS]);
     expect(removes[1]?.params.undo).toBe("undo-1");
-    expect(queue.items.map((toast) => toast.message)).toEqual([`Removed ${MANY} downloads.`]);
+    expect(queue.items.map((toast) => toast.message)).toEqual([`Removed ${MANY.toLocaleString("en-US")} downloads.`]);
     expect((await engine.jobList({})).total).toBe(0);
 
     queue.items[0]?.action?.onClick();

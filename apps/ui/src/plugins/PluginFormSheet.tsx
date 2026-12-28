@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { Button, InlineAlert, PluginText, Prose, Sheet, SheetDescription } from "../components";
+import { message } from "../i18n";
 import { withoutStop } from "../engine/errors";
 import { sentence, valueRun, type Words } from "../i18n";
 import { type FormHandlers, FormFields } from "./FormFields";
@@ -52,7 +53,7 @@ function FailureAlert(props: { view: FormView; pluginName: string; onOpenPermiss
     const shown = props.view.failure;
     return shown === undefined || shown.kind === "fields" ? undefined : shown;
   };
-  const action = () => (failure()?.kind === "capability" && props.onOpenPermissions !== undefined ? { label: "Open Permissions", onClick: props.onOpenPermissions } : undefined);
+  const action = () => (failure()?.kind === "capability" && props.onOpenPermissions !== undefined ? { label: message("plugins-open-permissions"), onClick: props.onOpenPermissions } : undefined);
   return <Show when={failure()}>{(shown) => <InlineAlert severity="danger" {...(action() === undefined ? {} : { action: action() })}><Prose text={failureText(shown(), props.pluginName)} /></InlineAlert>}</Show>;
 }
 
@@ -81,7 +82,7 @@ function handlersOf(props: PluginFormSheetProps): FormHandlers {
 function SheetFooter(props: { view: FormView; submitLabel: string; onSubmit: () => void; onClose: () => void }) {
   return (
     <>
-      <Button onClick={() => props.onClose()}>Cancel</Button>
+      <Button onClick={() => props.onClose()}>{message("add-cancel")}</Button>
       <Button variant="primary" disabled={props.view.availability !== "open"} isBusy={props.view.pending.kind === "send"} onClick={() => props.onSubmit()}>
         {props.submitLabel}
       </Button>

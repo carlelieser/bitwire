@@ -4,6 +4,7 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 
 import { InlineAlert } from "../components";
+import { message } from "../i18n";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
@@ -26,7 +27,7 @@ export interface LogTabProps {
   isConnected: boolean;
 }
 
-const LOADING = "Loading the log.";
+
 
 const copyText = copier();
 
@@ -43,17 +44,17 @@ export function LogTab(props: LogTabProps) {
   const emptyText = () => {
     const log = live.log();
     if (isLoading()) {
-      return LOADING;
+      return message("detail-log-loading");
     }
     if (!live.isLoaded() || entries().length > 0 || (log.entries.length === 0 && log.hasEarlier)) {
       return undefined;
     }
-    return log.entries.length === 0 ? "No events yet." : "No entries at the levels shown.";
+    return log.entries.length === 0 ? message("detail-log-no-events") : message("detail-log-no-entries-at-levels");
   };
   return (
     <div class="log-tab">
       <LogToolbar shown={shown()} onToggle={toggle} isCopyDisabled={entries().length === 0} onCopy={() => void copyText(logText(entries(), live.log().hasEarlier, wording()), "log")} />
-      <Show when={live.failure()}>{(failure) => <InlineAlert severity="danger">Bitwire couldn't load the log: {reasonOf(failure())}</InlineAlert>}</Show>
+      <Show when={live.failure()}>{(failure) => <InlineAlert severity="danger">{message("detail-log-load-failed", { reason: reasonOf(failure()) })}</InlineAlert>}</Show>
       <LogList
         jobId={jobId()}
         entries={entries()}

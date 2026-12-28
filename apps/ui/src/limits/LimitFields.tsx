@@ -1,7 +1,8 @@
 import { type JSX, onMount, Show } from "solid-js";
 
 import { FieldMessage, InlineAlert, Select } from "../components";
-import { RATE_UNITS, type RateUnit } from "./entry";
+import { message } from "../i18n";
+import { rateUnits, type RateUnit } from "./entry";
 import type { LimitForm } from "./createLimitForm";
 import "./limits.css";
 
@@ -49,7 +50,7 @@ export function LimitFields(props: { form: LimitForm; idPrefix: string; label: s
             aria-describedby={problem() === undefined ? undefined : MESSAGE_ID}
             onInput={(event) => form().setAmount(event.currentTarget.value)}
           />
-          <Select<RateUnit> label="Unit" value={form().unit()} options={[...RATE_UNITS]} onChange={form().setUnit} />
+          <Select<RateUnit> label={message("limits-unit")} value={form().unit()} options={[...rateUnits()]} onChange={form().setUnit} />
         </div>
         <Show when={problem()}>{(text) => <FieldMessage id={MESSAGE_ID} severity="danger" text={text()} />}</Show>
       </div>

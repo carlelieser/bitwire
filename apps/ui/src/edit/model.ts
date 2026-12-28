@@ -2,12 +2,12 @@
 
 import { isAbsoluteFolder } from "../add/model";
 import { AUTOMATIC } from "../category/match";
-import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
-import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
+import { categoryPlace, categoryRefused } from "../category/refusal";
+import { readChecksum, trimEdge } from "../checksum/text";
 import { fullSentence } from "../engine/dataFolder";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
-import type { Words } from "../i18n";
+import { type Words, message } from "../i18n";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
@@ -107,14 +107,14 @@ export function updates(jobs: readonly JobView[], draft: Draft, request: Request
 export function problems(draft: Draft): Partial<Record<Field, string>> {
   const found: Partial<Record<Field, string>> = {};
   if (draft.name !== undefined && draft.name.trim() === "") {
-    found.name = "Enter a name.";
+    found.name = message("edit-name-required");
   }
   const folder = draft.folder?.trim() ?? "";
   if (folder !== "" && !isAbsoluteFolder(folder)) {
-    found.folder = "Enter a full folder path.";
+    found.folder = message("edit-folder-not-full");
   }
   if (draft.checksum !== undefined && readChecksum(draft.checksum).kind === "malformed") {
-    found.checksum = MALFORMED_TEXT;
+    found.checksum = message("checksum-malformed");
   }
   return found;
 }
@@ -137,10 +137,10 @@ type Check = { field?: Field; clause: string };
 function checkRefusal(error: unknown): Check | undefined {
   const data = engineData(error);
   if (data?.takenName !== undefined) {
-    return { field: "name", clause: `a file named ${data.takenName} already exists in this folder` };
+    return { field: "name", clause: message("edit-clause-file-exists", { name: data.takenName }) };
   }
   if (data?.storage === "permission_denied") {
-    return { field: "folder", clause: "Bitwire can't write to this folder" };
+    return { field: "folder", clause: message("edit-clause-permission") };
   }
   return data?.kind === "invalid_input" ? { clause: reasonOf(error) } : undefined;
 }
@@ -152,7 +152,7 @@ function asSentence(clause: string): string {
 /** What a refused save says: an option under its field in the window's words, a failure of the credential store or of options alone as such, else as `refusal` words a move. `rows` are the header rows that were sent. */
 export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderRow[] = []): Refusal {
   if (categoryPlace(error) !== undefined) {
-    return { field: "category", text: CATEGORY_REFUSED };
+    return { field: "category", text: categoryRefused() };
   }
   const full = fullSentence("edit-data-folder-full", error);
   if (full !== undefined) {
@@ -165,7 +165,7 @@ export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderR
   }
   const words = failureWords(error);
   if (words !== undefined || fileFields(draft).length === 0) {
-    return { field: "sheet", text: `Couldn't save the changes: ${endSentence(words ?? reasonOf(error))}` };
+    return { field: "sheet", text: message("edit-save-failed", { reason: endSentence(words ?? reasonOf(error)) }) };
   }
   return refusal(draft, error);
 }
@@ -182,7 +182,7 @@ export function refusal(draft: Draft, error: unknown): Refusal {
   if (check !== undefined && only !== undefined && concerns === only) {
     return { field: only, text: check.field === undefined ? endSentence(check.clause) : asSentence(check.clause) };
   }
-  return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.clause ?? reasonOf(error))}` };
+  return { field: "sheet", text: message("edit-move-failed", { reason: endSentence(check?.clause ?? reasonOf(error)) }) };
 }
 
 export async function save(api: EngineApi, calls: readonly JobUpdateParams[]): Promise<void> {
@@ -205,6 +205,5 @@ export function spaceWarning(volume: { volume: string; freeBytes: number } | und
   if (volume === undefined || volume.freeBytes >= need.bytes) {
     return undefined;
   }
-  const what = need.count === 1 ? "this download needs" : "these downloads need";
-  return `${volume.volume} has ${formatSize(volume.freeBytes, base)} free; ${what} ${formatSize(need.bytes, base)}.`;
+  return need.count === 1 ? message("edit-space-warning-one", { volume: volume.volume, free: formatSize(volume.freeBytes, base), needed: formatSize(need.bytes, base) }) : message("edit-space-warning-many", { volume: volume.volume, free: formatSize(volume.freeBytes, base), needed: formatSize(need.bytes, base) });
 }

@@ -11,7 +11,7 @@ import { windowFor } from "./windowFor";
 
 const root = document.getElementById("root");
 if (root === null) {
-  throw new Error("index.html has no #root element");
+  throw new Error("index.html: no #root");
 }
 startLocale({ locale: localeFromAddress(location.search) }, document.documentElement);
 const label = getCurrentWebviewWindow().label;

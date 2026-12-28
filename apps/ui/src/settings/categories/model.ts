@@ -1,6 +1,6 @@
 import type { CategoryItem } from "../../categories/list";
 import type { CategorySetting } from "../../engine/rpc.gen";
-import type { Words } from "../../i18n";
+import { message, type Words } from "../../i18n";
 import { MAX_USER_CATEGORIES, nameProblem } from "./rules";
 
 export interface CategoryDraft {
@@ -48,13 +48,13 @@ const SUMMARY_EXTENSIONS = 6;
 
 export function extensionsSummary(extensions: readonly string[]): string {
   if (extensions.length === 0) {
-    return "No extensions";
+    return message("settings-categories-no-extensions");
   }
   const more = extensions.length - SUMMARY_EXTENSIONS;
   const shown = extensions.slice(0, SUMMARY_EXTENSIONS).join(", ");
-  return more > 0 ? `${shown} and ${more} more` : shown;
+  return more > 0 ? message("settings-categories-extensions-more", { shown, more }) : shown;
 }
 
 export function folderSummary(item: Pick<CategoryItem, "name" | "folder">): string {
-  return item.folder ?? `A folder named ${item.name} in the download folder`;
+  return item.folder ?? message("settings-categories-folder-named", { name: item.name });
 }

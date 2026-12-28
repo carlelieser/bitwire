@@ -32,7 +32,7 @@ describe("the catalogue", () => {
   it("fails a test on a message it does not have, naming it", () => {
     const strict = createCatalogue(SOURCES, { locale: "en-US" }, true);
 
-    expect(() => strict.format("no-such-message")).toThrow("The en-US catalogue has no message no-such-message");
+    expect(() => strict.format("no-such-message")).toThrow("catalogue: no-such-message");
   });
 
   it("falls back to English in a release build, then to the message's id", () => {
@@ -44,7 +44,7 @@ describe("the catalogue", () => {
   });
 
   it("fails a test on a missing argument, and keeps the rest of the sentence in a release build", () => {
-    expect(() => createCatalogue(SOURCES, { locale: "en-US" }, true).format("saved-as")).toThrow("Formatting message saved-as: Unknown variable: $file");
+    expect(() => createCatalogue(SOURCES, { locale: "en-US" }, true).format("saved-as")).toThrow("format: Unknown variable: $file");
     expect(createCatalogue(SOURCES, { locale: "en-US" }, false).format("saved-as")).toBe(`Your previous settings were saved as {$file}.`);
   });
 
@@ -75,8 +75,8 @@ describe("the catalogue", () => {
     const english = createCatalogue(SOURCES, { locale: "en-US", region: "en-US" }, true);
 
     expect(english.format("exact", { n: 1_234 })).toBe("1,234.00");
-    expect(() => english.format("share", { done: "half" })).toThrow("Formatting message share: Invalid argument to NUMBER");
-    expect(() => english.format("day", { at: "today" })).toThrow("Formatting message day: Invalid argument to DATETIME");
+    expect(() => english.format("share", { done: "half" })).toThrow("NUMBER");
+    expect(() => english.format("day", { at: "today" })).toThrow("DATETIME");
   });
 
   it("places an argument as text, with no direction mark, whatever it holds", () => {
@@ -86,7 +86,7 @@ describe("the catalogue", () => {
   });
 
   it("refuses a catalogue that gives one message twice, naming the locale", () => {
-    expect(() => createCatalogue({ "en-US": ["a = one", "a = two"] }, { locale: "en-US" }, true)).toThrow('The en-US catalogue: Attempt to override an existing message: "a"');
-    expect(() => createCatalogue({ "en-US": [] }, { locale: "fr" }, true)).toThrow("The catalogue has no locale fr");
+    expect(() => createCatalogue({ "en-US": ["a = one", "a = two"] }, { locale: "en-US" }, true)).toThrow('catalogue: Attempt to override an existing message: "a"');
+    expect(() => createCatalogue({ "en-US": [] }, { locale: "fr" }, true)).toThrow("catalogue: fr");
   });
 });

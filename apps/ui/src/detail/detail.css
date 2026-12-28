@@ -165,9 +165,11 @@
 
 .detail-table th,
 .detail-table td {
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-2);
+  padding-inline-start: 0;
   border-bottom: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
 }
 
 .detail-table th {
@@ -176,7 +178,7 @@
 }
 
 .detail-table .end {
-  text-align: right;
+  text-align: end;
 }
 
 .integrity-scroll {

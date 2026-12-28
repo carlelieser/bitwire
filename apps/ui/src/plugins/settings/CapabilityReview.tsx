@@ -8,6 +8,7 @@ import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { Checkbox, InlineAlert, Prose } from "../../components";
+import { message } from "../../i18n";
 import type { CapabilityView } from "../wire";
 import { capabilityWords, consentWarning, understandingWords } from "./capabilityWords";
 
@@ -24,7 +25,7 @@ const ICONS: Readonly<Record<CapabilityView["name"], Component<{ size: number; "
   notify: Bell,
 };
 
-const RISKS: Readonly<Record<CapabilityView["risk"], string>> = { low: "Low risk", medium: "Medium risk", high: "High risk" };
+const RISK_IDS: Readonly<Record<CapabilityView["risk"], string>> = { low: "plugins-risk-low", medium: "plugins-risk-medium", high: "plugins-risk-high" };
 
 function CapabilityLine(props: { capability: CapabilityView }) {
   return (
@@ -34,13 +35,13 @@ function CapabilityLine(props: { capability: CapabilityView }) {
         <Prose text={capabilityWords(props.capability)} />
       </span>
       <Show when={props.capability.state === "unavailable"}>
-        <span class="plugin-chip">Not available on this device</span>
+        <span class="plugin-chip">{message("plugins-not-available-device")}</span>
       </Show>
       <Show when={props.capability.isOptional}>
-        <span class="plugin-chip">Optional</span>
+        <span class="plugin-chip">{message("plugins-optional")}</span>
       </Show>
       <span class="plugin-chip" data-risk={props.capability.risk}>
-        {RISKS[props.capability.risk]}
+        {message(RISK_IDS[props.capability.risk])}
       </span>
     </li>
   );
@@ -49,7 +50,7 @@ function CapabilityLine(props: { capability: CapabilityView }) {
 export function CapabilityList(props: { label: string; capabilities: readonly CapabilityView[] }) {
   return (
     <ul class="plugin-review-list" aria-label={props.label}>
-      <For each={props.capabilities} fallback={<li class="settings-empty">No permissions.</li>}>
+      <For each={props.capabilities} fallback={<li class="settings-empty">{message("plugins-no-permissions-list")}</li>}>
         {(capability) => <CapabilityLine capability={capability} />}
       </For>
     </ul>

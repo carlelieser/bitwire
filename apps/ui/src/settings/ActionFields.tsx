@@ -14,7 +14,7 @@ export function RestartEngine(props: { connection: EngineConnection; label: stri
   return (
     <Row label={props.label} messageId="restart-message">
       <Button disabled={isRestarting()} onClick={props.connection.restart}>
-        {isRestarting() ? "Restarting…" : "Restart engine"}
+        {isRestarting() ? message("settings-restarting") : message("settings-restart-engine")}
       </Button>
     </Row>
   );
@@ -41,7 +41,7 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
   const ask = () =>
     result.run(async () => {
       setCount(await countCompleted(props.api));
-      return count() === 0 ? "There are no completed downloads." : undefined;
+      return count() === 0 ? message("settings-no-completed") : undefined;
     });
   /** The refusal, or `undefined` when the engine took them off the list; the question shows it. */
   const clear = async () => {
@@ -55,14 +55,14 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
   return (
     <Row label={props.label} messageId="clear-message" problem={result.problem()} note={result.note()}>
       <Button disabled={!props.connection.isConnected()} onClick={() => void ask()}>
-        Clear completed
+        {message("settings-clear-completed")}
       </Button>
       <Show when={count() > 0}>
         <ConfirmDialog
-          title={`Clear ${downloads(count(), "completed ")}?`}
-          body="The files stay on disk."
-          keep="Keep"
-          confirm="Clear"
+          title={message("settings-clear-completed-title", { downloads: downloads(count(), "completed ") })}
+          body={message("settings-clear-body")}
+          keep={message("settings-keep")}
+          confirm={message("settings-clear-confirm")}
           busy={message("settings-clearing")}
           isHeld={true}
           onClose={() => setCount(0)}
@@ -79,7 +79,7 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
     <Row label={props.label} messageId="data-folder-message" problem={problem()}>
       <div class="setting-folder">
         <span class="setting-path">{props.dataDir ?? "—"}</span>
-        <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>Reveal</Button>
+        <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>{message("settings-reveal")}</Button>
       </div>
     </Row>
   );
@@ -109,14 +109,14 @@ export function ResetAll(props: SectionsProps & { label: string }) {
   return (
     <Row label={props.label} messageId="reset-message" isAction>
       <Button disabled={!props.engine.isReady()} onClick={() => setAsking(true)}>
-        Reset all settings
+        {message("settings-reset-all")}
       </Button>
       <Show when={isAsking()}>
         <ConfirmDialog
-          title="Reset all settings?"
-          body="Queues, categories, and downloads are not affected."
-          keep="Keep"
-          confirm="Reset"
+          title={message("settings-reset-title")}
+          body={message("settings-reset-body")}
+          keep={message("settings-keep")}
+          confirm={message("settings-reset-confirm")}
           busy={message("settings-resetting")}
           isHeld={true}
           onClose={() => setAsking(false)}

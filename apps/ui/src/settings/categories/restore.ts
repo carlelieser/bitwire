@@ -7,6 +7,7 @@ import { engineData } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsView } from "../../engine/rpc.gen";
 import { folderKey } from "../../category/folderKey";
+import { message } from "../../i18n";
 
 const LIST = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 const USER_NAME = /^categories\.user\[(\d+)\]\.name$/;
@@ -25,9 +26,9 @@ export function restoreBlock(user: readonly { name: string }[], fixedBy: string 
   const list = LIST.format(names);
   const isOne = names.length === 1;
   if (fixedBy === undefined) {
-    return `Restore unavailable until you rename ${list} in Your categories: ${isOne ? "it has" : "they have"} the name of a built-in category this would restore.`;
+    return message(isOne ? "settings-categories-restore-unavailable-one" : "settings-categories-restore-unavailable-many", { list });
   }
-  return `Restore unavailable: ${list} in Your categories ${isOne ? "has" : "have"} the name of a built-in category this would restore, and that list can't be changed here. ${fixedBy}`;
+  return message(isOne ? "settings-categories-restore-fixed-one" : "settings-categories-restore-fixed-many", { list, fixedBy });
 }
 
 export function sectionRestoreBlock(view: SettingsView | undefined, fixedBy: string | undefined): string | undefined {
@@ -42,5 +43,5 @@ export function resetRefusal(error: unknown, view: SettingsView | undefined): st
   const data = engineData(error);
   const index = data?.field === "categories.user" ? USER_NAME.exec(data.path ?? "")?.[1] : undefined;
   const name = index === undefined ? undefined : view?.["categories.user"][Number(index)]?.name;
-  return name === undefined ? undefined : `Nothing was restored. ${name} in Your categories has the name of a built-in category. Rename it first.`;
+  return name === undefined ? undefined : message("settings-categories-reset-refusal", { name });
 }

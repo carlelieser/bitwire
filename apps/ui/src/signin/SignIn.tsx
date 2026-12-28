@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createUniqueId, type JSX, onMount, Show } from "solid-js";
 
-import { Button, InlineAlert, Sheet, SheetDescription } from "../components";
+import { Button, InlineAlert, Prose, Sheet, SheetDescription } from "../components";
 import { endSentence } from "../engine/errors";
+import { type Words, message, sentence } from "../i18n";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { type Ask, askOf } from "./ask";
 import { isComposingKey } from "../components/composition";
@@ -49,12 +50,12 @@ function Entry(props: { ask: Ask; form: SignInForm; ids: { warning: string; gate
 }
 
 /** Takes the focus from the fields it replaces so that the sheet keeps it. */
-function NotRestarted(props: { text: string }): JSX.Element {
+function NotRestarted(props: { text: Words }): JSX.Element {
   let box: HTMLDivElement | undefined;
   onMount(() => box?.focus());
   return (
     <div class="signin-notice" tabIndex={-1} ref={box}>
-      <InlineAlert severity="danger">{props.text}</InlineAlert>
+      <InlineAlert severity="danger"><Prose text={props.text} /></InlineAlert>
     </div>
   );
 }
@@ -67,17 +68,17 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   const close = () => props.onClose(isSaved());
   const footer = (
     <>
-      <Button onClick={close}>{isSaved() ? "Close" : "Cancel"}</Button>
+      <Button onClick={close}>{message(isSaved() ? "signin-close" : "signin-cancel")}</Button>
       <Button variant="primary" disabled={!form.canSend()} describedBy={isGated() ? ids.gate : undefined} onClick={() => void form.send()}>
-        {isSaved() ? "Retry" : "Sign in"}
+        {message(isSaved() ? "signin-retry" : "signin-submit")}
       </Button>
     </>
   );
   return (
-    <Sheet title="Sign in" width={480} isOpen={true} onClose={close} footer={footer}>
+    <Sheet title={message("signin-title")} width={480} isOpen={true} onClose={close} footer={footer}>
       <Show when={form.refusalText()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
       <Show when={form.isChanged()}>
-        <InlineAlert severity="warning">{REQUEST_CHANGED}</InlineAlert>
+        <InlineAlert severity="warning">{message("signin-request-changed")}</InlineAlert>
       </Show>
       <Show when={form.notRestarted()}>{(reason) => <NotRestarted text={notRestartedText(reason())} />}</Show>
       <SheetDescription>
@@ -91,6 +92,4 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   );
 }
 
-const REQUEST_CHANGED = "The site's request for a sign-in changed, so Bitwire cleared the password and token. Check who receives it, then type them again.";
-
-const notRestartedText = (reason: string) => `The sign-in is saved, but the download wasn't restarted: ${endSentence(reason)} Retry tries it again.`;
+const notRestartedText = (reason: string) => sentence("signin-not-restarted", { reason: endSentence(reason) });

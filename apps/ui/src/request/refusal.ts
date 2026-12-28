@@ -5,7 +5,8 @@ import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { ErrorField } from "../engine/rpc.gen";
 import { limitRefusal } from "../limits/refusal";
 import { type HeaderRow, isFilled } from "./model";
-import { ALLOW_UNENCRYPTED } from "./signIn";
+import { allowUnencrypted } from "./signIn";
+import { message } from "../i18n";
 
 /** The request options a refusal can name; `ErrorField` also holds the limits' and the download's. */
 export type OptionField = Extract<ErrorField, "headers" | "cookies" | "credentials" | "userAgent" | "referrer" | "maxConnections" | "downloadLimit">;
@@ -91,33 +92,32 @@ export function rowOfSent(rows: readonly HeaderRow[], index: number): number | u
 }
 
 const FIELD_TEXT: Readonly<Record<Exclude<OptionField, "downloadLimit">, string>> = {
-  headers: "These headers can't be used: at most 64, and 64 KiB together with the other options.",
-  cookies: "These cookies can't be used: they must be printable ASCII, at most 8 KiB.",
-  credentials: `This sign-in can't go to an http link unless you choose ${ALLOW_UNENCRYPTED}. Choose it, or use an https link.`,
-  userAgent: "This user agent can't be used: it must be printable ASCII, at most 8 KiB.",
-  referrer: "This referrer can't be used: it must be an http or https address without a user name or password, at most 8 KiB.",
-  maxConnections: "Enter a whole number from 1 to 32.",
+  headers: message("request-headers-unusable"),
+  cookies: message("request-cookies-unusable"),
+  credentials: message("request-credentials-unusable", { allow: allowUnencrypted() }),
+  userAgent: message("request-user-agent-unusable"),
+  referrer: message("request-referrer-unusable"),
+  maxConnections: message("request-connections-unusable"),
 };
 
 const HEADER_TEXT: Readonly<Record<HeaderPart | "row", (number: number) => string>> = {
-  name: (number) =>
-    `Header ${number}'s name can't be used. Use letters, digits, and !#$%&'*+-.^_\`|~ only, and not a header that Bitwire or another option sets, such as Host, Range, or Cookie.`,
-  value: (number) => `Header ${number}'s value can't be used: it must be printable ASCII, at most 8 KiB.`,
-  row: (number) => `Header ${number} can't be used.`,
+  name: (number) => message("request-header-name-unusable", { number }),
+  value: (number) => message("request-header-value-unusable", { number }),
+  row: (number) => message("request-header-row-unusable", { number }),
 };
 
 const SIGN_IN_TEXT: Readonly<Record<SignInPart, string>> = {
-  userName: "This user name can't be used: it can't be empty, hold a colon or a control character, or be over 8 KiB.",
-  password: "This password can't be used: it can't hold a control character or be over 8 KiB.",
-  token: "This token can't be used: letters, digits, and -._~+/, then any = signs, at most 8 KiB.",
-  link: "The user name or password in this link can't be used. Take them out of the link and type them under Sign-in.",
+  userName: message("request-sign-in-user-name-unusable"),
+  password: message("request-sign-in-password-unusable"),
+  token: message("request-sign-in-token-unusable"),
+  link: message("request-sign-in-link-unusable"),
 };
 
 /** What a refused option shared by the whole call means: the options of several sites cannot be shared. */
 const SHARED_TEXT: Readonly<Partial<Record<OptionField, string>>> = {
-  credentials: "The sign-in set for all of these links would reach more than one site. Give each link its own.",
-  headers: "The headers set for all of these links would reach more than one site. Give each link its own.",
-  cookies: "The cookies set for all of these links would reach more than one site. Give each link its own.",
+  credentials: message("request-shared-credentials"),
+  headers: message("request-shared-headers"),
+  cookies: message("request-shared-cookies"),
 };
 
 export function refusalAt(place: Place, rows: readonly HeaderRow[] = []): RequestRefusals {
