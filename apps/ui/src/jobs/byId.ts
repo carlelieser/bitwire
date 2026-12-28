@@ -17,8 +17,8 @@ export function isWithinCap(count: number): boolean {
   return count <= MAX_BY_ID;
 }
 
-/** Full views are read this many ids at a time: a view has no size bound and a reply must fit one frame. */
-export const READ_RUN = 250;
+/** Full views are read at most this many ids at a time, the most `job.list` takes. A page cut short for its bytes is followed through its cursor. */
+export const READ_RUN = 1000;
 
 function refuseOverCap(ids: readonly string[]): void {
   if (!isWithinCap(ids.length)) {

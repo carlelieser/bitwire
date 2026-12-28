@@ -50,7 +50,7 @@ describe("Copy URL", () => {
 
     await urlCopier(reader, (text) => Promise.resolve(void copied.push(text)), new ToastQueue())(["b", "gone", "a"]);
 
-    expect(calls).toEqual([{ method: "job.list", params: { ids: ["b", "gone", "a"], limit: 250 } }]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["b", "gone", "a"], limit: 1000 } }]);
     expect(copied).toEqual(["https://x.test/b\nhttps://x.test/a"]);
   });
 
@@ -137,7 +137,7 @@ describe("showing the jobs the shell names", () => {
 
     await reveal.showIds(["a", "gone"]);
 
-    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "gone"], limit: 250 } }]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "gone"], limit: 1000 } }]);
     expect(reveal.ids()).toEqual(["a"]);
     expect(selected).toEqual([ALL]);
   });
@@ -148,7 +148,7 @@ describe("showing the jobs the shell names", () => {
 
     await reveal.showId("a");
 
-    expect(calls.map((call) => call.params)).toEqual([{ ids: ["a"], limit: 250 }]);
+    expect(calls.map((call) => call.params)).toEqual([{ ids: ["a"], limit: 1000 }]);
     expect(reveal.ids()).toEqual(["a"]);
   });
 

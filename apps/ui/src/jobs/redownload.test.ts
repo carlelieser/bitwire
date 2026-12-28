@@ -50,7 +50,7 @@ describe("the re-download question", () => {
     await redownload.ask(["a", "b"]);
 
     expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
-    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 250 } }]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 1000 } }]);
 
     redownload.confirm(redownload.jobs() ?? []);
     expect(calls[1]).toEqual({ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } });
