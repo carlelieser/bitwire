@@ -4,6 +4,7 @@ import { categoryFolder } from "../category/match";
 import { categoryFields, regainCategories } from "./categories";
 import { EventBus } from "./events";
 import { slowSettings } from "./slowSettings";
+import { FakeCapture } from "./fakeCapture";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
 import { type ClockWatch, countExpired } from "./fakeHistory";
@@ -41,7 +42,7 @@ export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
 
-export class FakeEngine implements EngineMethods {
+export class FakeEngine extends FakeCapture implements EngineMethods {
   /** Carried by every fake engine, so a release build that bundles one holds the marker and fails (`vite.config.ts`). */
   readonly origin = PREVIEW_ONLY_MARKER;
   readonly bus = new EventBus();
@@ -69,6 +70,7 @@ export class FakeEngine implements EngineMethods {
   private duplicateChecks = 0;
 
   constructor(scenario: Scenario, now: number) {
+    super(() => this.settings);
     const sample = scenario.jobs(now);
     this.hasPlugins = scenario.hasPlugins === true;
     this.methods = scenario.pluginMethods ?? MAIN_PLUGIN_METHODS;

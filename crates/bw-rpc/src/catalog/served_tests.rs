@@ -4,7 +4,16 @@ use super::{all, served};
 
 const SCOPES: [Scope; 4] = [Scope::Capture, Scope::Read, Scope::Control, Scope::Admin];
 
-const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
+const CAPTURE: [&str; 8] = [
+    "api.hello",
+    "capture.connect",
+    "capture.getSettings",
+    "capture.listConnected",
+    "capture.listRecent",
+    "capture.setSiteRule",
+    "engine.status",
+    "job.add",
+];
 
 #[test]
 fn admin_is_served_every_method_in_the_table_sorted() {

@@ -31,7 +31,7 @@ pub(crate) const OVERWRITE_NEEDS_NAME: &str =
     "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
-pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
+pub async fn add(engine: &Engine, params: Value, bounds: &Bounds, is_capture: bool) -> Outcome {
     let params: AddParams = parse(params)?;
     check_shape(&params, bounds)?;
     let shared = shared_options(engine, &params)?;
@@ -61,7 +61,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     }
     let locators: Vec<_> = adds.iter().map(|add| add.job.input.clone()).collect();
     check_torrents(&locators)?;
-    let batch = call_batch(&params, false);
+    let batch = call_batch(&params, is_capture);
     let added = engine
         .add_batch(adds, batch)
         .await

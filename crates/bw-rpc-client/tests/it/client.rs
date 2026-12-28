@@ -116,23 +116,7 @@ async fn engine_errors_keep_their_code_message_and_data() {
 #[tokio::test]
 async fn a_settings_patch_sends_only_the_keys_it_sets() {
     let (mut client, mut engine) = pair();
-    let settings = json!({
-        "connections.per_job": 4, "connections.per_host": 16, "connections.global": 64,
-        "connections.min_segment": "1MiB", "connections.read_timeout": "30s",
-        "connections.stall_after": "10s", "retry.max_attempts": 10,
-        "retry.base": "1s", "retry.cap": "5m", "retry.max_after": "1h", "resume.on_remote_change": "restart",
-        "storage.preallocate": "auto", "storage.conflict": "rename", "storage.default_dir": "/downloads",
-        "storage.sort_by_category": false,
-        "categories.builtin": [{ "id": "other", "name": "Other", "extensions": [] }], "categories.user": [],
-        "clipboard.enabled": false, "clipboard.extensions": ["iso"],
-        "update.check": true, "update.channel": "stable", "telemetry.crash_reports": false,
-        "tls.insecure_hosts": [],
-        "proxy.mode": "system", "proxy.manual.type": "http", "proxy.remote_dns": true, "proxy.bypass": [],
-        "checksum.sidecar_discovery": false, "history.retention": "forever",
-        "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
-        "welcome.version": 0, "proxy.manual.passwordSaved": false,
-        "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
-    });
+    let settings = settings_view();
     let reply = settings.clone();
     let script = tokio::spawn(async move {
         let request = engine.request().await;
@@ -157,6 +141,27 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         json!({ "connections.per_job": 4, "connections.per_host": 6, "connections.global": 100 })
     );
     assert_eq!(serde_json::to_value(view).expect("serialize"), settings);
+}
+
+fn settings_view() -> Value {
+    json!({
+        "connections.per_job": 4, "connections.per_host": 16, "connections.global": 64,
+        "connections.min_segment": "1MiB", "connections.read_timeout": "30s",
+        "connections.stall_after": "10s", "retry.max_attempts": 10,
+        "retry.base": "1s", "retry.cap": "5m", "retry.max_after": "1h", "resume.on_remote_change": "restart",
+        "storage.preallocate": "auto", "storage.conflict": "rename", "storage.default_dir": "/downloads",
+        "storage.sort_by_category": false,
+        "categories.builtin": [{ "id": "other", "name": "Other", "extensions": [] }], "categories.user": [],
+        "clipboard.enabled": false, "clipboard.extensions": ["iso"],
+        "update.check": true, "update.channel": "stable", "telemetry.crash_reports": false,
+        "tls.insecure_hosts": [],
+        "proxy.mode": "system", "proxy.manual.type": "http", "proxy.remote_dns": true, "proxy.bypass": [],
+        "checksum.sidecar_discovery": false, "history.retention": "forever",
+        "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
+        "welcome.version": 0, "proxy.manual.passwordSaved": false,
+        "capture.min_size": "1MiB", "capture.site_rules": [], "capture.dialog": "when_needed",
+        "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
+    })
 }
 
 #[tokio::test]

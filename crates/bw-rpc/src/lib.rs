@@ -2,6 +2,7 @@
 
 mod add;
 mod bounds;
+mod capture;
 mod catalog;
 mod commands;
 mod counts;

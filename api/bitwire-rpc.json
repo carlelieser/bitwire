@@ -475,6 +475,29 @@
           }
         ]
       },
+      "BrowserConnectionView": {
+        "description": "A browser whose extension has connected to this engine.",
+        "properties": {
+          "browser": {
+            "description": "One of the engine's browser names, `other` for one it does not name.",
+            "type": "string"
+          },
+          "extensionId": {
+            "type": "string"
+          },
+          "lastAt": {
+            "description": "Unix seconds of the last connection.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "browser",
+          "lastAt",
+          "extensionId"
+        ],
+        "type": "object"
+      },
       "CapabilityName": {
         "description": "A capability by the name the manifest uses (PLUGINS §4).",
         "enum": [
@@ -635,6 +658,30 @@
             "type": "string"
           }
         ]
+      },
+      "CaptureSettings": {
+        "description": "`capture.getSettings`'s result.",
+        "properties": {
+          "dialog": {
+            "$ref": "#/components/schemas/CaptureDialog"
+          },
+          "minSize": {
+            "description": "The auto-capture size threshold, as `settings.get` shows it.",
+            "type": "string"
+          },
+          "siteRules": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRuleView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "minSize",
+          "siteRules",
+          "dialog"
+        ],
+        "type": "object"
       },
       "CategorySetting": {
         "additionalProperties": false,
@@ -3112,6 +3159,22 @@
         ],
         "type": "object"
       },
+      "ListConnectedResult": {
+        "description": "`capture.listConnected`'s result.",
+        "properties": {
+          "connected": {
+            "description": "Every stored connection whose browser is one of the engine's names and\nwhose extension id is one; an entry the engine's own writes would not\nhave made is left out.",
+            "items": {
+              "$ref": "#/components/schemas/BrowserConnectionView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connected"
+        ],
+        "type": "object"
+      },
       "ListFields": {
         "description": "What `job.list` answers with besides its cursor and total.",
         "oneOf": [
@@ -3126,6 +3189,21 @@
             "type": "string"
           }
         ]
+      },
+      "ListRecentResult": {
+        "description": "`capture.listRecent`'s result, newest capture first; a job since removed\nis left out.",
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RecentJob"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
       },
       "ListResult": {
         "properties": {
@@ -4643,6 +4721,41 @@
         ],
         "type": "object"
       },
+      "RecentJob": {
+        "description": "A captured job as `capture.listRecent` shows it: its name, progress, and\nstate, and nothing else.",
+        "properties": {
+          "completedBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "ULID.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "totalBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "completedBytes"
+        ],
+        "type": "object"
+      },
       "RefusalDetail": {
         "description": "Which `invalid_input` refusal it is, beyond the code.",
         "oneOf": [
@@ -5827,7 +5940,17 @@
         ],
         "type": "string"
       },
+      "SiteRuleChoice": {
+        "description": "`capture.setSiteRule`'s rule: `default` leaves the site to the global\ndefault, removing any rule it had.",
+        "enum": [
+          "always",
+          "never",
+          "default"
+        ],
+        "type": "string"
+      },
       "SiteRuleView": {
+        "additionalProperties": false,
         "description": "One site's capture rule.",
         "properties": {
           "rule": {
@@ -8217,6 +8340,115 @@
       },
       "summary": "Stops a subscription.",
       "x-scope": "read"
+    },
+    {
+      "name": "capture.connect",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "browser",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "extensionId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "summary": "Records that a browser's extension connected to this engine.",
+      "x-scope": "capture"
+    },
+    {
+      "name": "capture.listConnected",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ListConnectedResult"
+        }
+      },
+      "summary": "Every browser whose extension has connected to this engine.",
+      "x-scope": "capture"
+    },
+    {
+      "name": "capture.listRecent",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "description": "How many jobs to list; [`DEFAULT_RECENT`] when absent, at most\n[`MAX_RECENT`].",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ListRecentResult"
+        }
+      },
+      "summary": "Captured jobs, newest first, as name, progress, and state.",
+      "x-scope": "capture"
+    },
+    {
+      "name": "capture.getSettings",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CaptureSettings"
+        }
+      },
+      "summary": "The capture settings the extension reads: the size threshold, the site rules, and when the add dialog shows.",
+      "x-scope": "capture"
+    },
+    {
+      "name": "capture.setSiteRule",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "rule",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SiteRuleChoice"
+          }
+        },
+        {
+          "name": "site",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CaptureSettings"
+        }
+      },
+      "summary": "Sets one site's rule to always or never capture; `default` removes it.",
+      "x-scope": "capture"
     },
     {
       "name": "plugin.list",

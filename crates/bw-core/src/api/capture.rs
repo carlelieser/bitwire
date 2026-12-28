@@ -92,6 +92,7 @@ pub enum SiteRule {
 
 /// One site's capture rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SiteRuleView {
     pub site: String,
     pub rule: SiteRule,

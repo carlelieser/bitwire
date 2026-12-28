@@ -11,6 +11,7 @@ mod add_repeats;
 mod add_start;
 mod add_value_bounds;
 mod bulk;
+mod capture;
 mod capture_scope;
 mod categories;
 mod checksums;
