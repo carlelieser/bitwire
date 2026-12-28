@@ -1,12 +1,23 @@
 use bw_core::ports::{StateErrorKind, StorageErrorKind};
 
+/// The list and the exhaustiveness check come from one list, so a kind
+/// left out of the list fails to compile.
+macro_rules! every_kind {
+    ($kind:ident, $( $variant:ident ),*) => {{
+        let kinds = [$( $kind::$variant ),*];
+        for kind in kinds {
+            match kind {
+                $( $kind::$variant => {} )*
+            }
+        }
+        kinds.to_vec()
+    }};
+}
+
 /// A new kind fails to compile here until it is listed.
 fn every_storage_kind() -> Vec<StorageErrorKind> {
-    use StorageErrorKind::{
-        AlreadyExists, Io, IsFolder, NoSpace, NotADirectory, NotEmpty, NotFound, Other, PartLinked,
-        PermissionDenied, UnknownPart,
-    };
-    let every = [
+    every_kind!(
+        StorageErrorKind,
         NoSpace,
         PermissionDenied,
         NotFound,
@@ -17,23 +28,14 @@ fn every_storage_kind() -> Vec<StorageErrorKind> {
         NotEmpty,
         Io,
         NotADirectory,
-        Other,
-    ];
-    for kind in every {
-        match kind {
-            NoSpace | PermissionDenied | NotFound | AlreadyExists | IsFolder | UnknownPart | PartLinked
-            | NotEmpty | Io | NotADirectory | Other => {}
-        }
-    }
-    every.to_vec()
+        Other
+    )
 }
 
 /// A new kind fails to compile here until it is listed.
 fn every_state_kind() -> Vec<StateErrorKind> {
-    use StateErrorKind::{
-        Corrupt, InvalidQuery, Io, MissingParent, NewerSchema, NoSpace, PathNotUnicode, SchemaGap, Taken,
-    };
-    let every = [
+    every_kind!(
+        StateErrorKind,
         MissingParent,
         Taken,
         NewerSchema,
@@ -42,15 +44,8 @@ fn every_state_kind() -> Vec<StateErrorKind> {
         InvalidQuery,
         PathNotUnicode,
         NoSpace,
-        Io,
-    ];
-    for kind in every {
-        match kind {
-            MissingParent | Taken | NewerSchema | SchemaGap | Corrupt | InvalidQuery | PathNotUnicode
-            | NoSpace | Io => {}
-        }
-    }
-    every.to_vec()
+        Io
+    )
 }
 
 fn snake_case(name: &str) -> String {

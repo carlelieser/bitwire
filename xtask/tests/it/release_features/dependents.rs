@@ -1,5 +1,9 @@
 //! A dev-dependency does not reach a release.
 
+use std::fs;
+
+use xtask::release_features::{QA_FEATURES, check};
+
 use super::fixture::{ROOT_MANIFEST, release_tree, support_manifest, write};
 use super::found;
 
@@ -85,4 +89,138 @@ fn a_feature_that_turns_another_crates_test_support_on_is_found() {
             turned_on(engine, "[features] quiet", "bw-adapter-torrent/test-support"),
         ]
     );
+}
+
+#[test]
+fn a_feature_naming_a_renamed_dependency_is_found() {
+    let root = release_tree();
+    let manifest = "[package]
+name = \"bitwired\"
+version = \"0.1.0\"
+
+[dependencies]
+engine = { package = \"bw-engine\", path = \"../../crates/bw-engine\" }
+
+[features]
+bad = [\"engine/test-support\"]
+";
+    write(root.path(), "bins/bitwired/Cargo.toml", manifest);
+
+    assert_eq!(
+        said(&root),
+        [turned_on(
+            "bins/bitwired/Cargo.toml",
+            "[features] bad",
+            "bw-engine/test-support"
+        )]
+    );
+}
+
+#[test]
+fn a_feature_naming_a_renamed_workspace_dependency_is_found() {
+    let root = release_tree();
+    let shared = ROOT_MANIFEST.replace(
+        "bw-engine = { path = \"crates/bw-engine\" }",
+        "engine = { package = \"bw-engine\", path = \"crates/bw-engine\" }",
+    );
+    write(root.path(), "Cargo.toml", &shared);
+    let manifest = "[package]
+name = \"bitwired\"
+version = \"0.1.0\"
+
+[dependencies]
+engine = { workspace = true }
+
+[features]
+bad = [\"engine/test-support\"]
+";
+    write(root.path(), "bins/bitwired/Cargo.toml", manifest);
+
+    assert_eq!(
+        said(&root),
+        [turned_on(
+            "bins/bitwired/Cargo.toml",
+            "[features] bad",
+            "bw-engine/test-support"
+        )]
+    );
+}
+
+#[test]
+fn a_workspace_dependency_with_only_the_root_package_name_is_found() {
+    let root = release_tree();
+    let shared = ROOT_MANIFEST.replace(
+        "bw-engine = { path = \"crates/bw-engine\" }",
+        "engine = { package = \"bw-engine\", path = \"crates/bw-engine\" }",
+    );
+    write(root.path(), "Cargo.toml", &shared);
+    let manifest = "[package]
+name = \"bitwired\"
+version = \"0.1.0\"
+
+[dependencies]
+engine = { workspace = true, features = [\"test-support\"] }
+";
+    write(root.path(), "bins/bitwired/Cargo.toml", manifest);
+
+    assert_eq!(
+        said(&root),
+        [turned_on(
+            "bins/bitwired/Cargo.toml",
+            "[dependencies] engine",
+            "bw-engine/test-support"
+        )]
+    );
+}
+
+#[test]
+fn a_member_pattern_other_than_folder_star_is_an_error() {
+    let root = release_tree();
+    let shared = ROOT_MANIFEST.replace(
+        "members = [\"crates/*\", \"bins/*\", \"apps/desktop\"]",
+        "members = [\"crates/bw-*\", \"bins/*\", \"apps/desktop\"]",
+    );
+    write(root.path(), "Cargo.toml", &shared);
+
+    let error = check(root.path(), QA_FEATURES).expect_err("a pattern is an error");
+
+    assert!(error.contains("crates/bw-*"), "{error}");
+}
+
+#[test]
+fn a_member_without_a_manifest_is_an_error() {
+    let root = release_tree();
+    let shared = ROOT_MANIFEST.replace(
+        "members = [\"crates/*\", \"bins/*\", \"apps/desktop\"]",
+        "members = [\"crates/*\", \"bins/*\", \"apps/nope\"]",
+    );
+    write(root.path(), "Cargo.toml", &shared);
+
+    let error = check(root.path(), QA_FEATURES).expect_err("a missing member is an error");
+
+    assert!(error.contains("apps/nope"), "{error}");
+}
+
+#[test]
+fn a_globbed_folder_without_a_manifest_is_an_error() {
+    let root = release_tree();
+    fs::create_dir_all(root.path().join("crates/empty")).expect("create the folder");
+
+    let error = check(root.path(), QA_FEATURES).expect_err("a missing manifest is an error");
+
+    assert!(error.contains("empty"), "{error}");
+}
+
+#[test]
+fn a_glob_folder_that_does_not_exist_is_an_error() {
+    let root = release_tree();
+    let shared = ROOT_MANIFEST.replace(
+        "members = [\"crates/*\", \"bins/*\", \"apps/desktop\"]",
+        "members = [\"missing/*\", \"bins/*\", \"apps/desktop\"]",
+    );
+    write(root.path(), "Cargo.toml", &shared);
+
+    let error = check(root.path(), QA_FEATURES).expect_err("a missing folder is an error");
+
+    assert!(error.contains("missing"), "{error}");
 }
