@@ -68,14 +68,14 @@ impl<E> Order<E> {
         entries.collect()
     }
 
-    pub fn index_of(&self, probe: &E, compare: impl Fn(&E, &E) -> Ordering) -> Option<usize> {
+    pub fn index_of<P>(&self, probe: &P, compare: impl Fn(&E, &P) -> Ordering) -> Option<usize> {
         let spot = self.locate(probe, &compare);
         let found = self.blocks.get(spot.block)?.get(spot.slot)?;
         self.counted(&compare, found, probe).is_eq().then_some(spot.index)
     }
 
-    pub fn insert(&mut self, entry: E, compare: impl Fn(&E, &E) -> Ordering) -> usize {
-        let spot = self.locate(&entry, &compare);
+    pub fn insert<P>(&mut self, entry: E, probe: &P, compare: impl Fn(&E, &P) -> Ordering) -> usize {
+        let spot = self.locate(probe, &compare);
         if self.blocks.is_empty() {
             self.blocks.push(Vec::new());
         }
@@ -94,7 +94,7 @@ impl<E> Order<E> {
         spot.index
     }
 
-    pub fn remove(&mut self, probe: &E, compare: impl Fn(&E, &E) -> Ordering) -> Option<usize> {
+    pub fn remove<P>(&mut self, probe: &P, compare: impl Fn(&E, &P) -> Ordering) -> Option<usize> {
         let spot = self.locate(probe, &compare);
         let found = self.blocks.get(spot.block)?.get(spot.slot)?;
         if !self.counted(&compare, found, probe).is_eq() {
@@ -126,7 +126,7 @@ impl<E> Order<E> {
     }
 
     /// The first place not before `probe`.
-    fn locate(&self, probe: &E, compare: &impl Fn(&E, &E) -> Ordering) -> Spot {
+    fn locate<P>(&self, probe: &P, compare: &impl Fn(&E, &P) -> Ordering) -> Spot {
         let block = self.blocks.partition_point(|entries| {
             let last = entries.last().expect("no empty block");
             self.counted(compare, last, probe).is_lt()
@@ -155,7 +155,7 @@ impl<E> Order<E> {
         None
     }
 
-    fn counted(&self, compare: &impl Fn(&E, &E) -> Ordering, left: &E, right: &E) -> Ordering {
+    fn counted<P>(&self, compare: &impl Fn(&E, &P) -> Ordering, left: &E, right: &P) -> Ordering {
         self.tick(1);
         compare(left, right)
     }

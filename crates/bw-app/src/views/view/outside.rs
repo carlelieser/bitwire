@@ -47,10 +47,12 @@ impl View {
             let sort = self.query.sort;
             return self.outside.index_of(left, |one, other| one.compare(other, sort));
         }
+        let entry = self.held.get(&id)?;
         let sort = self.query.sort;
-        let at = self
-            .members
-            .index_of(self.held.get(&id)?, |left, right| sort.compare(left, right))?;
+        let held = &self.held;
+        let at = self.members.index_of(entry, |stored, probe| {
+            sort.compare(held.get(stored).expect("a member is held"), probe)
+        })?;
         Some(self.outside.len() + at)
     }
 
@@ -79,7 +81,8 @@ impl View {
     fn place_outside(&mut self, left: Left) -> usize {
         let sort = self.query.sort;
         self.left.insert(left.id, left.clone());
-        self.outside.insert(left, |one, other| one.compare(other, sort))
+        self.outside
+            .insert(left.clone(), &left, |one, other| one.compare(other, sort))
     }
 
     pub(super) fn take_outside(&mut self, id: JobId) -> Option<usize> {
