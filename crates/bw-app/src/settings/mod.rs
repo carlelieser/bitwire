@@ -135,7 +135,12 @@ impl LiveSettings {
 
     pub async fn patch(&self, shared: &Shared, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
-        let changes = as_map(patch);
+        let mut changes = as_map(patch);
+        if let Some(Value::String(text)) = changes.get_mut("proxy.manual.host")
+            && let Ok(host) = bw_core::proxy::proxy_host(text)
+        {
+            *text = host.to_string();
+        }
         for name in changes.keys() {
             self.layers.check_changeable(name)?;
         }

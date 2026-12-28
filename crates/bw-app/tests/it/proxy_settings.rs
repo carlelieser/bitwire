@@ -5,6 +5,7 @@ use crate::support::{self, BLOCK, Fixture, GatedProtocol, Setup, URL};
 use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::locator::Locator;
+use bw_core::ports::StatePort;
 use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
 use bw_core::request::{RequestContext, RequestOptions};
 use url::Host;
@@ -147,6 +148,35 @@ async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
         refusals[1]
     );
     assert_eq!(fixture.engine.settings().proxy.mode, ProxyMode::System);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_non_canonical_ipv4_proxy_host_is_stored_in_canonical_form() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+
+    for (given, expected) in [("01.2.3.4", "1.2.3.4"), ("0x1", "0.0.0.1"), ("1.2.3", "1.2.0.3")] {
+        let patch = SettingsPatch {
+            proxy_host: Some(Some(given.to_owned())),
+            ..SettingsPatch::default()
+        };
+        fixture.engine.patch_settings(&patch).await.expect("patch");
+
+        assert_eq!(
+            fixture
+                .state
+                .setting("proxy.manual.host")
+                .await
+                .expect("read")
+                .as_deref(),
+            Some(format!("\"{expected}\"").as_str()),
+            "{given} stored as typed"
+        );
+        assert_eq!(
+            fixture.engine.settings().proxy.host.as_deref(),
+            Some(expected),
+            "{given} shown as typed"
+        );
+    }
 }
 
 fn bad_values() -> [SettingsPatch; 6] {
