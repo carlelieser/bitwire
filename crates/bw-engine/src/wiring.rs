@@ -13,7 +13,7 @@ use bw_core::ports::{ClockPort, NetEnvPort, PluginsPort};
 use bw_plugin_host::host::{HostConfig, HostPorts, PluginHost, ThreadTicker};
 use bw_plugin_host::lifecycle::{Lifecycle, Unavailable};
 use bw_rpc::Subscribe;
-use bw_runtime::{BroadcastEvents, TokioClock};
+use bw_runtime::{BroadcastEvents, SystemRandom, TokioClock};
 use bw_store_sqlite::SqliteStore;
 
 use crate::start_error::ConfigFileRefusal;
@@ -63,7 +63,7 @@ pub async fn app(
         net_env,
         verifiers: vec![Arc::new(DigestVerifier::default())],
         credentials: Arc::new(keychain(std::env::var_os(KEYCHAIN_VARIABLE))),
-        random: Arc::new(bw_app::SystemRandom),
+        random: Arc::new(SystemRandom),
         plugins,
         trackers: Arc::new(trackers),
         drives: Arc::new(SystemDrives),

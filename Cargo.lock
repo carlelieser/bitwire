@@ -1040,6 +1040,7 @@ dependencies = [
  "async-trait",
  "bw-core",
  "bw-testkit",
+ "fastrand",
  "rustix",
  "tokio",
  "windows-sys 0.61.2",
