@@ -48,6 +48,9 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("engine.idle_exit", SettingKind::Text),
     ("plugins.allow_sideload", SettingKind::Switch),
     ("welcome.version", SettingKind::Number),
+    ("capture.min_size", SettingKind::Text),
+    ("capture.site_rules", SettingKind::Json),
+    ("capture.dialog", SettingKind::Text),
 ];
 
 pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";

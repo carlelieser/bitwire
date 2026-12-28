@@ -48,6 +48,9 @@ pub const SETTING_DIAGNOSTICS: &[(&str, Diagnosed)] = &[
     ("engine.idle_exit", Diagnosed::Value),
     ("plugins.allow_sideload", Diagnosed::Value),
     ("welcome.version", Diagnosed::Value),
+    ("capture.min_size", Diagnosed::Value),
+    ("capture.site_rules", Diagnosed::Count),
+    ("capture.dialog", Diagnosed::Value),
 ];
 
 pub fn diagnosed(key: &str) -> Diagnosed {

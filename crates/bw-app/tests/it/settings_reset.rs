@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, folder};
 use bw_app::{AddJob, AppError, Settings};
+use bw_core::api::capture::{CaptureDialog, SiteRule, SiteRuleView};
 use bw_core::api::settings::{
     CategorySetting, RemoteChange, SettingLayer, SettingSource, SettingsPatch, SettingsView, UpdateChannel,
 };
@@ -46,6 +47,14 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
 }
 
 fn every_key() -> SettingsPatch {
+    let mut patch = every_other_key();
+    patch.capture_min_size = Some("4MiB".to_owned());
+    patch.capture_site_rules = Some(vec![site_rule()]);
+    patch.capture_dialog = Some(CaptureDialog::Always);
+    patch
+}
+
+fn every_other_key() -> SettingsPatch {
     SettingsPatch {
         connections_per_job: Some(4),
         connections_per_host: Some(6),
@@ -84,6 +93,14 @@ fn every_key() -> SettingsPatch {
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),
+        ..patch()
+    }
+}
+
+fn site_rule() -> SiteRuleView {
+    SiteRuleView {
+        site: "example.com".to_owned(),
+        rule: SiteRule::Never,
     }
 }
 

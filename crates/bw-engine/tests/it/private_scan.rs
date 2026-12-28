@@ -159,6 +159,7 @@ async fn added_held(opened: &Private, job: NewJob) -> (JobId, Option<SealedConte
     let batch = Batch {
         on_duplicate: OnDuplicate::Error,
         start: AddStart::Paused,
+        is_capture: false,
     };
     let id = opened.engine.add_batch(vec![job], batch).await.expect("add").jobs[0].id;
     let sealed = opened.store.request_context(id).await.expect("read");

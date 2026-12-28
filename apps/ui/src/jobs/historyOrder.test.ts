@@ -5,7 +5,7 @@ import type { EngineStatus } from "../engine/rpc.gen";
 import { createHistory } from "./history";
 
 function status(hasHadJobs: boolean): EngineStatus {
-  return { version: "1", runningJobs: 0, queuedJobs: 0, pausedJobs: 0, hasHadJobs };
+  return { version: "1", runningJobs: 0, queuedJobs: 0, pausedJobs: 0, hasHadJobs, uptimeSeconds: 0, clients: 0 };
 }
 
 const disposers: (() => void)[] = [];

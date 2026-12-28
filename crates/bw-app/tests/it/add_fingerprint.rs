@@ -147,6 +147,7 @@ async fn a_rows_facts_and_starting_paused_enter_its_canonical_form() {
     let batch = Batch {
         on_duplicate: OnDuplicate::Error,
         start: AddStart::Paused,
+        is_capture: false,
     };
 
     fixture.engine.add_batch(vec![row], batch).await.expect("add");

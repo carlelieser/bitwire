@@ -255,6 +255,21 @@ export interface AuthChallenge {
 export type AuthScheme = "basic" | "digest" | "bearer";
 
 /**
+ * A browser whose extension has connected to this engine.
+ */
+export interface BrowserConnectionView {
+  /**
+   * One of the engine's browser names, `other` for one it does not name.
+   */
+  browser: string;
+  extensionId: string;
+  /**
+   * Unix seconds of the last connection.
+   */
+  lastAt: number;
+}
+
+/**
  * A capability by the name the manifest uses (PLUGINS §4).
  */
 export type CapabilityName = "network" | "sockets" | "credentials" | "storage" | "files.read" | "files.write" | "files.fs" | "exec" | "engine.jobs" | "notify";
@@ -294,6 +309,23 @@ export interface CapabilityView {
   risk: RiskLevel;
   scope: CapabilityScope;
   state: CapabilityState;
+}
+
+/**
+ * When the add dialog shows for a captured download (FEATURES F-1.4).
+ */
+export type CaptureDialog = "always" | "never" | "when_needed";
+
+/**
+ * `capture.getSettings`'s result.
+ */
+export interface CaptureSettings {
+  dialog: CaptureDialog;
+  /**
+   * The auto-capture size threshold, as `settings.get` shows it.
+   */
+  minSize: string;
+  siteRules: SiteRuleView[];
 }
 
 /**
@@ -1329,9 +1361,29 @@ export interface LimitsEvent {
 }
 
 /**
+ * `capture.listConnected`'s result.
+ */
+export interface ListConnectedResult {
+  /**
+   * Every stored connection whose browser is one of the engine's names and
+   * whose extension id is one; an entry the engine's own writes would not
+   * have made is left out.
+   */
+  connected: BrowserConnectionView[];
+}
+
+/**
  * What `job.list` answers with besides its cursor and total.
  */
 export type ListFields = "ids" | "withPrefix";
+
+/**
+ * `capture.listRecent`'s result, newest capture first; a job since removed
+ * is left out.
+ */
+export interface ListRecentResult {
+  jobs: RecentJob[];
+}
 
 export interface ListResult {
   /**
@@ -1927,6 +1979,21 @@ export interface QueueView {
 }
 
 /**
+ * A captured job as `capture.listRecent` shows it: its name, progress, and
+ * state, and nothing else.
+ */
+export interface RecentJob {
+  completedBytes: number;
+  /**
+   * ULID.
+   */
+  id: string;
+  name: string;
+  state: JobState;
+  totalBytes?: number;
+}
+
+/**
  * Which `invalid_input` refusal it is, beyond the code.
  */
 export type RefusalDetail = "torrents_unavailable" | "folder_not_unicode" | "read_only" | "password_empty" | "password_too_long" | "user_not_set";
@@ -2332,6 +2399,16 @@ export interface SettingsChangedEvent {
  */
 export interface SettingsView {
   /**
+   * When the add dialog shows for a captured download.
+   */
+  "capture.dialog": CaptureDialog;
+  /**
+   * Captured downloads larger than this are taken over; shown as
+   * `settings.get` shows every size.
+   */
+  "capture.min_size": string;
+  "capture.site_rules": SiteRuleView[];
+  /**
    * The built-in categories, each once, in the order they are matched.
    */
   "categories.builtin": CategorySetting[];
@@ -2477,6 +2554,25 @@ export interface SettingsView {
  * A changed setting's value, as `settings.get` writes it.
  */
 export type ShownValue = number | boolean | string;
+
+/**
+ * Whether a site always captures or never.
+ */
+export type SiteRule = "always" | "never";
+
+/**
+ * `capture.setSiteRule`'s rule: `default` leaves the site to the global
+ * default, removing any rule it had.
+ */
+export type SiteRuleChoice = "always" | "never" | "default";
+
+/**
+ * One site's capture rule.
+ */
+export interface SiteRuleView {
+  rule: SiteRule;
+  site: string;
+}
 
 /**
  * How many bytes a refused value held, and the most it may hold.
@@ -3046,6 +3142,19 @@ export interface QueueMoveParams {
  */
 export interface SettingsPatchParams {
   /**
+   * When the add dialog shows for a captured download.
+   */
+  "capture.dialog"?: CaptureDialog;
+  /**
+   * The auto-capture size threshold, such as `"1 MiB"`.
+   */
+  "capture.min_size"?: string;
+  /**
+   * The whole list of site rules, replacing the one in effect; a site
+   * listed twice keeps its last rule.
+   */
+  "capture.site_rules"?: SiteRuleView[];
+  /**
    * Every built-in category once, replacing the list in effect.
    */
   "categories.builtin"?: CategorySetting[];
@@ -3165,6 +3274,33 @@ export interface EventsSubscribeParams {
  */
 export interface EventsUnsubscribeParams {
   subscription: number;
+}
+
+/**
+ * `capture.connect` params.
+ */
+export interface CaptureConnectParams {
+  browser: string;
+  extensionId: string;
+}
+
+/**
+ * `capture.listRecent` params.
+ */
+export interface CaptureListRecentParams {
+  /**
+   * How many jobs to list; [`DEFAULT_RECENT`] when absent, at most
+   * [`MAX_RECENT`].
+   */
+  limit?: number;
+}
+
+/**
+ * `capture.setSiteRule` params.
+ */
+export interface CaptureSetSiteRuleParams {
+  rule: SiteRuleChoice;
+  site: string;
 }
 
 /**
@@ -3530,6 +3666,41 @@ export class EngineApi {
    */
   eventsUnsubscribe(params: EventsUnsubscribeParams): Promise<null> {
     return this.caller.call("events.unsubscribe", params) as Promise<null>;
+  }
+
+  /**
+   * Records that a browser's extension connected to this engine.
+   */
+  captureConnect(params: CaptureConnectParams): Promise<null> {
+    return this.caller.call("capture.connect", params) as Promise<null>;
+  }
+
+  /**
+   * Every browser whose extension has connected to this engine.
+   */
+  captureListConnected(): Promise<ListConnectedResult> {
+    return this.caller.call("capture.listConnected") as Promise<ListConnectedResult>;
+  }
+
+  /**
+   * Captured jobs, newest first, as name, progress, and state.
+   */
+  captureListRecent(params: CaptureListRecentParams = {}): Promise<ListRecentResult> {
+    return this.caller.call("capture.listRecent", params) as Promise<ListRecentResult>;
+  }
+
+  /**
+   * The capture settings the extension reads: the size threshold, the site rules, and when the add dialog shows.
+   */
+  captureGetSettings(): Promise<CaptureSettings> {
+    return this.caller.call("capture.getSettings") as Promise<CaptureSettings>;
+  }
+
+  /**
+   * Sets one site's rule to always or never capture; `default` removes it.
+   */
+  captureSetSiteRule(params: CaptureSetSiteRuleParams): Promise<CaptureSettings> {
+    return this.caller.call("capture.setSiteRule", params) as Promise<CaptureSettings>;
   }
 
   /**

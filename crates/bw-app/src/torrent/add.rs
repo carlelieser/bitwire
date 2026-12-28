@@ -162,6 +162,7 @@ impl Engine {
         let batch = Batch {
             on_duplicate,
             start: AddStart::Queued,
+            is_capture: false,
         };
         self.add_rows(rows, batch).await
     }

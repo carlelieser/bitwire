@@ -9,8 +9,8 @@ use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
 use crate::{
-    Outcome, ServerConfig, add, catalog, commands, counts, diagnostics, duplicates, folders, fs, jobs, list,
-    parse, plugins, queues, reply, settings,
+    Outcome, ServerConfig, add, capture, catalog, commands, counts, diagnostics, duplicates, folders, fs,
+    jobs, list, parse, plugins, queues, reply, settings,
 };
 
 mod apart;
@@ -139,6 +139,7 @@ impl Session {
 
     async fn call(&mut self, method: &str, params: Value) -> Outcome {
         let engine = &self.config.engine;
+        let is_capture = self.scope == Some(Scope::Capture);
         match method {
             "engine.status" => jobs::status(engine, &self.config.engine_version, self.client_count()).await,
             "engine.pauseAll" => commands::pause_all(engine, self.listing()).await,
@@ -154,7 +155,7 @@ impl Session {
             "job.counts" => counts::counts(engine).await,
             "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
-            "job.add" => add::add(engine, params, &self.config.bounds).await,
+            "job.add" => add::add(engine, params, &self.config.bounds, is_capture).await,
             "job.pause" => jobs::pause(engine, params, self.listing()).await,
             "job.resume" => jobs::resume(engine, params, self.listing()).await,
             "job.remove" => jobs::remove(engine, params, self.listing()).await,
@@ -166,6 +167,7 @@ impl Session {
             "job.move" => queues::move_jobs(engine, params, self.listing()).await,
             "fs.freeSpace" => fs::free_space(engine, params).await,
             queue if queue.starts_with("queue.") => queues::call(engine, queue, params).await,
+            capture if capture.starts_with("capture.") => capture::call(engine, capture, params).await,
             plugin if plugin.starts_with("plugin.") => plugins::call(engine, plugin, params).await,
             setting if setting.starts_with("settings.") => settings::call(engine, setting, params).await,
             "history.countExpired" => settings::count_expired(engine, params).await,

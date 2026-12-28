@@ -22,18 +22,23 @@ describe("encodeRequest", () => {
     if (!result.ok) expect(result.error.kind).toBe("bad_id");
   });
 
-  it.each(["main", "job/01JABC", "add/01JXYZ"])("accepts the route %s", (route) => {
+  it.each(["main", "job/01JABC", "add"])("accepts the route %s", (route) => {
     const result = encodeRequest({ id: 1, type: "open", route: route as "main" });
     expect(result.ok).toBe(true);
   });
 
-  it.each(["", "job/", "add", "job/a/b", "other/1", "job/a b", "https://example.com"])(
+  it.each(["", "job/", "add/01JXYZ", "job/a/b", "other/1", "job/a b", "https://example.com"])(
     "refuses the route %j",
     (route) => {
       const result = encodeRequest({ id: 1, type: "open", route: route as "main" });
       expect(result).toEqual({ ok: false, error: { kind: "bad_route", route } });
     },
   );
+
+  it("carries the add's links", () => {
+    const sent: Request = { id: 2, type: "open", route: "add", links: ["https://example.com/a"] };
+    expect(encodeRequest(sent)).toEqual({ ok: true, value: sent });
+  });
 
   it("refuses a frame over 1 MiB and reports its size", () => {
     const big: Request = { id: 1, type: "capture", inputs: [{ input: "a".repeat(MAX_FRAME_BYTES) }] };

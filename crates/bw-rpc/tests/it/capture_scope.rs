@@ -5,7 +5,16 @@ use serde_json::{Value, json};
 
 use crate::support::{CAPTURE_TOKEN, Peer, TOKEN, URL, hello, server};
 
-const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
+const CAPTURE: [&str; 8] = [
+    "api.hello",
+    "capture.connect",
+    "capture.getSettings",
+    "capture.listConnected",
+    "capture.listRecent",
+    "capture.setSiteRule",
+    "engine.status",
+    "job.add",
+];
 
 fn kind(response: &Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())

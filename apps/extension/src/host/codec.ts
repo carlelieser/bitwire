@@ -10,7 +10,7 @@ import {
   type Result,
 } from "./protocol.ts";
 
-const ROUTE = /^(main|(job|add)\/[^/\s]+)$/;
+const ROUTE = /^(main|add|job\/[^/\s]+)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

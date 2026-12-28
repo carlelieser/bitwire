@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::api::capture::SiteRuleView;
 use bw_core::category::CategoryRefusal;
 use bw_core::folder_rule::FolderRule;
 use bw_core::insecure_hosts::InsecureHosts;
@@ -224,4 +225,26 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
 fn is_extension(text: &str) -> bool {
     let is_short = (1..=MAX_EXTENSION_LENGTH).contains(&text.len());
     is_short && text.chars().all(|letter| letter.is_ascii_alphanumeric())
+}
+
+const MAX_SITE_BYTES: usize = bw_core::text_bounds::MAX_HOST_BYTES;
+
+/// A site listed twice keeps its last rule, at the place the first held.
+pub(super) fn site_rules(value: &Value) -> Result<Vec<SiteRuleView>, Refusal> {
+    let entries = value.as_array().ok_or("must be a list of site rules")?;
+    let mut kept: Vec<SiteRuleView> = Vec::new();
+    for entry in entries {
+        let rule: SiteRuleView = serde_json::from_value(entry.clone())
+            .map_err(|_| Refusal::Reason("must be a site and a rule of always or never".to_owned()))?;
+        if rule.site.is_empty() || rule.site.len() > MAX_SITE_BYTES {
+            return Err(Refusal::Reason(format!(
+                "a site may hold at most {MAX_SITE_BYTES} bytes"
+            )));
+        }
+        match kept.iter_mut().find(|held| held.site == rule.site) {
+            Some(slot) => *slot = rule,
+            None => kept.push(rule),
+        }
+    }
+    Ok(kept)
 }

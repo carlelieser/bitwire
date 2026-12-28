@@ -242,3 +242,30 @@ async fn a_mark_the_store_cannot_read_counts_as_none_and_is_mended() {
     let read = fixture.engine.browsers_connected().await.expect("read");
     assert_eq!(read, connected(&[("edge", 1_000, CHROME_ID)]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_the_engine_would_not_have_written_is_left_out() {
+    let state = Arc::new(MemoryState::default());
+    let clock = Arc::new(PausedClock::with_wall_at(1_000));
+    put_mark(
+        &state,
+        &json!({
+            "netscape": { "lastAt": 1_000, "extensionId": CHROME_ID },
+            "chrome": { "lastAt": 1_000, "extensionId": "not an id" },
+            "firefox": { "lastAt": 1_000, "extensionId": FIREFOX_ID },
+        }),
+    )
+    .await;
+    let fixture = start(&state, &clock).await;
+
+    let read = fixture.engine.connected_browsers().await.expect("read");
+
+    assert_eq!(read.len(), 1);
+    assert_eq!(read["firefox"].extension_id, FIREFOX_ID);
+    let raw = fixture.engine.browsers_connected().await.expect("read");
+    assert_eq!(
+        raw.len(),
+        3,
+        "the raw read keeps them until a connection mends the mark"
+    );
+}

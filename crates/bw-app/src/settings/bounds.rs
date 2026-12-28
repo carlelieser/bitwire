@@ -17,3 +17,4 @@ pub(super) const RETRY_MAX_AFTER: RangeInclusive<Duration> =
     Duration::from_secs(1)..=Duration::from_secs(86_400);
 pub(super) const IDLE_EXIT: RangeInclusive<Duration> = Duration::from_secs(60)..=Duration::from_secs(86_400);
 pub(super) const WELCOME_VERSION: RangeInclusive<u32> = 0..=u32::MAX;
+pub(super) const CAPTURE_MIN_SIZE: RangeInclusive<u64> = 1..=10 * 1024 * 1024 * 1024;

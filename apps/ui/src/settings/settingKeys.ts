@@ -10,6 +10,9 @@ type Row = readonly [SectionId, string];
 
 /** A new setting fails to compile here until it is listed. */
 const ROW_OF: Readonly<Record<SettingsKey, Row | undefined>> = {
+  "capture.dialog": undefined,
+  "capture.min_size": undefined,
+  "capture.site_rules": undefined,
   "categories.builtin": ["categories", "builtin"],
   "categories.user": ["categories", "user"],
   "checksum.sidecar_discovery": ["downloads", "publishedChecksums"],

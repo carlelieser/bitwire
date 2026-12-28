@@ -1,12 +1,17 @@
 use std::collections::BTreeMap;
 
-use bw_core::ports::StateWrite;
+use bw_core::api::capture::{MAX_RECENT, RecentJob, SiteRule, SiteRuleChoice, SiteRuleView};
+use bw_core::api::settings::SettingsPatch;
+use bw_core::ids::JobId;
+use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::jobs::Jobs;
 use crate::{AppError, Engine};
 
 const CONNECTED_SETTING: &str = "capture.connected";
+const RECENT_SETTING: &str = "capture.recent";
 const BROWSERS: [&str; 7] = [
     "chrome", "edge", "brave", "vivaldi", "opera", "chromium", "firefox",
 ];
@@ -66,6 +71,107 @@ impl Engine {
             .into_iter()
             .map(|(browser, entry)| (browser, connection(entry)))
             .collect())
+    }
+
+    /// The connections as `capture.listConnected` shows them: an entry the
+    /// engine's own writes would not have made is left out.
+    pub async fn connected_browsers(&self) -> Result<BTreeMap<String, BrowserConnection>, AppError> {
+        let connected = self.browsers_connected().await?;
+        Ok(connected
+            .into_iter()
+            .filter(|(browser, connection)| {
+                is_known_browser(browser) && is_extension_id(&connection.extension_id)
+            })
+            .collect())
+    }
+
+    /// The captured jobs `capture.listRecent` lists, newest capture first; a
+    /// job since removed is left out.
+    pub async fn recent_captured(&self, limit: u32) -> Result<Vec<RecentJob>, AppError> {
+        let ids = recent_ids(&self.core.shared.jobs).await?;
+        let asked = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut listed = Vec::new();
+        for id in ids.into_iter().take(asked) {
+            match self.job(id).await {
+                Ok(job) => listed.push(RecentJob::of(&job)),
+                Err(AppError::UnknownJob(_)) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(listed)
+    }
+
+    /// Sets one site's rule, removing it when the choice is `default`.
+    pub async fn set_site_rule(&self, site: &str, choice: SiteRuleChoice) -> Result<(), AppError> {
+        let mut rules = self.core.shared.settings.get().capture_site_rules.clone();
+        set_rule(&mut rules, site, choice);
+        let patch = SettingsPatch {
+            capture_site_rules: Some(rules),
+            ..SettingsPatch::default()
+        };
+        self.patch_settings(&patch).await.map(|_| ())
+    }
+}
+
+fn is_known_browser(browser: &str) -> bool {
+    BROWSERS.contains(&browser) || browser == OTHER_BROWSER
+}
+
+fn set_rule(rules: &mut Vec<SiteRuleView>, site: &str, choice: SiteRuleChoice) {
+    match choice {
+        SiteRuleChoice::Default => rules.retain(|held| held.site != site),
+        SiteRuleChoice::Always => set_one(rules, site, SiteRule::Always),
+        SiteRuleChoice::Never => set_one(rules, site, SiteRule::Never),
+    }
+}
+
+fn set_one(rules: &mut Vec<SiteRuleView>, site: &str, rule: SiteRule) {
+    match rules.iter_mut().find(|held| held.site == site) {
+        Some(slot) => slot.rule = rule,
+        None => rules.push(SiteRuleView {
+            site: site.to_owned(),
+            rule,
+        }),
+    }
+}
+
+/// Records the jobs a capture call added, newest first, at most
+/// [`MAX_RECENT`]; an id already listed stays where it is.
+pub(crate) async fn recent_write(jobs: &Jobs, records: &[JobRecord]) -> Result<StateWrite, AppError> {
+    let stored = recent_ids(jobs).await?;
+    let mut noted: Vec<JobId> = Vec::new();
+    for record in records {
+        let is_new = !stored.contains(&record.id) && !noted.contains(&record.id);
+        if is_new {
+            noted.push(record.id);
+        }
+    }
+    let mut ids = noted;
+    ids.extend(stored);
+    let cap = usize::try_from(MAX_RECENT).unwrap_or(usize::MAX);
+    ids.truncate(cap);
+    Ok(put_recent(&ids))
+}
+
+/// A mark the store cannot read counts as none; the next capture mends it.
+pub(crate) async fn recent_ids(jobs: &Jobs) -> Result<Vec<JobId>, AppError> {
+    let Some(stored) = jobs.state.setting(RECENT_SETTING).await? else {
+        return Ok(Vec::new());
+    };
+    let Ok(texts) = serde_json::from_str::<Vec<String>>(&stored) else {
+        jobs.warnings.send(format!(
+            "{RECENT_SETTING} is not a list of job ids; none is listed until a download is captured"
+        ));
+        return Ok(Vec::new());
+    };
+    Ok(texts.iter().filter_map(|text| text.parse().ok()).collect())
+}
+
+fn put_recent(ids: &[JobId]) -> StateWrite {
+    let texts: Vec<String> = ids.iter().map(JobId::to_string).collect();
+    StateWrite::PutSetting {
+        key: RECENT_SETTING.to_owned(),
+        value: serde_json::to_string(&texts).expect("job ids serialize"),
     }
 }
 

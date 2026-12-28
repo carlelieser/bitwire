@@ -12,6 +12,7 @@ pub const ENGINE_MARKS: &[&str] = &[
     "history.ageing",
     "history.completions",
     "capture.connected",
+    "capture.recent",
     crate::scrub_mark::KEY,
 ];
 

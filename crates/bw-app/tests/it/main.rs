@@ -7,6 +7,8 @@ mod add_paused;
 mod bulk;
 mod caps;
 mod capture_connected;
+mod capture_recent;
+mod capture_rules;
 mod categories;
 mod category_claims;
 mod category_regain;
