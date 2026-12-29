@@ -143,7 +143,6 @@ impl Bandwidth {
             tokio::select! {
                 biased;
                 () = self.clock.sleep(wait) => {}
-                // The job stays in the tree while its turns last, so this never closes first.
                 () = changes.changed() => {}
             }
         }

@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{ClockPort, DomainEvent, EventSink};
-use bw_runtime::{BroadcastEvents, TokioClock};
+use bw_core::ports::{ClockPort, DomainEvent, EventSink, RandomPort};
+use bw_runtime::{BroadcastEvents, SystemRandom, TokioClock};
 use bw_testkit::contract;
 use tokio::sync::broadcast::error::TryRecvError;
 
@@ -17,6 +17,15 @@ async fn tokio_clock_meets_the_contract() {
 #[test]
 fn time_since_boot_is_read_from_the_system() {
     assert!(TokioClock.since_boot() > Duration::ZERO);
+}
+
+#[test]
+fn system_random_draws_vary_within_unit_interval() {
+    let first = SystemRandom.fraction();
+    let second = SystemRandom.fraction();
+    assert!((0.0..1.0).contains(&first));
+    assert!((0.0..1.0).contains(&second));
+    assert_ne!(first, second);
 }
 
 #[test]

@@ -129,6 +129,7 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         drop(pass);
         drop(engine);
         tokio::select! {
+            biased;
             () = clock.sleep(wait) => {}
             () = wake.notified() => turn.due = clock.now(),
         }
