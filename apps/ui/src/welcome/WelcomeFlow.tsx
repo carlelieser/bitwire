@@ -83,7 +83,13 @@ function Refused(props: { flow: Welcome; isAgain: () => boolean; step: WelcomeSt
           ) : (
             <InlineAlert severity="danger">
               <p>
-                <Prose text={sentence("welcome-save-refused", { reason: withoutStop(refusal.text) })} />
+                <Prose
+                  text={
+                    refusal.setting === undefined
+                      ? sentence("welcome-save-refused", { reason: withoutStop(refusal.text) })
+                      : sentence("welcome-save-refused-named", { setting: refusal.setting, reason: withoutStop(refusal.text) })
+                  }
+                />
               </p>
               <p>{message(props.isAgain() ? "welcome-settings-unchanged" : "welcome-setup-returns")}</p>
             </InlineAlert>
