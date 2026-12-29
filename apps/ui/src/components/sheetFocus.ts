@@ -2,13 +2,15 @@
 
 import { onCleanup } from "solid-js";
 
+import type { Scheduler } from "../engine/scheduler";
+
 /** The dialog's own focus on opening would pass over the `autofocus` mark. */
-export function focusMarked(event: Event) {
+export function focusMarked(event: Event, scheduler: Scheduler) {
   const marked = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[autofocus]");
   if (marked !== null) {
     event.preventDefault();
     // Later, so a closing menu's return of focus to its button comes first.
-    setTimeout(() => marked.focus(), 0);
+    scheduler.after(0, () => marked.focus());
   }
 }
 

@@ -1,5 +1,6 @@
 import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
@@ -14,6 +15,7 @@ export interface SignInFormProps {
   ask: Ask;
   /** `isSaved`: the credentials were saved, whether or not the download restarted. */
   onClose: (isSaved: boolean) => void;
+  scheduler?: Scheduler;
 }
 
 export interface SignInForm {
@@ -85,7 +87,7 @@ export function createSignInForm(props: SignInFormProps): SignInForm {
   const settle = (outcome: SaveOutcome) => {
     if (outcome.step === "restarted") {
       props.onClose(true);
-      keepInPane(opener);
+      keepInPane(opener, props.scheduler ?? BROWSER_SCHEDULER);
     } else if (outcome.step === "refused") {
       showRefusal(entry, outcome.refusal);
     } else {

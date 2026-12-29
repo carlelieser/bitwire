@@ -163,7 +163,7 @@ function Window(props: AppProps & { settings: EngineSettingsStore; engine: Engin
   return (
     <div class="window">
       <ToastHost queue={toasts} />
-      <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
+      <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} scheduler={props.scheduler} />
       <main class="content" tabindex="-1" ref={content}>
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} mainRegion={() => content?.querySelector<HTMLElement>(".job-grid") ?? content} />
         <Show when={hasConnected()} fallback={<div class="job-list" aria-busy={true} />}>
