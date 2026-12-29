@@ -45,7 +45,8 @@ impl View {
         let sort = self.query.sort;
         let mut entries: Vec<Entry> = held.values().cloned().collect();
         entries.sort_by(|left, right| sort.compare(left, right));
-        self.members = Order::from_sorted(entries);
+        let ids: Vec<JobId> = entries.into_iter().map(|entry| entry.id()).collect();
+        self.members = Order::from_sorted(ids);
         self.held = held;
     }
 }

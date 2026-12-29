@@ -46,7 +46,7 @@ pub struct Moved {
 #[derive(Debug)]
 pub struct View {
     query: ViewQuery,
-    members: Order<Entry>,
+    members: Order<JobId>,
     held: HashMap<JobId, Entry>,
     /// The selected jobs that no longer match, in the order they left.
     outside: Order<Left>,
@@ -117,7 +117,7 @@ impl View {
         let mut rows: Vec<JobId> = outside.into_iter().map(Left::id).collect();
         let from = offset.saturating_sub(self.outside.len());
         let members = self.members.range(from, count - rows.len());
-        rows.extend(members.into_iter().map(Entry::id));
+        rows.extend(members.into_iter().copied());
         rows
     }
 
@@ -209,20 +209,24 @@ impl View {
     }
 
     fn take_out(&mut self, id: JobId) -> Option<usize> {
-        let entry = self.held.remove(&id)?;
+        let entry = self.held.get(&id).cloned()?;
         let sort = self.query.sort;
-        let at = self
-            .members
-            .remove(&entry, |left, right| sort.compare(left, right));
+        let held = &self.held;
+        let at = self.members.remove(&entry, |stored, probe| {
+            sort.compare(held.get(stored).expect("a member is held"), probe)
+        });
+        self.held.remove(&id);
         Some(self.outside.len() + at.expect("a held member is in the list"))
     }
 
     fn put_member(&mut self, entry: Entry) -> usize {
         let sort = self.query.sort;
-        self.held.insert(entry.id(), entry.clone());
-        let at = self
-            .members
-            .insert(entry, |left, right| sort.compare(left, right));
+        let id = entry.id();
+        self.held.insert(id, entry.clone());
+        let held = &self.held;
+        let at = self.members.insert(id, &entry, |stored, probe| {
+            sort.compare(held.get(stored).expect("a member is held"), probe)
+        });
         self.outside.len() + at
     }
 

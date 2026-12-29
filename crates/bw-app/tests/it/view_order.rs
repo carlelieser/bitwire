@@ -15,7 +15,7 @@ fn blocks_keep_the_order_a_sorted_vec_keeps() {
             match expected.binary_search(&value) {
                 Err(at) => {
                     assert_eq!(order.index_of(&value, Ord::cmp), None, "find {value}");
-                    assert_eq!(order.insert(value, Ord::cmp), at, "insert {value}");
+                    assert_eq!(order.insert(value, &value, Ord::cmp), at, "insert {value}");
                     expected.insert(at, value);
                 }
                 Ok(at) => assert_eq!(order.index_of(&value, Ord::cmp), Some(at), "find {value}"),
@@ -34,4 +34,35 @@ fn blocks_keep_the_order_a_sorted_vec_keeps() {
     assert_eq!(all, expected);
     let part: Vec<u32> = order.range(offset, 700).into_iter().copied().collect();
     assert_eq!(part, expected[offset..(offset + 700).min(expected.len())]);
+}
+
+#[test]
+fn lookup_by_a_probe_of_another_type_orders_by_the_probe() {
+    struct Probe(u32);
+
+    let mut order = Order::from_sorted(vec![1, 3, 5]);
+    assert_eq!(
+        order.index_of(&Probe(2), |stored, sought| stored.cmp(&sought.0)),
+        None
+    );
+    assert_eq!(
+        order.insert(2, &Probe(2), |stored, sought| stored.cmp(&sought.0)),
+        1
+    );
+    assert_eq!(
+        order.index_of(&Probe(2), |stored, sought| stored.cmp(&sought.0)),
+        Some(1)
+    );
+    assert_eq!(
+        order.remove(&Probe(2), |stored, sought| stored.cmp(&sought.0)),
+        Some(1)
+    );
+    assert_eq!(
+        order
+            .range(0, usize::MAX)
+            .into_iter()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![1, 3, 5]
+    );
 }
