@@ -1,6 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "solid-js";
 
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { Words } from "../i18n";
 import { useCover } from "./cover";
 import { AttributedTitle } from "./PluginSource";
@@ -17,10 +18,12 @@ export interface SheetProps {
   onClose: () => void;
   children: JSX.Element;
   footer: JSX.Element;
+  scheduler?: Scheduler;
 }
 
 /** DESIGN §2. */
 export function Sheet(props: SheetProps) {
+  const scheduler = props.scheduler ?? BROWSER_SCHEDULER;
   const returnFocus = rememberOpener();
   const cover = useCover();
   return (
@@ -28,7 +31,7 @@ export function Sheet(props: SheetProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
-          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} onCloseAutoFocus={() => returnFocus()} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
+          <Dialog.Content class="bw-sheet" onOpenAutoFocus={(event) => focusMarked(event, scheduler)} onCloseAutoFocus={() => returnFocus()} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
             <Dialog.Title class="bw-sheet-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>
                 <Prose text={props.title} />

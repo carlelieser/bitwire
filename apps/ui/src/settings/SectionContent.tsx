@@ -70,7 +70,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>
-          {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} />)}
+          {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("history", (label) => <HistorySetting engine={props.engine} api={props.api} label={label} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}

@@ -1,5 +1,6 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 
+import type { Scheduler } from "../engine/scheduler";
 import { viewLabel } from "../jobs/format";
 import { message } from "../i18n";
 import { countOf } from "./counts";
@@ -46,6 +47,7 @@ export interface SidebarProps {
   isDimmed: () => boolean;
   isMac: boolean;
   chooseFolder: FolderPicker;
+  scheduler?: Scheduler;
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -75,7 +77,7 @@ export function Sidebar(props: SidebarProps) {
       </Group>
       <Show when={state.queues() !== null}>
         <QueueGroup queues={queues()} controls={props.controls} isDimmed={props.isDimmed()} isMac={props.isMac} item={item} />
-        <QueueDialogs state={state} controls={props.controls} chooseFolder={props.chooseFolder} />
+        <QueueDialogs state={state} controls={props.controls} chooseFolder={props.chooseFolder} scheduler={props.scheduler} />
       </Show>
       <Group title={message("sidebar-categories-heading")}>
         <For each={categoryIds()}>{(id) => item({ kind: "category", id }, () => categoryName(id))}</For>

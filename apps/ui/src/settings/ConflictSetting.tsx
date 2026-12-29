@@ -2,6 +2,7 @@ import { createSignal, Show } from "solid-js";
 
 import { ConfirmDialog, Select } from "../components";
 import type { Problem } from "../engine/errors";
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { SettingsView } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
@@ -18,12 +19,12 @@ export function overwriteNote(): string {
   return message("settings-overwrite-note");
 }
 
-export function ConflictSetting(props: { engine: EngineSettingsStore; label: string }) {
+export function ConflictSetting(props: { engine: EngineSettingsStore; label: string; scheduler?: Scheduler }) {
   const [problem, setProblem] = createSignal<Problem>();
   const [isAsking, setAsking] = createSignal(false);
   const change = async (next: Policy) => setProblem(await props.engine.patch({ [KEY]: next }));
   // Enter chose it, and its keypress would still press the dialog's focused safe button if the dialog opened now.
-  const ask = () => void setTimeout(() => setAsking(true), 0);
+  const ask = () => void (props.scheduler ?? BROWSER_SCHEDULER).after(0, () => setAsking(true));
   const choose = (next: Policy) => (next === "overwrite" ? ask() : void change(next));
   const current = () => props.engine.view()?.[KEY];
   return (

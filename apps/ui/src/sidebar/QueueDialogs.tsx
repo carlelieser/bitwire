@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { Menu } from "../components";
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import { message } from "../i18n";
 import type { QueueView } from "../engine/rpc.gen";
 import { countOf } from "./counts";
@@ -15,25 +16,27 @@ export interface QueueDialogsProps {
   state: SidebarState;
   controls: QueueControls;
   chooseFolder: FolderPicker;
+  scheduler?: Scheduler;
 }
 
 /** Gives focus back to the queue's item, or to **+** after a new queue, once a dialog has closed. */
-function returnFocus(queueId: string | undefined) {
+function returnFocus(queueId: string | undefined, scheduler: Scheduler) {
   const selector = queueId === undefined ? ".sidebar .sidebar-add" : `.sidebar [data-queue-id="${CSS.escape(queueId)}"]`;
-  setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0);
+  scheduler.after(0, () => document.querySelector<HTMLElement>(selector)?.focus());
 }
 
 export function QueueDialogs(props: QueueDialogsProps) {
   const { controls, state } = props;
+  const scheduler = props.scheduler ?? BROWSER_SCHEDULER;
   const closeSheet = (queueId: string | undefined) => {
     controls.setEditing(null);
-    returnFocus(queueId);
+    returnFocus(queueId, scheduler);
   };
   /** Focus goes to the default queue, which took the jobs, as the deleted queue's item is gone. */
   let deleted: string | undefined;
   const closeQuestion = (queueId: string) => {
     controls.setDeleting(null);
-    returnFocus(deleted === queueId ? defaultQueue()?.id : queueId);
+    returnFocus(deleted === queueId ? defaultQueue()?.id : queueId, scheduler);
   };
   const queues = () => state.queues() ?? [];
   const opened = () => controls.menu();
@@ -45,7 +48,7 @@ export function QueueDialogs(props: QueueDialogsProps) {
     const menu = opened();
     if (menu !== null) {
       // After the Enter that chose the item, or it would press the dialog's focused button.
-      setTimeout(() => controls.run(id as QueueAction, menu.queue), 0);
+      scheduler.after(0, () => controls.run(id as QueueAction, menu.queue));
     }
   };
   const count = (id: string) => {

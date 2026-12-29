@@ -2,6 +2,7 @@ import { createEffect, createMemo, createUniqueId, type JSX, onMount, Show } fro
 
 import { Button, InlineAlert, Prose, Sheet, SheetDescription } from "../components";
 import { endSentence } from "../engine/errors";
+import type { Scheduler } from "../engine/scheduler";
 import { type Words, message, sentence } from "../i18n";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { type Ask, askOf } from "./ask";
@@ -16,6 +17,7 @@ export interface SignInProps {
   job: JobView;
   /** `isSaved`: the credentials were saved, whether or not the download restarted. */
   onClose: (isSaved: boolean) => void;
+  scheduler?: Scheduler;
 }
 
 export function SignIn(props: SignInProps): JSX.Element {
