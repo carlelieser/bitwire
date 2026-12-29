@@ -3,7 +3,7 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { fakeApi, type Reply } from "../request/fakeApi";
+import { fakeApi, type Intercept, type Reply } from "../request/fakeApi";
 import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 import { PROBE_DELAY_MS } from "./prober";
@@ -19,9 +19,9 @@ const NO_LINKS = "Paste or type a link to download.";
 const NONE_FIT = "None of these links can be downloaded yet.";
 const TEXTS = [ALL_SKIPPED, NONE_CHECKED, NO_LINKS, NONE_FIT];
 
-async function open(links: string[], reply?: Reply) {
-  const { api, transport } = await fakeApi("all", undefined, reply);
-  await transport.call("job.add", { inputs: OWNED });
+async function open(links: string[], reply?: Reply, owned: string[] = OWNED, intercept?: Intercept) {
+  const { api, transport } = await fakeApi("all", intercept, reply);
+  await transport.call("job.add", { inputs: owned });
   const added: unknown[] = [];
   render(() => <AddDialog api={api} transport={transport} isStandalone={false} initial={links.join("\n")} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />);
   await settleReads();
@@ -67,6 +67,42 @@ describe("the line beside Download when nothing is left to add", () => {
     await open([BROKEN]);
 
     expect(shown()).toEqual([NONE_FIT]);
+  });
+
+  it("says the links are already in downloads when a failed probe's row is a skipped duplicate and is ticked", async () => {
+    await open([BROKEN], undefined, [BROKEN]);
+    await person().click(row(0).getByRole("checkbox"));
+
+    expect(shown()).toEqual([ALL_SKIPPED]);
+  });
+
+  it("says select a link while a failed row is re-probed", async () => {
+    let isFirstProbe = true;
+    let releaseRetry: (() => void) | undefined;
+    const intercept: Intercept = (method) => {
+      if (method === "job.probe" && isFirstProbe) {
+        isFirstProbe = false;
+        return new Error("probe failed");
+      }
+      return undefined;
+    };
+    const reply: Reply = ([method], answer) => {
+      if (method === "job.probe") {
+        return new Promise((resolve) => {
+          releaseRetry = () => resolve(answer);
+        });
+      }
+      return answer;
+    };
+    await open([NEW], reply, OWNED, intercept);
+    expect(shown()).toEqual([NONE_FIT]);
+
+    await person().click(row(0).getByRole("button", { name: "Retry" }));
+    expect(shown()).toEqual([NONE_CHECKED]);
+
+    releaseRetry?.();
+    await settleReads();
+    expect(shown()).toEqual([]);
   });
 
   it("asks to select when a torrent row sits beside a row that is unchecked", async () => {
@@ -193,12 +229,13 @@ describe("Download while there is nothing to add", () => {
     expect(added).toEqual([]);
   });
 
-  it("adds nothing on Enter or Ctrl+Enter in the Links field", async () => {
+  it("adds nothing on Enter, Ctrl+Enter or Meta+Enter in the Links field", async () => {
     const { added } = await open(OWNED);
     const user = person();
 
     await user.click(screen.getByLabelText("Links"));
     await user.keyboard("{Control>}{Enter}{/Control}");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
     await settleReads();
 
     expect(added).toEqual([]);
