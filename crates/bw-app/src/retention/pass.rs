@@ -108,6 +108,7 @@ async fn remove_in_batches(engine: &Engine, listing: &Listing, failing: &mut Fai
 async fn pause(engine: &Engine, length: Duration) {
     let wake = &engine.core.retention;
     tokio::select! {
+        biased;
         () = engine.core.shared.jobs.clock.sleep(length) => {}
         () = wake.notified() => wake.notify_one(),
     }
