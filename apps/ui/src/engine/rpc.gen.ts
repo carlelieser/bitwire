@@ -1903,6 +1903,22 @@ export type ProxyKind = "http" | "https" | "socks5";
 export type ProxyMode = "system" | "manual" | "none";
 
 /**
+ * Which proxy applies to a URL (`proxy.resolveFor`).
+ */
+export type ProxyRoute = {
+  kind: "direct";
+} | {
+  host: string;
+  kind: "manual";
+  password?: Secret;
+  port: number;
+  type: ProxyKind;
+  user?: string;
+} | {
+  kind: "unusable";
+};
+
+/**
  * A checksum published next to a download.
  */
 export interface PublishedChecksum {
@@ -3252,6 +3268,16 @@ export interface ProxySetPasswordParams {
 }
 
 /**
+ * `proxy.resolveFor` params.
+ */
+export interface ProxyResolveForParams {
+  /**
+   * The URL the proxy would carry.
+   */
+  url: string;
+}
+
+/**
  * `history.countExpired` params.
  */
 export interface HistoryCountExpiredParams {
@@ -3645,6 +3671,13 @@ export class EngineApi {
    */
   proxyClearPassword(): Promise<SettingsView> {
     return this.caller.call("proxy.clearPassword") as Promise<SettingsView>;
+  }
+
+  /**
+   * Which proxy applies to a URL, by the same rule downloads use: a manual proxy reports its type, host, port and saved password, a target that bypasses it or goes direct reports `direct`, and a manual proxy without a host or port, or with a user and no saved password, reports `unusable`.
+   */
+  proxyResolveFor(params: ProxyResolveForParams): Promise<ProxyRoute> {
+    return this.caller.call("proxy.resolveFor", params) as Promise<ProxyRoute>;
   }
 
   /**
