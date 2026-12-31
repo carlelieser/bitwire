@@ -2097,10 +2097,11 @@ file. A folder in it, such as `crashes`, is made `0700` or opened
 `O_NOFOLLOW`, and used only when it is the user's and nobody else can write in
 it: once made, it is read again with `lstat`, and must be a folder of the
 user's, no link swapped in for it, and the folder it is in is checked again,
-before anything is written in it (A-160 Q5). On Windows each name is opened by
-its path with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when it is a reparse
-point or not the user's; the folder's own handle is held without
-`FILE_SHARE_DELETE`, so it is not renamed or removed while it is held. So a
+before anything is written in it (A-160 Q5). On Windows each name is opened relative to the held handle with
+`NtCreateFile` (a root directory and `FILE_OPEN_REPARSE_POINT`) and refused
+when it is a reparse point or not the user's; the folder's own handle is
+held without `FILE_SHARE_DELETE`, so it is not renamed or removed while it
+is held. So a
 link planted at a name in the data folder is never followed or removed; one at
 the name of the
 unseen-failures file, or of `config.toml` set aside, is replaced by the file
@@ -2312,12 +2313,13 @@ Known limits:
   its log's (A-123).
 - On Unix a client's check and its handle are two steps: the handle is opened
   by the resolved path the check passed, which nobody else can change while
-  the folders above it pass. On Windows every name in the checked folder is
-  still opened by its path, so a folder above it renamed between the check and
-  an open is not caught (the folders above are not checked there either); the
-  folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
-  folder itself cannot be renamed or removed while it is held. Opens relative
-  to the handle are #520.
+  the folders above it pass. On Windows names in the checked folder are
+  opened relative to the held handle (`NtCreateFile` with a root
+  directory), and renames and deletes go through a handle, so a folder
+  above it renamed between the check and an open is not caught by a stale
+  path (the folders above are not checked there either); the folder's own
+  handle is held without `FILE_SHARE_DELETE`, so the checked folder itself
+  cannot be renamed or removed while it is held.
 - On a volume that keeps no modes, the data folder reads `0755` and the
   engine refuses it (82) once it fails to repair it. A client writes nothing
   there (#553), but an empty `crashes` folder and run lock an older build's
