@@ -86,18 +86,32 @@ pub(super) fn running(crashes: &CheckedFolder, names: &[String], ours: &str) -> 
         .iter()
         .filter(|name| name.as_str() != ours)
         .filter_map(|name| RunLock::named(name))
-        .filter(|lock| is_held(crashes, &lock.name))
+        .filter(|lock| is_held(crashes, &lock.name, true))
         .collect()
 }
 
-fn is_held(crashes: &CheckedFolder, name: &str) -> bool {
+/// Locks no process holds, left without removing them. A run that quit
+/// cleanly has its lock removed by `end_runs`, so a lock still here is a
+/// run that ended without it.
+pub(super) fn unheld(crashes: &CheckedFolder, names: &[String], ours: &str) -> Vec<RunLock> {
+    names
+        .iter()
+        .filter(|name| name.as_str() != ours)
+        .filter_map(|name| RunLock::named(name))
+        .filter(|lock| !is_held(crashes, &lock.name, false))
+        .collect()
+}
+
+fn is_held(crashes: &CheckedFolder, name: &str, remove: bool) -> bool {
     let file = match crashes.open_file(name) {
         Ok(file) => file,
         Err(error) => return error.kind() != io::ErrorKind::NotFound,
     };
     match file.try_lock() {
         Ok(()) => {
-            remove_if_named(&file, crashes, name);
+            if remove {
+                remove_if_named(&file, crashes, name);
+            }
             false
         }
         Err(TryLockError::WouldBlock | TryLockError::Error(_)) => true,

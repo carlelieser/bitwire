@@ -6,10 +6,11 @@ use std::io::{self, Write};
 
 use bw_private::CheckedFolder;
 
-use super::lock;
+use super::lock::{self, RunLock};
 use super::run::{Held, Kept};
 use super::saved::{PARTIAL, Saved};
 use super::{KEPT, NAMES_TRIED};
+use crate::Report;
 
 pub(super) fn keep(held: &mut Held, next: &mut u64, kept: &Kept) -> io::Result<()> {
     if !kept.report.fatal && (held.count_if_capped() || held.wrote_at(kept.at)) {
@@ -77,4 +78,59 @@ fn gone(removed: io::Result<()>) -> io::Result<()> {
 fn write_whole(mut file: File, text: &[u8]) -> io::Result<()> {
     file.write_all(text)?;
     file.sync_all()
+}
+
+/// A run whose lock is left unheld ended without a clean exit, so its last
+/// report is marked fatal even when it was written as not known to be.
+/// Best effort: a failure leaves the report as it was.
+pub(super) fn mark_unclean_runs(crashes: &CheckedFolder, ours: &str) {
+    let Ok(names) = crashes.names() else {
+        return;
+    };
+    for stale in lock::unheld(crashes, &names, ours) {
+        mark_last_of(crashes, &names, &stale);
+    }
+}
+
+fn mark_last_of(crashes: &CheckedFolder, names: &[String], stale: &RunLock) {
+    let Some(last) = names
+        .iter()
+        .filter_map(|name| Saved::named(name))
+        .filter(|saved| stale.covers(saved))
+        .max_by_key(|saved| (saved.time, saved.counter))
+    else {
+        return;
+    };
+    let Ok(bytes) = crashes.read(last.name()) else {
+        return;
+    };
+    let Ok(mut report) = serde_json::from_slice::<Report>(&bytes) else {
+        return;
+    };
+    if report.fatal {
+        return;
+    }
+    report.fatal = true;
+    let Ok(text) = serde_json::to_vec_pretty(&report) else {
+        return;
+    };
+    let mut attempt = 0;
+    while attempt < NAMES_TRIED {
+        let temporary = format!("{}.mark-{attempt}", last.name());
+        let written = crashes
+            .create_new(&temporary)
+            .and_then(|file| write_whole(file, &text))
+            .inspect_err(|_| drop(crashes.remove_file(&temporary)));
+        if written.is_err() {
+            attempt += 1;
+            continue;
+        }
+        // A report pruned meanwhile is not put back.
+        if crashes.exists(last.name()).unwrap_or(false) {
+            drop(crashes.rename(&temporary, last.name()));
+        } else {
+            drop(crashes.remove_file(&temporary));
+        }
+        return;
+    }
 }
