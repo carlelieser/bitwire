@@ -1,4 +1,5 @@
-use bw_crash::{Report, Reports};
+use bw_core::time::Timestamp;
+use bw_crash::{Frame, Process, Report, Reports};
 
 use crate::support::{installed, on_thread, panic_with};
 
@@ -37,6 +38,27 @@ fn a_panic_while_another_reads_symbols_still_writes_its_frames_unresolved() {
         after.backtrace
     );
     assert!(bw_crash::symbol_turn().is_some(), "the turn is given back");
+}
+
+#[test]
+fn reading_a_report_strips_the_internal_address_and_module_path() {
+    let dir = crate::support::data_folder();
+    let (reports, _, _) = installed(dir.path());
+    let mut report = crate::support::report_of(Process::Engine);
+    report.backtrace.push(Frame {
+        symbol: None,
+        module: Some("bitwired.exe".to_owned()),
+        offset: Some(16),
+        address: Some(0x140001000),
+        module_path: Some(r"C:\Bitwire\bitwired.exe".to_owned()),
+    });
+    reports.keep(&report, Timestamp(1)).expect("kept");
+    let saved = reports.list().expect("list");
+    let read = reports.read(&saved[0]).expect("read");
+    assert_eq!(read.backtrace[0].address, None);
+    assert_eq!(read.backtrace[0].module_path, None);
+    assert_eq!(read.backtrace[0].symbol, None);
+    assert_eq!(read.backtrace[0].module.as_deref(), Some("bitwired.exe"));
 }
 
 #[cfg(windows)]
