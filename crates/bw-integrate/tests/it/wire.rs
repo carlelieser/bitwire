@@ -13,6 +13,7 @@ fn states_and_refusals_are_typed_for_the_window() {
         Some(json!("needsApproval"))
     );
     assert_eq!(to_value(LoginItemState::Off).ok(), Some(json!("off")));
+    assert_eq!(to_value(LoginItemState::Blocked).ok(), Some(json!("blocked")));
     assert_eq!(
         to_value(LoginItemError::AppImageUnknown).ok(),
         Some(json!({ "kind": "appImageUnknown" }))

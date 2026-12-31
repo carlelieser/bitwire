@@ -3883,6 +3883,12 @@ deltas rather than full snapshots:
     through `logged` (F-7.3). An item whose program
     cannot be read back (not quoted as Bitwire writes it) is left alone, and
     a start with no item writes none.
+  - Windows, blocked: a nonzero `DisableCurrentUserRun` under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`
+    (the "Do not process the legacy run list" policy) reads `blocked`,
+    as does an odd `StartupApproved` mark when opening the
+    `StartupApproved\Run` key for writing fails. Both are read without
+    writing.
   - The program the item names is the running one. After a package
     upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
     first taken as given, since a real file can bear that name; only when

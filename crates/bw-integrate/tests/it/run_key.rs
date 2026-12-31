@@ -2,8 +2,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use bw_integrate::login_item::{
-    APPROVED_KEY, App, LoginItemError, LoginItemPort, LoginItemState, Operation, RUN_KEY, Refreshed, RunKey,
-    absent_as_none, command, command_target,
+    APPROVED_KEY, App, LoginItemError, LoginItemPort, LoginItemState, Operation, POLICY_KEY, POLICY_VALUE,
+    RUN_KEY, Refreshed, RunKey, absent_as_none, command, command_target,
 };
 
 use crate::support::{MemoryValues, Stored, app, names};
@@ -157,6 +157,51 @@ fn an_item_task_manager_turned_off_reads_off() {
     assert_eq!(item.status(), Ok(LoginItemState::Off));
     values.put(APPROVED_KEY, "Bitwire", approval(2));
     assert_eq!(item.status(), Ok(LoginItemState::On));
+}
+
+#[test]
+fn a_set_policy_blocks_the_item_even_with_a_run_value() {
+    let values = MemoryValues::default();
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+    values.put_dword(POLICY_KEY, POLICY_VALUE, 1);
+
+    assert_eq!(item(&values, app(PROGRAM)).status(), Ok(LoginItemState::Blocked));
+}
+
+#[test]
+fn a_zero_policy_does_not_block_the_item() {
+    let values = MemoryValues::default();
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+    values.put_dword(POLICY_KEY, POLICY_VALUE, 0);
+
+    assert_eq!(item(&values, app(PROGRAM)).status(), Ok(LoginItemState::On));
+}
+
+#[test]
+fn a_disabled_mark_on_an_unwritable_key_blocks_the_item() {
+    let values = MemoryValues::refusing_write_open_at(APPROVED_KEY);
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+    values.put(APPROVED_KEY, "Bitwire", approval(3));
+
+    assert_eq!(item(&values, app(PROGRAM)).status(), Ok(LoginItemState::Blocked));
+}
+
+#[test]
+fn a_disabled_mark_on_a_writable_key_reads_off() {
+    let values = MemoryValues::default();
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+    values.put(APPROVED_KEY, "Bitwire", approval(3));
+
+    assert_eq!(item(&values, app(PROGRAM)).status(), Ok(LoginItemState::Off));
+}
+
+#[test]
+fn an_enabled_mark_on_an_unwritable_key_reads_on() {
+    let values = MemoryValues::refusing_write_open_at(APPROVED_KEY);
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+    values.put(APPROVED_KEY, "Bitwire", approval(2));
+
+    assert_eq!(item(&values, app(PROGRAM)).status(), Ok(LoginItemState::On));
 }
 
 #[test]

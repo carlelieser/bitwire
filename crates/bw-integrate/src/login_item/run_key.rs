@@ -14,6 +14,12 @@ pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 pub const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
+/// The "Do not process the legacy run list" policy: a nonzero
+/// `DisableCurrentUserRun` under this key keeps the `Run` item off.
+pub const POLICY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+
+pub const POLICY_VALUE: &str = "DisableCurrentUserRun";
+
 pub const NOT_FOUND: i32 = i32::from_be_bytes([0x80, 0x07, 0x00, 0x02]);
 
 pub trait RunValues: Send + Sync {
@@ -21,6 +27,9 @@ pub trait RunValues: Send + Sync {
     fn bytes(&self, key: &str, name: &str) -> io::Result<Option<Vec<u8>>>;
     fn set_text(&self, key: &str, name: &str, data: &OsStr) -> io::Result<()>;
     fn remove(&self, key: &str, name: &str) -> io::Result<()>;
+    fn dword(&self, key: &str, name: &str) -> io::Result<Option<u32>>;
+    /// Opens the key for writing without writing anything.
+    fn open_for_write(&self, key: &str) -> io::Result<()>;
 }
 
 pub fn absent_as_none<T, E>(result: Result<T, E>, code: impl Fn(&E) -> i32) -> Result<Option<T>, E> {
@@ -104,19 +113,37 @@ impl<R: RunValues> RunKey<R> {
             .text(RUN_KEY, self.name())
             .map_err(|error| LoginItemError::failed(Operation::Read, &error))
     }
+
+    fn is_blocked_by_policy(&self) -> Result<bool, LoginItemError> {
+        let value = self
+            .values
+            .dword(POLICY_KEY, POLICY_VALUE)
+            .map_err(|error| LoginItemError::failed(Operation::Read, &error))?;
+        Ok(value.is_some_and(|value| value != 0))
+    }
 }
 
 impl<R: RunValues> LoginItemPort for RunKey<R> {
     fn status(&self) -> Result<LoginItemState, LoginItemError> {
+        if self.is_blocked_by_policy()? {
+            return Ok(LoginItemState::Blocked);
+        }
         if self.command()?.is_none() {
             return Ok(LoginItemState::Off);
         }
-        let is_off = self.mark()?.is_some_and(|approval| is_turned_off(&approval));
-        Ok(if is_off {
-            LoginItemState::Off
-        } else {
-            LoginItemState::On
-        })
+        let mark = self.mark()?;
+        if mark.is_some_and(|approval| is_turned_off(&approval)) {
+            if self
+                .values
+                .open_for_write(APPROVED_KEY)
+                .map_err(|error| LoginItemError::failed(Operation::Read, &error))
+                .is_err()
+            {
+                return Ok(LoginItemState::Blocked);
+            }
+            return Ok(LoginItemState::Off);
+        }
+        Ok(LoginItemState::On)
     }
 
     fn set(&self, is_on: bool) -> Result<LoginItemState, LoginItemError> {
