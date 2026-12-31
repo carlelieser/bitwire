@@ -3,13 +3,13 @@ use bw_core::api::Scope;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::history::{CountExpiredParams, CountExpiredResult};
-use bw_core::api::proxy::SetProxyPasswordParams;
+use bw_core::api::proxy::{ResolveForParams, SetProxyPasswordParams};
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const SETUP: [Method; 16] = [
+pub const SETUP: [Method; 17] = [
     Method {
         params: Some(inline::<FreeSpaceParams>),
         result: reference::<FreeSpaceResult>,
@@ -121,6 +121,18 @@ pub const SETUP: [Method; 16] = [
         ..method(
             "proxy.clearPassword",
             "Deletes the manual proxy's saved password, if there is one.",
+            Scope::Admin,
+        )
+    },
+    Method {
+        params: Some(inline::<ResolveForParams>),
+        result: reference::<bw_core::api::proxy::ProxyRoute>,
+        ..method(
+            "proxy.resolveFor",
+            "Which proxy applies to a URL, by the same rule downloads use: a manual proxy \
+             reports its type, host, port and saved password, a target that bypasses it or \
+             goes direct reports `direct`, and a manual proxy without a host or port, or \
+             with a user and no saved password, reports `unusable`.",
             Scope::Admin,
         )
     },

@@ -19,6 +19,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{link, session};
+use release::ProxyChoice;
+use serde_json::{Value, json};
 
 const UPDATE_STATUS: &str = "update-status";
 const TICK: Duration = Duration::from_secs(60);
@@ -173,13 +175,45 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
     );
 }
 
+/// Asks the engine which proxy applies to the feed, so the check and the
+/// download follow Bitwire's proxy setting (#322).
+async fn resolve_proxy(app: &AppHandle, feed: &url::Url) -> Result<ProxyChoice, String> {
+    let answer = session::request(app, "proxy.resolveFor", json!({ "url": feed.as_str() }))
+        .await
+        .map_err(|failure| failure.to_string())?;
+    match answer.get("kind").and_then(Value::as_str) {
+        Some("direct") => Ok(ProxyChoice::Direct),
+        Some("manual") => {
+            let kind = answer["type"]
+                .as_str()
+                .ok_or("Bitwire can't check for updates through the proxy: the engine gave no proxy type.")?;
+            let host = answer["host"]
+                .as_str()
+                .ok_or("Bitwire can't check for updates through the proxy: the engine gave no proxy host.")?;
+            let port = answer["port"]
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .ok_or("Bitwire can't check for updates through the proxy: the engine gave no proxy port.")?;
+            let user = answer.get("user").and_then(Value::as_str);
+            let password = answer.get("password").and_then(Value::as_str);
+            release::proxy_url(kind, host, port, user, password).map(ProxyChoice::Through)
+        }
+        Some("unusable") => Err("Bitwire can't check for updates through the proxy: it isn't set up.".into()),
+        _ => Err(
+            "Bitwire can't check for updates through the proxy: the engine gave an unknown answer.".into(),
+        ),
+    }
+}
+
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
     let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
     // Nothing is read or removed in a data folder that does not pass the
     // shell's own check.
     let data =
         CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
-    let Some(update) = release::find(app, channel).await? else {
+    let feed = release::feed_url(app, channel)?;
+    let proxy = resolve_proxy(app, &feed).await?;
+    let Some(update) = release::find(app, channel, proxy).await? else {
         // A kept one was withdrawn, or is from the other channel.
         release::discard(&data).map_err(|error| cannot_keep(&error))?;
         return Ok(None);

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::support::{Release, UpdateServer};
 use bitwire_desktop::update::progress::Progress;
-use bitwire_desktop::update::release::{self, Package};
+use bitwire_desktop::update::release::{self, Package, ProxyChoice};
 use bitwire_desktop::update::{Check, is_due};
 use bw_core::api::settings::UpdateChannel::{self, Beta, Stable};
 use bw_private::CheckedFolder;
@@ -32,12 +32,16 @@ pub(crate) fn signed(version: &str) -> Release<'_> {
 }
 
 async fn offered(app: &App<MockRuntime>, channel: UpdateChannel) -> Option<String> {
-    let update = release::find(app.handle(), channel).await.expect("check");
+    let update = release::find(app.handle(), channel, ProxyChoice::Direct)
+        .await
+        .expect("check");
     update.map(|update| update.version)
 }
 
 pub(crate) async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
-    let update = release::find(app.handle(), Stable).await.expect("check");
+    let update = release::find(app.handle(), Stable, ProxyChoice::Direct)
+        .await
+        .expect("check");
     release::download(update.expect("an update"), |_| ()).await
 }
 
@@ -45,7 +49,9 @@ const BIG_SIZE: usize = 2_000_000;
 
 async fn reports(server: &UpdateServer) -> Vec<Progress> {
     let app = app(server.config());
-    let update = release::find(app.handle(), Stable).await.expect("check");
+    let update = release::find(app.handle(), Stable, ProxyChoice::Direct)
+        .await
+        .expect("check");
     let mut told = Vec::new();
     release::download(update.expect("an update"), |progress| told.push(progress))
         .await
@@ -246,7 +252,7 @@ async fn an_unreachable_feed_is_explained() {
     let server = UpdateServer::start().await;
     let app = app(server.config());
 
-    let refusal = release::find(app.handle(), Stable)
+    let refusal = release::find(app.handle(), Stable, ProxyChoice::Direct)
         .await
         .err()
         .expect("a refusal");

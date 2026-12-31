@@ -5,8 +5,8 @@ mod capture;
 mod jobs;
 mod setup;
 
-pub const METHODS: [Method; 43] = concat(
-    concat::<22, 16, 38>(jobs::ENGINE_AND_JOBS, setup::SETUP),
+pub const METHODS: [Method; 44] = concat(
+    concat::<22, 17, 39>(jobs::ENGINE_AND_JOBS, setup::SETUP),
     capture::CAPTURE,
 );
 

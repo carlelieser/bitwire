@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
+use bw_core::api::proxy::ProxyRoute;
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::ports::AdapterFailure;
+use bw_core::proxy::Route;
 use bw_core::request::Secret;
 
 use super::Engine;
@@ -53,6 +55,44 @@ impl Engine {
         let shared = &self.core.shared;
         let proxy = shared.settings.get().proxy.clone();
         shared.proxy_password.to_send(&proxy).await
+    }
+
+    /// Which proxy applies to `url`, by the same rule downloads use.
+    /// A manual proxy with a user but no saved password is `Unusable`.
+    pub async fn proxy_for(&self, url: &str) -> Result<ProxyRoute, AppError> {
+        let parsed = url::Url::parse(url).map_err(|_| AppError::InvalidInput("url is not a URL".into()))?;
+        let Some(host) = parsed.host() else {
+            return Err(AppError::InvalidInput("url has no host".into()));
+        };
+        let shared = &self.core.shared;
+        let settings = shared.settings.get();
+        let route = settings.proxy.settings().route_for(&host);
+        match route {
+            Route::Direct => Ok(ProxyRoute::Direct),
+            Route::Unusable => Ok(ProxyRoute::Unusable),
+            Route::Through(manual) => {
+                let password = match &settings.proxy.user {
+                    None => None,
+                    Some(_) => shared
+                        .proxy_password
+                        .to_send(&settings.proxy)
+                        .await
+                        .ok()
+                        .map(|secret| secret),
+                };
+                let password = match (settings.proxy.user.is_some(), password) {
+                    (true, None) => return Ok(ProxyRoute::Unusable),
+                    (_, password) => password,
+                };
+                Ok(ProxyRoute::Manual {
+                    kind: manual.kind,
+                    host: manual.host.to_string(),
+                    port: manual.port,
+                    user: settings.proxy.user.clone(),
+                    password,
+                })
+            }
+        }
     }
 
     /// Runs beside the write that changed the proxy, so no write waits on

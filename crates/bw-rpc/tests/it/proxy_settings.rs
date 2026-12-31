@@ -60,6 +60,36 @@ async fn manual_mode_without_its_host_or_port_names_the_missing_key() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn resolve_for_follows_the_manual_proxy_and_the_bypass_list() {
+    let mut peer = Peer::ready().await;
+
+    let direct = peer
+        .ok("proxy.resolveFor", json!({ "url": "https://github.com/x" }))
+        .await;
+    assert_eq!(direct, json!({ "kind": "direct" }));
+
+    peer.ok(
+        "settings.patch",
+        json!({ "proxy.mode": "manual", "proxy.manual.host": "proxy.example", "proxy.manual.port": 3128 }),
+    )
+    .await;
+    let manual = peer
+        .ok("proxy.resolveFor", json!({ "url": "https://github.com/x" }))
+        .await;
+    assert_eq!(
+        manual,
+        json!({ "kind": "manual", "type": "http", "host": "proxy.example", "port": 3128 })
+    );
+
+    peer.ok("settings.patch", json!({ "proxy.bypass": ["github.com"] }))
+        .await;
+    let bypassed = peer
+        .ok("proxy.resolveFor", json!({ "url": "https://github.com/x" }))
+        .await;
+    assert_eq!(bypassed, json!({ "kind": "direct" }));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_blocked_port_names_the_port_key() {
     let mut peer = Peer::ready().await;
 
