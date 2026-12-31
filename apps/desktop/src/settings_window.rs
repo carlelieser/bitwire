@@ -80,13 +80,20 @@ impl From<InAppTrigger> for Trigger {
     }
 }
 
-// Async, because creating a window in a blocking command deadlocks on Windows.
+// Synchronous, so an already-open window is focused while the key or click
+// is still being handled and GTK sees that input's serial; creating a window
+// in a blocking command deadlocks on Windows, so a first open is spawned.
 #[tauri::command]
-pub async fn open_settings(
-    app: AppHandle,
-    section: Option<String>,
-    trigger: InAppTrigger,
-) -> Result<(), String> {
+pub fn open_settings(app: AppHandle, section: Option<String>, trigger: InAppTrigger) -> Result<(), String> {
+    if app.get_webview_window(LABEL).is_none() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if open_at(&app, section.as_deref(), &Activation::by(trigger.into())).is_err() {
+                crate::logged::said("can't open the settings");
+            }
+        });
+        return Ok(());
+    }
     open_at(&app, section.as_deref(), &Activation::by(trigger.into()))
         .map_err(|error| format!("Bitwire can't open the settings: {error}."))
 }

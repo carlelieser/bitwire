@@ -100,7 +100,7 @@ impl Before {
             named(label),
             activation.trigger.name(),
             match activation.given {
-                Given::Token(_) => "true",
+                Given::Token(_) | Given::Implicit => "true",
                 Given::Rejected => "rejected",
                 Given::None => "false",
             },
