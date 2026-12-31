@@ -50,6 +50,7 @@ pub const SETTING_DIAGNOSTICS: &[(&str, Diagnosed)] = &[
     ("welcome.version", Diagnosed::Value),
     ("capture.min_size", Diagnosed::Value),
     ("capture.site_rules", Diagnosed::Count),
+    ("experimental.torrent_dht", Diagnosed::Value),
     ("capture.dialog", Diagnosed::Value),
 ];
 

@@ -104,6 +104,27 @@ export function RunSetup(props: { shell: Shell; connection: EngineConnection; la
   );
 }
 
+export function ExportDiagnostics(props: { api: import("../engine/rpc.gen").EngineApi; shell: Shell; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  const [note, setNote] = createSignal<string>();
+  const exportDiagnostics = async () => {
+    setProblem(undefined);
+    setNote(undefined);
+    try {
+      const diagnostics = await props.api.engineDiagnostics();
+      await props.shell.saveDiagnostics(JSON.stringify(diagnostics));
+      setNote(message("settings-diagnostics-saved"));
+    } catch (error) {
+      setProblem(reasonOf(error));
+    }
+  };
+  return (
+    <Row label={props.label} messageId="export-diagnostics-message" problem={problem()} note={note()}>
+      <Button onClick={() => void exportDiagnostics()}>{props.label}</Button>
+    </Row>
+  );
+}
+
 export function ResetAll(props: SectionsProps & { label: string }) {
   const [isAsking, setAsking] = createSignal(false);
   return (

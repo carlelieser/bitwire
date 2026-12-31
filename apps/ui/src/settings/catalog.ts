@@ -80,6 +80,8 @@ export function sections(): readonly Section[] {
       restart: message("settings-setting-restart"),
       dataFolder: message("settings-setting-data-folder"),
       resetAll: message("settings-setting-reset-all"),
+      diagnostics: message("settings-setting-diagnostics"),
+      experimental: message("settings-setting-experimental"),
     },
   },
   ];

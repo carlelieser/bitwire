@@ -51,6 +51,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "capture.min_size": "1 MiB",
   "capture.site_rules": [],
   "capture.dialog": "when_needed",
+  "experimental.torrent_dht": false,
 };
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };

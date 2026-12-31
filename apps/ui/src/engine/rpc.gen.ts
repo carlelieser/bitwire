@@ -2447,6 +2447,12 @@ export interface SettingsView {
    */
   "engine.idle_exit": string;
   /**
+   * Whether torrent DHT peer discovery is enabled. Experimental: the
+   * value is stored and listed, and the engine's torrent sessions do
+   * not consult it yet.
+   */
+  "experimental.torrent_dht": boolean;
+  /**
    * How long finished downloads stay in the history: `"forever"`,
    * `"30d"`, or `"500 items"`.
    */
@@ -3175,6 +3181,7 @@ export interface SettingsPatchParams {
    * 1 minute to 24 hours, such as `"10m"`, or `"never"`.
    */
   "engine.idle_exit"?: string;
+  "experimental.torrent_dht"?: boolean;
   /**
    * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
    * 1000000 of the newest finished downloads.

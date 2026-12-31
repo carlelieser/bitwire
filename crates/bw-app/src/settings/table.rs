@@ -306,6 +306,15 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "experimental.torrent_dht",
+        kind: Kind::Switch,
+        kept_by_reset_all: false,
+        set: |settings, value| {
+            settings.experimental_torrent_dht = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
         name: "capture.dialog",
         kind: Kind::Text,
         kept_by_reset_all: false,

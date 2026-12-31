@@ -47,6 +47,8 @@ pub struct SettingsView {
     pub welcome: WelcomeSettings,
     #[serde(flatten)]
     pub capture: CaptureSettings,
+    #[serde(flatten)]
+    pub experimental: ExperimentalSettings,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.
@@ -257,6 +259,15 @@ pub struct WelcomeSettings {
     /// The welcome flow last finished or skipped; 0 until one is.
     #[serde(rename = "welcome.version")]
     pub version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ExperimentalSettings {
+    /// Whether torrent DHT peer discovery is enabled. Experimental: the
+    /// value is stored and listed, and the engine's torrent sessions do
+    /// not consult it yet.
+    #[serde(rename = "experimental.torrent_dht")]
+    pub torrent_dht: bool,
 }
 
 /// The browser extension's settings (FEATURES F-1.4): the auto-capture
