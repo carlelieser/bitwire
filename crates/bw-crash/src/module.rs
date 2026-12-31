@@ -12,16 +12,22 @@ pub(crate) const OTHER: &str = "other";
 pub(crate) struct Places {
     own: Option<String>,
     system: Option<String>,
+    /// Module base to path, read when the hook is installed. A module
+    /// loaded after then is absent, so a frame in it has no name.
+    modules: Vec<(usize, String)>,
 }
 
 impl Places {
     pub(crate) fn of_this_process() -> Self {
         let exe = std::env::current_exe().ok();
         let own = exe.as_deref().and_then(Path::parent).and_then(Path::to_str);
-        Self {
+        let mut places = Self {
             own: own.map(str::to_owned),
             system: system_folder(),
-        }
+            modules: Vec::new(),
+        };
+        places.modules = load_modules(&places);
+        places
     }
 
     #[cfg(test)]
@@ -29,7 +35,15 @@ impl Places {
         Self {
             own: Some(own.to_owned()),
             system: Some(system.to_owned()),
+            modules: Vec::new(),
         }
+    }
+
+    pub(crate) fn path_for_base(&self, base: usize) -> Option<&str> {
+        self.modules
+            .iter()
+            .find(|(known, _)| *known == base)
+            .map(|(_, path)| path.as_str())
     }
 
     pub(crate) fn name(&self, path: &str) -> Option<String> {
@@ -54,37 +68,56 @@ fn is_same_folder(place: &str, folder: &str) -> bool {
     !place.is_empty() && place.eq_ignore_ascii_case(&bare(folder))
 }
 
-/// Never called while backtrace's lock is held: the call can wait for the
-/// loader's lock, which must not be taken under another (Microsoft,
-/// "Dynamic-Link Library Best Practices").
-#[cfg(windows)]
-pub(crate) fn path_of(base: usize) -> Option<String> {
-    let mut path = [0_u16; 1024];
-    let length = usize::try_from(module_file_name(base, &mut path)).ok()?;
-    // Nothing read, or a path cut short to the buffer, whose last name
-    // would not be the module's.
-    if length == 0 || length >= path.len() {
-        return None;
-    }
-    String::from_utf16(&path[..length]).ok()
-}
-
-#[cfg(windows)]
-#[allow(unsafe_code, reason = "GetModuleFileNameW has no safe wrapper")]
-fn module_file_name(base: usize, path: &mut [u16; 1024]) -> u32 {
-    let size = u32::try_from(path.len()).unwrap_or(u32::MAX);
-    let module = std::ptr::without_provenance_mut(base);
-    // SAFETY: any `module` is sound: the loader only looks the handle up
-    // among the loaded modules, and returns 0 for one that is none (a JIT
-    // table's base). The call writes at most `size` units into `path`,
-    // which holds that many, and reads nothing else of ours.
-    unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW(module, path.as_mut_ptr(), size) }
-}
-
-/// Only Windows says a frame's module without reading its symbols.
+/// The loaded modules' bases and paths, read once at install time so a
+/// panic never asks the loader (Microsoft, "Dynamic-Link Library Best
+/// Practices").
 #[cfg(not(windows))]
-pub(crate) fn path_of(_base: usize) -> Option<String> {
-    None
+fn load_modules(_places: &Places) -> Vec<(usize, String)> {
+    Vec::new()
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "Toolhelp32 has no safe wrapper")]
+fn load_modules(_places: &Places) -> Vec<(usize, String)> {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, TH32CS_SNAPMODULE,
+        TH32CS_SNAPMODULE32,
+    };
+    let pid = std::process::id();
+    // SAFETY: the call takes no pointers from us, and returns a handle
+    // owned by us until the `CloseHandle` below.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+    if snapshot.is_null() {
+        return Vec::new();
+    }
+    let mut entry = MODULEENTRY32W {
+        dwSize: u32::try_from(std::mem::size_of::<MODULEENTRY32W>()).unwrap_or(0),
+        ..unsafe { std::mem::zeroed() }
+    };
+    let mut modules = Vec::new();
+    // SAFETY: `snapshot` is the handle above and is closed only after
+    // this loop; `entry` is a live, writable struct whose size we set.
+    let mut next = unsafe { Module32FirstW(snapshot, &mut entry as *mut MODULEENTRY32W) };
+    while next != 0 {
+        if entry.th32ProcessID == pid {
+            let length = entry
+                .szExePath
+                .iter()
+                .position(|&unit| unit == 0)
+                .unwrap_or(entry.szExePath.len());
+            if let Ok(path) = String::from_utf16(&entry.szExePath[..length])
+                && !path.is_empty()
+            {
+                modules.push((entry.modBaseAddr as usize, path));
+            }
+        }
+        // SAFETY: as above.
+        next = unsafe { Module32NextW(snapshot, &mut entry as *mut MODULEENTRY32W) };
+    }
+    // SAFETY: `snapshot` is the handle above, closed exactly once here.
+    unsafe { windows_sys::Win32::Foundation::CloseHandle(snapshot as HANDLE) };
+    modules
 }
 
 #[cfg(windows)]
@@ -150,6 +183,11 @@ mod tests {
         for (path, named) in cases {
             assert_eq!(places.name(path).as_deref(), named, "{path}");
         }
+    }
+
+    #[test]
+    fn a_module_loaded_after_install_is_not_in_the_table() {
+        assert_eq!(Places::default().path_for_base(0x1000), None);
     }
 
     #[test]
