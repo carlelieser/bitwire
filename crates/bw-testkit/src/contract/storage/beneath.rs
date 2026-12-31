@@ -37,7 +37,7 @@ async fn write_and_place(storage: &dyn StoragePort, file: &Beneath, data: &'stat
         .await
         .expect("write_at");
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 }

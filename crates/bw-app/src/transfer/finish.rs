@@ -43,7 +43,9 @@ impl Attempt<'_> {
     }
 
     pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
-        let prepared = self.prepare(plan).await?;
+        let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        let origin = super::origin_mark(job.is_private_download, &job.input);
+        let prepared = self.prepare(plan, origin).await?;
         match self.start_hashing(&prepared.progress, checksums).await {
             Ok(prefix) => self.finish(&prepared, prefix).await,
             Err(halt) => Err(self.release(&prepared, halt).await),
@@ -123,7 +125,7 @@ impl Attempt<'_> {
         let placed = self
             .shared
             .storage
-            .finalize(progress.part, job.conflict.policy)
+            .finalize(progress.part, job.conflict.policy, prepared.origin.clone())
             .await
             .map_err(|error| not_placed(error, job.conflict.policy))?;
         let final_name = placed

@@ -10,7 +10,7 @@ pub(super) async fn run(storage: &dyn StoragePort, root: &Path) {
     let file = target(root, "seeded/disc/one.iso");
     let part = part_with(storage, &file, b"SEEDED").await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
     a_finished_file_reads_back(storage, root, &file).await;
@@ -53,7 +53,11 @@ async fn its_handle_only_reads(storage: &dyn StoragePort, root: &Path, file: &Ta
     );
     let refusals = [
         storage
-            .finalize(handle, ConflictPolicy::Overwrite)
+            .finalize(
+                handle,
+                ConflictPolicy::Overwrite,
+                bw_core::ports::OriginMark::NoLink,
+            )
             .await
             .map(drop),
         storage.discard(handle).await,
@@ -84,7 +88,7 @@ async fn a_replaced_file_is_told_apart(storage: &dyn StoragePort, root: &Path, f
     storage.trash(file).await.expect("trash");
     let part = part_with(storage, file, b"SWAPPD").await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("replace");
 

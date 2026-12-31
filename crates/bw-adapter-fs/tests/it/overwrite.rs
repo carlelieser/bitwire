@@ -34,7 +34,11 @@ async fn a_link_with_the_name_goes_to_the_trash_and_what_it_points_to_stays() {
     storage.trash(&target).await.expect("trash");
     let part = part(&storage, &target).await;
     storage
-        .finalize(part, ConflictPolicy::Overwrite)
+        .finalize(
+            part,
+            ConflictPolicy::Overwrite,
+            bw_core::ports::OriginMark::NoLink,
+        )
         .await
         .expect("finalize");
 
@@ -55,7 +59,11 @@ async fn a_folder_with_the_name_is_neither_trashed_nor_replaced() {
     let trashed = storage.trash(&target).await.expect_err("a folder");
     let part = part(&storage, &target).await;
     let placed = storage
-        .finalize(part, ConflictPolicy::Overwrite)
+        .finalize(
+            part,
+            ConflictPolicy::Overwrite,
+            bw_core::ports::OriginMark::NoLink,
+        )
         .await
         .expect_err("a folder");
 

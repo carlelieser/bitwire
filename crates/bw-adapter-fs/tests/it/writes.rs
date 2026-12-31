@@ -90,7 +90,11 @@ async fn a_finalized_part_holds_every_queued_write() {
         .expect("write");
 
     let placed = storage
-        .finalize(part, bw_core::path::ConflictPolicy::Fail)
+        .finalize(
+            part,
+            bw_core::path::ConflictPolicy::Fail,
+            bw_core::ports::OriginMark::NoLink,
+        )
         .await
         .expect("finalize");
 

@@ -57,7 +57,7 @@ pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, R
 pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
-    Beneath, FileIdentity, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind,
+    Beneath, FileIdentity, FinishedFile, FreeSpace, OriginMark, Preallocate, StorageError, StorageErrorKind,
     StorageFault, StoragePort, Trashed, placed_names,
 };
 pub use swarm::{MAX_ADDED_PEERS, StoreSlots, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};

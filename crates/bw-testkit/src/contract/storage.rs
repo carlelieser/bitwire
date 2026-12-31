@@ -174,7 +174,7 @@ async fn only_a_finished_file_takes_a_name(storage: &dyn StoragePort, root: &Pat
     assert_eq!(storage.exists(&target).await, Ok(false), "a part took the name");
 
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 
@@ -189,7 +189,7 @@ async fn only_a_folder_is_a_folder(storage: &dyn StoragePort, root: &Path) {
     let file = target(root, "plain.iso");
     let part = part_with(storage, &file, b"data").await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 
@@ -218,7 +218,7 @@ async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, roo
     let file = target(root, "not-a-folder.iso");
     let part = part_with(storage, &file, b"data").await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
     let at_file = storage.check_folder(file.as_path()).await;

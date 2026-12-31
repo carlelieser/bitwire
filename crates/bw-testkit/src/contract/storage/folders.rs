@@ -11,7 +11,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     let written = storage.write_at(&part, 0, Bytes::from_static(b"KEPT")).await;
     written.expect("write_at");
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
     let (inner, outer) = (root.join("emptied/inner"), root.join("emptied"));

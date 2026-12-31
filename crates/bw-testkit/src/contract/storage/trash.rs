@@ -16,7 +16,7 @@ async fn finished(storage: &dyn StoragePort, root: &Path, name: &str, data: &'st
     let target = target(root, name);
     let part = part_with(storage, &target, data).await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
     target
@@ -35,7 +35,7 @@ async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path
     let target = target(root, "unwanted.iso");
     let part = part_with(storage, &target, b"first").await;
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 
@@ -48,7 +48,9 @@ async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path
         "the trashed file was still there"
     );
     let part = part_with(storage, &target, b"second").await;
-    let placed = storage.finalize(part, ConflictPolicy::Fail).await;
+    let placed = storage
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
+        .await;
     assert!(placed.is_ok(), "a trashed file still held its name");
 }
 

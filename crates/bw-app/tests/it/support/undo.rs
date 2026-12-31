@@ -72,7 +72,7 @@ pub async fn file_at_path(storage: &MemoryStorage, data: &'static [u8]) {
         .await
         .expect("write");
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 }
