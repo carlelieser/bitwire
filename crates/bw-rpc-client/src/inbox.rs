@@ -3,7 +3,7 @@
 //! room, so if a call waits while the queue is full the connection closes
 //! rather than hang.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -30,6 +30,7 @@ pub(crate) struct Inbox {
 #[derive(Default)]
 struct State {
     waiting: HashMap<i64, Reply>,
+    expired: HashSet<i64>,
     closed: Option<Closed>,
 }
 
@@ -72,6 +73,13 @@ impl Inbox {
         self.lock().waiting.remove(&id);
     }
 
+    /// Drops a timed-out call, so a reply that arrives later is ignored.
+    pub(crate) fn expire(&self, id: i64) {
+        let mut state = self.lock();
+        state.waiting.remove(&id);
+        state.expired.insert(id);
+    }
+
     pub(crate) fn why_closed(&self) -> ClientError {
         self.lock().closed.as_ref().map_or_else(gone, Closed::error)
     }
@@ -85,10 +93,15 @@ impl Inbox {
     }
 
     fn deliver(&self, response: Response) -> Result<(), Closed> {
-        let waiting = match response.id {
-            Some(Id::Number(id)) => self.lock().waiting.remove(&id),
-            _ => None,
+        let mut state = self.lock();
+        let (waiting, is_expired) = match response.id {
+            Some(Id::Number(id)) => (state.waiting.remove(&id), state.expired.remove(&id)),
+            _ => (None, false),
         };
+        if waiting.is_none() && is_expired {
+            return Ok(());
+        }
+        drop(state);
         let Some(reply) = waiting else {
             return Err(Closed::Protocol(format!("unexpected reply to {:?}", response.id)));
         };

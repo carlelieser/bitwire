@@ -27,6 +27,7 @@ impl From<&CallFailure> for Why {
             CallFailure::Closed { .. } => Self::Said("the connection closed"),
             CallFailure::BadReply { .. } => Self::Said("a reply that made no sense"),
             CallFailure::TooLarge { .. } => Self::Said("a call too large to send"),
+            CallFailure::Timeout { .. } => Self::Said("the call timed out"),
         }
     }
 }

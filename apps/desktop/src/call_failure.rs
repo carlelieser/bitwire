@@ -29,6 +29,10 @@ pub enum CallFailure {
         bytes: u64,
         limit: u64,
     },
+    /// No reply within the deadline; the connection stays open.
+    Timeout {
+        cause: String,
+    },
 }
 
 /// The failure and the generation of the connection the call was sent on
@@ -83,6 +87,7 @@ impl From<ClientError> for CallFailure {
                 bytes: u64::try_from(len).unwrap_or(u64::MAX),
                 limit: MAX_FRAME_LEN as u64,
             },
+            ClientError::Timeout { method } => Self::Timeout { cause: method },
         }
     }
 }
@@ -105,6 +110,12 @@ impl fmt::Display for CallFailure {
                 mebibytes(*bytes),
                 mebibytes(*limit)
             ),
+            Self::Timeout { cause } => {
+                write!(
+                    formatter,
+                    "The engine took too long to answer the call to {cause}."
+                )
+            }
         }
     }
 }

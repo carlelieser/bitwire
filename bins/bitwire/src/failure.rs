@@ -58,7 +58,7 @@ impl Failure {
 /// value, link or reference the engine refuses is the person's to change.
 fn ended(error: &ClientError) -> Ended {
     match error {
-        ClientError::Io(_) | ClientError::NotSent(_) => Ended::Unreachable,
+        ClientError::Io(_) | ClientError::NotSent(_) | ClientError::Timeout { .. } => Ended::Unreachable,
         ClientError::Rpc(rpc) => match rpc.kind() {
             Some(
                 ErrorKind::InvalidInput

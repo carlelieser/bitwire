@@ -137,6 +137,9 @@ fn engine_refused(error: ClientError) -> HostError {
             message,
             data: Value::Null,
         },
+        ClientError::Timeout { .. } => {
+            HostError::Unreachable("no engine answered; start Bitwire and try again".to_owned())
+        }
     }
 }
 

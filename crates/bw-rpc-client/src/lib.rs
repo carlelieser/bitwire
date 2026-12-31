@@ -3,6 +3,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::Duration;
 
 use bw_core::api::{
     API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, Scope,
@@ -43,6 +44,10 @@ pub enum ClientError {
     TooLarge {
         len: usize,
     },
+    /// No reply within the call deadline; the connection stays open.
+    Timeout {
+        method: String,
+    },
 }
 
 impl fmt::Display for ClientError {
@@ -55,6 +60,9 @@ impl fmt::Display for ClientError {
                 formatter,
                 "the call is {len} bytes, more than the {MAX_FRAME_LEN} one message holds"
             ),
+            Self::Timeout { method } => {
+                write!(formatter, "the call to {method} got no answer in time")
+            }
         }
     }
 }
@@ -95,6 +103,21 @@ impl Drop for Client {
     fn drop(&mut self) {
         self.reading.abort();
     }
+}
+
+const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const EXTRA_PER_ADD_INPUT: Duration = Duration::from_secs(2);
+
+/// A call that waits past its deadline fails with [`ClientError::Timeout`].
+/// `job.add` gathers facts for every input, so its bound grows with the
+/// batch; every other method uses the default.
+fn call_deadline(method: &str, params: &Value) -> Duration {
+    if method != "job.add" {
+        return DEFAULT_CALL_TIMEOUT;
+    }
+    let inputs = params.get("inputs").and_then(Value::as_array).map_or(0, Vec::len);
+    let extra_inputs = u32::try_from(inputs).unwrap_or(u32::MAX);
+    DEFAULT_CALL_TIMEOUT + EXTRA_PER_ADD_INPUT * extra_inputs
 }
 
 /// Fails with [`Distrust`] unless the folder and file pass the trust check.
@@ -196,13 +219,26 @@ impl Client {
     }
 
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, ClientError> {
+        let deadline = call_deadline(method, &params);
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let reply = self.inbox.expect(id).map_err(ClientError::unsent)?;
         if let Err(error) = self.send(Request::new(Id::Number(id), method, params)).await {
             self.inbox.forget(id);
             return Err(error.unsent());
         }
-        let response = reply.await.map_err(|_| inbox::gone())??;
+        let response = match tokio::time::timeout(deadline, reply).await {
+            Err(_) => {
+                // Expire the id, so a late reply is dropped rather than
+                // closing the connection as unexpected.
+                self.inbox.expire(id);
+                return Err(ClientError::Timeout {
+                    method: method.to_owned(),
+                });
+            }
+            Ok(Err(_)) => return Err(inbox::gone()),
+            Ok(Ok(Ok(response))) => response,
+            Ok(Ok(Err(error))) => return Err(error),
+        };
         match (response.result, response.error) {
             (_, Some(error)) => Err(ClientError::Rpc(error)),
             (Some(result), None) => Ok(result),

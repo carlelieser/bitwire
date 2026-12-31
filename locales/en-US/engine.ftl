@@ -48,6 +48,8 @@ engine-link-not-connected = Bitwire isn't connected to the engine.
 engine-link-closed = The engine connection closed: { $cause }.
 # $cause (the shell's reason) Without its closing period: the message ends the sentence.
 engine-link-bad-reply = The engine's reply made no sense: { $cause }.
+# $cause (the method name) Without its closing period: the message ends the sentence.
+engine-link-timeout = The engine took too long to answer the call to { $cause }.
 # $bytes (size) How much was to be sent. $limit (size) How much the engine takes at once.
 engine-link-too-large = This is too much to send to the engine at once: { $bytes }, more than the { $limit } it takes.
 
