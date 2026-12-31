@@ -4172,10 +4172,13 @@ deltas rather than full snapshots:
   line names an argument. The packages' desktop entry has
   `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
   with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
-  its `desktopTemplate` documentation says, and this app has neither. It has
-  no `MimeType` line yet, so a file manager does not list Bitwire under
-  **Open with** for a type, and Windows registers none (#430); macOS lists
-  it for `.txt` with rank `Alternate` (`tauri.macos.conf.json`).
+  its `desktopTemplate` documentation says, and this app has neither. It lists
+  `application/x-bittorrent`, `text/plain`, and
+  `x-scheme-handler/magnet` in its `MimeType`, and Windows registers the
+  same types per-user (NSIS `windows/hooks.nsh`, WiX
+  `windows/file_associations.wxs`); neither installer changes an existing
+  default. macOS lists it for `.txt` with rank `Alternate`
+  (`tauri.macos.conf.json`).
 - The welcome flow and the shell (#401, FEATURES F-5.1): the window tells the
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell

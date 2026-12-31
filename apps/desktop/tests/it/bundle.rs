@@ -57,6 +57,84 @@ fn the_linux_packages_entry_passes_the_opened_links_and_files_to_the_app() {
 }
 
 #[test]
+fn linux_and_windows_offer_bitwire_for_torrent_txt_and_magnet_without_becoming_default() {
+    let entry = linux_entry();
+    let mime_line = entry
+        .lines()
+        .find(|line| line.starts_with("MimeType="))
+        .expect("a MimeType line");
+    for wanted in [
+        "application/x-bittorrent",
+        "text/plain",
+        "x-scheme-handler/magnet",
+    ] {
+        assert!(mime_line.contains(wanted), "{mime_line}");
+    }
+    assert!(!mime_line.contains("http"), "{mime_line}");
+    assert!(!mime_line.contains("https"), "{mime_line}");
+    assert!(!mime_line.contains("metalink"), "{mime_line}");
+    assert!(!mime_line.contains("meta4"), "{mime_line}");
+}
+
+fn assert_contains_all(text: &str, wanted: &[&str]) {
+    for wanted in wanted {
+        assert!(text.contains(wanted), "{text}");
+    }
+}
+
+fn string_list<'value>(value: &'value serde_json::Value, name: &str) -> Vec<&'value str> {
+    value
+        .as_array()
+        .expect(name)
+        .iter()
+        .map(|entry| entry.as_str().unwrap_or(""))
+        .collect()
+}
+
+#[test]
+fn windows_offers_bitwire_for_torrent_txt_and_magnet_without_becoming_default() {
+    let config = config("tauri.conf.json");
+    let wix = &config["bundle"]["windows"]["wix"];
+    assert_eq!(
+        string_list(&wix["fragmentPaths"], "fragment paths"),
+        [
+            "windows/notifications.wxs",
+            "windows/login_item.wxs",
+            "windows/file_associations.wxs"
+        ]
+    );
+    assert_eq!(
+        string_list(&wix["componentRefs"], "component refs"),
+        ["NotificationRegistration", "LoginItemCleanup", "FileAssociations"]
+    );
+
+    let hooks = std::fs::read_to_string(format!("{DIR}/windows/hooks.nsh")).expect("hooks.nsh");
+    let fragment = std::fs::read_to_string(format!("{DIR}/windows/file_associations.wxs")).expect("fragment");
+    let wanted = [
+        ".torrent",
+        ".txt",
+        "magnet",
+        "Bitwire.torrent",
+        "Bitwire.txt",
+        "URL Protocol",
+    ];
+    assert_contains_all(&hooks, &wanted);
+    assert_contains_all(&fragment, &wanted);
+    // Both installers register per-user only, and the NSIS hook leaves
+    // the .ext default value alone.
+    assert!(hooks.contains("!macro NSIS_HOOK_POSTINSTALL"), "{hooks}");
+    assert!(fragment.contains("Root=\"HKCU\""), "{fragment}");
+    assert!(
+        !hooks.contains("WriteRegStr HKCU \"Software\\Classes\\.torrent\""),
+        "{hooks}"
+    );
+    assert!(
+        !hooks.contains("WriteRegStr HKCU \"Software\\Classes\\.txt\""),
+        "{hooks}"
+    );
+}
+
+#[test]
 fn macos_offers_bitwire_for_text_files_and_owns_no_type() {
     let config = config("tauri.macos.conf.json");
     let associations = config["bundle"]["fileAssociations"]
