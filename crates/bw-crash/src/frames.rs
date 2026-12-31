@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::module::{self, Places};
+use crate::module::Places;
 use crate::report::Frame;
 
 /// A deeper stack keeps its innermost frames.
@@ -48,7 +48,11 @@ struct Walked {
 }
 
 pub(crate) fn frames(places: &Places) -> Vec<Frame> {
-    frames_with(|_, base| base, module::path_of, places)
+    frames_with(
+        |_, base| base,
+        |base| places.path_for_base(base).map(str::to_owned),
+        places,
+    )
 }
 
 /// Modules are named only after the walk gives back backtrace's lock, once
