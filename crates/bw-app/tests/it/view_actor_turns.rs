@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use bw_app::views::{SelectOp, ViewOp, ViewOutbound};
+use bw_app::views::{SelectOp, Target, ViewOp, ViewOutbound};
 
 use crate::support::view_actor::{FLUSH, Setup, Viewed, reply_to, start};
-use crate::support::view_jobs::{by_name, id, lettered};
+use crate::support::view_jobs::{by_name, id, lettered, numbered};
 use crate::support::view_selecting::ids;
 use crate::support::view_turns::{only_of, tell_updated, turns_held};
 
@@ -92,13 +92,39 @@ async fn a_job_an_update_leaves_out_is_read_again_after_its_turn() {
     job.total_bytes = Some(50);
     viewed.change(job).await;
     viewed.state.release();
-    assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
+    let ViewOutbound::Reset(reset) = viewed.recv().await else {
+        panic!("not a reset");
+    };
+    assert_eq!((reset.selection.count, reset.selection.total_bytes), (1, 50));
     reply_to(viewed.recv().await, 2);
     viewed.tick(FLUSH).await;
     viewed.tick(Duration::from_secs(1)).await;
-    let ViewOutbound::Changed(change) = viewed.recv().await else {
-        panic!("not a change");
+    assert_eq!(viewed.drain(), Vec::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_leaving_many_outside_jobs_does_not_read_whole_again() {
+    let mut viewed = start(Setup::new(numbered(11_000).records().to_vec(), by_name(), (0, 3))).await;
+    viewed.opened().await;
+    let all = ViewOp::Select {
+        op: SelectOp::Set,
+        target: Target::All,
     };
-    let selection = change.selection.expect("the totals changed");
-    assert_eq!((selection.count, selection.total_bytes), (1, 50));
+    viewed.ask(1, all).await;
+    reply_to(viewed.recv().await, 1);
+    let _held = held(&viewed).await;
+    viewed.ask(2, ViewOp::Update(only_of(&[1, 2]))).await;
+    viewed.state.release();
+    loop {
+        match viewed.recv().await {
+            ViewOutbound::Reply { request: 2, .. } => break,
+            ViewOutbound::Reply { .. } => {}
+            _ => {}
+        }
+    }
+    let reads = viewed.state.member_reads();
+    viewed.tick(FLUSH).await;
+    viewed.tick(FLUSH).await;
+    assert_eq!(viewed.drain(), Vec::new());
+    assert_eq!(viewed.state.member_reads(), reads);
 }

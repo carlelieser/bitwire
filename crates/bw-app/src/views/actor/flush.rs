@@ -46,17 +46,17 @@ impl Actor {
     async fn rebuild(&mut self) -> Result<(), AppError> {
         self.is_lagged = false;
         let query = self.view.query().clone();
-        if let Some(keys) = self.read_keys(&query).await? {
+        if let Some((keys, _dropped)) = self.read_keys(&query).await? {
             self.reload(query, keys);
+            for job in self.view.rows(0, self.view.outside_count()) {
+                self.touch(Some(job));
+            }
         }
         Ok(())
     }
 
     pub(super) fn reload(&mut self, query: ViewQuery, keys: Keys) {
         self.view.reload(query, keys);
-        for job in self.view.rows(0, self.view.outside_count()) {
-            self.touch(Some(job));
-        }
     }
 
     pub(super) async fn tell(&mut self) {

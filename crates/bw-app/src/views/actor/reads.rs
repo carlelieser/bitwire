@@ -44,14 +44,15 @@ impl Actor {
     /// The keys of the jobs `query` matches, read in rounds on a turn of
     /// the views' reads in whole; each round's records go once it is read.
     /// None once the client closed the view.
-    pub(super) async fn read_keys(&mut self, query: &ViewQuery) -> Result<Option<Keys>, AppError> {
-        let Some(_turn) = self.take_turn().await else {
+    pub(super) async fn read_keys(&mut self, query: &ViewQuery) -> Result<Option<(Keys, bool)>, AppError> {
+        let (turn, dropped) = self.take_turn().await;
+        let Some(_turn) = turn else {
             return Ok(None);
         };
         let mut keys = Keys::new(query.sort);
         self.read_rounds(query.sort, query.filter.clone(), &mut keys)
             .await?;
-        Ok(Some(keys))
+        Ok(Some((keys, dropped)))
     }
 
     async fn read_rounds(
@@ -84,7 +85,22 @@ impl Actor {
         }
     }
 
+    /// Refreshes `ids` in parts of at most 500, taking in events after
+    /// each part, so a long read does not let the event channel fill.
     pub(super) async fn refresh(&mut self, ids: &[JobId]) -> Result<(), AppError> {
+        for part in ids.chunks(500) {
+            self.refresh_part(part).await?;
+            self.drain(None);
+        }
+        Ok(())
+    }
+
+    pub(super) async fn refresh_outside(&mut self) -> Result<(), AppError> {
+        let ids = self.view.rows(0, self.view.outside_count());
+        self.refresh(&ids).await
+    }
+
+    async fn refresh_part(&mut self, ids: &[JobId]) -> Result<(), AppError> {
         let matched = self.matched(ids).await?;
         let jobs = self.jobs(ids).await?;
         let found: HashMap<JobId, &JobRecord> = jobs.iter().map(|job| (job.id, job)).collect();

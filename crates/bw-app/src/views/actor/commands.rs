@@ -15,7 +15,7 @@ impl Actor {
     /// Reads the view's members and makes the window the opening asks for;
     /// none once the client closed the view.
     pub(super) async fn opened(&mut self, opening: Opening) -> Result<Option<Snapshot>, AppError> {
-        let Some(keys) = self.read_keys(&opening.query).await? else {
+        let Some((keys, _dropped)) = self.read_keys(&opening.query).await? else {
             return Ok(None);
         };
         self.view = View::open_with(opening.query, keys);
@@ -97,8 +97,11 @@ impl Actor {
     async fn update(&mut self, query: ViewQuery) -> Result<ViewReply, AppError> {
         if self.view.is_unchanged_by(&query) {
             self.send_pending().await;
-        } else if let Some(keys) = self.read_keys(&query).await? {
+        } else if let Some((keys, dropped)) = self.read_keys(&query).await? {
             self.reload(query, keys);
+            if dropped {
+                self.refresh_outside().await?;
+            }
             self.send_change().await;
         }
         Ok(ViewReply::Updated {
