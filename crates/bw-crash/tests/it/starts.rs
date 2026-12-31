@@ -2,7 +2,7 @@ use std::fs::File;
 use std::path::Path;
 
 use bw_core::time::Timestamp;
-use bw_crash::{Process, Reports};
+use bw_crash::{Process, Report, Reports};
 
 use crate::support::{from_an_earlier_run, held, installed, names_in, of_process, ours, report_of};
 
@@ -136,4 +136,77 @@ fn keep_a_crash(reports: &Reports, second: i64) {
     reports
         .keep(&report_of(Process::Engine), Timestamp(second))
         .expect("kept");
+}
+
+fn write_report(folder: &Path, pid: u32, second: i64, counter: u64, fatal: bool) {
+    std::fs::create_dir_all(folder).expect("folder");
+    let report = Report {
+        fatal,
+        ..report_of(Process::Engine)
+    };
+    let text = serde_json::to_string(&report).expect("JSON");
+    std::fs::write(folder.join(format!("{second}-{pid}-{counter}.json")), text).expect("write");
+}
+
+fn read_fatal(folder: &Path, name: &str) -> bool {
+    let text = std::fs::read_to_string(folder.join(name)).expect("read");
+    serde_json::from_str::<Report>(&text).expect("a report").fatal
+}
+
+#[test]
+fn a_stale_lock_marks_its_last_report_fatal_and_not_earlier_ones() {
+    let dir = crate::support::data_folder();
+    let folder = dir.path().join("crashes");
+    write_report(&folder, 1, 5, 0, false);
+    write_report(&folder, 1, 20, 0, false);
+    std::fs::write(folder.join("run-1-0.lock"), "").expect("a stale lock");
+
+    let _reports = held(dir.path());
+
+    assert!(
+        !read_fatal(&folder, "5-1-0.json"),
+        "earlier report stays not fatal"
+    );
+    assert!(read_fatal(&folder, "20-1-0.json"), "last report is marked fatal");
+    assert!(!folder.join("run-1-0.lock").exists(), "stale lock removed");
+}
+
+#[test]
+fn a_stale_lock_leaves_a_last_report_already_fatal() {
+    let dir = crate::support::data_folder();
+    let folder = dir.path().join("crashes");
+    write_report(&folder, 1, 20, 0, true);
+    std::fs::write(folder.join("run-1-0.lock"), "").expect("a stale lock");
+
+    let _reports = held(dir.path());
+
+    assert!(read_fatal(&folder, "20-1-0.json"));
+}
+
+#[test]
+fn a_held_lock_does_not_mark_its_last_report_fatal() {
+    let dir = crate::support::data_folder();
+    let folder = dir.path().join("crashes");
+    write_report(&folder, 1, 20, 0, false);
+    let running = File::create(folder.join("run-1-0.lock")).expect("lock file");
+    running.try_lock().expect("the other run's lock");
+
+    let _reports = held(dir.path());
+
+    assert!(!read_fatal(&folder, "20-1-0.json"));
+}
+
+#[test]
+fn a_stale_lock_ignores_a_report_before_its_start() {
+    let dir = crate::support::data_folder();
+    let folder = dir.path().join("crashes");
+    write_report(&folder, 1, 5, 0, false);
+    std::fs::write(folder.join("run-1-10.lock"), "").expect("a stale lock");
+
+    let _reports = held(dir.path());
+
+    assert!(
+        !read_fatal(&folder, "5-1-0.json"),
+        "report from an earlier run with the same id is left"
+    );
 }

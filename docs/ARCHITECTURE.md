@@ -4607,7 +4607,14 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     means not known to be fatal, never recovered from: the process may
     still end after the hook has run, as when a panic cannot unwind past a
     foreign callback or comes from a destructor during unwinding. The
-    label is not exact (A-125). `fatal: true` is a panic on the path the
+    label is made exact on the next start (#283): a run that ends without
+    `end_runs` leaves its run lock unheld, and a process taking its lock
+    then rewrites that run's last report, when it was `fatal: false`, to
+    `fatal: true`, before pruning removes the lock. A run that ended with
+    no report, or whose last report was already `fatal: true`, is
+    unchanged. The two clean exits that skip `end_runs` (below) also leave
+    a lock, so a non-fatal last report from one of those is marked fatal
+    as well. `fatal: true` is a panic on the path the
     process marked as its main one (`bw_crash::fatal_here`: `bitwired`'s
     and the CLI's `main`, the shell's event loop), which nothing catches.
     A report with `fatal: false` is written at most once per place in the

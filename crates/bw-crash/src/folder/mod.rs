@@ -61,6 +61,9 @@ impl Reports {
             waiting.map_or(start, |since| since.min(start)),
         );
         let file = lock::hold(&crashes, &lock)?;
+        // Before pruning can take a stale lock, mark the last report of
+        // each run that left one: it ended without a clean exit.
+        write::mark_unclean_runs(&crashes, lock.name());
         run.held
             .push(Held::new(self.folder.clone(), Hold { crashes, lock, file }));
         self.write_waiting(&mut run);
