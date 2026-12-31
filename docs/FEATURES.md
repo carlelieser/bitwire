@@ -1445,7 +1445,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
 - Two downloads never write paths that any volume would hold as one: their paths are compared folder by folder, ignoring letter case and Unicode form, so a download to `Album` while another owns `album` is numbered or refused as any clash is, also on a volume that tells them apart. A file already on disk is compared by its own volume's rule.
-- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
+- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
   sanitizer fuzzer invariant holds (NFR-S5).

@@ -34,7 +34,12 @@ pub trait StoragePort: Send + Sync {
     async fn size(&self, part: &PartHandle) -> Result<u64, StorageError>;
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
     /// Never replaces a file; to overwrite, the engine trashes it first.
-    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
+    async fn finalize(
+        &self,
+        part: PartHandle,
+        policy: ConflictPolicy,
+        origin: OriginMark,
+    ) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
     /// Never deletes outright; a link is taken itself, never followed.
@@ -130,6 +135,15 @@ pub enum Preallocate {
     Full,
     /// Lets the file grow as bytes arrive.
     None,
+}
+
+/// Where a finished file came from, for the OS origin marker (NFR-S6).
+/// `NoLink` marks the file without recording a URL, for private jobs
+/// and for files with no single URL origin, such as torrent files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OriginMark {
+    Url(String),
+    NoLink,
 }
 
 /// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.

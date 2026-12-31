@@ -112,8 +112,13 @@ impl StoragePort for HeldReads {
         self.inner.close(part).await
     }
 
-    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
-        self.inner.finalize(part, policy).await
+    async fn finalize(
+        &self,
+        part: PartHandle,
+        policy: ConflictPolicy,
+        origin: bw_core::ports::OriginMark,
+    ) -> Result<FinalPath, StorageError> {
+        self.inner.finalize(part, policy, origin).await
     }
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {

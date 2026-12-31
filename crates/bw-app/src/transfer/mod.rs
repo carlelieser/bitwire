@@ -37,6 +37,7 @@ struct Prepared {
     can_split: bool,
     target: TargetPath,
     watched: Option<TargetPath>,
+    origin: bw_core::ports::OriginMark,
 }
 
 pub(crate) struct Attempt<'a> {
@@ -100,7 +101,9 @@ impl Attempt<'_> {
             plan
         };
         let probed = self.store_probe(&probe, &plan).await?;
-        let prepared = self.prepare(plan).await?;
+        let final_locator = probe.redirected_to.as_ref().unwrap_or(&job.input);
+        let origin = origin_mark(job.is_private_download, final_locator);
+        let prepared = self.prepare(plan, origin).await?;
         let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
@@ -117,7 +120,7 @@ impl Attempt<'_> {
         Ok(Arc::new(paced.map_err(|_| Halt::Gone)?))
     }
 
-    async fn prepare(&self, plan: Plan) -> Result<Prepared, Halt> {
+    async fn prepare(&self, plan: Plan, origin: bw_core::ports::OriginMark) -> Result<Prepared, Halt> {
         let storage = &self.shared.storage;
         let initial_bytes = plan.coverage.completed_bytes();
         if initial_bytes == 0 {
@@ -145,6 +148,7 @@ impl Attempt<'_> {
             can_split: plan.can_split,
             target: plan.target,
             watched: plan.watched,
+            origin,
         })
     }
 
@@ -203,6 +207,31 @@ impl Attempt<'_> {
     }
 }
 
+/// The origin mark for a job: private jobs and non-URL inputs carry no
+/// link. A URL's login is stripped before it is recorded.
+pub(crate) fn origin_mark(
+    is_private: bool,
+    locator: &bw_core::locator::Locator,
+) -> bw_core::ports::OriginMark {
+    if is_private {
+        return bw_core::ports::OriginMark::NoLink;
+    }
+    let bw_core::locator::Locator::Url(url) = locator else {
+        return bw_core::ports::OriginMark::NoLink;
+    };
+    let text = url.as_str();
+    let stripped = match (text.find("://"), text.find('@')) {
+        (Some(scheme_end), Some(at)) if at > scheme_end + 3 => {
+            let mut owned = String::with_capacity(text.len());
+            owned.push_str(&text[..scheme_end + 3]);
+            owned.push_str(&text[at + 1..]);
+            owned
+        }
+        _ => text.to_owned(),
+    };
+    bw_core::ports::OriginMark::Url(stripped)
+}
+
 /// A dropped sender never stops the job.
 pub(crate) async fn stopped(stop: &mut watch::Receiver<Option<Stop>>) -> Stop {
     loop {
@@ -212,5 +241,22 @@ pub(crate) async fn stopped(stop: &mut watch::Receiver<Option<Stop>>) -> Stop {
         if stop.changed().await.is_err() {
             std::future::pending::<()>().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::origin_mark;
+    use bw_core::locator::Locator;
+    use bw_core::ports::OriginMark;
+
+    #[test]
+    fn origin_mark_strips_login_and_marks_private() {
+        let url = Locator::parse("https://user:pass@files.example.com/a.iso").expect("url");
+        assert_eq!(
+            origin_mark(false, &url),
+            OriginMark::Url("https://files.example.com/a.iso".to_owned())
+        );
+        assert_eq!(origin_mark(true, &url), OriginMark::NoLink);
     }
 }

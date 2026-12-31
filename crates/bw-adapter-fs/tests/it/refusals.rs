@@ -40,7 +40,9 @@ async fn a_folder_no_file_can_leave_refuses_the_trash_and_the_move() {
     set_mode(dir.path(), 0o555);
 
     let trashed = storage.trash(&theirs).await;
-    let placed = storage.finalize(part, ConflictPolicy::Fail).await;
+    let placed = storage
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
+        .await;
     set_mode(dir.path(), 0o755);
 
     let trash_refusal = trashed.expect_err("the folder keeps its files").kind;

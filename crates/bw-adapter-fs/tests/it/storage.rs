@@ -72,7 +72,7 @@ async fn finalize_removes_the_part_file() {
         .expect("write");
 
     let placed = storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 
@@ -101,7 +101,7 @@ async fn finalize_never_replaces_a_file_it_did_not_make() {
             .await
             .expect("write");
         let placed = storage
-            .finalize(part, policy)
+            .finalize(part, policy, bw_core::ports::OriginMark::NoLink)
             .await
             .map(|path| path.as_path().to_owned());
 

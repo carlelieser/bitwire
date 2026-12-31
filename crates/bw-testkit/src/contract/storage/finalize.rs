@@ -22,7 +22,10 @@ async fn finalize_uses_a_free_target_as_is(storage: &dyn StoragePort, root: &Pat
         let target = target(root, &format!("free-{policy:?}.iso"));
         let part = part_with(storage, &target, b"free").await;
 
-        let finalized = storage.finalize(part, policy).await.expect("finalize");
+        let finalized = storage
+            .finalize(part, policy, bw_core::ports::OriginMark::NoLink)
+            .await
+            .expect("finalize");
 
         assert_eq!(
             finalized.as_path(),
@@ -36,7 +39,7 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
     let target = target(root, "taken.iso");
     let first = part_with(storage, &target, b"first").await;
     storage
-        .finalize(first, ConflictPolicy::Fail)
+        .finalize(first, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("first finalize");
 
@@ -47,7 +50,7 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
     ] {
         let refused = part_with(storage, &target, b"refused").await;
         let error = storage
-            .finalize(refused, policy)
+            .finalize(refused, policy, bw_core::ports::OriginMark::NoLink)
             .await
             .expect_err("a taken target must be refused");
         assert_eq!(error.kind, StorageErrorKind::AlreadyExists, "under {policy:?}");
@@ -57,7 +60,11 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
     for n in 1..=2 {
         let renamed = part_with(storage, &target, b"renamed").await;
         let renamed = storage
-            .finalize(renamed, ConflictPolicy::Rename)
+            .finalize(
+                renamed,
+                ConflictPolicy::Rename,
+                bw_core::ports::OriginMark::NoLink,
+            )
             .await
             .expect("rename");
         assert_eq!(

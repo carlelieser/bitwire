@@ -117,7 +117,7 @@ async fn finished_file(fixture: &Fixture, path: PathBuf) {
         .await
         .expect("prepare");
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect("finalize");
 }

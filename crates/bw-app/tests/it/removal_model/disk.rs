@@ -144,13 +144,22 @@ impl StoragePort for ModelDisk {
         self.plain(self.shared.inner.close(part)).await
     }
 
-    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
+    async fn finalize(
+        &self,
+        part: PartHandle,
+        policy: ConflictPolicy,
+        _origin: bw_core::ports::OriginMark,
+    ) -> Result<FinalPath, StorageError> {
         let held = Held {
             gate: Gate::Finalize,
             name: "finalize",
             file: self.shared.inner.target_of(part),
         };
-        let call = |inner: Arc<MemoryStorage>| async move { inner.finalize(part, policy).await };
+        let call = |inner: Arc<MemoryStorage>| async move {
+            inner
+                .finalize(part, policy, bw_core::ports::OriginMark::NoLink)
+                .await
+        };
         self.detached(held, call).await
     }
 

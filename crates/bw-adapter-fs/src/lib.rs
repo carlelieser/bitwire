@@ -13,6 +13,7 @@ mod io;
 #[cfg(test)]
 mod movers;
 mod noreplace;
+mod origin;
 mod part;
 mod parts;
 mod relocate;
@@ -180,14 +181,23 @@ impl StoragePort for FsStorage {
     }
 
     /// A part that could not be placed stays on disk, and `prepare` reopens it.
-    async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
+    /// Once placed, the OS origin marker is applied; a marking failure is
+    /// ignored and does not fail the finalize.
+    async fn finalize(
+        &self,
+        handle: PartHandle,
+        policy: ConflictPolicy,
+        origin: bw_core::ports::OriginMark,
+    ) -> Result<FinalPath, StorageError> {
         let part = self.parts.take_part(handle, "finalize")?;
         part.queue.drain().await?;
         let mover = self.mover;
         let placed = blocking("finalize", move || {
-            mover
+            let placed = mover
                 .place(&part.queue.path, &part.target, policy)
-                .map_err(|error| storage_error("finalize", &part.target, &error))
+                .map_err(|error| storage_error("finalize", &part.target, &error))?;
+            crate::origin::apply(&placed, &origin);
+            Ok(placed)
         })
         .await?;
         Ok(FinalPath::new(placed))

@@ -74,7 +74,7 @@ impl Attempt<'_> {
             self.replace_at(&wanted, part).await?;
         }
         let finalized = storage
-            .finalize(part, policy)
+            .finalize(part, policy, bw_core::ports::OriginMark::NoLink)
             .await
             .map_err(|error| match error.kind {
                 StorageErrorKind::AlreadyExists => file_exists(policy),

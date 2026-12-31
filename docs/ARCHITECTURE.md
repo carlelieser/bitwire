@@ -5001,8 +5001,7 @@ except the downloaded file, and any trash item the person makes:
 - Log lines about it carry its id alone, never its host (not yet: there is
   no log file; the engine's warnings about it name its id).
 - The origin marker sets the quarantine flag without `kMDItemWhereFroms`,
-  and `ZoneId=3` with no `HostUrl` or `ReferrerUrl` (not yet: no origin
-  marker is written).
+  and `ZoneId=3` with no `HostUrl` or `ReferrerUrl`.
 
 Its limits: memory may be paged to swap by the OS. Bitwire does not lock it.
 OS backups and file-system snapshots taken while a private download runs,

@@ -171,7 +171,12 @@ impl StoragePort for MemoryStorage {
         Ok(())
     }
 
-    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
+    async fn finalize(
+        &self,
+        part: PartHandle,
+        policy: ConflictPolicy,
+        _origin: bw_core::ports::OriginMark,
+    ) -> Result<FinalPath, StorageError> {
         self.finalize_gate.pass().await;
         let mut state = self.lock();
         state.refuse_finished(&part, "finalize")?;

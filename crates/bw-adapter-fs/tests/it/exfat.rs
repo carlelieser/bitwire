@@ -32,7 +32,7 @@ async fn finalize_works_on_exfat() {
         .await
         .expect("write");
     storage
-        .finalize(part, ConflictPolicy::Fail)
+        .finalize(part, ConflictPolicy::Fail, bw_core::ports::OriginMark::NoLink)
         .await
         .expect_err("Fail on a taken name");
     assert_eq!(std::fs::read(target.as_path()).expect("read"), b"theirs");

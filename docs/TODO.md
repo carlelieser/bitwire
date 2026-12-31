@@ -48,7 +48,6 @@ has decided yet.
 | Check an add's plugin values against each plugin's description (PLUGINS §7.5 "What the engine checks") and judge the add's rules on its facts `mime`, `suggestedName`, and `size` (FEATURES F-3.6); the add takes and bounds them today | Plugin descriptions in the engine, and rules on facts at the add | v0.2 |
 | Portable mode (F-7.2): read `portable.flag` beside the program to put every folder in `<binary dir>/data` (ARCHITECTURE §8.2); until then the flag changes nothing, as secrets would still go to the OS keychain | The file vault (`credentials.backend = "vault"`, ARCHITECTURE §12.3) | v1 |
 | Proxies (F-2.5): system proxy and PAC through the OS, proxy sign-in, and Settings → Proxies | Proxies | MVP |
-| The OS origin marker (F-4.2, NFR-S6): quarantine with `kMDItemWhereFroms` on macOS, `Zone.Identifier` on Windows; private downloads keep the flag without the link | Origin marker | MVP |
 | Check F-7.3's private-download Accept clause that the saved file carries no origin link; it holds while no marker is written | The OS origin marker (row above) | MVP |
 | Checking on Linux whether a site's certificate was withdrawn (revocation), and showing "Certificate withdrawn" and "Certificate status unknown" there | #707 (held) | Unscheduled |
 
