@@ -351,6 +351,20 @@ ID            NAME      SIZE  PROGRESS  SPEED  ETA  STATE
 }
 
 #[tokio::test]
+async fn private_downloads_are_marked() {
+    let mut private = sized(job(FIRST, "a.iso", State::Queued), 0, Some(512));
+    private.is_private = true;
+    let held = Held::start(vec![private], 100);
+
+    let ran = held.bitwire(&["ls"]).await;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(ran.out.contains("a.iso [private]"), "{}", ran.out);
+    let document: Value = serde_json::from_str(&held.bitwire(&["ls", "--json"]).await.out).expect("JSON");
+    assert_eq!(document["jobs"][0]["isPrivate"], json!(true));
+}
+
+#[tokio::test]
 async fn json_rows_leave_speed_and_eta_out() {
     let held = Held::start(jobs(), 100);
 

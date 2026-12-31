@@ -251,6 +251,9 @@ impl Shown<'_> {
         if let Some(queue) = queue.filter(|queue| !queue.is_default) {
             line.push_str(&format!("  [{}]", queue.name));
         }
+        if job.is_private {
+            line.push_str(" [private]");
+        }
         line
     }
 }

@@ -33,9 +33,14 @@ pub fn table(jobs: &[JobView]) -> Table {
 
 fn row(job: &JobView) -> Vec<Cell> {
     let state = StateName::of(job.state);
+    let name = if job.is_private {
+        format!("{} [private]", job.name)
+    } else {
+        job.name.clone()
+    };
     vec![
         Cell::plain(short(&job.id, job.id_prefix_length)),
-        Cell::plain(job.name.clone()),
+        Cell::plain(name),
         Cell::plain(job.total_bytes.map_or(UNKNOWN.to_owned(), iec)),
         Cell::plain(progress(job)),
         Cell::plain(UNKNOWN),

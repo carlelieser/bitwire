@@ -192,6 +192,19 @@ async fn log_prints_every_entry() {
 }
 
 #[tokio::test]
+async fn a_private_download_says_private_yes() {
+    let mut shown = sized(job(OTHER, "other.iso", State::Queued), 0, None);
+    shown.is_private = true;
+    let held = Held::start(vec![shown], 100);
+
+    let ran = held.bitwire(&["show", "01J2"]).await;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert!(ran.out.contains("Private"), "{}", ran.out);
+    assert!(ran.out.contains("yes"), "{}", ran.out);
+}
+
+#[tokio::test]
 async fn json_is_the_engines_answer() {
     let held = held();
 

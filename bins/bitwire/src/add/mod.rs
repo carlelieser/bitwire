@@ -46,6 +46,9 @@ pub async fn run(
     if args.paused {
         options["start"] = json!("paused");
     }
+    if args.private {
+        options["private"] = json!(true);
+    }
     let duplicate = on_duplicate(args, &mut session, console).await?;
     let shared = json!({ "options": options, "onDuplicate": duplicate });
     let sent = send::all(&mut session, ctx.connector, (rows, shared)).await;
