@@ -109,7 +109,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| From inside the app on Linux (FEATURES F-5.1 *Settings*, the Window row): a menu item or shortcut asks for an `xdg-activation` token with its own input's serial, so an open window comes forward where focus is guarded; until it is, it may stay behind without asking for attention | #261 (slice 2 of A-114) | Unscheduled |
 | A notification click on Linux takes the notification server's `ActivationToken` and raises the window with it; until it does, it asks for attention, as the tray does | #259 | Unscheduled |
 | The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
 | **View log** on the slow-start banner and the Start failed screen, opening the engine's log file | #638 (the log file) | Unscheduled |
@@ -128,7 +127,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | After v0.3 |
-| The update check through Bitwire's proxy (A-110, `proxy.resolveFor`) | Proxies (F-2.5) | MVP |
 | Release notes in the update UI (plain text, FEATURES F-5.1): the feed (ARCHITECTURE §15, RELEASING) has no `notes` field yet | A feed field in [RELEASING](RELEASING.md), and the offer | v0.1 |
 | Public benchmark suite (SPEC §8, 20 hosts): not in the repository; bench/ holds baselines only | A benchmark suite and its 20 hosts | v0.1 phase 5 |
 

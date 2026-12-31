@@ -22,6 +22,13 @@ const INTERFACE: &str = "org.SingleInstance.DBus";
 const METHOD: &str = "ExecuteCallback";
 const OTHER: &str = "other";
 
+/// Presents with no token, so GTK asks for one from the last input's serial.
+/// Called while the key or click is still being handled, so the serial is
+/// that input's, not an older one.
+pub fn focus(window: &WebviewWindow) -> tauri::Result<()> {
+    present(window, None)
+}
+
 pub fn present(window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()> {
     let token = token.map(str::to_owned);
     on_main(window, move |window| {

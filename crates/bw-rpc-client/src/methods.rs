@@ -4,7 +4,7 @@ use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
-use bw_core::api::proxy::SetProxyPasswordParams;
+use bw_core::api::proxy::{ProxyRoute, ResolveForParams, SetProxyPasswordParams};
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
@@ -154,6 +154,11 @@ impl Client {
 
     pub async fn proxy_clear_password(&mut self) -> Result<SettingsView, ClientError> {
         self.request("proxy.clearPassword", &Value::Null).await
+    }
+
+    pub async fn proxy_resolve_for(&mut self, url: &str) -> Result<ProxyRoute, ClientError> {
+        self.request("proxy.resolveFor", &ResolveForParams { url: url.to_owned() })
+            .await
     }
 }
 

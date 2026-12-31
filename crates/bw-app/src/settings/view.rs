@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use bw_core::api::settings::{
     CaptureSettings, CategoriesSettings, CategorySetting, ChecksumSettings, ClipboardSettings,
-    ConnectionsSettings, EngineSettings, HistorySettings, LimitsSettings, PluginsSettings, ProxySettings,
-    ResumeSettings, RetrySettings, SettingSources, SettingsView, StorageSettings, TelemetrySettings,
-    TlsSettings, UpdateSettings, WelcomeSettings,
+    ConnectionsSettings, EngineSettings, ExperimentalSettings, HistorySettings, LimitsSettings,
+    PluginsSettings, ProxySettings, ResumeSettings, RetrySettings, SettingSources, SettingsView,
+    StorageSettings, TelemetrySettings, TlsSettings, UpdateSettings, WelcomeSettings,
 };
 use bw_core::category::Category;
 use bw_core::units::{format_duration, format_rate, format_size};
@@ -36,6 +36,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources, password: Passw
         plugins: plugins(settings),
         welcome: welcome(settings),
         capture: capture(settings),
+        experimental: experimental(settings),
         sources,
         policy: None,
         start_warnings: Vec::new(),
@@ -168,6 +169,12 @@ fn capture(settings: &Settings) -> CaptureSettings {
         min_size: format_size(settings.capture_min_size),
         site_rules: settings.capture_site_rules.clone(),
         dialog: settings.capture_dialog,
+    }
+}
+
+fn experimental(settings: &Settings) -> ExperimentalSettings {
+    ExperimentalSettings {
+        torrent_dht: settings.experimental_torrent_dht,
     }
 }
 

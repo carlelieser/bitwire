@@ -9,6 +9,7 @@ use bw_core::time::Timestamp;
 use bw_private::CheckedFolder;
 
 use crate::Report;
+use crate::resolve::resolve;
 
 mod lock;
 mod run;
@@ -60,6 +61,9 @@ impl Reports {
             waiting.map_or(start, |since| since.min(start)),
         );
         let file = lock::hold(&crashes, &lock)?;
+        // Before pruning can take a stale lock, mark the last report of
+        // each run that left one: it ended without a clean exit.
+        write::mark_unclean_runs(&crashes, lock.name());
         run.held
             .push(Held::new(self.folder.clone(), Hold { crashes, lock, file }));
         self.write_waiting(&mut run);
@@ -117,6 +121,24 @@ impl Reports {
                 format!("{} is not text", path.display()),
             )
         })
+    }
+
+    /// Reads a report and, on Windows, resolves any frames that were
+    /// left unresolved in the panic path. Resolution happens here,
+    /// outside any panic, and only fills in a symbol name; a frame
+    /// that cannot be resolved is left as written. The stored file
+    /// is not changed, and the internal address and module path are
+    /// stripped from the returned report.
+    pub fn read(&self, saved: &Saved) -> io::Result<Report> {
+        let text = self.text(saved)?;
+        let mut report: Report = serde_json::from_str(&text).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} is not a report", self.folder.join(saved.name()).display()),
+            )
+        })?;
+        resolve(&mut report);
+        Ok(report)
     }
 
     fn saved_folder(&self) -> io::Result<Option<CheckedFolder>> {

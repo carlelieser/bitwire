@@ -86,6 +86,8 @@ pub struct Settings {
     pub capture_site_rules: Vec<SiteRuleView>,
     /// `capture.dialog`: when the add dialog shows for a captured download.
     pub capture_dialog: CaptureDialog,
+    /// `experimental.torrent_dht`: stored and listed; not consulted yet.
+    pub experimental_torrent_dht: bool,
     pub tuning: Tuning,
 }
 
@@ -129,6 +131,7 @@ impl Settings {
             capture_min_size: 1024 * 1024,
             capture_site_rules: Vec::new(),
             capture_dialog: CaptureDialog::WhenNeeded,
+            experimental_torrent_dht: false,
             tuning: Tuning::default(),
         }
     }

@@ -50,6 +50,7 @@ const ROW_OF: Readonly<Record<SettingsKey, Row | undefined>> = {
   "update.channel": ["general", "updateChannel"],
   "update.check": ["general", "updateCheck"],
   "welcome.version": undefined,
+  "experimental.torrent_dht": ["advanced", "experimental"],
 };
 
 export const SETTING_KEYS = Object.keys(ROW_OF) as SettingsKey[];

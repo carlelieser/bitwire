@@ -24,6 +24,7 @@ pub const DATA_FOLDER_UNKEPT: u8 = 82;
 pub const OTHERS_CAN_CHANGE: u8 = 83;
 /// A non-UTF-8 path copied as text would name another folder.
 pub const DATA_FOLDER_PATH_NOT_UNICODE: u8 = 84;
+pub const MIGRATION_FAILED: u8 = 85;
 
 mod others;
 
@@ -45,6 +46,7 @@ pub enum Refusal {
     DataFolderUnkept,
     OthersCanChange,
     DataFolderPathNotUnicode,
+    MigrationFailed,
     /// A kind a newer `bitwired` writes that this version does not know.
     #[serde(other)]
     Unknown,
@@ -63,6 +65,7 @@ impl Refusal {
             DATA_FOLDER_UNKEPT => Some(Self::DataFolderUnkept),
             OTHERS_CAN_CHANGE => Some(Self::OthersCanChange),
             DATA_FOLDER_PATH_NOT_UNICODE => Some(Self::DataFolderPathNotUnicode),
+            MIGRATION_FAILED => Some(Self::MigrationFailed),
             _ => None,
         }
     }
@@ -100,6 +103,7 @@ impl Refusal {
                 | Self::InvalidSettings
                 | Self::InvalidConfigFile
                 | Self::InvalidPolicy
+                | Self::MigrationFailed
                 | Self::Unknown,
                 _,
             ) => {

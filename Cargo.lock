@@ -556,6 +556,7 @@ dependencies = [
  "bw-integrate",
  "bw-private",
  "bw-rpc-client",
+ "bw-store-sqlite",
  "bw-testkit",
  "futures-lite",
  "getrandom 0.4.4",
@@ -588,6 +589,7 @@ dependencies = [
  "wl-clipboard-rs",
  "x11rb",
  "zbus",
+ "zip",
 ]
 
 [[package]]
@@ -614,6 +616,7 @@ dependencies = [
  "bw-crash",
  "bw-engine",
  "bw-rpc-client",
+ "bw-store-sqlite",
  "bw-testkit",
  "rusqlite",
  "serde_json",

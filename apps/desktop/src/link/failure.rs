@@ -22,6 +22,7 @@ pub enum Reason {
     InvalidSettings,
     NewerData,
     InvalidPolicy,
+    MigrationFailed,
     /// A restart's stop failed: the engine still runs, its session kept.
     NotStopped,
     /// The engine's sessions kept ending soon after they connected (#604);
@@ -74,6 +75,12 @@ impl Spawned {
             return Failure {
                 cause: NEWER_DATA.to_owned(),
                 reason: Reason::NewerData,
+            };
+        }
+        if status.code() == Some(i32::from(exit::MIGRATION_FAILED)) {
+            return Failure {
+                cause: "Bitwire's data could not be upgraded, so the engine did not start.".to_owned(),
+                reason: Reason::MigrationFailed,
             };
         }
         let is_policy = status.code() == Some(i32::from(exit::INVALID_POLICY));

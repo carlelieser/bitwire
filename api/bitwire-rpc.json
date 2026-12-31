@@ -4552,6 +4552,81 @@
           }
         ]
       },
+      "ProxyRoute": {
+        "description": "Which proxy applies to a URL (`proxy.resolveFor`).",
+        "oneOf": [
+          {
+            "description": "The connection goes direct.",
+            "properties": {
+              "kind": {
+                "const": "direct",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The manual proxy, with its saved password when one is set.",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "manual",
+                "type": "string"
+              },
+              "password": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Secret"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "port": {
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "$ref": "#/components/schemas/ProxyKind"
+              },
+              "user": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "type",
+              "host",
+              "port"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A manual proxy is set without a host or port, or with a user and no\nsaved password: the connection fails closed, never direct.",
+            "properties": {
+              "kind": {
+                "const": "unusable",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "PublishedChecksum": {
         "description": "A checksum published next to a download.",
         "properties": {
@@ -5713,6 +5788,10 @@
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
             "type": "string"
           },
+          "experimental.torrent_dht": {
+            "description": "Whether torrent DHT peer discovery is enabled. Experimental: the\nvalue is stored and listed, and the engine's torrent sessions do\nnot consult it yet.",
+            "type": "boolean"
+          },
           "history.retention": {
             "description": "How long finished downloads stay in the history: `\"forever\"`,\n`\"30d\"`, or `\"500 items\"`.",
             "type": "string"
@@ -5911,6 +5990,7 @@
           "capture.min_size",
           "capture.site_rules",
           "capture.dialog",
+          "experimental.torrent_dht",
           "sources"
         ],
         "type": "object"
@@ -7894,6 +7974,16 @@
           }
         },
         {
+          "name": "experimental.torrent_dht",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "history.retention",
           "required": false,
           "schema": {
@@ -8267,6 +8357,28 @@
         }
       },
       "summary": "Deletes the manual proxy's saved password, if there is one.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "proxy.resolveFor",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "description": "The URL the proxy would carry.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ProxyRoute"
+        }
+      },
+      "summary": "Which proxy applies to a URL, by the same rule downloads use: a manual proxy reports its type, host, port and saved password, a target that bypasses it or goes direct reports `direct`, and a manual proxy without a host or port, or with a user and no saved password, reports `unusable`.",
       "x-scope": "admin"
     },
     {

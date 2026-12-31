@@ -1,7 +1,7 @@
 use bw_app::{AppError, Engine};
 use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::history::CountExpiredParams;
-use bw_core::api::proxy::SetProxyPasswordParams;
+use bw_core::api::proxy::{ResolveForParams, SetProxyPasswordParams};
 use bw_core::api::settings::{READ_ONLY_KEYS, SettingsPatch, SettingsResetParams};
 use bw_core::api::{ErrorData, ErrorKind, RefusalDetail, RpcError};
 use bw_core::setting_rules::AllowedValues;
@@ -92,6 +92,7 @@ pub async fn proxy(engine: &Engine, method: &str, params: Value) -> Outcome {
     match method {
         "proxy.setPassword" => set_proxy_password(engine, params).await,
         "proxy.clearPassword" => clear_proxy_password(engine).await,
+        "proxy.resolveFor" => resolve_for(engine, params).await,
         _ => Err(RpcError::new(
             ErrorKind::Internal,
             format!("{method} has no handler"),
@@ -111,4 +112,10 @@ async fn set_proxy_password(engine: &Engine, params: Value) -> Outcome {
 async fn clear_proxy_password(engine: &Engine) -> Outcome {
     let view = engine.clear_proxy_password().await.map_err(app_error)?;
     reply(&view)
+}
+
+async fn resolve_for(engine: &Engine, params: Value) -> Outcome {
+    let params: ResolveForParams = parse(params)?;
+    let route = engine.proxy_for(&params.url).await.map_err(app_error)?;
+    reply(&route)
 }

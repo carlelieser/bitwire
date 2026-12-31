@@ -5,6 +5,7 @@ mod folder;
 mod frames;
 mod module;
 mod report;
+mod resolve;
 mod system;
 
 use std::collections::HashSet;

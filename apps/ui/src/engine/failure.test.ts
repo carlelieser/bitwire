@@ -24,6 +24,10 @@ describe("startActions", () => {
     expect(startActions("newerData").map((action) => action.label)).toEqual(["Check for updates"]);
   });
 
+  it("adds restoring a backup for a failed migration", () => {
+    expect(startActions("migrationFailed").map((action) => action.label)).toEqual(["Restart engine", "Restore backup"]);
+  });
+
   it("adds starting with default settings for an invalid configuration", () => {
     expect(startActions("invalidConfiguration").map((action) => action.label)).toEqual(["Restart engine", "Start with default settings"]);
   });

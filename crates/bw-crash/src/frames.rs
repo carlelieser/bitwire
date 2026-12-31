@@ -101,6 +101,8 @@ impl Frame {
             symbol: symbol.name().map(|name| format!("{name:#}")),
             module: None,
             offset: symbol.addr().and_then(|start| offset(ip.addr(), start.addr())),
+            address: None,
+            module_path: None,
         }
     }
 
@@ -109,6 +111,8 @@ impl Frame {
             symbol: None,
             module: None,
             offset: base.and_then(|base| offset(ip, base)),
+            address: u64::try_from(ip).ok(),
+            module_path: None,
         }
     }
 }
@@ -116,19 +120,23 @@ impl Frame {
 impl Walked {
     fn named(self, mut path_of: impl FnMut(usize) -> Option<String>, places: &Places) -> Vec<Frame> {
         let Self { mut frames, bases } = self;
-        let mut named: Vec<(usize, Option<String>)> = Vec::new();
+        let mut named: Vec<(usize, Option<String>, Option<String>)> = Vec::new();
         for (frame, base) in frames.iter_mut().zip(bases) {
             let Some(base) = base else {
                 continue;
             };
-            frame.module = match named.iter().find(|(known, _)| *known == base) {
-                Some((_, name)) => name.clone(),
-                None => {
-                    let name = path_of(base).and_then(|path| places.name(&path));
-                    named.push((base, name.clone()));
-                    name
-                }
-            };
+            if let Some((_, name, path)) = named.iter().find(|(known, _, _)| *known == base) {
+                frame.module = name.clone();
+                frame.module_path = path.clone();
+                continue;
+            }
+            let path = path_of(base);
+            let name = path.as_deref().and_then(|path| places.name(path));
+            // Keep the path for a later Windows resolution; it is
+            // stripped when the report is read.
+            frame.module_path = path.clone();
+            named.push((base, name.clone(), path));
+            frame.module = name;
         }
         frames
     }

@@ -39,6 +39,7 @@ fn every_state_kind() -> Vec<StateErrorKind> {
         MissingParent,
         Taken,
         NewerSchema,
+        MigrationFailed,
         SchemaGap,
         Corrupt,
         InvalidQuery,

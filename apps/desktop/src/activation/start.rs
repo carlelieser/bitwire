@@ -21,13 +21,16 @@ pub enum Given {
     None,
     Rejected,
     Token(String),
+    /// An in-app request on Linux, whose focus call asks GTK for a token
+    /// from the input's serial; there is no token string to hand on.
+    Implicit,
 }
 
 impl Given {
     pub fn token(&self) -> Option<&str> {
         match self {
             Self::Token(token) => Some(token),
-            Self::None | Self::Rejected => None,
+            Self::None | Self::Rejected | Self::Implicit => None,
         }
     }
 
@@ -49,6 +52,7 @@ impl fmt::Debug for Given {
             Self::None => "None",
             Self::Rejected => "Rejected",
             Self::Token(_) => "Token(..)",
+            Self::Implicit => "Implicit",
         })
     }
 }
@@ -89,6 +93,7 @@ fn first_of(found: impl IntoIterator<Item = Given>) -> Given {
             (token @ Given::Token(_), _) | (_, token @ Given::Token(_)) => token,
             (Given::Rejected, _) | (_, Given::Rejected) => Given::Rejected,
             (Given::None, Given::None) => Given::None,
+            (Given::Implicit, _) | (_, Given::Implicit) => Given::None,
         })
 }
 

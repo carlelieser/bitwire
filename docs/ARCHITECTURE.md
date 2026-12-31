@@ -2436,7 +2436,7 @@ shown, or sent to a site; a resolver reads only the answers keyed by it.
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.connect` (records that a browser's extension connected, for the welcome flow's browser step), `capture.listConnected` (every browser whose extension has connected; an entry the engine's own writes would not have made is left out), `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
-| `proxy`    | `proxy.setPassword { password }` (1 to 1,024 bytes, for the proxy in effect; refused while `proxy.manual.user` is unset, as `invalid_input` with `data.field` `password` and `data.detail` `password_empty` or `password_too_long`, or `data.field` `proxy.manual.user` and `data.detail` `user_not_set`), `proxy.clearPassword {}`; each answers the settings view and sends `settings.changed`, and a store that refuses or does not answer within 10 seconds fails it with `storage` and `data.error.detail` `credentials_unavailable` or `credentials_unreadable` | `admin` | v0.1 |
+| `proxy`    | `proxy.setPassword { password }` (1 to 1,024 bytes, for the proxy in effect; refused while `proxy.manual.user` is unset, as `invalid_input` with `data.field` `password` and `data.detail` `password_empty` or `password_too_long`, or `data.field` `proxy.manual.user` and `data.detail` `user_not_set`), `proxy.clearPassword {}`; each answers the settings view and sends `settings.changed`, and a store that refuses or does not answer within 10 seconds fails it with `storage` and `data.error.detail` `credentials_unavailable` or `credentials_unreadable`. `proxy.resolveFor { url }` answers which proxy applies to a URL, by the same rule downloads use: `{ "kind": "direct" }`, `{ "kind": "manual", "type", "host", "port", "user"?, "password"? }` (the saved password, when one is set), or `{ "kind": "unusable" }` when a manual proxy has no host or port, or has a user and no saved password | `admin` | v0.1 |
 | `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`; it removes nothing, but first writes to the store the ageing starts a hold owes, as the pass would, and the wall clock reading it acted on as `history.read`; a second call changes nothing else) | `read` | v0.1 |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
@@ -3883,6 +3883,12 @@ deltas rather than full snapshots:
     through `logged` (F-7.3). An item whose program
     cannot be read back (not quoted as Bitwire writes it) is left alone, and
     a start with no item writes none.
+  - Windows, blocked: a nonzero `DisableCurrentUserRun` under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`
+    (the "Do not process the legacy run list" policy) reads `blocked`,
+    as does an odd `StartupApproved` mark when opening the
+    `StartupApproved\Run` key for writing fails. Both are read without
+    writing.
   - The program the item names is the running one. After a package
     upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
     first taken as given, since a real file can bear that name; only when
@@ -4172,10 +4178,13 @@ deltas rather than full snapshots:
   line names an argument. The packages' desktop entry has
   `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
   with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
-  its `desktopTemplate` documentation says, and this app has neither. It has
-  no `MimeType` line yet, so a file manager does not list Bitwire under
-  **Open with** for a type, and Windows registers none (#430); macOS lists
-  it for `.txt` with rank `Alternate` (`tauri.macos.conf.json`).
+  its `desktopTemplate` documentation says, and this app has neither. It lists
+  `application/x-bittorrent`, `text/plain`, and
+  `x-scheme-handler/magnet` in its `MimeType`, and Windows registers the
+  same types per-user (NSIS `windows/hooks.nsh`, WiX
+  `windows/file_associations.wxs`); neither installer changes an existing
+  default. macOS lists it for `.txt` with rank `Alternate`
+  (`tauri.macos.conf.json`).
 - The welcome flow and the shell (#401, FEATURES F-5.1): the window tells the
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
@@ -4598,7 +4607,14 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     means not known to be fatal, never recovered from: the process may
     still end after the hook has run, as when a panic cannot unwind past a
     foreign callback or comes from a destructor during unwinding. The
-    label is not exact (A-125). `fatal: true` is a panic on the path the
+    label is made exact on the next start (#283): a run that ends without
+    `end_runs` leaves its run lock unheld, and a process taking its lock
+    then rewrites that run's last report, when it was `fatal: false`, to
+    `fatal: true`, before pruning removes the lock. A run that ended with
+    no report, or whose last report was already `fatal: true`, is
+    unchanged. The two clean exits that skip `end_runs` (below) also leave
+    a lock, so a non-fatal last report from one of those is marked fatal
+    as well. `fatal: true` is a panic on the path the
     process marked as its main one (`bw_crash::fatal_here`: `bitwired`'s
     and the CLI's `main`, the shell's event loop), which nothing catches.
     A report with `fatal: false` is written at most once per place in the
@@ -4742,7 +4758,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     the stack is walked and its lock given back, once for each module: the
     system call that tells a module's path can wait for the loader's lock,
     which must not be asked for under another lock (Microsoft, "Dynamic-Link
-    Library Best Practices"). Every frame's symbol is kept, Bitwire's or
+    Library Best Practices"). A Windows report keeps, internally and
+    stripped on read, each unresolved frame's address and module path, so
+    `Reports::read` can resolve its symbol name with dbghelp after the
+    crash, without fetching from a symbol server and without ever
+    exposing a path. Every frame's symbol is kept, Bitwire's or
     not; no frame holds a file path. Never the panic's message: free text
     can hold a path, link, or file name, and no redaction by type can clean
     it.

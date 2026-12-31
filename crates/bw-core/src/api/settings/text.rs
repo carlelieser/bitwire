@@ -50,6 +50,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("welcome.version", SettingKind::Number),
     ("capture.min_size", SettingKind::Text),
     ("capture.site_rules", SettingKind::Json),
+    ("experimental.torrent_dht", SettingKind::Switch),
     ("capture.dialog", SettingKind::Text),
 ];
 

@@ -91,6 +91,10 @@ impl Activation {
     }
 
     pub fn by(trigger: Trigger) -> Self {
+        #[cfg(target_os = "linux")]
+        if trigger.is_in_app() {
+            return Self::given(trigger, super::start::Given::Implicit);
+        }
         Self::new(trigger, None)
     }
 

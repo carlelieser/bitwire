@@ -103,7 +103,47 @@ pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), S
     embedded::migrations::runner()
         .set_grouped(true)
         .run(connection)
-        .map_err(|error| StateError::new(StateErrorKind::Io, format!("migration failed: {error}")))?;
+        .map_err(|error| {
+            StateError::new(
+                StateErrorKind::MigrationFailed,
+                format!("migration failed: {error}"),
+            )
+        })?;
+    Ok(())
+}
+
+/// Copies the newest pre-migration backup over `path`, dropping side files.
+pub fn restore_backup(path: &Path) -> Result<(), StateError> {
+    let (_, backup) = backups(path)
+        .map_err(|error| {
+            StateError::new(
+                StateErrorKind::Io,
+                format!("listing the pre-migration backups failed: {error}"),
+            )
+        })?
+        .into_iter()
+        .next()
+        .ok_or_else(|| StateError::new(StateErrorKind::Io, "no pre-migration backup exists"))?;
+    fs::copy(&backup, path).map_err(|error| {
+        StateError::new(
+            StateErrorKind::Io,
+            format!("restoring the backup {} failed: {error}", backup.display()),
+        )
+    })?;
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut side = path.as_os_str().to_owned();
+        side.push(suffix);
+        match fs::remove_file(PathBuf::from(side)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(StateError::new(
+                    StateErrorKind::Io,
+                    format!("removing the database side file failed: {error}"),
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -171,6 +211,31 @@ mod tests {
         let expected: Vec<i64> = (1..=i64::from(latest_schema())).collect();
 
         assert_eq!(embedded_versions(), expected);
+    }
+
+    #[test]
+    fn restore_backup_copies_the_newest_backup_over_the_database() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("bitwire.db");
+        fs::write(&path, b"corrupt").expect("write database");
+        fs::write(backup_path(&path, 2), b"old").expect("write old backup");
+        fs::write(backup_path(&path, 5), b"newest").expect("write newest backup");
+        fs::write(dir.path().join("bitwire.db-wal"), b"wal").expect("write side file");
+
+        restore_backup(&path).expect("restore");
+
+        assert_eq!(fs::read(&path).expect("read database"), b"newest");
+        assert!(
+            !dir.path().join("bitwire.db-wal").exists(),
+            "side file left behind"
+        );
+    }
+
+    #[test]
+    fn restore_backup_without_a_backup_fails() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("bitwire.db");
+        assert!(restore_backup(&path).is_err());
     }
 
     #[test]

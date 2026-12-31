@@ -1903,6 +1903,22 @@ export type ProxyKind = "http" | "https" | "socks5";
 export type ProxyMode = "system" | "manual" | "none";
 
 /**
+ * Which proxy applies to a URL (`proxy.resolveFor`).
+ */
+export type ProxyRoute = {
+  kind: "direct";
+} | {
+  host: string;
+  kind: "manual";
+  password?: Secret;
+  port: number;
+  type: ProxyKind;
+  user?: string;
+} | {
+  kind: "unusable";
+};
+
+/**
  * A checksum published next to a download.
  */
 export interface PublishedChecksum {
@@ -2446,6 +2462,12 @@ export interface SettingsView {
    * exits, such as `"10m"`, or `"never"`.
    */
   "engine.idle_exit": string;
+  /**
+   * Whether torrent DHT peer discovery is enabled. Experimental: the
+   * value is stored and listed, and the engine's torrent sessions do
+   * not consult it yet.
+   */
+  "experimental.torrent_dht": boolean;
   /**
    * How long finished downloads stay in the history: `"forever"`,
    * `"30d"`, or `"500 items"`.
@@ -3175,6 +3197,7 @@ export interface SettingsPatchParams {
    * 1 minute to 24 hours, such as `"10m"`, or `"never"`.
    */
   "engine.idle_exit"?: string;
+  "experimental.torrent_dht"?: boolean;
   /**
    * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
    * 1000000 of the newest finished downloads.
@@ -3249,6 +3272,16 @@ export interface ProxySetPasswordParams {
    * 1 to 1,024 bytes, kept in the credential store in place of any saved before.
    */
   password: Secret;
+}
+
+/**
+ * `proxy.resolveFor` params.
+ */
+export interface ProxyResolveForParams {
+  /**
+   * The URL the proxy would carry.
+   */
+  url: string;
 }
 
 /**
@@ -3645,6 +3678,13 @@ export class EngineApi {
    */
   proxyClearPassword(): Promise<SettingsView> {
     return this.caller.call("proxy.clearPassword") as Promise<SettingsView>;
+  }
+
+  /**
+   * Which proxy applies to a URL, by the same rule downloads use: a manual proxy reports its type, host, port and saved password, a target that bypasses it or goes direct reports `direct`, and a manual proxy without a host or port, or with a user and no saved password, reports `unusable`.
+   */
+  proxyResolveFor(params: ProxyResolveForParams): Promise<ProxyRoute> {
+    return this.caller.call("proxy.resolveFor", params) as Promise<ProxyRoute>;
   }
 
   /**

@@ -30,12 +30,68 @@ pub fn is_configured<R: Runtime>(app: &AppHandle<R>) -> bool {
     config(app)["pubkey"].as_str().is_some_and(|key| !key.is_empty())
 }
 
-pub async fn find<R: Runtime>(app: &AppHandle<R>, channel: UpdateChannel) -> Result<Option<Update>, String> {
-    updater(app, channel)
+/// Where the update check goes: direct, or through the manual proxy the
+/// engine resolved for the feed.
+#[derive(Clone)]
+pub enum ProxyChoice {
+    Direct,
+    Through(Url),
+}
+
+pub async fn find<R: Runtime>(
+    app: &AppHandle<R>,
+    channel: UpdateChannel,
+    proxy: ProxyChoice,
+) -> Result<Option<Update>, String> {
+    updater(app, channel, proxy)
         .map_err(|error| explain(&error))?
         .check()
         .await
         .map_err(|error| explain(&error))
+}
+
+/// The feed URL for a channel, before the check asks the engine for a proxy.
+pub fn feed_url<R: Runtime>(app: &AppHandle<R>, channel: UpdateChannel) -> Result<Url, String> {
+    let name = match channel {
+        UpdateChannel::Stable => "stable",
+        UpdateChannel::Beta => "beta",
+    };
+    let feed = config(app)["endpoints"]
+        .as_array()
+        .and_then(|endpoints| endpoints.first())
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Bitwire can't check for updates: no update feed is configured.".to_owned())?;
+    Url::parse(&feed.replace(CHANNEL, name))
+        .map_err(|_| "Bitwire can't check for updates: the update feed address is not valid.".to_owned())
+}
+
+/// Builds a proxy URL from the engine's answer, percent-encoding credentials.
+pub fn proxy_url(
+    kind: &str,
+    host: &str,
+    port: u16,
+    user: Option<&str>,
+    password: Option<&str>,
+) -> Result<Url, String> {
+    let scheme = match kind {
+        "http" => "http",
+        "https" => "https",
+        "socks5" => "socks5",
+        other => {
+            return Err(format!(
+                "Bitwire can't check for updates: unknown proxy type {other}."
+            ));
+        }
+    };
+    let mut url = Url::parse(&format!("{scheme}://{host}:{port}"))
+        .map_err(|_| "Bitwire can't check for updates: the proxy address is not valid.".to_owned())?;
+    if let Some(user) = user {
+        let _ = url.set_username(user);
+        if let Some(password) = password {
+            let _ = url.set_password(Some(password));
+        }
+    }
+    Ok(url)
 }
 
 pub async fn download(update: Update, mut report: impl FnMut(Progress)) -> Result<Package, String> {
@@ -73,7 +129,8 @@ impl Package {
     pub fn restore<R: Runtime>(app: &AppHandle<R>, data: &CheckedFolder) -> Result<Self, NotRestored> {
         let (release, bytes) = read_kept(data).ok_or(NotRestored::Unusable)?;
         // Any channel will do: a kept release is not looked up again.
-        let updater = updater(app, UpdateChannel::Stable).map_err(|_| NotRestored::Unusable)?;
+        let updater =
+            updater(app, UpdateChannel::Stable, ProxyChoice::Direct).map_err(|_| NotRestored::Unusable)?;
         let update = updater
             .restore_update(release)
             .map_err(|_| NotRestored::Unusable)?;
@@ -139,7 +196,11 @@ fn config<R: Runtime>(app: &AppHandle<R>) -> &Value {
     app.config().plugins.0.get("updater").unwrap_or(&Value::Null)
 }
 
-fn updater<R: Runtime>(app: &AppHandle<R>, channel: UpdateChannel) -> Result<Updater, Error> {
+fn updater<R: Runtime>(
+    app: &AppHandle<R>,
+    channel: UpdateChannel,
+    proxy: ProxyChoice,
+) -> Result<Updater, Error> {
     let name = match channel {
         UpdateChannel::Stable => "stable",
         UpdateChannel::Beta => "beta",
@@ -149,10 +210,14 @@ fn updater<R: Runtime>(app: &AppHandle<R>, channel: UpdateChannel) -> Result<Upd
         .filter_map(Value::as_str)
         .map(|feed| Url::parse(&feed.replace(CHANNEL, name)))
         .collect::<Result<_, _>>()?;
-    app.updater_builder()
+    let builder = app
+        .updater_builder()
         .endpoints(feeds)?
-        .configure_client(|client| client.connect_timeout(SILENCE).read_timeout(SILENCE))
-        .build()
+        .configure_client(|client| client.connect_timeout(SILENCE).read_timeout(SILENCE));
+    match proxy {
+        ProxyChoice::Through(url) => builder.proxy(url).build(),
+        ProxyChoice::Direct => builder.no_proxy().build(),
+    }
 }
 
 fn explain(error: &Error) -> String {
@@ -171,5 +236,27 @@ fn explain(error: &Error) -> String {
             "The latest release has no package for this system.".into()
         }
         other => format!("The update failed: {other}."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_url;
+
+    #[test]
+    fn proxy_url_encodes_credentials_and_refuses_unknown_kinds() {
+        assert_eq!(
+            proxy_url("http", "proxy.example", 8080, Some("user"), Some("p@ss"))
+                .unwrap()
+                .as_str(),
+            "http://user:p%40ss@proxy.example:8080/"
+        );
+        assert_eq!(
+            proxy_url("socks5", "127.0.0.1", 1080, None, None)
+                .unwrap()
+                .as_str(),
+            "socks5://127.0.0.1:1080"
+        );
+        assert!(proxy_url("ftp", "proxy.example", 21, None, None).is_err());
     }
 }

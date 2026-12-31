@@ -33,6 +33,7 @@ impl Refusal {
             | Self::InvalidSettings
             | Self::InvalidConfigFile
             | Self::InvalidPolicy
+            | Self::MigrationFailed
             | Self::Unknown => None,
         }
     }

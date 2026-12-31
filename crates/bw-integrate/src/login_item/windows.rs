@@ -41,4 +41,12 @@ impl RunValues for SystemRunValues {
     fn remove(&self, key: &str, name: &str) -> io::Result<()> {
         absent_as_none(writable(key).and_then(|key| key.remove_value(name))).map(drop)
     }
+
+    fn dword(&self, key: &str, name: &str) -> io::Result<Option<u32>> {
+        absent_as_none(CURRENT_USER.open(key).and_then(|key| key.get_u32(name)))
+    }
+
+    fn open_for_write(&self, key: &str) -> io::Result<()> {
+        writable(key).map(|_| ()).map_err(io::Error::from)
+    }
 }

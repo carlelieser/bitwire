@@ -218,4 +218,10 @@ pub struct SettingsPatch {
     /// When the add dialog shows for a captured download.
     #[serde(rename = "capture.dialog", default, skip_serializing_if = "Option::is_none")]
     pub capture_dialog: Option<CaptureDialog>,
+    #[serde(
+        rename = "experimental.torrent_dht",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub experimental_torrent_dht: Option<bool>,
 }
