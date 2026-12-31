@@ -23,6 +23,7 @@ bw-crash.workspace = true
 bw-integrate.workspace = true
 bw-private.workspace = true
 bw-rpc-client.workspace = true
+bw-store-sqlite.workspace = true
 getrandom = "0.4"
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }

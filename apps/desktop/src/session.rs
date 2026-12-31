@@ -22,6 +22,7 @@ pub mod defaults;
 pub mod events;
 mod learning;
 mod restarting;
+pub mod restore;
 mod slot;
 mod starting;
 mod stopping;

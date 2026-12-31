@@ -11,7 +11,7 @@ fn each_refusal_is_told_by_its_status() {
     assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
     assert_eq!(Refusal::of_status(83), Some(Refusal::OthersCanChange));
     assert_eq!(Refusal::of_status(84), Some(Refusal::DataFolderPathNotUnicode));
-    assert_eq!(Refusal::of_status(85), None);
+    assert_eq!(Refusal::of_status(85), Some(Refusal::MigrationFailed));
     assert_eq!(Refusal::of_status(1), None);
     assert_eq!(Refusal::of_status(-1), None);
 }

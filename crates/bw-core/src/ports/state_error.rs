@@ -5,6 +5,7 @@ pub enum StateErrorKind {
     MissingParent,
     Taken,
     NewerSchema,
+    MigrationFailed,
     /// Migrating would leave a change out without saying so.
     SchemaGap,
     Corrupt,
@@ -21,6 +22,7 @@ impl StateErrorKind {
         match self {
             Self::MissingParent => "missing_parent",
             Self::NewerSchema => "newer_schema",
+            Self::MigrationFailed => "migration_failed",
             Self::SchemaGap => "schema_gap",
             Self::Corrupt => "corrupt",
             Self::InvalidQuery => "invalid_query",

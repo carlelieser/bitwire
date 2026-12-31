@@ -19,6 +19,11 @@ export function startFailedScenarios(base: Scenario) {
       description: "The engine refuses an invalid config.toml.",
       connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
     },
+    "start-failed-migration": {
+      ...base,
+      description: "The engine's migration of the database failed, so the Start failed screen offers Restore backup beside Restart engine.",
+      connection: { kind: "refused", cause: "Bitwire's data could not be upgraded, so the engine did not start.", reason: "migrationFailed" },
+    },
     "start-failed-policy": {
       ...base,
       description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",

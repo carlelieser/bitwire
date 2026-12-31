@@ -1,7 +1,7 @@
 // The desktop shell for the preview: every call resolves, and the ones that
 // would open something outside the page are recorded instead.
 
-import type { DefaultStart, Picked, SettingsTrigger, Shell } from "../shell";
+import type { DefaultStart, Picked, RestoreStart, SettingsTrigger, Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
 import type { TrayGroup } from "../plugins/tray";
@@ -177,6 +177,10 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       return deps.startWithDefaultSettings?.(seenGeneration) ?? { kind: "started", savedAs: SET_ASIDE };
     },
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
+    restoreBackup: async (seenGeneration) => {
+      record(`restoreBackup ${seenGeneration}`);
+      return { kind: "started" } satisfies RestoreStart;
+    },
     viewShown: (key) => record(`viewShown ${key}`),
     setTrayPlugins: async (groups) => {
       trayGroups = groups;

@@ -37,6 +37,8 @@ export interface AddText {
  */
 export type DefaultStart = { kind: "started"; savedAs: string } | { kind: "skipped"; reason: "connected" | "newerRefusal" };
 
+export type RestoreStart = { kind: "started" } | { kind: "skipped"; reason: "connected" | "newerRefusal" };
+
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
   clipboardAccess(): Promise<ClipboardAccess>;
@@ -112,6 +114,7 @@ export interface Shell {
   revealDataFolder(): Promise<void>;
   /** Sets the refused `config.toml` aside and starts the engine without it, unless the shell's state is no longer the failed start of `seenGeneration`; rejects with why it could not start. */
   startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart>;
+  restoreBackup(seenGeneration: number): Promise<RestoreStart>;
   revealSetAsideSettings(name: string): Promise<void>;
   /** The `config.toml` in the data folder that the engine no longer reads, if any. */
   leftOverSettings(): Promise<LeftOver | null>;
@@ -174,6 +177,7 @@ export const tauriShell: Shell = {
   installUpdate: () => invoke("update_install"),
   revealDataFolder: () => invoke("reveal_data_folder"),
   startWithDefaultSettings: (seenGeneration) => invoke<DefaultStart>("engine_start_with_default_settings", { seenGeneration }),
+  restoreBackup: (seenGeneration) => invoke<RestoreStart>("engine_restore_backup", { seenGeneration }),
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
   leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
 };
