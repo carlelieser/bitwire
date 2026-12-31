@@ -9,7 +9,7 @@ pub struct System;
 #[cfg(target_os = "linux")]
 impl WindowActivator<tauri::Wry> for System {
     fn focus(&self, window: &WebviewWindow) -> tauri::Result<()> {
-        window.set_focus()
+        super::linux::focus(window)
     }
 
     fn present(&self, window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()> {
