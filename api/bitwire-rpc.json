@@ -5713,6 +5713,10 @@
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
             "type": "string"
           },
+          "experimental.torrent_dht": {
+            "description": "Whether torrent DHT peer discovery is enabled. Experimental: the\nvalue is stored and listed, and the engine's torrent sessions do\nnot consult it yet.",
+            "type": "boolean"
+          },
           "history.retention": {
             "description": "How long finished downloads stay in the history: `\"forever\"`,\n`\"30d\"`, or `\"500 items\"`.",
             "type": "string"
@@ -5911,6 +5915,7 @@
           "capture.min_size",
           "capture.site_rules",
           "capture.dialog",
+          "experimental.torrent_dht",
           "sources"
         ],
         "type": "object"
@@ -7889,6 +7894,16 @@
             "description": "1 minute to 24 hours, such as `\"10m\"`, or `\"never\"`.",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "experimental.torrent_dht",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
               "null"
             ]
           }

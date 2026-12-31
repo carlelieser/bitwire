@@ -115,6 +115,8 @@ export interface Shell {
   revealSetAsideSettings(name: string): Promise<void>;
   /** The `config.toml` in the data folder that the engine no longer reads, if any. */
   leftOverSettings(): Promise<LeftOver | null>;
+  /** Saves a diagnostics zip built from the given `engine.diagnostics` JSON; the chosen path, or `null` when cancelled. */
+  saveDiagnostics(diagnostics: string): Promise<string | null>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -176,6 +178,7 @@ export const tauriShell: Shell = {
   startWithDefaultSettings: (seenGeneration) => invoke<DefaultStart>("engine_start_with_default_settings", { seenGeneration }),
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
   leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
+  saveDiagnostics: (diagnostics) => invoke<string | null>("save_diagnostics", { diagnostics }),
 };
 
 /** Only the settings the shell applies, whatever else the object carries. */

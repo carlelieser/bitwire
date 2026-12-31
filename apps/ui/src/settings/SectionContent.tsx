@@ -1,11 +1,12 @@
 import { type JSX, Match, Show, Switch } from "solid-js";
 
+import { message } from "../i18n";
 import type { EngineApi } from "../engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
 import { canRestore, type Stores } from "./actions";
-import { ClearCompleted, DataFolder, ResetAll, RestartEngine, RunSetup } from "./ActionFields";
+import { ClearCompleted, DataFolder, ExportDiagnostics, ResetAll, RestartEngine, RunSetup } from "./ActionFields";
 import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
 import { ConflictSetting } from "./ConflictSetting";
@@ -106,6 +107,13 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
           {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
+          {row("diagnostics", (label) => <ExportDiagnostics api={props.api} shell={props.shell} label={label} />)}
+          {row("experimental", (label) => (
+            <>
+              <EngineSwitchSetting engine={props.engine} setting="experimental.torrent_dht" label={label} />
+              <p class="settings-empty">{message("settings-export-diagnostics-note")}</p>
+            </>
+          ))}
         </Match>
       </Switch>
       <Show when={canRestore(props.section.id)}>

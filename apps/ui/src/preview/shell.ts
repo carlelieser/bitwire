@@ -185,6 +185,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     },
     onTrayPluginAction: (listener) => (trayListeners.add(listener), () => void trayListeners.delete(listener)),
     leftOverSettings: async () => deps.leftOver,
+    saveDiagnostics: async () => null,
   };
   const showAdd = () => addListeners.forEach((listener) => listener());
   return { shell, showAdd, showView: (key) => viewListeners.forEach((listener) => listener(key)), showJob: (id) => jobListeners.forEach((listener) => listener(id)), runSetup: () => setupListeners.forEach((listener) => listener()), sendToAdd, desktop, tray };
