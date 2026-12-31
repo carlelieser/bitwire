@@ -105,6 +105,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         session::engine_connect,
         session::engine_restart,
         session::defaults::engine_start_with_default_settings,
+        session::restore::engine_restore_backup,
         settings_file::reveal_set_aside_settings,
         left_over::left_over_settings,
         session::engine_call,

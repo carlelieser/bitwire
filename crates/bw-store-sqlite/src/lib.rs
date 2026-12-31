@@ -47,7 +47,7 @@ use bw_core::ports::{StateError, StateErrorKind};
 use rusqlite::Connection;
 
 pub use marks::{ENGINE_MARKS, ENGINE_MARKS_AT_V26};
-pub use migrate::{current_schema, latest_schema};
+pub use migrate::{current_schema, latest_schema, restore_backup};
 
 #[derive(Clone, Debug)]
 pub struct SqliteStore {

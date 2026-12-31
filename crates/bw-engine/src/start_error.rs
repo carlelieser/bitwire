@@ -144,6 +144,7 @@ impl StartError {
             Self::DataFolder { refusal, .. } => refusal.exit_code(),
             Self::ConfigOpen { .. } => exit::OTHERS_CAN_CHANGE,
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
+            Self::State(error) if error.kind == StateErrorKind::MigrationFailed => exit::MIGRATION_FAILED,
             _ => 1,
         }
     }

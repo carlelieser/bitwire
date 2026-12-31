@@ -12,7 +12,7 @@ export interface EngineInfo {
 }
 
 /** `notStopped`: a restart whose stop failed, the engine and its session kept. `engineKeepsStopping`: three failures in a row, with no cause text (#604). */
-export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData" | "notStopped" | "engineKeepsStopping";
+export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData" | "notStopped" | "engineKeepsStopping" | "migrationFailed";
 
 /** `unknown` when the shell did not start that engine (#604). */
 export type EndedBy = { kind: "exit"; code: number } | { kind: "signal"; signal: string } | { kind: "unknown" };

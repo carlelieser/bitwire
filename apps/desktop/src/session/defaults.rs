@@ -32,7 +32,7 @@ pub enum Skipped {
 }
 
 impl Skipped {
-    fn line(self) -> &'static str {
+    pub(super) fn line(self) -> &'static str {
         match self {
             Self::Connected => "start_with_defaults_skipped {reason: connected}",
             Self::NewerRefusal => "start_with_defaults_skipped {reason: newer_refusal}",
@@ -72,7 +72,11 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
     }
 }
 
-fn skipped(connection: &Connection, session: &Held<'_, Session>, seen_generation: u64) -> Option<Skipped> {
+pub(super) fn skipped(
+    connection: &Connection,
+    session: &Held<'_, Session>,
+    seen_generation: u64,
+) -> Option<Skipped> {
     if session.is_some() {
         return Some(Skipped::Connected);
     }

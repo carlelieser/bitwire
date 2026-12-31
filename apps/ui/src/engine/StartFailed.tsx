@@ -5,7 +5,7 @@ import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
 import type { Connection } from "./connection";
-import { failureMessage, lastStop, startActions, type StartAction, startWithDefaultSettings } from "./failure";
+import { failureMessage, lastStop, restoreBackup, startActions, type StartAction, startWithDefaultSettings } from "./failure";
 
 export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 
@@ -26,6 +26,13 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
       props.onRestart();
     } else if (action === "checkForUpdates") {
       await updates.check();
+    } else if (action === "restoreBackup") {
+      const restored = await restoreBackup(props.shell, props.failure.generation ?? 0);
+      if (restored.kind === "refused") {
+        setRefusal(restored.cause);
+      } else if (restored.kind === "skipped" && restored.reason === "connected") {
+        props.onJoin?.();
+      }
     } else {
       await startWithDefaults();
     }

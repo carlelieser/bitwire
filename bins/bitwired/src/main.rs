@@ -1,6 +1,7 @@
 //! Bitwire engine daemon.
 //!
-//! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
+//! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]... [--restore-backup]`
+//! `--restore-backup` copies the newest pre-migration backup over the database and exits without starting.
 //! Folders are found as ARCHITECTURE §8.2 has them. Each `--set` sets one
 //! setting over `config.toml`, the stored settings, and `BITWIRE_*`
 //! variables. A refused start exits with a `bw_core::exit` code:
@@ -33,7 +34,7 @@ use warnings::write_warnings;
 
 mod warnings;
 
-const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
+const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]... [--restore-backup]";
 
 #[derive(Default)]
 struct Args {
@@ -41,12 +42,20 @@ struct Args {
     config_dir: Option<PathBuf>,
     download_dir: Option<PathBuf>,
     settings: Vec<(String, String)>,
+    restore_backup: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args::default();
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
+        if flag == "--restore-backup" {
+            if parsed.restore_backup {
+                return Err(USAGE.into());
+            }
+            parsed.restore_backup = true;
+            continue;
+        }
         let value = args.next().ok_or(USAGE)?;
         let slot = match flag.as_str() {
             "--data-dir" => &mut parsed.data_dir,
@@ -96,6 +105,9 @@ const EXIT_WAIT: Duration = Duration::from_secs(5);
 fn main() -> ExitCode {
     // A panic here ends the engine; one in a task the runtime catches.
     let _main = bw_crash::fatal_here();
+    if std::env::args().any(|arg| arg == "--restore-backup") {
+        return restore_backup();
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -108,6 +120,37 @@ fn main() -> ExitCode {
     // The crash reports are pruned as a finished run's.
     bw_crash::end_runs();
     code
+}
+
+/// `bitwired --restore-backup [--data-dir <path>]`: restores the newest
+/// pre-migration backup and exits, without starting the engine.
+fn restore_backup() -> ExitCode {
+    let mut data_dir: Option<PathBuf> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(flag) = args.next() {
+        if flag == "--data-dir" {
+            let Some(value) = args.next() else {
+                return ExitCode::from(2);
+            };
+            if data_dir.replace(PathBuf::from(value)).is_some() {
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(location) = location::flagged(data_dir.as_deref(), None) else {
+        say(format_args!(
+            "no per-user data folder on this system; pass --data-dir"
+        ));
+        return ExitCode::from(2);
+    };
+    let database = location.data().join(bw_core::paths::DATABASE);
+    match bw_store_sqlite::restore_backup(&database) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(format_args!("restore-backup failed: {error}"));
+            ExitCode::FAILURE
+        }
+    }
 }
 
 async fn serve() -> ExitCode {

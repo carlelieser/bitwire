@@ -13,6 +13,7 @@ bw-core.workspace = true
 bw-crash.workspace = true
 bw-engine.workspace = true
 bw-rpc-client.workspace = true
+bw-store-sqlite.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 
 [dev-dependencies]

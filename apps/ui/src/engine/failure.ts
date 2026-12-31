@@ -6,7 +6,7 @@ import type { DefaultStart, Shell } from "../shell";
 import { type Failure, failureOf } from "./connection";
 import type { EndedBy, FailureReason } from "./transport";
 
-export type StartAction = "restart" | "startWithDefaultSettings" | "checkForUpdates";
+export type StartAction = "restart" | "startWithDefaultSettings" | "checkForUpdates" | "restoreBackup";
 
 export interface StartActionSpec {
   id: StartAction;
@@ -18,12 +18,14 @@ const LABELS: Readonly<Record<StartAction, () => string>> = {
   restart: () => message("engine-restart"),
   startWithDefaultSettings: () => message("engine-start-with-default-settings"),
   checkForUpdates: () => message("engine-check-for-updates"),
+  restoreBackup: () => message("engine-restore-backup"),
 };
 
 /** Newer data can only be fixed by an update; the default is Restart alone. */
 const OFFERED: Readonly<Partial<Record<FailureReason, readonly StartAction[]>>> = {
   newerData: ["checkForUpdates"],
   invalidConfiguration: ["restart", "startWithDefaultSettings"],
+  migrationFailed: ["restart", "restoreBackup"],
 };
 
 export function startActions(reason: FailureReason | undefined): StartActionSpec[] {
@@ -64,6 +66,14 @@ export async function startWithDefaultSettings(shell: DefaultSettingsShell, queu
     const started = await shell.startWithDefaultSettings(seenGeneration);
     tellOf(started, shell, queue);
     return started;
+  } catch (error) {
+    return { kind: "refused", cause: failureOf(error).cause };
+  }
+}
+
+export async function restoreBackup(shell: Pick<Shell, "restoreBackup">, seenGeneration: number): Promise<{ kind: "started" } | { kind: "skipped"; reason: "connected" | "newerRefusal" } | { kind: "refused"; cause: string }> {
+  try {
+    return await shell.restoreBackup(seenGeneration);
   } catch (error) {
     return { kind: "refused", cause: failureOf(error).cause };
   }
