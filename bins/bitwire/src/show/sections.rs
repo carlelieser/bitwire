@@ -55,6 +55,9 @@ fn overview(job: &JobView, context: &Context) -> Vec<String> {
         ("Queue", context.queue.clone()),
         ("Category", job.category.clone()),
     ];
+    if job.is_private {
+        rows.push(("Private", "yes".to_owned()));
+    }
     if let Some(directory) = &job.directory {
         rows.push(("Folder", directory.clone()));
     }

@@ -68,7 +68,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `--private` (F-7.3), with `[private]` in `add` and `ls`, "Private: yes" in `show` and `isPrivate` in JSON; and capture accepting `private` | The CLI's `add` (A-95 slice 3) | MVP |
+| Capture accepting `private` (F-7.3) | The CLI's `add` (A-95 slice 3) | MVP |
 
 ## Settings
 

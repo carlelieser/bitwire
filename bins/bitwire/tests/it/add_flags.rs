@@ -145,6 +145,18 @@ async fn paused_sends_start_paused_and_alone_sends_no_start() {
 }
 
 #[tokio::test]
+async fn private_sends_private_and_alone_sends_none() {
+    let held = held();
+
+    held.bitwire(&["add", LINK, "--private"]).await;
+    held.bitwire(&["add", SECOND]).await;
+
+    let calls = held.seen.params_of("job.add");
+    assert_eq!(calls[0]["options"]["private"], json!(true));
+    assert!(calls[1]["options"].get("private").is_none());
+}
+
+#[tokio::test]
 async fn the_flags_go_together_in_one_call() {
     let held = held();
 

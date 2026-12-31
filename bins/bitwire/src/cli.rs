@@ -210,6 +210,9 @@ pub struct AddArgs {
     /// Add them paused, until resumed
     #[arg(long)]
     pub paused: bool,
+    /// Add them as private downloads (F-7.3)
+    #[arg(long)]
+    pub private: bool,
     /// What to do with a link already in downloads; skip when left out
     #[arg(long, value_enum, value_name = "WHAT")]
     pub on_duplicate: Option<Duplicate>,
