@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_core::api::select::Selection;
@@ -203,4 +205,50 @@ async fn a_call_too_large_for_a_message_is_refused_unsent_and_the_connection_sta
     );
     assert_eq!(after.expect("job.get")["id"], "j1");
     assert_eq!(script.await.expect("script")["method"], "job.get");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_that_outlives_the_deadline_times_out_and_a_late_reply_is_dropped() {
+    let (mut client, mut engine) = pair();
+    let (late, released) = tokio::sync::oneshot::channel::<()>();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        let id = request["id"].clone();
+        let _ = released.await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": id, "result": job("j1", "queued") }))
+            .await;
+        let next = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": next["id"], "result": job("j1", "queued") }))
+            .await;
+    });
+
+    let timed_out = client.job_get("j1").await;
+    assert!(
+        matches!(timed_out, Err(ClientError::Timeout { .. })),
+        "{timed_out:?}"
+    );
+
+    late.send(()).expect("release the late reply");
+    let after = client.job_get("j1").await.expect("call after the timeout");
+    assert_eq!(after.id.as_str(), "j1");
+    script.await.expect("script");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_large_job_add_is_not_cut_at_the_default_deadline() {
+    let (client, mut engine) = pair();
+    tokio::spawn(async move {
+        let request = engine.request().await;
+        tokio::time::sleep(Duration::from_secs(40)).await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "jobs": [] } }))
+            .await;
+    });
+    let inputs = vec![json!({ "url": "https://example.com/a.iso" }); 20];
+
+    let refused = client.call("job.add", json!({ "inputs": inputs })).await;
+
+    assert_eq!(refused.expect("job.add")["jobs"], json!([]));
 }

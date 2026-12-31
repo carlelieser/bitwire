@@ -8,6 +8,7 @@ export type LinkFailure =
   /** `outcome` is "unknown" when the call may have been carried out before the connection went. */
   | { kind: "closed"; cause: string; outcome?: "unknown" }
   | { kind: "badReply"; cause: string }
+  | { kind: "timeout"; cause: string }
   | { kind: "tooLarge"; bytes: number; limit: number };
 
 const MEBIBYTE = 1024 * 1024;
@@ -39,6 +40,8 @@ function linkText(failure: LinkFailure): string {
       return message("engine-link-closed", { cause: failure.cause });
     case "badReply":
       return message("engine-link-bad-reply", { cause: failure.cause });
+    case "timeout":
+      return message("engine-link-timeout", { cause: failure.cause });
     case "tooLarge":
       return message("engine-link-too-large", { bytes: mebibytes(failure.bytes), limit: mebibytes(failure.limit) });
   }
@@ -144,7 +147,7 @@ function isEngineFailure(value: unknown): value is { kind: "engine"; error: RpcE
   return field(value, "kind") === "engine" && isRpcError(field(value, "error"));
 }
 
-const WITH_CAUSE: ReadonlySet<unknown> = new Set(["closed", "badReply"]);
+const WITH_CAUSE: ReadonlySet<unknown> = new Set(["closed", "badReply", "timeout"]);
 
 function isTooLarge(value: unknown): boolean {
   const hasSizes = typeof field(value, "bytes") === "number" && typeof field(value, "limit") === "number";
