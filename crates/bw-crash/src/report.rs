@@ -81,6 +81,14 @@ pub struct Frame {
     pub symbol: Option<String>,
     pub module: Option<String>,
     pub offset: Option<u64>,
+    /// The instruction address at panic time, kept only so a Windows
+    /// frame can be resolved after the crash. Stripped on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<u64>,
+    /// The module's full path at panic time, kept only so a Windows
+    /// frame can be resolved after the crash. Stripped on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_path: Option<String>,
 }
 
 impl Report {

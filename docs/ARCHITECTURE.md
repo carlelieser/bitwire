@@ -4751,7 +4751,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     the stack is walked and its lock given back, once for each module: the
     system call that tells a module's path can wait for the loader's lock,
     which must not be asked for under another lock (Microsoft, "Dynamic-Link
-    Library Best Practices"). Every frame's symbol is kept, Bitwire's or
+    Library Best Practices"). A Windows report keeps, internally and
+    stripped on read, each unresolved frame's address and module path, so
+    `Reports::read` can resolve its symbol name with dbghelp after the
+    crash, without fetching from a symbol server and without ever
+    exposing a path. Every frame's symbol is kept, Bitwire's or
     not; no frame holds a file path. Never the panic's message: free text
     can hold a path, link, or file name, and no redaction by type can clean
     it.
