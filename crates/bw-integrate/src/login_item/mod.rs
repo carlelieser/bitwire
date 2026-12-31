@@ -15,7 +15,8 @@ pub use launch_agent::{AgentService, LaunchAgent, ServiceError, ServiceStatus};
 pub use program::is_runnable_by;
 pub use program::{Running, in_appimage_mount, is_runnable, program};
 pub use run_key::{
-    APPROVED_KEY, NOT_FOUND, RUN_KEY, RunKey, RunValues, absent_as_none, command, command_target,
+    APPROVED_KEY, NOT_FOUND, POLICY_KEY, POLICY_VALUE, RUN_KEY, RunKey, RunValues, absent_as_none, command,
+    command_target,
 };
 #[cfg(windows)]
 pub use windows::SystemRunValues;
@@ -36,6 +37,10 @@ pub enum LoginItemState {
     /// macOS holds the item but runs it only once the person allows it in
     /// System Settings → General → Login Items.
     NeedsApproval,
+    /// Windows: the `DisableCurrentUserRun` policy is set, or Task
+    /// Manager's mark is present and the key holding it is not writable,
+    /// so turning the switch on would be refused.
+    Blocked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

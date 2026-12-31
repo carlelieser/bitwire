@@ -16,9 +16,11 @@ type Values = BTreeMap<(String, String), Stored>;
 #[derive(Clone, Default)]
 pub struct MemoryValues {
     values: Arc<Mutex<Values>>,
+    dwords: Arc<Mutex<BTreeMap<(String, String), u32>>>,
     removals: Arc<Mutex<Vec<String>>>,
     failing_key: Option<&'static str>,
     refusing_key: Option<&'static str>,
+    refusing_write_open_key: Option<&'static str>,
 }
 
 impl MemoryValues {
@@ -36,12 +38,26 @@ impl MemoryValues {
         }
     }
 
+    pub fn refusing_write_open_at(key: &'static str) -> Self {
+        Self {
+            refusing_write_open_key: Some(key),
+            ..Self::default()
+        }
+    }
+
     pub fn put(&self, key: &str, name: &str, value: Stored) {
         self.values().insert((key.to_owned(), name.to_owned()), value);
     }
 
     pub fn get(&self, key: &str, name: &str) -> Option<Stored> {
         self.values().get(&(key.to_owned(), name.to_owned())).cloned()
+    }
+
+    pub fn put_dword(&self, key: &str, name: &str, value: u32) {
+        self.dwords
+            .lock()
+            .expect("the dwords")
+            .insert((key.to_owned(), name.to_owned()), value);
     }
 
     pub fn removals_at(&self, key: &str) -> usize {
@@ -97,6 +113,24 @@ impl RunValues for MemoryValues {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
         self.values().remove(&(key.to_owned(), name.to_owned()));
+        Ok(())
+    }
+
+    fn dword(&self, key: &str, name: &str) -> io::Result<Option<u32>> {
+        self.check(key)?;
+        Ok(self
+            .dwords
+            .lock()
+            .expect("the dwords")
+            .get(&(key.to_owned(), name.to_owned()))
+            .copied())
+    }
+
+    fn open_for_write(&self, key: &str) -> io::Result<()> {
+        self.check(key)?;
+        if self.refusing_write_open_key == Some(key) {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
         Ok(())
     }
 }
