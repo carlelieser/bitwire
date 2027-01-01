@@ -27,6 +27,7 @@ pub(super) enum Source {
         content: Generated,
         start: u64,
         len: usize,
+        corrupt: bool,
     },
 }
 
@@ -41,8 +42,21 @@ impl Source {
     fn slice(&self, range: Range<usize>) -> Bytes {
         match self {
             Self::Stored(bytes) => bytes.slice(range),
-            Self::Generated { content, start, .. } => {
-                content.read(start + range.start as u64..start + range.end as u64)
+            Self::Generated {
+                content,
+                start,
+                corrupt,
+                ..
+            } => {
+                let mut data = content.read(start + range.start as u64..start + range.end as u64);
+                // Corruption flips the first byte of the requested range, so
+                // a re-fetch of the same range is corrupted again.
+                if *corrupt && range.start == 0 && !data.is_empty() {
+                    let mut bytes = data.to_vec();
+                    bytes[0] ^= 0xff;
+                    data = Bytes::from(bytes);
+                }
+                data
             }
         }
     }

@@ -45,6 +45,14 @@ use self::records::ConnectionId;
 use self::wire::Timing;
 use crate::fakes::Changes;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BenchCert {
+    Normal,
+    Expired,
+    SelfSigned,
+    WrongName,
+}
+
 #[derive(Clone, Debug)]
 pub struct Resource {
     pub body: Bytes,
@@ -79,6 +87,9 @@ struct Shared {
     connections: Connections,
     changes: Changes,
     timing: Timing,
+    corrupt_generated: bool,
+    drop_after: Option<u64>,
+    always_429: bool,
 }
 
 impl Shared {
@@ -136,7 +147,15 @@ impl FaultServer {
     }
 
     pub async fn start_bench(clock: Arc<dyn ClockPort>, offers_h2: bool) -> Self {
-        let server = Self::listen_tls(tls::bench(offers_h2)).await;
+        Self::start_bench_cert(clock, offers_h2, BenchCert::Normal).await
+    }
+
+    pub async fn start_bench_cert(
+        clock: Arc<dyn ClockPort>,
+        offers_h2: bool,
+        cert: BenchCert,
+    ) -> Self {
+        let server = Self::listen_tls(tls::bench_cert(offers_h2, cert)).await;
         server.lock().timing = Timing::new(clock);
         server
     }
@@ -221,6 +240,18 @@ impl FaultServer {
 
     pub fn shape_link(&self, link: Option<Link>) {
         self.lock().link = link;
+    }
+
+    pub fn set_corrupt_generated(&self, corrupt: bool) {
+        self.lock().corrupt_generated = corrupt;
+    }
+
+    pub fn set_drop_after(&self, drop_after: Option<u64>) {
+        self.lock().drop_after = drop_after;
+    }
+
+    pub fn set_always_429(&self, always_429: bool) {
+        self.lock().always_429 = always_429;
     }
 
     pub fn sources(&self) -> BTreeMap<String, SourceCount> {

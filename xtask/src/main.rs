@@ -12,6 +12,8 @@ use xtask::{
 
 mod benching;
 mod scenarios;
+#[cfg(unix)]
+mod soak;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
@@ -28,7 +30,8 @@ const USAGE: &str = "usage:
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask sbom
   cargo xtask update-feed <packages> <output> [--url <base>]
-  cargo xtask vendor-torrent [--from <folder>]";
+  cargo xtask vendor-torrent [--from <folder>]
+  cargo xtask soak <r2|r3|s1>   (Unix only; needs built bitwired and bw-bench-server)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,6 +50,8 @@ fn main() -> ExitCode {
         Some((task, [])) if task == "sbom" => run_sbom(),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
         Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
+        #[cfg(unix)]
+        Some((task, rest)) if task == "soak" => soak::run(rest),
         _ => Err(Failure::Usage),
     };
     match result {

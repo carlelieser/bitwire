@@ -41,6 +41,7 @@ impl Progress for Script {
         let job = Job {
             state: state.to_owned(),
             completed_bytes: self.polls as u64 * 100,
+            error_kind: None,
         };
         Ok((job, Usage::default()))
     }

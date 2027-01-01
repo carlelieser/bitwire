@@ -64,6 +64,7 @@ pub(super) fn serve_generated(
     content: &Generated,
     request: &Request<Incoming>,
     sending: Sending,
+    is_corrupt: bool,
 ) -> Response<Body> {
     let len = content.len;
     let range = request.headers().get(RANGE).and_then(|value| value.to_str().ok());
@@ -81,6 +82,7 @@ pub(super) fn serve_generated(
         content: *content,
         start: sent.start,
         len: body_len,
+        corrupt: is_corrupt,
     };
     let mut response = Response::new(stream(source, sending));
     *response.status_mut() = status(is_partial);
