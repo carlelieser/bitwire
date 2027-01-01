@@ -2,13 +2,14 @@ use bw_app::ConnectionStatus as Live;
 use bw_app::{Engine, JobChange};
 use bw_core::api::RpcError;
 use bw_core::api::commands::{
-    ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
-    UpdateParams,
+    ConnectionStatus, ConnectionView, GetParams, Include, InputParams, InputResult, RefreshParams,
+    RetryParams, SegmentsView, UpdateParams,
 };
 use bw_core::api::job::{JobLogView, JobView};
 use bw_core::api::listing::Listing;
 use bw_core::api::request::RequestView;
 use bw_core::api::select::Skips;
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, MAX_FRAME_LEN};
 use bw_core::ids::JobId;
 use bw_core::segment::{self, ShownBound};
 use bw_core::text_bounds::{self, JobText};
@@ -21,6 +22,19 @@ use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
 use crate::select::{Selected, skips};
 use crate::{Outcome, parse, reply};
+
+pub async fn input(engine: &Engine, params: Value) -> Outcome {
+    let params: InputParams = parse(params)?;
+    let job = engine.job(job_id(&params.id)?).await.map_err(app_error)?;
+    let input = job.source.input.to_string();
+    if input.len() > MAX_FRAME_LEN {
+        let mut data = ErrorData::of(ErrorKind::TooLarge);
+        data.field = Some(ErrorField::Input);
+        data.max = Some(MAX_FRAME_LEN as u64);
+        return Err(RpcError::with_data(data, "the link is too long to copy"));
+    }
+    reply(&InputResult { input })
+}
 
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
     let params: GetParams = parse(params)?;

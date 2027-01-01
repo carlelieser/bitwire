@@ -1,7 +1,7 @@
 use crate::catalog::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
-use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
+use bw_core::api::commands::{GetParams, InputParams, InputResult, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::counts::CountsResult;
 use bw_core::api::diagnostics::DiagnosticsResult;
 use bw_core::api::duplicates::{CheckDuplicatesParams, CheckDuplicatesResult};
@@ -11,7 +11,7 @@ use bw_core::api::names::{PreviewNamesParams, PreviewNamesResult};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::select::Selection;
 
-pub const ENGINE_AND_JOBS: [Method; 22] = [
+pub const ENGINE_AND_JOBS: [Method; 23] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -63,6 +63,15 @@ pub const ENGINE_AND_JOBS: [Method; 22] = [
         ..method(
             "job.get",
             "One job, with the parts include asks for.",
+            Scope::Read,
+        )
+    },
+    Method {
+        params: Some(inline::<InputParams>),
+        result: reference::<InputResult>,
+        ..method(
+            "job.input",
+            "The job's stored link, exactly as it was given.",
             Scope::Read,
         )
     },

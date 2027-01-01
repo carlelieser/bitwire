@@ -1653,6 +1653,15 @@
             ],
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
+          "max": {
+            "description": "`too_large`: the frame limit in bytes, which the reply would pass.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "maxRows": {
             "description": "`invalid_params`: the most rows one `job.add`, `job.previewNames`,\nor `job.checkDuplicates` takes, when `inputs` held more.",
             "format": "uint64",
@@ -1935,6 +1944,7 @@
           "invalid_state",
           "duplicate",
           "invalid_input",
+          "too_large",
           "unsupported_locator",
           "storage",
           "plugin",
@@ -2344,6 +2354,18 @@
             "type": "string"
           }
         ]
+      },
+      "InputResult": {
+        "description": "The job's stored link, exactly as it was given.",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "type": "object"
       },
       "InternalReason": {
         "description": "Why a call failed as `internal`, when a client can do better than say so.",
@@ -6575,6 +6597,27 @@
         }
       },
       "summary": "One job, with the parts include asks for.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.input",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/InputResult"
+        }
+      },
+      "summary": "The job's stored link, exactly as it was given.",
       "x-scope": "read"
     },
     {

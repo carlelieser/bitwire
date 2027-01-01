@@ -29,6 +29,7 @@ mod fs;
 mod handshake;
 mod hello_deadline;
 mod idle_exit;
+mod job_input;
 mod job_limits;
 mod jobs;
 mod kept_folder;

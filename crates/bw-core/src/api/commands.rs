@@ -7,6 +7,17 @@ use crate::path::ConflictPolicy;
 use crate::request::Secret;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InputParams {
+    pub id: String,
+}
+
+/// The job's stored link, exactly as it was given.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InputResult {
+    pub input: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetParams {
     pub id: String,
     /// Extra parts of the job to return.
