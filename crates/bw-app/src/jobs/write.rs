@@ -1,4 +1,4 @@
-use bw_core::ports::{Checkpoint, StateWrite};
+use bw_core::ports::{Checkpoint, DomainEvent, StateWrite};
 
 use super::Jobs;
 use crate::AppError;
@@ -6,13 +6,14 @@ use crate::AppError;
 impl Jobs {
     /// The caller holds whatever lock the writes need. A busy commit is
     /// normal: the scrub's retries handle it.
-    pub async fn write(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
+    /// Returns the events the commit published, after the commit.
+    pub async fn write(&self, writes: Vec<StateWrite>) -> Result<Vec<DomainEvent>, AppError> {
         let held = self.full.take();
         let batch: Vec<StateWrite> = held.writes().chain(writes).collect();
-        match self.state.commit(batch).await {
-            Ok(committed) => {
+        match self.state.commit_with_events(batch).await {
+            Ok((committed, published)) => {
                 self.checkpointed(committed.checkpoint);
-                Ok(())
+                Ok(published)
             }
             Err(error) => {
                 self.full.restore(held);

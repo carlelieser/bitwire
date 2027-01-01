@@ -26,7 +26,7 @@ impl Engine {
     pub fn view_ports(&self) -> ViewPorts {
         let jobs = &self.core.shared.jobs;
         ViewPorts {
-            state: Arc::clone(&jobs.state),
+            state: jobs.state_dyn(),
             clock: Arc::clone(&jobs.clock),
             readings: jobs.latest_readings.clone() as Arc<dyn Readings>,
             random: Arc::clone(&self.core.shared.random),

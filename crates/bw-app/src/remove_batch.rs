@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobBelongings, JobRecord, StateWrite, StorageErrorKind};
+use bw_core::ports::{JobBelongings, JobRecord, StateWrite, StorageErrorKind};
 
 use crate::bulk::{Bulk, Refused, Skip, Skipped};
 use crate::remove::{Data, Removal};
@@ -151,7 +151,6 @@ impl Engine {
         drop(held);
         for id in &ids {
             shared.jobs.forget_reading(*id);
-            shared.jobs.events.publish(DomainEvent::JobRemoved { job: *id });
         }
         Ok(taken)
     }

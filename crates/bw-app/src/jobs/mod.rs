@@ -30,8 +30,11 @@ mod placing;
 mod removing;
 mod running;
 mod staged;
+mod state;
 mod trust;
 mod write;
+
+pub(crate) use state::PublishingState;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
@@ -78,7 +81,7 @@ pub(crate) struct Change<F> {
 }
 
 pub(crate) struct Jobs {
-    pub state: Arc<dyn StatePort>,
+    pub state: Arc<PublishingState>,
     pub events: Arc<dyn EventSink>,
     pub clock: Arc<dyn ClockPort>,
     pub bandwidth: Arc<Bandwidth>,
@@ -100,7 +103,13 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
+    pub fn state_dyn(&self) -> Arc<dyn StatePort> {
+        let state: Arc<dyn StatePort> = self.state.clone();
+        state
+    }
+
     pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
+        let state = Arc::new(PublishingState::new(state, Arc::clone(&events)));
         Self {
             bandwidth: Arc::new(Bandwidth::new(Arc::clone(&clock))),
             state,
@@ -228,8 +237,11 @@ impl Jobs {
     }
 
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.
+    /// Any `JobAdded`/`JobRemoved` the write implies is published by the
+    /// state wrapper after the commit.
     pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
-        self.hold().await.commit(writes).await
+        let _ = self.hold().await.commit(writes).await?;
+        Ok(())
     }
 
     pub async fn next_position(&self) -> Result<i64, AppError> {

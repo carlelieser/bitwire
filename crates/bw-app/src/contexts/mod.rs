@@ -42,7 +42,7 @@ impl Contexts {
         Self {
             keys: Keys {
                 credentials,
-                state: Arc::clone(&jobs.state),
+                state: jobs.state_dyn(),
                 clock: Arc::clone(&jobs.clock),
             },
             sealing: OnceCell::new(),
