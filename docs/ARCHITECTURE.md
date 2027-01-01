@@ -3660,8 +3660,11 @@ deltas rather than full snapshots:
   yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
-    yielding the store between rounds (whole rows for now, each round's
-    kept as keys as it is read, until #467 measures; A-108 addendum (2)).
+    yielding the store between rounds (whole rows, each round's
+    kept as keys as it is read; measured at 100,000 jobs in #467: about
+    420 ms total, and a write's p99 of about 550 ms while 32 views
+    rebuild at once, so `list_job_facts` and a read-only store
+    connection are not needed).
     A job a later round meets again keeps that later read; one whose key
     moved behind the cursor comes by its event. Four views at most read
     whole at once, on turns the engine alone makes and every view shares;
