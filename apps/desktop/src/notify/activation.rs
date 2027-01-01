@@ -50,6 +50,7 @@ pub fn activation_of(arguments: &str) -> Option<Answer> {
         id: id.to_owned(),
         response: response_of_part(part)?,
         carried,
+        given: crate::activation::Given::None,
     })
 }
 

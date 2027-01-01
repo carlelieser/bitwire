@@ -78,6 +78,7 @@ fn every_part_of_a_jobs_notification_comes_back_from_its_content_with_what_it_do
             id: ID.to_owned(),
             response: Response::Default,
             carried: Some(content.effect.clone()),
+            given: bitwire_desktop::activation::Given::None,
         })
     );
     for action in &content.actions {
@@ -87,6 +88,7 @@ fn every_part_of_a_jobs_notification_comes_back_from_its_content_with_what_it_do
                 id: ID.to_owned(),
                 response: Response::Action(action.id.to_owned()),
                 carried: Some(action.effect.clone()),
+                given: bitwire_desktop::activation::Given::None,
             })
         );
     }
@@ -240,5 +242,11 @@ fn a_run_macos_started_for_a_response_acts_on_it_once_the_engine_is_connected_an
 
     assert_eq!(engine.pass(first), None);
     assert_eq!(again, None);
-    assert_eq!(engine.connected(), [Effect::OpenJob { id: JOB.to_owned() }]);
+    assert_eq!(
+        engine.connected(),
+        [(
+            Effect::OpenJob { id: JOB.to_owned() },
+            bitwire_desktop::activation::Given::None
+        )]
+    );
 }

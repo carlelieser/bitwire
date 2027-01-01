@@ -108,6 +108,7 @@ pub struct Answer {
     pub id: String,
     pub response: Response,
     pub carried: Option<Effect>,
+    pub given: crate::activation::Given,
 }
 
 impl Answer {
@@ -116,6 +117,16 @@ impl Answer {
             id,
             response,
             carried: None,
+            given: crate::activation::Given::None,
+        }
+    }
+
+    pub fn with_given(id: String, response: Response, given: crate::activation::Given) -> Self {
+        Self {
+            id,
+            response,
+            carried: None,
+            given,
         }
     }
 }

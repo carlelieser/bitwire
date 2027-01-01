@@ -4,6 +4,7 @@ use tauri::{AppHandle, Runtime, Wry};
 
 use super::content::{Effect, Notification};
 use super::{Permission, effect, platform, refused};
+use crate::activation::Given;
 
 const OFF: &str = "Notifications are turned off for Bitwire.";
 
@@ -11,7 +12,7 @@ pub trait Desk<R: Runtime>: Send + Sync {
     /// A refusal is told through the notifier.
     fn show(&self, app: &AppHandle<R>, notification: Notification);
     fn stop(&self, app: &AppHandle<R>);
-    fn run(&self, app: &AppHandle<R>, effect: Effect);
+    fn run(&self, app: &AppHandle<R>, effect: Effect, given: Given);
 }
 
 pub struct System;
@@ -30,9 +31,9 @@ impl Desk<Wry> for System {
         platform::stop(app);
     }
 
-    fn run(&self, app: &AppHandle, effect: Effect) {
+    fn run(&self, app: &AppHandle, effect: Effect, given: Given) {
         let app = app.clone();
-        tauri::async_runtime::spawn(async move { effect::run(&app, &effect).await });
+        tauri::async_runtime::spawn(async move { effect::run(&app, &effect, given).await });
     }
 }
 

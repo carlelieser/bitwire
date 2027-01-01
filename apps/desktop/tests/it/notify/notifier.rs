@@ -154,7 +154,7 @@ fn an_answer_does_what_it_names_once_and_another_notifications_answer_does_nothi
     assert_eq!(notifier.respond(&heard("bitwire-unknown", &button("open"))), None);
     assert_eq!(
         notifier.respond(&heard(&shown.id, &button("open"))),
-        Some(open("a.iso"))
+        Some((open("a.iso"), bitwire_desktop::activation::Given::None))
     );
     assert_eq!(notifier.respond(&heard(&shown.id, &button("open"))), None);
 }
@@ -190,7 +190,7 @@ fn only_the_latest_notifications_are_remembered() {
     let name = format!("{}.iso", MAX_WAITING - 1);
     assert_eq!(
         notifier.respond(&heard(&newest.id, &button("open"))),
-        Some(open(&name))
+        Some((open(&name), bitwire_desktop::activation::Given::None))
     );
 }
 
@@ -263,7 +263,7 @@ fn a_notification_can_be_answered_for_a_day_and_is_then_forgotten() {
     runtime.block_on(clock.run(clock.sleep(ANSWERABLE - Duration::from_secs(1)), |_| {}));
     assert_eq!(
         notifier.respond(&heard(&older.id, &button("open"))),
-        Some(open("a.iso"))
+        Some((open("a.iso"), bitwire_desktop::activation::Given::None))
     );
     runtime.block_on(clock.run(clock.sleep(Duration::from_secs(1)), |_| {}));
 

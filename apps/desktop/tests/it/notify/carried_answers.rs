@@ -15,7 +15,13 @@ fn an_answer_to_a_notification_this_run_did_not_show_does_what_it_carries_once()
     let first = notifier.respond(&carrying(EARLIER_RUN, &button("open"), open("a.iso")));
     let again = notifier.respond(&carrying(EARLIER_RUN, &button("open"), open("a.iso")));
 
-    assert_eq!((first, again), (Some(open("a.iso")), None));
+    assert_eq!(
+        (first, again),
+        (
+            Some((open("a.iso"), bitwire_desktop::activation::Given::None)),
+            None
+        )
+    );
 }
 
 #[test]
@@ -28,7 +34,10 @@ fn a_notification_this_run_showed_does_what_it_was_shown_with_whatever_its_activ
 
     let answered = notifier.respond(&carrying(&shown.id, &button("open"), open("other.iso")));
 
-    assert_eq!(answered, Some(open("a.iso")));
+    assert_eq!(
+        answered,
+        Some((open("a.iso"), bitwire_desktop::activation::Given::None))
+    );
 }
 
 #[test]
@@ -48,7 +57,13 @@ fn an_activation_told_twice_is_acted_on_once_even_past_the_latest_remembered() {
     let screen = notifier.respond(&carrying(&oldest.id, &button("open"), open("old.iso")));
     let activator = notifier.respond(&carrying(&oldest.id, &button("open"), open("old.iso")));
 
-    assert_eq!((screen, activator), (Some(open("old.iso")), None));
+    assert_eq!(
+        (screen, activator),
+        (
+            Some((open("old.iso"), bitwire_desktop::activation::Given::None)),
+            None
+        )
+    );
 }
 
 #[test]

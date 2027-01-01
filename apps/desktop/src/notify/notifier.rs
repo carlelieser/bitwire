@@ -71,7 +71,7 @@ impl Notifier {
     }
 
     /// A notification this run never showed does what its activation carries, if anything.
-    pub fn respond(&mut self, answer: &Answer) -> Option<Effect> {
+    pub fn respond(&mut self, answer: &Answer) -> Option<(Effect, crate::activation::Given)> {
         self.forget_expired();
         if self.answered.contains(&answer.id) {
             return None;
@@ -88,10 +88,15 @@ impl Notifier {
             return answer
                 .carried
                 .clone()
-                .filter(|_| answer.response != Response::Closed);
+                .filter(|_| answer.response != Response::Closed)
+                .map(|effect| (effect, answer.given.clone()));
         };
         let (answered, _) = self.waiting.remove(at)?;
-        answered.content.effect_of(&answer.response).cloned()
+        answered
+            .content
+            .effect_of(&answer.response)
+            .cloned()
+            .map(|effect| (effect, answer.given.clone()))
     }
 
     pub fn unanswered(&self) -> Vec<String> {

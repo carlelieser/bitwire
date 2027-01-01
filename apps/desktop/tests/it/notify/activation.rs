@@ -9,6 +9,7 @@ fn answer(response: Response) -> Option<Answer> {
         id: ID.to_owned(),
         response,
         carried: None,
+        given: bitwire_desktop::activation::Given::None,
     })
 }
 
