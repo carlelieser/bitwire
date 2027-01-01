@@ -195,6 +195,22 @@ pub fn backup(data: &Path) -> PathBuf {
     SqliteStore::backup_path(&data.join("bitwire.db"), BEFORE_CHALLENGES as u32)
 }
 
+/// NFR-S2: after the login has been written to the credential store, the
+/// database and its WAL are scanned separately and must hold neither the
+/// user name nor the password in plain text.
+pub fn assert_sealed_at_rest(data: &Path) {
+    for name in ["bitwire.db", "bitwire.db-wal"] {
+        let path = data.join(name);
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("read {name}: {error}"));
+        for secret in [USER, PASSWORD] {
+            let is_held = bytes
+                .windows(secret.len())
+                .any(|window| window == secret.as_bytes());
+            assert!(!is_held, "{secret} is in {name} in plain text");
+        }
+    }
+}
+
 pub fn assert_not_stored(data: &Path) {
     assert!(
         backup(data).exists(),

@@ -17,6 +17,7 @@ pub mod release_git;
 pub mod sbom;
 mod settling;
 pub mod shell_lines;
+pub mod targets;
 pub mod test_time;
 pub mod vendor;
 pub mod version;

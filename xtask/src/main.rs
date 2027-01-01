@@ -31,7 +31,8 @@ const USAGE: &str = "usage:
   cargo xtask sbom
   cargo xtask update-feed <packages> <output> [--url <base>]
   cargo xtask vendor-torrent [--from <folder>]
-  cargo xtask soak <r2|r3|s1>   (Unix only; needs built bitwired and bw-bench-server)";
+  cargo xtask soak <r2|r3|s1>   (Unix only; needs built bitwired and bw-bench-server)
+  cargo xtask targets [--milestone <name>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -52,6 +53,7 @@ fn main() -> ExitCode {
         Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
         #[cfg(unix)]
         Some((task, rest)) if task == "soak" => soak::run(rest),
+        Some((task, rest)) if task == "targets" => run_targets(rest),
         _ => Err(Failure::Usage),
     };
     match result {
@@ -65,6 +67,19 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_targets(args: &[String]) -> Result<(), Failure> {
+    let milestone = match xtask::targets::parse_args(args) {
+        Some(Some(milestone)) => milestone,
+        Some(None) => "v0.1".to_owned(),
+        None => return Err(Failure::Usage),
+    };
+    let rows = xtask::targets::collect();
+    let path = xtask::targets::write(&repo_root(), &milestone, &rows)
+        .map_err(|error| format!("targets: {error}"))?;
+    println!("targets: wrote {}", path.display());
+    Ok(())
 }
 
 fn run_check_layers(args: &[String]) -> Result<(), Failure> {
