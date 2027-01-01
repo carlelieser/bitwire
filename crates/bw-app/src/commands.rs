@@ -131,8 +131,13 @@ impl Engine {
     /// Overwrites what the store kept, so the job's link and name cannot be
     /// recovered.
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
+        let job = self.core.shared.jobs.get(id).await?;
         self.remove_for_good(id).await?;
         self.core.shared.jobs.state.purge().await?;
+        crate::forget_log::scrub(
+            self.core.shared.data_dir.as_deref(),
+            &[crate::forget_log::trace_of(&job)],
+        );
         Ok(())
     }
 

@@ -46,6 +46,7 @@ pub(crate) struct Shared {
     pub announcing: Arc<Announcing>,
     pub owed_at_start: OwedAtStart,
     pub logins: Logins,
+    pub data_dir: Option<std::path::PathBuf>,
 }
 
 impl Shared {

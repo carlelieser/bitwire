@@ -91,6 +91,7 @@ impl SwarmFixture {
             trackers: tracker.clone(),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
+            data_dir: None,
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

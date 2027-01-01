@@ -54,6 +54,7 @@ async fn engine(folder: &tempfile::TempDir) -> Engine {
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        data_dir: None,
     };
     let settings = Settings {
         max_attempts: 0,

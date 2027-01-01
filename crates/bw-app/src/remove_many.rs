@@ -69,6 +69,12 @@ impl Engine {
     }
 
     pub async fn forget_jobs(&self, ids: &[JobId]) -> Result<Bulk<JobId>, AppError> {
+        let mut traces = Vec::new();
+        for id in ids {
+            if let Ok(job) = self.core.shared.jobs.get(*id).await {
+                traces.push(crate::forget_log::trace_of(&job));
+            }
+        }
         let undo = self.open_undo(true);
         let removing = Removing {
             removal: Removal {
@@ -84,6 +90,11 @@ impl Engine {
         if !removed.jobs.done.is_empty() {
             self.core.shared.jobs.state.purge().await?;
         }
+        let traces: Vec<_> = traces
+            .into_iter()
+            .filter(|trace| removed.jobs.done.contains(&trace.id))
+            .collect();
+        crate::forget_log::scrub(self.core.shared.data_dir.as_deref(), &traces);
         Ok(removed.jobs)
     }
 

@@ -17,6 +17,7 @@ mod edit;
 mod effective;
 mod engine;
 mod error;
+mod forget_log;
 mod fresh;
 mod gateway;
 mod halt;
@@ -124,4 +125,7 @@ pub struct Ports {
     /// The data folder's id, which names this engine's secrets in the
     /// credential store, so two data folders never share one.
     pub instance: InstanceId,
+    /// The data folder, when the caller knows it. `None` leaves log-file
+    /// scrubbing on forget to be skipped.
+    pub data_dir: Option<std::path::PathBuf>,
 }

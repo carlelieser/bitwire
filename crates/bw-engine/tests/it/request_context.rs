@@ -80,6 +80,7 @@ impl Setup {
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
+            data_dir: None,
         };
         let settings = Settings::new(self.folder.path().to_owned());
         Engine::start(ports, settings, Layers::default())
