@@ -105,6 +105,7 @@ impl Engine {
         }
         held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
         drop(held);
+        jobs.forget_reading(listed.job);
         jobs.events.publish(DomainEvent::JobRemoved { job: listed.job });
         self.core.kick();
         Ok(())

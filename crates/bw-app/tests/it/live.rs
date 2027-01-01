@@ -156,3 +156,34 @@ async fn progress_counts_the_open_connections() {
 fn has_one_connection(event: &DomainEvent) -> bool {
     matches!(event, DomainEvent::JobProgress { connections: 1, .. })
 }
+
+#[tokio::test(start_paused = true)]
+async fn latest_readings_track_progress_until_the_job_leaves_active() {
+    let setup = Setup {
+        settings: Settings {
+            connections_per_job: 1,
+            ..support::settings()
+        },
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK / 2)).await;
+    let id = add(&fixture).await;
+
+    let has_speed = || {
+        fixture.events.events().iter().any(|event| {
+            matches!(event, DomainEvent::JobProgress { bytes_per_second, .. } if *bytes_per_second > 0)
+        })
+    };
+    fixture.until("a speed above zero", has_speed).await;
+
+    let reading = fixture
+        .engine
+        .view_ports()
+        .readings
+        .reading(id)
+        .expect("a reading was recorded");
+    assert!(reading.bytes_per_second > 0);
+
+    fixture.engine.pause(id).await.expect("pause");
+    assert_eq!(fixture.engine.view_ports().readings.reading(id), None);
+}

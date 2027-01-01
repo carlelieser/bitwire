@@ -2,6 +2,7 @@
 //! through here under one lock, so a command and a running transfer never
 //! overwrite each other's update.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use bw_core::checksum::Checksum;
@@ -17,6 +18,7 @@ use tokio::sync::{Mutex, watch};
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::gateway::Gateway;
+use crate::views::Reading as SpeedReading;
 use crate::warnings::Warnings;
 
 mod arrange;
@@ -35,6 +37,36 @@ pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 pub(crate) use placing::Placed;
 use running::Running;
+
+/// Latest speed readings per job, in memory only. Fed by `JobProgress`
+/// from the HTTP and torrent paths; an entry is dropped when its job
+/// leaves `Active` or is removed.
+#[derive(Default)]
+pub(crate) struct LatestReadings {
+    map: std::sync::Mutex<HashMap<JobId, SpeedReading>>,
+}
+
+impl LatestReadings {
+    pub(crate) fn record(&self, job: JobId, bytes_per_second: u64, connections: u32) {
+        self.map.lock().expect("latest readings lock").insert(
+            job,
+            SpeedReading {
+                bytes_per_second,
+                connections,
+            },
+        );
+    }
+
+    pub(crate) fn forget(&self, job: JobId) {
+        self.map.lock().expect("latest readings lock").remove(&job);
+    }
+}
+
+impl crate::views::Readings for LatestReadings {
+    fn reading(&self, job: JobId) -> Option<SpeedReading> {
+        self.map.lock().expect("latest readings lock").get(&job).copied()
+    }
+}
 
 pub(crate) struct Change<F> {
     pub event: Event,
@@ -64,6 +96,7 @@ pub(crate) struct Jobs {
     removing: removing::Removing,
     placing: placing::Placing,
     full: full::StoreFull,
+    pub(crate) latest_readings: Arc<LatestReadings>,
 }
 
 impl Jobs {
@@ -82,6 +115,7 @@ impl Jobs {
             removing: removing::Removing::default(),
             placing: placing::Placing::default(),
             full: full::StoreFull::default(),
+            latest_readings: Arc::default(),
         }
     }
 
@@ -90,6 +124,14 @@ impl Jobs {
             wall: self.clock.wall(),
             at: self.clock.since_boot(),
         }
+    }
+
+    pub(crate) fn note_progress(&self, job: JobId, bytes_per_second: u64, connections: u32) {
+        self.latest_readings.record(job, bytes_per_second, connections);
+    }
+
+    pub(crate) fn forget_reading(&self, job: JobId) {
+        self.latest_readings.forget(job);
     }
 
     pub async fn get(&self, id: JobId) -> Result<JobRecord, AppError> {

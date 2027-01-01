@@ -101,6 +101,11 @@ fn stored_error(error: AppError) -> StorageError {
 
 fn publish(shared: &Shared, synced: &[Synced]) {
     for entry in synced {
+        shared.jobs.note_progress(
+            entry.progress.job,
+            entry.snapshot.bytes_per_second,
+            entry.snapshot.connections,
+        );
         shared.jobs.events.publish(DomainEvent::JobProgress {
             job: entry.progress.job,
             completed_bytes: entry.snapshot.coverage.completed_bytes(),

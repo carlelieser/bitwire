@@ -75,13 +75,14 @@ pub async fn start(setup: Setup) -> Viewed {
         true => Arc::new(Panicking),
         false => Arc::new(Fixed(setup.readings)),
     };
-    let ports = ViewPorts {
+    let mut ports = ViewPorts {
         state: Arc::clone(&state) as Arc<dyn StatePort>,
         clock: Arc::clone(&clock) as _,
         random: Arc::new(Even(setup.fraction)),
         warnings: broadcast::channel(16).0,
-        ..engine_ports(readings).await
+        ..engine_ports().await
     };
+    ports.readings = readings;
     let shared = Shared {
         state,
         clock,
@@ -92,9 +93,9 @@ pub async fn start(setup: Setup) -> Viewed {
 }
 
 /// Only an engine makes the turns to read whole.
-async fn engine_ports(readings: Arc<dyn Readings>) -> ViewPorts {
+async fn engine_ports() -> ViewPorts {
     let fixture = Fixture::start(GatedProtocol::open()).await;
-    fixture.engine.view_ports(readings)
+    fixture.engine.view_ports()
 }
 
 #[derive(Clone)]
