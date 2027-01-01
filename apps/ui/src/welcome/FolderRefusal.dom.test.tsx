@@ -48,7 +48,7 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     await press("Done");
 
     expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(`Enter a whole number from 1 to 32.Setup`);
+    expect(screen.getByRole("alert").textContent).toContain(`Bitwire couldn't save your setup: Per download: Enter a whole number from 1 to 32.Setup`);
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
   });
 

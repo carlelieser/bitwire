@@ -37,6 +37,18 @@ describe("every setting the engine keeps", () => {
   });
 });
 
+describe("describeSetupRefusal's setting", () => {
+  it("names a labelled setting, however the engine points at it", () => {
+    for (const shape of ["path", "field", "none"] as const) {
+      expect(describeSetupRefusal(refusal("connections.per_job", shape), { "connections.per_job": 99 }).setting).toBe("Per download");
+    }
+  });
+
+  it("leaves a setting with no label unnamed", () => {
+    expect(describeSetupRefusal(refusal("retry.base", "path"), { "retry.base": "10m" }).setting).toBeUndefined();
+  });
+});
+
 describe("the engine's reason without keys", () => {
   it("drops a key, a category's place in a list, and the closing period", () => {
     expect(withoutKeys("categories.user[2].folder is not an existing folder.")).toBe("is not an existing folder");
