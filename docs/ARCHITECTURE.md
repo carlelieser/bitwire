@@ -4047,7 +4047,7 @@ deltas rather than full snapshots:
   late check writes that it can't ask. Gaining focus clears the hint. On
   macOS and Windows the window takes focus and asks for nothing, so the
   line says `has_urgency_hint=false`. Each attempt writes one line
-  to the shell's stderr, `bitwire: debug window.raise` followed by:
+  to the shell's log file, `bitwire: debug window.raise` followed by:
   - `window` (its label);
   - `trigger` (`start` for this start's own first showing of the main
     window, `second_instance`, `tray`, `menu` for an in-app command: a menu
@@ -4066,7 +4066,7 @@ deltas rather than full snapshots:
 
   When the 500 ms check asks for attention it writes
   `bitwire: info window.attention window=<label> trigger=<trigger>
-  reason=no_focus_after_500ms` to the same stderr; it writes nothing when
+  reason=no_focus_after_500ms` to the same log file; it writes nothing when
   the window is active by then. No line names a path, a link, or a token.
 - A start's arguments (FEATURES F-1.3): Linux and Windows hand the links and
   files a person opens with Bitwire (**Open with**, a double-click) to the

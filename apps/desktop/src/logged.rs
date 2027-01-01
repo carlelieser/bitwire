@@ -2,6 +2,7 @@
 //! error's text can name a job, a file, or a folder, so it never goes here.
 
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use bw_core::api::ErrorKind;
@@ -65,7 +66,49 @@ pub fn left_out_links(list: &'static str, count: usize) {
 }
 
 pub fn window_line(line: &Line) {
-    write(&format!("bitwire: {line}"));
+    let line = format!("bitwire: {line}");
+    if WRITTEN_TO
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some()
+    {
+        write(&line);
+        return;
+    }
+    // The log file takes the line instead of stderr (#260), so a start
+    // from a launcher leaves it behind. A write that fails drops the
+    // line: logging never stops the process.
+    if let Some(path) = log_file_path() {
+        let escaped = line.replace('\n', "\\n").replace('\r', "\\r");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(file, "{escaped}");
+        }
+    }
+}
+
+fn log_file_path() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")?;
+        return Some(PathBuf::from(home).join("Library/Logs/Bitwire/bitwire-desktop.log"));
+    }
+    #[cfg(windows)]
+    {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("AppData/Local")))?;
+        return Some(base.join("Bitwire/logs/bitwire-desktop.log"));
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let base = std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))?;
+        Some(base.join("bitwire-desktop.log"))
+    }
 }
 
 // The one place the shell's lines reach stderr; `xtask check-layers`
