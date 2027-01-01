@@ -40,7 +40,7 @@ fn placed_beneath(folder: &Path, placed: &[String], index: usize) -> Result<Bene
 }
 
 pub(crate) fn store_target(folder: &Path, job: &JobRecord) -> Result<TargetPath, AppError> {
-    part_store_of(&placed_at(folder, &job.name)?)
+    part_store_of(&placed_at(folder, &job.source.name)?)
 }
 
 pub(crate) fn store_beneath(folder: &Path, job: &JobRecord) -> Result<Beneath, AppError> {

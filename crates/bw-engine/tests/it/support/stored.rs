@@ -118,7 +118,7 @@ impl Stored {
         let mut published = self.events.published();
         loop {
             published.mark_unchanged();
-            let state = self.engine.job(id).await.expect("job").state;
+            let state = self.engine.job(id).await.expect("job").status.state;
             if matches!(state, State::Complete | State::Failed(_)) {
                 return state;
             }
@@ -136,7 +136,7 @@ impl Stored {
     }
 
     pub async fn put_unbound_row(&self, id: JobId, plain: &[u8]) {
-        let revision = self.engine.job(id).await.expect("job").context_revision;
+        let revision = self.engine.job(id).await.expect("job").source.context_revision;
         let sealed = self.sealed_by_hand(id, revision, plain);
         let write = StateWrite::PutRequestContext { job: id, sealed };
         self.store.commit(vec![write]).await.expect("commit");

@@ -40,10 +40,10 @@ async fn a_failure_the_server_answers_mid_range_reaches_the_job_under_a_limit() 
         .expect("limit");
 
     let id = fixture.add(A, None).await;
-    let failed = fixture.until(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.until(id, |job| job.status.state.is_terminal()).await;
 
-    let State::Failed(failure) = failed.state else {
-        panic!("the job failed: {:?}", failed.state);
+    let State::Failed(failure) = failed.status.state else {
+        panic!("the job failed: {:?}", failed.status.state);
     };
     assert_eq!(failure.kind, JobErrorKind::HttpStatus);
     assert_eq!(

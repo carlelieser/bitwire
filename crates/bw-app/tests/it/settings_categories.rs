@@ -107,7 +107,7 @@ async fn a_category_taken_away_hands_its_jobs_back_to_the_rules() {
         ..add.into()
     };
     let by_hand = fixture.engine.add(by_hand).await.expect("add");
-    assert_eq!(by_name.category, "isos", "matched before the built-in ones");
+    assert_eq!(by_name.placement.category, "isos", "matched before the built-in ones");
 
     fixture
         .engine
@@ -118,7 +118,7 @@ async fn a_category_taken_away_hands_its_jobs_back_to_the_rules() {
     for id in [by_name.id, by_hand.id] {
         let job = fixture.engine.job(id).await.expect("job");
         assert_eq!(
-            (job.category.as_str(), job.is_category_chosen),
+            (job.placement.category.as_str(), job.placement.is_category_chosen),
             ("disk_images", false)
         );
     }

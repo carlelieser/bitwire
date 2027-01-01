@@ -25,7 +25,7 @@ pub fn jobs(connection: &mut Connection, ids: &[JobId]) -> rusqlite::Result<Vec<
         let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         let mut checksums = checksums_of(&transaction, chunk)?;
         for mut job in rows {
-            job.checksums = checksums.remove(&job.id).unwrap_or_default();
+            job.content.checksums = checksums.remove(&job.id).unwrap_or_default();
             found.insert(job.id, job);
         }
     }

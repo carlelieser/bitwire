@@ -13,7 +13,7 @@ const PENDING: &str = "history.pending";
 
 async fn ages_from(history: &History, id: JobId) -> Option<Timestamp> {
     let job = history.fixture.state.job(id).await.expect("read");
-    job.expect("listed").ages_from
+    job.expect("listed").retention.ages_from
 }
 
 #[tokio::test(start_paused = true)]

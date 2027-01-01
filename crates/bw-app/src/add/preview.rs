@@ -84,7 +84,7 @@ impl Engine {
             return Ok(Named::Answered(NamePreview::LeftOut.into()));
         }
         let settled = shared.settle_name(claims, &record).await?;
-        record.name = file_name(&settled);
+        record.source.name = file_name(&settled);
         let probe = (is_chosen || row.suggested_name.is_some()).then(|| {
             Box::new(Probe {
                 suggested_name: row.suggested_name,
@@ -113,7 +113,7 @@ impl Named {
 fn kept(name: NamePreview, job: &JobRecord) -> RowAnswer {
     RowAnswer {
         name: Ok(name),
-        folder_kept: job.folder_kept.clone(),
+        folder_kept: job.placement.folder_kept.clone(),
     }
 }
 
@@ -138,14 +138,14 @@ impl Shared {
                 probe: Some(probe),
             } => (record, settled, is_chosen, probe),
         };
-        let stored = is_chosen.then_some(record.name.as_str());
+        let stored = is_chosen.then_some(record.source.name.as_str());
         let Some(wanted) = name_to_settle(&record, stored, &probe) else {
             let name = self.name_outcome(&record, &settled).await?;
             return Ok(kept(name, &record));
         };
         claims.release(&settled.free);
         let mut placed = self.placed(&record, &wanted, &probe);
-        placed.name = wanted;
+        placed.source.name = wanted;
         let settled = self.settle_name(claims, &placed).await?;
         let name = self.name_outcome(&placed, &settled).await?;
         Ok(kept(name, &placed))
@@ -156,7 +156,7 @@ impl Shared {
         if settled.free != settled.wanted {
             return Ok(NamePreview::SaveAs { name, numbered: true });
         }
-        let policy = record.conflict.policy;
+        let policy = record.placement.conflict.policy;
         let is_taken = policy != ConflictPolicy::Rename
             && self
                 .storage

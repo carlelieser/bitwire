@@ -9,7 +9,7 @@ use bw_app::views::{
     ViewReply, ViewRequest, open,
 };
 use bw_core::ids::JobId;
-use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{DomainEvent, JobContent, JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, MemoryState};
 use tokio::sync::{broadcast, mpsc};
@@ -222,7 +222,10 @@ pub fn arrivals(count: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
 
 pub fn progressed(jobs: &[JobRecord], completed: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
     let changed = jobs.iter().map(|job| JobRecord {
-        completed_bytes: completed,
+        content: JobContent {
+            completed_bytes: completed,
+            ..job.clone().content
+        },
         ..job.clone()
     });
     let updated = jobs.iter().map(|job| DomainEvent::JobUpdated {

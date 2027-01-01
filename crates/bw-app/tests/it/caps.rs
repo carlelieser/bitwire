@@ -102,7 +102,7 @@ async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
             .await;
         let waiter = add(&fixture, SECOND).await;
         settled(&clock).await;
-        let state = fixture.engine.job(waiter).await.expect("job exists").state;
+        let state = fixture.engine.job(waiter).await.expect("job exists").status.state;
         assert_eq!(state, State::Starting, "its probe waits in line, {ending:?}");
 
         end(&fixture, holder, ending).await;

@@ -104,7 +104,7 @@ impl StatePort for MemoryState {
                 .filter(|job| queue.is_none_or(|q| job.queue == q))
                 .map(|job| JobRecord::clone(job))
                 .collect();
-            jobs.sort_by_key(|job| (job.position, job.id));
+            jobs.sort_by_key(|job| (job.scheduling.position, job.id));
             jobs
         })
     }
@@ -146,7 +146,12 @@ impl StatePort for MemoryState {
     }
 
     async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
-        self.read(|data| data.jobs.values().filter_map(|job| job.completion).max())
+        self.read(|data| {
+            data.jobs
+                .values()
+                .filter_map(|job| job.retention.completion)
+                .max()
+        })
     }
 
     async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
@@ -254,7 +259,7 @@ impl StatePort for MemoryState {
 
     async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
         let is_sharing = |job: &&Arc<JobRecord>| {
-            let named = match &job.input {
+            let named = match &job.source.input {
                 Locator::Magnet(magnet) => Magnet::parse(magnet.as_str()).ok(),
                 _ => None,
             };
@@ -271,7 +276,7 @@ impl StatePort for MemoryState {
                 .filter(is_sharing)
                 .map(|job| JobRecord::clone(job))
                 .collect();
-            jobs.sort_by_key(|job| (job.position, job.id));
+            jobs.sort_by_key(|job| (job.scheduling.position, job.id));
             jobs
         })
     }
@@ -281,10 +286,10 @@ impl StatePort for MemoryState {
             let mut jobs: Vec<JobRecord> = data
                 .jobs
                 .values()
-                .filter(|job| inputs.contains(&job.input))
+                .filter(|job| inputs.contains(&job.source.input))
                 .map(|job| JobRecord::clone(job))
                 .collect();
-            jobs.sort_by_key(|job| (job.position, job.id));
+            jobs.sort_by_key(|job| (job.scheduling.position, job.id));
             jobs
         })
     }

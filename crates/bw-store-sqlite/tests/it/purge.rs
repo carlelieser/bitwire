@@ -1,6 +1,9 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    JobMatch, JobOrder, JobPlacement, JobQuery, JobRecord, JobSource, JobStatus, QueueRecord, StatePort,
+    StateWrite,
+};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -36,9 +39,33 @@ fn contains(haystack: &[u8], needle: &str) -> bool {
 
 fn queued(queue: QueueId, secret: &str) -> JobRecord {
     JobRecord {
-        name: format!("{secret}.zip"),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: format!("{secret}.zip"),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse(&format!("https://example.com/{secret}.zip")).expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse(&format!("https://example.com/{secret}.zip")).expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse(&format!("https://example.com/{secret}.zip")).expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(1, 1),
             queue,

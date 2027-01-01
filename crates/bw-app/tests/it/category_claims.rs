@@ -72,12 +72,12 @@ async fn a_following_job_is_numbered_when_its_category_moves_onto_a_taken_name()
         .await
         .expect("add");
     fixture
-        .wait_for(first.id, |job| job.completed_bytes == BLOCK)
+        .wait_for(first.id, |job| job.content.completed_bytes == BLOCK)
         .await;
     fixture.engine.pause(first.id).await.expect("pause");
     let held = held_queue(&fixture).await;
     let second = fixture.engine.add(named(None, Some(held))).await.expect("add");
-    assert_eq!(second.directory, Some(folder().join("Documents")));
+    assert_eq!(second.placement.directory, Some(folder().join("Documents")));
 
     fixture
         .engine
@@ -86,11 +86,11 @@ async fn a_following_job_is_numbered_when_its_category_moves_onto_a_taken_name()
         .expect("patch");
     fixture.engine.resume_queue(held).await.expect("resume");
     let running = fixture
-        .wait_for(second.id, |job| job.completed_bytes == BLOCK)
+        .wait_for(second.id, |job| job.content.completed_bytes == BLOCK)
         .await;
 
     assert_eq!(
-        (running.name.as_str(), running.directory.as_deref()),
+        (running.source.name.as_str(), running.placement.directory.as_deref()),
         ("report (1).pdf", Some(elsewhere.as_path()))
     );
     fixture.protocol.release();
@@ -121,5 +121,5 @@ async fn a_following_job_holds_its_name_in_the_folder_its_category_moved_to() {
         .await
         .expect("add");
 
-    assert_eq!(added.name, "report (1).pdf");
+    assert_eq!(added.source.name, "report (1).pdf");
 }

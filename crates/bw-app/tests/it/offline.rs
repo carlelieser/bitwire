@@ -52,7 +52,7 @@ async fn an_outage_consumes_no_attempts() {
     complete(&fixture, &[id]).await;
 
     assert_eq!(
-        waiting.retry_at, None,
+        waiting.scheduling.retry_at, None,
         "no time is known while the network is down"
     );
     assert_eq!(probes_during, 1, "no request while offline");
@@ -69,9 +69,9 @@ async fn a_network_failure_while_online_uses_an_attempt() {
     }
     let id = add(&fixture, URL).await;
 
-    let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
 
-    assert!(matches!(failed.state, State::Failed(_)), "{failed:?}");
+    assert!(matches!(failed.status.state, State::Failed(_)), "{failed:?}");
 }
 
 #[tokio::test(start_paused = true)]

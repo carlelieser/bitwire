@@ -54,7 +54,7 @@ async fn a_finished_connection_takes_half_of_the_largest_remaining_range() {
     // The first half finishes; the second waits at its start, so the idle
     // connection takes its last block, and that block arrives too.
     fixture
-        .wait_for(job.id, |job| job.completed_bytes == 3 * BLOCK)
+        .wait_for(job.id, |job| job.content.completed_bytes == 3 * BLOCK)
         .await;
     fixture.protocol.release();
     fixture.wait_for_state(job.id, State::Complete).await;

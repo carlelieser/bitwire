@@ -28,7 +28,7 @@ async fn add_both(fixture: &Fixture, on_duplicate: OnDuplicate) -> Result<Added,
 
 async fn inputs(fixture: &Fixture) -> Vec<String> {
     let jobs = fixture.engine.jobs().await.expect("jobs");
-    jobs.iter().map(|job| job.input.to_string()).collect()
+    jobs.iter().map(|job| job.source.input.to_string()).collect()
 }
 
 #[tokio::test(start_paused = true)]
@@ -67,7 +67,7 @@ async fn add_keeps_both() {
 async fn replace_removes_the_old_job_and_downloads_again() {
     let (fixture, existing) = with_one_job().await;
     fixture
-        .wait_for(existing.id, |job| job.completed_bytes >= BLOCK)
+        .wait_for(existing.id, |job| job.content.completed_bytes >= BLOCK)
         .await;
     fixture.protocol.release();
 

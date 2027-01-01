@@ -29,13 +29,13 @@ async fn the_users_checksum_and_the_servers_are_both_verified() {
         .await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    let origins: Vec<_> = done.checksums.iter().map(|checksum| checksum.origin).collect();
+    assert_eq!(done.status.state, State::Complete);
+    let origins: Vec<_> = done.content.checksums.iter().map(|checksum| checksum.origin).collect();
     assert_eq!(origins, [ChecksumOrigin::User, ChecksumOrigin::Header]);
     assert!(
-        done.checksums.iter().all(Checksum::is_verified),
+        done.content.checksums.iter().all(Checksum::is_verified),
         "{:?}",
-        done.checksums
+        done.content.checksums
     );
 }
 
@@ -58,7 +58,7 @@ async fn a_right_checksum_from_the_user_does_not_excuse_a_wrong_one_from_the_ser
         kind: JobErrorKind::ChecksumMismatch,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(mismatch));
+    assert_eq!(failed.status.state, State::Failed(mismatch));
     assert_eq!(fixture.storage.file(&fixture.target()), None);
 }
 
@@ -74,10 +74,10 @@ async fn an_empty_file_is_verified_against_the_digest_of_no_bytes() {
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(fixture.storage.file(&fixture.target()), Some(Vec::new()));
-    assert_eq!(done.checksums[0].actual, Some(fnv(&empty).await));
-    assert!(done.checksums[0].is_verified());
+    assert_eq!(done.content.checksums[0].actual, Some(fnv(&empty).await));
+    assert!(done.content.checksums[0].is_verified());
 }
 
 #[tokio::test(start_paused = true)]
@@ -94,7 +94,7 @@ async fn an_empty_file_with_a_wrong_digest_is_not_placed() {
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;
 
-    assert!(matches!(failed.state, State::Failed(_)), "{:?}", failed.state);
+    assert!(matches!(failed.status.state, State::Failed(_)), "{:?}", failed.status.state);
     assert_eq!(fixture.storage.file(&fixture.target()), None);
 }
 
@@ -110,10 +110,10 @@ async fn a_file_of_unknown_size_is_verified_once_it_ends() {
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(fixture.storage.file(&fixture.target()), Some(body.to_vec()));
-    assert_eq!(done.checksums[0].actual, Some(fnv(&body).await));
-    assert!(done.checksums[0].is_verified());
+    assert_eq!(done.content.checksums[0].actual, Some(fnv(&body).await));
+    assert!(done.content.checksums[0].is_verified());
 }
 
 #[tokio::test(start_paused = true)]
@@ -132,5 +132,5 @@ async fn an_undone_removal_brings_the_checksums_back() {
     engine.restore(removal).await.expect("restore");
 
     let back = engine.job(id).await.expect("restored");
-    assert_eq!(back.checksums, done.checksums, "the checksums did not come back");
+    assert_eq!(back.content.checksums, done.content.checksums, "the checksums did not come back");
 }

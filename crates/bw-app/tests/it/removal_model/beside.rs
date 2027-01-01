@@ -67,7 +67,7 @@ impl Scene<'_> {
                 hold: None,
             });
         }
-        let active = self.listed(|job| job.state == State::Active);
+        let active = self.listed(|job| job.status.state == State::Active);
         let made: Vec<JobId> = active
             .into_iter()
             .filter(|id| self.world.link_of(*id).is_some())
@@ -118,7 +118,7 @@ impl Scene<'_> {
             .filter(|undo| self.oracle.undos.is_surely_open(*undo, now))
             .collect();
         let undo = *draw.pick(&open)?;
-        let complete = self.listed(|job| job.state == State::Complete);
+        let complete = self.listed(|job| job.status.state == State::Complete);
         Some(Step::Remove {
             ids: vec![*draw.pick(&complete)?],
             removal: Removal {
@@ -134,9 +134,9 @@ impl Scene<'_> {
         let rows = &self.oracle.rows;
         let is_lined = |job: &bw_core::ports::JobRecord| {
             let mut jobs = rows.jobs.values();
-            jobs.any(|one| one.queue == job.queue && one.state == State::Queued)
+            jobs.any(|one| one.queue == job.queue && one.status.state == State::Queued)
         };
-        let running = self.listed(|job| job.state == State::Active && is_lined(job));
+        let running = self.listed(|job| job.status.state == State::Active && is_lined(job));
         Some(Step::Remove {
             ids: vec![*draw.pick(&running)?],
             removal: Removal {
@@ -163,11 +163,11 @@ impl Scene<'_> {
             let is_read_held = |id: &&JobId| held.contains(&Gate::ReadOf(**id));
             ids.iter().find(is_read_held).copied()
         });
-        let is_marked = |id: JobId| self.oracle.rows.get(id).is_some_and(|job| is_still(job.state));
+        let is_marked = |id: JobId| self.oracle.rows.get(id).is_some_and(|job| is_still(job.status.state));
         if let Some(job) = marked.filter(|id| is_marked(*id)) {
             return Some(Step::Update { job, is_marked: true });
         }
-        let still = self.listed(|job| is_still(job.state));
+        let still = self.listed(|job| is_still(job.status.state));
         let job = *draw.pick(&still)?;
         Some(Step::Remove {
             ids: vec![job],

@@ -66,7 +66,7 @@ impl Attempt<'_> {
     pub async fn run(&mut self) -> Result<(), Halt> {
         self.while_marked().await?;
         let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        if job.input.has_login() {
+        if job.source.input.has_login() {
             let moving = link_logins::move_one(self.shared, self.id);
             job = self.until_stopped(moving).await?.map_err(app_failure)?;
         }
@@ -87,7 +87,7 @@ impl Attempt<'_> {
 
     async fn fetch(&mut self, job: &JobRecord, previous: Previous, source: SourceRef) -> Result<(), Halt> {
         if let Some(plan) = self.downloaded(job, &previous).await? {
-            return self.verify_downloaded(plan, &job.checksums).await;
+            return self.verify_downloaded(plan, &job.content.checksums).await;
         }
         let remote = self.remote(job, source).await?;
         // Counted in the limiter's shares from here, so the jobs under its limit
@@ -101,10 +101,13 @@ impl Attempt<'_> {
             plan
         };
         let probed = self.store_probe(&probe, &plan).await?;
-        let final_locator = probe.redirected_to.as_ref().unwrap_or(&job.input);
-        let origin = origin_mark(job.is_private_download, final_locator);
+        let final_locator = probe.redirected_to.as_ref().unwrap_or(&job.source.input);
+        let origin = origin_mark(job.placement.is_private_download, final_locator);
         let prepared = self.prepare(plan, origin).await?;
-        let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
+        let prefix = match self
+            .start_hashing(&prepared.progress, &probed.content.checksums)
+            .await
+        {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };

@@ -2,7 +2,9 @@ use std::path::Path;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{Checkpoint, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    Checkpoint, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use refinery::Target;
@@ -21,10 +23,34 @@ const SENTINELS: [&str; 4] = ["zebraname", "yakhost", "walruspath", "vulturequer
 
 fn job(n: u64, is_private: bool) -> JobRecord {
     JobRecord {
-        name: "zebraname.iso".to_owned(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
-        is_private_download: is_private,
+        source: JobSource {
+            name: "zebraname.iso".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://yakhost.example/walruspath?vulturequery").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://yakhost.example/walruspath?vulturequery").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            is_private_download: is_private,
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://yakhost.example/walruspath?vulturequery").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(n, u128::from(n)),
             QueueId::from_parts(1, 1),
@@ -208,13 +234,13 @@ async fn the_marker_reads_back_after_a_reopen_and_older_rows_read_ordinary() {
     let store = SqliteStore::open(&path).expect("reopen");
 
     let read = |id| store.job(id);
-    assert!(!read(old).await.expect("read").expect("old").is_private_download);
+    assert!(!read(old).await.expect("read").expect("old").placement.is_private_download);
     assert!(
         read(private.id)
             .await
             .expect("read")
             .expect("private")
-            .is_private_download
+            .placement.is_private_download
     );
 }
 
@@ -231,7 +257,7 @@ async fn a_stored_marker_other_than_zero_or_one_reads_private() {
 
     let read = store.job(ordinary.id).await.expect("read").expect("stored");
 
-    assert!(read.is_private_download, "a marker of 7 read ordinary");
+    assert!(read.placement.is_private_download, "a marker of 7 read ordinary");
 }
 
 /// A crash before the checkpoint leaves the next start's scrub to make it.

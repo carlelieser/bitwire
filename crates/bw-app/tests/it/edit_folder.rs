@@ -62,7 +62,7 @@ async fn a_job_with_nothing_on_disk_is_not_moved_to_a_folder_it_cannot_write() {
     assert_eq!(refusal.rule, FolderRule::NotWritable);
     assert_eq!(refusal.field, ErrorField::Directory);
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.directory, Some(folder().join("start")));
+    assert_eq!(job.placement.directory, Some(folder().join("start")));
 }
 
 #[tokio::test(start_paused = true)]
@@ -114,5 +114,5 @@ async fn a_folder_not_made_yet_is_checked_by_the_nearest_one_above_it() {
 
     assert!(matches!(refused, Err(AppError::Folder(_))), "{refused:?}");
     let moved = moved.expect("a writable folder above takes the job");
-    assert_eq!(moved.directory, Some(folder().join("new").join("deeper")));
+    assert_eq!(moved.placement.directory, Some(folder().join("new").join("deeper")));
 }

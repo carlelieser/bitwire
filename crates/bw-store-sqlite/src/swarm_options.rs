@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::option_keys as key;
 
 pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
-    let swarm = &job.swarm;
+    let swarm = &job.torrent.swarm;
     let ratio = encode_limit(swarm.seed_ratio, |ratio| {
         Value::from(ratio.min(Ratio::MAX).thousandths())
     });
@@ -21,7 +21,10 @@ pub fn encode(options: &mut Map<String, Value>, job: &JobRecord) {
         (key::SEED_TIME, time),
         (key::UPLOAD_LIMIT, swarm.upload_limit.map(Value::from)),
         (key::SEQUENTIAL, swarm.is_sequential.then_some(Value::Bool(true))),
-        (key::SEEDING, job.seeding.map(|seeding| to_value(&seeding))),
+        (
+            key::SEEDING,
+            job.torrent.seeding.map(|seeding| to_value(&seeding)),
+        ),
     ];
     for (key, value) in entries {
         if let Some(value) = value {

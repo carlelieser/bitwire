@@ -37,7 +37,7 @@ async fn the_first_hold_starts_old_history_ageing_a_batch_per_write() {
         .await
         .expect("read")
         .expect("kept");
-    assert_eq!(job.ages_from.map(|at| at.0), Some(START + 3_600));
+    assert_eq!(job.retention.ages_from.map(|at| at.0), Some(START + 3_600));
 }
 
 #[tokio::test(start_paused = true)]

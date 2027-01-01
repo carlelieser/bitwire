@@ -40,7 +40,7 @@ async fn jobs_come_back_in_the_order_asked(state: &dyn StatePort) {
     let ids: Vec<JobId> = read.iter().map(|job| job.id).collect();
     asked.remove(1);
     assert_eq!(ids, asked, "the jobs that exist, in the order asked");
-    assert_eq!(read[0].checksums, [checksum], "with their checksums");
+    assert_eq!(read[0].content.checksums, [checksum], "with their checksums");
     assert!(state.jobs_by_ids(&[]).await.expect("read").is_empty());
     let deletes = records.iter().map(|job| StateWrite::DeleteJob(job.id));
     commit(state, deletes.collect()).await;

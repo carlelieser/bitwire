@@ -26,7 +26,7 @@ impl Engine {
         }
         if let Some(directory) = &change.directory {
             absolute(directory)?;
-            if job.directory.as_ref() != Some(directory) {
+            if job.placement.directory.as_ref() != Some(directory) {
                 writable(self.core.shared.storage.as_ref(), directory).await?;
             }
         }
@@ -40,7 +40,7 @@ impl Engine {
                 credentials: Some(credentials.clone()),
                 ..RequestContext::default()
             };
-            request_rules::check_sent_to(&given, &job.input).map_err(AppError::RequestOption)?;
+            request_rules::check_sent_to(&given, &job.source.input).map_err(AppError::RequestOption)?;
         }
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
         check_limit(change.download_limit.flatten(), LimitField::DownloadLimit)?;

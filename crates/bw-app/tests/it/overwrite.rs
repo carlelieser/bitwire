@@ -41,7 +41,7 @@ fn with_theirs() -> MemoryStorage {
 }
 
 async fn settled(fixture: &Fixture, job: &JobRecord) -> JobRecord {
-    fixture.wait_for(job.id, |job| job.state.is_terminal()).await
+    fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await
 }
 
 async fn kept_part(fixture: &Fixture) -> Vec<u8> {
@@ -69,7 +69,7 @@ async fn the_old_file_goes_to_the_trash_and_the_download_takes_its_name() {
     let job = fixture.engine.add(download()).await.expect("add");
 
     let done = settled(&fixture, &job).await;
-    assert_eq!((done.name.as_str(), done.state), ("file.bin", State::Complete));
+    assert_eq!((done.source.name.as_str(), done.status.state), ("file.bin", State::Complete));
     assert_eq!(
         fixture.storage.file(target().as_path()).as_deref(),
         Some(&body()[..])
@@ -87,7 +87,7 @@ async fn a_folder_with_the_name_is_never_replaced_and_the_part_is_kept() {
     let job = fixture.engine.add(download()).await.expect("add");
 
     let done = settled(&fixture, &job).await;
-    assert_eq!(done.state, failed(JobErrorKind::FileExists));
+    assert_eq!(done.status.state, failed(JobErrorKind::FileExists));
     assert_eq!(done.failure_detail(), Some(FailureDetail::FolderInTheWay));
     assert_eq!(fixture.storage.file(target().as_path()), None);
     assert_eq!(kept_part(&fixture).await, body()[..8]);
@@ -102,7 +102,7 @@ async fn a_file_that_will_not_go_to_the_trash_stays_and_the_part_is_kept() {
     let job = fixture.engine.add(download()).await.expect("add");
 
     let done = settled(&fixture, &job).await;
-    assert_eq!(done.state, failed(JobErrorKind::Storage));
+    assert_eq!(done.status.state, failed(JobErrorKind::Storage));
     assert_eq!(fixture.storage.file(target().as_path()).as_deref(), Some(THEIRS));
     assert_eq!(kept_part(&fixture).await, body()[..8]);
 }
@@ -114,7 +114,7 @@ async fn a_stop_between_the_trash_and_the_move_is_finished_by_the_next_attempt()
     let fixture = overwriting(storage).await;
     let job = fixture.engine.add(download()).await.expect("add");
     let stopped = settled(&fixture, &job).await;
-    assert_eq!(stopped.state, failed(JobErrorKind::Storage));
+    assert_eq!(stopped.status.state, failed(JobErrorKind::Storage));
     assert_eq!(
         fixture.storage.trashed(target().as_path()).as_deref(),
         Some(THEIRS)
@@ -124,7 +124,7 @@ async fn a_stop_between_the_trash_and_the_move_is_finished_by_the_next_attempt()
     fixture.engine.retry(job.id, false).await.expect("retry");
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.source.name, "file.bin");
     assert_eq!(
         fixture.storage.file(target().as_path()).as_deref(),
         Some(&body()[..])
@@ -148,11 +148,11 @@ async fn a_finished_job_whose_file_is_replaced_lets_go_of_it() {
         .expect("remove");
 
     assert_eq!(
-        (placed.name.as_str(), placed.state),
+        (placed.source.name.as_str(), placed.status.state),
         ("file.bin", State::Complete)
     );
-    assert!(replaced.is_file_replaced);
-    assert!(!placed.is_file_replaced);
+    assert!(replaced.placement.is_file_replaced);
+    assert!(!placed.placement.is_file_replaced);
     assert_eq!(
         fixture.storage.file(target().as_path()).as_deref(),
         Some(&body()[..])
@@ -169,7 +169,7 @@ async fn a_finished_job_keeps_its_file_when_the_trash_will_not_take_it() {
     let newer = fixture.engine.add(download()).await.expect("add");
     let stopped = settled(&fixture, &newer).await;
 
-    assert_eq!(stopped.state, failed(JobErrorKind::Storage));
+    assert_eq!(stopped.status.state, failed(JobErrorKind::Storage));
     let kept = fixture.engine.job(older.id).await.expect("job");
-    assert!(!kept.is_file_replaced);
+    assert!(!kept.placement.is_file_replaced);
 }

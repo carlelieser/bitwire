@@ -70,7 +70,7 @@ impl Bandwidth {
             let member = tree.jobs.get_mut(&job.id)?;
             let is_moved = member.queue != job.queue;
             member.queue = job.queue;
-            let is_reset = set(&mut member.bucket, job.download_limit, now);
+            let is_reset = set(&mut member.bucket, job.limits.download_limit, now);
             (is_moved || is_reset).then_some(Level::Job(job.id))
         });
     }
@@ -94,7 +94,7 @@ impl Bandwidth {
         let mut tree = self.lock();
         let member = tree.jobs.entry(job.id).or_insert_with(|| Member {
             queue: job.queue,
-            bucket: Bucket::new(job.download_limit.and_then(NonZeroU64::new), now),
+            bucket: Bucket::new(job.limits.download_limit.and_then(NonZeroU64::new), now),
             transfers: 0,
             waits: 0,
             version: Version::default(),

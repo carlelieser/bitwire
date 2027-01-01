@@ -119,7 +119,7 @@ async fn a_page_whose_jobs_grow_between_reads_is_measured_again() {
     let one = view_bytes(&mut peer, &ids[0]).await;
     let first: JobId = ids[0].as_str().and_then(|id| id.parse().ok()).expect("id");
     let mut grown = state.job(first).await.expect("read").expect("job");
-    grown.name = format!("{}.bin", "x".repeat(2 * one));
+    grown.source.name = format!("{}.bin", "x".repeat(2 * one));
     state.after_next_list(vec![StateWrite::PutJob(Box::new(grown))]);
 
     let before = state.job_list_reads();

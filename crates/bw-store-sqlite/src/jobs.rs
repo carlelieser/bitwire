@@ -5,7 +5,7 @@ use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, FailureDetail, JobRecord};
+use bw_core::ports::{AuthChallenge, FailureDetail, JobContent, JobRecord};
 use rusqlite::{Connection, OptionalExtension, ToSql, Transaction, params};
 
 use crate::checksums;
@@ -68,38 +68,41 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
     let columns = params![
         job.id.to_string(),
         job.queue.to_string(),
-        job.name,
-        encode_locator(&job.input)?,
-        encode_state(job.state),
-        job.total_bytes.map(to_sql_int),
-        to_sql_int(job.completed_bytes),
-        job.created_at.0,
-        job.completed_at.map(|at| at.0),
+        job.source.name,
+        encode_locator(&job.source.input)?,
+        encode_state(job.status.state),
+        job.content.total_bytes.map(to_sql_int),
+        to_sql_int(job.content.completed_bytes),
+        job.status.created_at.0,
+        job.status.completed_at.map(|at| at.0),
         encode_options(job)?,
-        job.position,
+        job.scheduling.position,
         job.failure_message().map(Message::as_str),
-        job.mime.as_deref(),
-        job.has_ranges,
-        job.started_at.map(|at| at.0),
-        to_sql_int(job.elapsed_seconds),
+        job.content.mime.as_deref(),
+        job.content.has_ranges,
+        job.status.started_at.map(|at| at.0),
+        to_sql_int(job.status.elapsed_seconds),
         disk_full_volume(job),
         needed_bytes(job),
-        job.retry_at.map(|at| at.0),
-        job.mismatch_restarts,
-        job.ignores_content_digest,
-        job.has_seen_content_digest,
+        job.scheduling.retry_at.map(|at| at.0),
+        job.content.mismatch_restarts,
+        job.content.ignores_content_digest,
+        job.content.has_seen_content_digest,
         job.failure_detail().map(FailureDetail::name),
-        job.context_revision,
-        job.category,
-        job.is_category_chosen,
-        job.is_folder_by_category,
+        job.source.context_revision,
+        job.placement.category,
+        job.placement.is_category_chosen,
+        job.placement.is_folder_by_category,
         job.failure_challenge().map(encode_challenge),
-        job.completion.map(to_sql_int),
-        job.ages_from.map(|at| at.0),
-        job.ageing_at.map(|at| at.0),
+        job.retention.completion.map(to_sql_int),
+        job.retention.ages_from.map(|at| at.0),
+        job.retention.ageing_at.map(|at| at.0),
         job.retry_kind().map(JobErrorKind::name),
-        job.disk_full.as_ref().is_some_and(|full| full.is_data_folder),
-        job.is_private_download,
+        job.errors
+            .disk_full
+            .as_ref()
+            .is_some_and(|full| full.is_data_folder),
+        job.placement.is_private_download,
         job.failure_http_status(),
     ];
     written(transaction, sql, columns)
@@ -117,7 +120,8 @@ fn written(transaction: &Transaction<'_>, sql: &str, columns: &[&dyn ToSql]) -> 
 }
 
 fn disk_full_volume(job: &JobRecord) -> Option<&str> {
-    job.disk_full
+    job.errors
+        .disk_full
         .as_ref()
         .and_then(|full| full.volume.as_ref())
         .map(Label::as_str)
@@ -128,7 +132,7 @@ fn encode_challenge(challenge: &AuthChallenge) -> String {
 }
 
 fn needed_bytes(job: &JobRecord) -> Option<i64> {
-    let full = job.disk_full.as_ref()?;
+    let full = job.errors.disk_full.as_ref()?;
     full.needed_bytes.map(to_sql_int)
 }
 
@@ -139,7 +143,13 @@ pub fn job(connection: &Connection, id: JobId) -> rusqlite::Result<Option<JobRec
         .optional()?;
     job.map(|job| {
         let checksums = checksums::of_job(connection, id)?;
-        Ok(JobRecord { checksums, ..job })
+        Ok(JobRecord {
+            content: JobContent {
+                checksums: checksums,
+                ..job.clone().content
+            },
+            ..job
+        })
     })
     .transpose()
 }
@@ -153,7 +163,13 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
     rows.map(|row| {
         let job = row?;
         let checksums = checksums.remove(&job.id.to_string()).unwrap_or_default();
-        Ok(JobRecord { checksums, ..job })
+        Ok(JobRecord {
+            content: JobContent {
+                checksums: checksums,
+                ..job.clone().content
+            },
+            ..job
+        })
     })
     .collect()
 }
@@ -175,12 +191,18 @@ pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite:
             found.extend(rows.collect::<rusqlite::Result<Vec<_>>>()?);
         }
     }
-    found.sort_by_key(|job| (job.position, job.id));
+    found.sort_by_key(|job| (job.scheduling.position, job.id));
     found
         .into_iter()
         .map(|job| {
             let checksums = checksums::of_job(connection, job.id)?;
-            Ok(JobRecord { checksums, ..job })
+            Ok(JobRecord {
+                content: JobContent {
+                    checksums: checksums,
+                    ..job.clone().content
+                },
+                ..job
+            })
         })
         .collect()
 }

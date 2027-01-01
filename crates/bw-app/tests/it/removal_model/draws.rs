@@ -100,7 +100,7 @@ impl Scene<'_> {
             ids.push(ids[0]);
         }
         let data = DATA[draw.below(DATA.len())];
-        let state = self.oracle.rows.get(ids[0]).map(|job| job.state);
+        let state = self.oracle.rows.get(ids[0]).map(|job| job.status.state);
         let expect = match draw.below(6) {
             0..=2 => None,
             pick => Some(group(state == Some(State::Complete), pick >= 4)),

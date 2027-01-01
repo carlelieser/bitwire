@@ -140,16 +140,16 @@ pub async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files
     }
     let before = added.not_added.iter().filter(|&&left| left < position).count();
     let job = &added.jobs[position - before];
-    let is_named = |job: &JobRecord| job.state.is_terminal() || job.has_ranges.is_some();
+    let is_named = |job: &JobRecord| job.status.state.is_terminal() || job.content.has_ranges.is_some();
     let planned = fixture.wait_for(job.id, is_named).await;
-    if planned.name != name {
-        return numbered(&planned.name);
+    if planned.source.name != name {
+        return numbered(&planned.source.name);
     }
-    let end = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let end = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
     let is_trashed = files
         .iter()
         .any(|file| fixture.storage.trashed(&folder().join(file)).is_some());
-    match (end.state, end.failure_detail()) {
+    match (end.status.state, end.failure_detail()) {
         (State::Complete, _) if is_trashed => replace(name),
         (State::Complete, _) => save(name),
         (_, Some(FailureDetail::ConflictSkip)) => will_fail(ConflictPolicy::Skip),

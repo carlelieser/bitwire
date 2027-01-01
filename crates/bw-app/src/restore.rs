@@ -165,11 +165,11 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
     if !queues.contains(&job.queue) {
         job.queue = default_queue;
     }
-    if holds_slot(job.state) {
-        job.state = State::Queued;
-        job.started_at = None;
-        job.retry_at = None;
-        job.failure = None;
+    if holds_slot(job.status.state) {
+        job.status.state = State::Queued;
+        job.status.started_at = None;
+        job.scheduling.retry_at = None;
+        job.errors.failure = None;
     }
     job
 }

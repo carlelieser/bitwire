@@ -3,7 +3,10 @@ use bw_core::category::Categories;
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord, RecordedFailure};
+use bw_core::ports::{
+    AuthChallenge, DiskFull, FailureDetail, JobContent, JobErrors, JobLimits, JobPlacement, JobRecord,
+    JobRetention, JobScheduling, JobSource, JobStatus, JobTorrent, RecordedFailure,
+};
 use bw_core::time::Timestamp;
 use rusqlite::Row;
 
@@ -42,27 +45,57 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 
 /// A row stored before the bounds may hold a text past them.
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
-    let base = stored_choices(row)?;
+    let JobRecord {
+        id,
+        queue,
+        source,
+        placement,
+        limits,
+        torrent,
+        content: base_content,
+        ..
+    } = stored_choices(row)?;
     Ok(JobRecord {
-        name: row.get(2)?,
-        state: job_parsed(row, STATE, decode_state)?,
-        failure: failure(row)?,
-        disk_full: disk_full(row)?,
-        total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
-        completed_bytes: from_sql_int(row.get(6)?),
-        mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
-        has_ranges: row.get(13)?,
-        created_at: Timestamp(row.get(7)?),
-        completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
-        completion: row.get::<_, Option<i64>>(28)?.map(from_sql_int),
-        ages_from: row.get::<_, Option<i64>>(29)?.map(Timestamp),
-        ageing_at: row.get::<_, Option<i64>>(30)?.map(Timestamp),
-        started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
-        elapsed_seconds: from_sql_int(row.get(15)?),
-        retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
-        position: row.get(10)?,
-        mismatch_restarts: row.get(19)?,
-        ..base
+        id,
+        queue,
+        source: JobSource {
+            input: source.input,
+            name: row.get(2)?,
+            context_revision: source.context_revision,
+        },
+        status: JobStatus {
+            state: job_parsed(row, STATE, decode_state)?,
+            created_at: Timestamp(row.get(7)?),
+            started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
+            completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+            elapsed_seconds: from_sql_int(row.get(15)?),
+        },
+        scheduling: JobScheduling {
+            retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
+            position: row.get(10)?,
+        },
+        retention: JobRetention {
+            completion: row.get::<_, Option<i64>>(28)?.map(from_sql_int),
+            ages_from: row.get::<_, Option<i64>>(29)?.map(Timestamp),
+            ageing_at: row.get::<_, Option<i64>>(30)?.map(Timestamp),
+        },
+        errors: JobErrors {
+            failure: failure(row)?,
+            disk_full: disk_full(row)?,
+        },
+        content: JobContent {
+            total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
+            completed_bytes: from_sql_int(row.get(6)?),
+            mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
+            has_ranges: row.get(13)?,
+            checksums: Vec::new(),
+            mismatch_restarts: row.get(19)?,
+            ignores_content_digest: base_content.ignores_content_digest,
+            has_seen_content_digest: base_content.has_seen_content_digest,
+        },
+        placement,
+        limits,
+        torrent,
     })
 }
 
@@ -71,23 +104,41 @@ fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let queue = job_parsed(row, QUEUE, |text| text.parse().ok())?;
     let input = job_parsed(row, INPUT, |text| Locator::parse(text).ok())?;
     Ok(JobRecord {
-        directory: job_parsed(row, OPTIONS, decode_directory)?,
-        max_connections: job_parsed(row, OPTIONS, decode_max_connections)?,
-        download_limit: job_parsed(row, OPTIONS, decode_download_limit)?,
-        ignores_content_digest: row.get(20)?,
-        has_seen_content_digest: row.get(21)?,
-        is_file_replaced: job_parsed(row, OPTIONS, decode_file_replaced)?,
-        // Any value but 0 reads as private, so a damaged row fails closed.
-        is_private_download: row.get::<_, i64>(33)? != 0,
-        conflict: job_parsed(row, OPTIONS, decode_conflict)?,
-        context_revision: row.get(23)?,
-        category: category(row)?,
-        is_category_chosen: row.get(25)?,
-        is_folder_by_category: row.get(26)?,
-        folder_kept: job_parsed(row, OPTIONS, decode_folder_kept)?,
-        seeding: job_parsed(row, OPTIONS, swarm_options::decode_seeding)?,
-        swarm: job_parsed(row, OPTIONS, swarm_options::decode_swarm)?,
-        ..JobRecord::queued(id, queue, input)
+        limits: JobLimits {
+            max_connections: job_parsed(row, OPTIONS, decode_max_connections)?,
+            download_limit: job_parsed(row, OPTIONS, decode_download_limit)?,
+        },
+        torrent: JobTorrent {
+            seeding: job_parsed(row, OPTIONS, swarm_options::decode_seeding)?,
+            swarm: job_parsed(row, OPTIONS, swarm_options::decode_swarm)?,
+        },
+        placement: JobPlacement {
+            directory: job_parsed(row, OPTIONS, decode_directory)?,
+            category: category(row)?,
+            is_category_chosen: row.get(25)?,
+            is_folder_by_category: row.get(26)?,
+            folder_kept: job_parsed(row, OPTIONS, decode_folder_kept)?,
+            is_file_replaced: job_parsed(row, OPTIONS, decode_file_replaced)?,
+            // Any value but 0 reads as private, so a damaged row fails closed.
+            is_private_download: row.get::<_, i64>(33)? != 0,
+            conflict: job_parsed(row, OPTIONS, decode_conflict)?,
+        },
+        content: JobContent {
+            total_bytes: None,
+            completed_bytes: 0,
+            mime: None,
+            has_ranges: None,
+            checksums: Vec::new(),
+            mismatch_restarts: 0,
+            ignores_content_digest: row.get(20)?,
+            has_seen_content_digest: row.get(21)?,
+        },
+        source: JobSource {
+            input,
+            name: String::new(),
+            context_revision: row.get(23)?,
+        },
+        ..JobRecord::queued(id, queue, Locator::File(std::path::PathBuf::new()))
     })
 }
 

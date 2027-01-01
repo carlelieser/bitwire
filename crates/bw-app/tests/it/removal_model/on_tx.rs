@@ -85,13 +85,13 @@ fn took(
         .removing
         .iter()
         .filter(|(_, removing)| removing.ids.contains(&record.id) && removing.batches_together(ids))
-        .filter(|(_, removing)| spec::admits(removing.expect, record.state))
+        .filter(|(_, removing)| spec::admits(removing.expect, record.status.state))
         .map(|(n, removing)| (*n, spec::work(record, part, removing.data)))
         .collect();
     if options.is_empty() {
         return Err(format!(
             "{} ({:?}) left the list, and no removal running could take it",
-            record.id, record.state
+            record.id, record.status.state
         ));
     }
     // A job the removal takes is the pause's to skip, not to pause later.
@@ -181,7 +181,7 @@ fn came_back(oracle: &mut Oracle, record: &JobRecord) -> Result<(), String> {
     }
     one.back_by = by.into_iter().map(|(n, _)| n).collect();
     oracle.coverage.count("restored");
-    if one.record.category == super::world::CLIPS && has_clips == Some(false) {
+    if one.record.placement.category == super::world::CLIPS && has_clips == Some(false) {
         oracle.coverage.count("category dropped");
     }
     Ok(())
@@ -194,24 +194,24 @@ fn restores_of(restoring: &HashMap<usize, Restoring>, undo: Option<RemovalId>) -
 }
 
 fn differs(expected: &JobRecord, came: &JobRecord, has_clips: Option<bool>) -> Option<&'static str> {
-    let is_clips = expected.category == super::world::CLIPS;
+    let is_clips = expected.placement.category == super::world::CLIPS;
     let is_category_right = match (is_clips, has_clips) {
         (true, None) => true,
-        (true, Some(false)) => came.category != expected.category,
-        _ => came.category == expected.category,
+        (true, Some(false)) => came.placement.category != expected.placement.category,
+        _ => came.placement.category == expected.placement.category,
     };
     let checks = [
-        ("state", expected.state == came.state),
-        ("name", expected.name == came.name),
+        ("state", expected.status.state == came.status.state),
+        ("name", expected.source.name == came.source.name),
         ("queue", expected.queue == came.queue),
         ("category", is_category_right),
-        ("folder", expected.directory == came.directory),
-        ("link", expected.input == came.input),
-        ("bytes", expected.completed_bytes == came.completed_bytes),
-        ("size", expected.total_bytes == came.total_bytes),
+        ("folder", expected.placement.directory == came.placement.directory),
+        ("link", expected.source.input == came.source.input),
+        ("bytes", expected.content.completed_bytes == came.content.completed_bytes),
+        ("size", expected.content.total_bytes == came.content.total_bytes),
         (
             "run times",
-            (expected.started_at, expected.retry_at) == (came.started_at, came.retry_at),
+            (expected.status.started_at, expected.scheduling.retry_at) == (came.status.started_at, came.scheduling.retry_at),
         ),
     ];
     checks
@@ -222,14 +222,14 @@ fn differs(expected: &JobRecord, came: &JobRecord, has_clips: Option<bool>) -> O
 
 fn changed(oracle: &mut Oracle, landed: &Landed) {
     for record in &landed.changed {
-        if record.state == State::Starting && is_passed_over(oracle, record) {
+        if record.status.state == State::Starting && is_passed_over(oracle, record) {
             oracle.coverage.count("slot passed a mark");
         }
     }
     for record in landed.changed.iter().chain(&landed.added) {
         for removing in oracle.removing.values_mut() {
             let is_named = removing.ids.contains(&record.id);
-            if is_named && !spec::admits(removing.expect, record.state) {
+            if is_named && !spec::admits(removing.expect, record.status.state) {
                 removing.unfit.insert(record.id);
             }
         }
@@ -244,7 +244,7 @@ fn is_passed_over(oracle: &Oracle, record: &JobRecord) -> bool {
             .any(|removing| removing.ids.contains(&id))
     };
     oracle.rows.jobs.values().any(|job| {
-        let is_ahead = job.queue == record.queue && job.position < record.position;
-        is_ahead && job.state == State::Queued && is_named(job.id)
+        let is_ahead = job.queue == record.queue && job.scheduling.position < record.scheduling.position;
+        is_ahead && job.status.state == State::Queued && is_named(job.id)
     })
 }

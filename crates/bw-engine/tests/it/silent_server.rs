@@ -105,7 +105,7 @@ impl Download {
     }
 
     async fn state(&self, id: JobId) -> State {
-        self.engine.job(id).await.expect("job").state
+        self.engine.job(id).await.expect("job").status.state
     }
 
     async fn sample_at(&self, at: Duration) {

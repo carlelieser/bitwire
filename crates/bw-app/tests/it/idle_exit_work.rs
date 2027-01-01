@@ -150,7 +150,7 @@ async fn the_gap_between_a_job_ending_and_the_next_starting_holds_it() {
     let first = add(&fixture, FIRST).await;
     let second = add(&fixture, SECOND).await;
     port.refuse_batches_with(move |write| {
-        matches!(write, StateWrite::PutJob(job) if job.id == second && job.state == State::Starting)
+        matches!(write, StateWrite::PutJob(job) if job.id == second && job.status.state == State::Starting)
     });
     let mut wait = IdleWait::start(&fixture.engine, 0);
 
@@ -162,5 +162,5 @@ async fn the_gap_between_a_job_ending_and_the_next_starting_holds_it() {
         "exited with a job queued for a free slot"
     );
     let left = fixture.engine.job(second).await.expect("second job");
-    assert_eq!(left.state, State::Queued);
+    assert_eq!(left.status.state, State::Queued);
 }

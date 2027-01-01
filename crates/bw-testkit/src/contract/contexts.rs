@@ -1,5 +1,5 @@
 use bw_core::ids::JobId;
-use bw_core::ports::{SealedContext, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{JobContent, SealedContext, StateErrorKind, StatePort, StateWrite};
 
 use super::state::{MAIN, commit, job};
 
@@ -22,7 +22,10 @@ pub async fn run(state: &dyn StatePort) {
         "a later one replaces it"
     );
     let moved = bw_core::ports::JobRecord {
-        completed_bytes: 99,
+        content: JobContent {
+            completed_bytes: 99,
+            ..owner.clone().content
+        },
         ..owner.clone()
     };
     commit(state, vec![StateWrite::put_job(moved)]).await;

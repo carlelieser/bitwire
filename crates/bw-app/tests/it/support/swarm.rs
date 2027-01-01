@@ -150,7 +150,7 @@ impl SwarmFixture {
         let look = async || {
             let job = self.engine.job(id).await.expect("job exists");
             // A job that ended another way never gets there: say so now.
-            let has_ended = matches!(job.state, State::Failed(_) | State::Complete);
+            let has_ended = matches!(job.status.state, State::Failed(_) | State::Complete);
             assert!(condition(&job) || !has_ended, "the job ended elsewhere: {job:?}");
             if condition(&job) {
                 Ok(job)

@@ -19,13 +19,13 @@ async fn failed_halfway() -> (Fixture, JobId) {
     };
     let job = fixture.engine.add(add).await.expect("add");
     fixture
-        .wait_for(job.id, |job| job.completed_bytes >= 2 * BLOCK)
+        .wait_for(job.id, |job| job.content.completed_bytes >= 2 * BLOCK)
         .await;
     fixture.engine.pause(job.id).await.expect("pause");
     fixture.protocol.fail_next_open(expired());
     fixture.engine.resume(job.id).await.expect("resume");
     fixture
-        .wait_for(job.id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(job.id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     fixture.protocol.release();
     (fixture, job.id)
@@ -61,7 +61,7 @@ async fn a_restart_fetches_every_byte_again() {
     let earlier = fixture.protocol.opens().len();
 
     let queued = fixture.engine.retry(id, true).await.expect("retry");
-    assert_eq!(queued.completed_bytes, 0);
+    assert_eq!(queued.content.completed_bytes, 0);
 
     fixture.wait_for_state(id, State::Complete).await;
     assert_eq!(first_open_after(&fixture, earlier), 0);
@@ -79,7 +79,7 @@ async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
         .refresh_source(id, fresh.clone())
         .await
         .expect("refresh");
-    assert_eq!(queued.input, fresh);
+    assert_eq!(queued.source.input, fresh);
 
     fixture.wait_for_state(id, State::Complete).await;
     assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);

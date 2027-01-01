@@ -49,7 +49,8 @@ pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use random::RandomPort;
 pub use records::{
-    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobContent, JobErrors, JobLimits,
+    JobPlacement, JobRecord, JobRetention, JobScheduling, JobSource, JobStatus, JobTorrent, QueueRecord,
     RecordedFailure, ResourceRecord, SealedContext,
 };
 pub use removal_work::{FileAction, FileState, FileWork, MAX_STARTUP_WORK, RemovalFile, RemovalWork};

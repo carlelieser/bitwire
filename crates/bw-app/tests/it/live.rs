@@ -77,7 +77,7 @@ async fn a_paused_job_shows_its_stored_blocks_and_no_connections() {
 
     fixture.engine.pause(id).await.expect("pause");
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Paused { .. }))
+        .wait_for(id, |job| matches!(job.status.state, State::Paused { .. }))
         .await;
 
     let look = async || {

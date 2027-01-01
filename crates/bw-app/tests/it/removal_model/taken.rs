@@ -57,7 +57,7 @@ impl Taken {
     }
 
     pub fn file(&self) -> PathBuf {
-        spec::path_in(&self.record, &self.record.name)
+        spec::path_in(&self.record, &self.record.source.name)
     }
 
     pub fn part_path(&self) -> Option<PathBuf> {
@@ -110,7 +110,7 @@ impl Taken {
         if (self.outcome != Outcome::Pending && !is_revisable) || !is_its {
             return false;
         }
-        if self.work().is_none() && spec::holds_slot(self.record.state) {
+        if self.work().is_none() && spec::holds_slot(self.record.status.state) {
             self.unsure.push(op.clone());
             return true;
         }

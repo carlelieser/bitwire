@@ -196,7 +196,7 @@ async fn the_engine_log_names_a_private_job_by_its_id_and_never_its_host() {
     fixture.protocol.fail_next_probe(expired);
     let id = added(&fixture, private(None)).await;
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
 
     let read = fixture.engine.last_response(id).await.expect("read as none");

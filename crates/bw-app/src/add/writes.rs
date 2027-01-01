@@ -7,11 +7,11 @@ use super::Extras;
 use crate::{fresh, history, jobs, log};
 
 fn job_writes(record: &JobRecord) -> impl Iterator<Item = StateWrite> {
-    let added = log::note(record.id, record.created_at, LogEvent::Added);
-    let paused = match record.state {
+    let added = log::note(record.id, record.status.created_at, LogEvent::Added);
+    let paused = match record.status.state {
         State::Paused { reason, .. } => Some(log::note(
             record.id,
-            record.created_at,
+            record.status.created_at,
             LogEvent::Paused { reason },
         )),
         _ => None,
@@ -26,7 +26,7 @@ pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn Clo
         StateWrite::PutResource(ResourceRecord {
             id: fresh::id(clock, ResourceId::from_parts),
             job: record.id,
-            name: record.name.clone(),
+            name: record.source.name.clone(),
             size: None,
             validator: None,
         })

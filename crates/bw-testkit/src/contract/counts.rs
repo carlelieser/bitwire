@@ -18,8 +18,8 @@ pub async fn run(state: &dyn StatePort) {
 
 fn counted(n: u64, queue: QueueId, category: &str, job_state: State) -> JobRecord {
     let mut record = job(n, queue, "counted", &format!("https://example.com/counted/{n}"));
-    record.category = category.to_owned();
-    record.state = job_state;
+    record.placement.category = category.to_owned();
+    record.status.state = job_state;
     record
 }
 
@@ -120,8 +120,8 @@ async fn counts_agree_with_counting_each_filter(state: &dyn StatePort) {
 async fn counts_follow_commits(state: &dyn StatePort) {
     let before = counts(state).await;
     let mut finished = seeded()[0].clone();
-    finished.state = State::Complete;
-    finished.category = "counted_b".to_owned();
+    finished.status.state = State::Complete;
+    finished.placement.category = "counted_b".to_owned();
     commit(
         state,
         vec![
@@ -182,9 +182,9 @@ const SHARED: &str = "https://example.com/shared";
 
 async fn held_by_link(state: &dyn StatePort) -> [JobRecord; 3] {
     let mut late = job(9_012, COUNTED, "late", SHARED);
-    late.position = 3;
+    late.scheduling.position = 3;
     let mut early = job(9_011, ASIDE, "early", SHARED);
-    early.position = 2;
+    early.scheduling.position = 2;
     let other = job(9_013, COUNTED, "other", "https://example.com/other");
     let checksum = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
     let writes = vec![
@@ -197,6 +197,6 @@ async fn held_by_link(state: &dyn StatePort) -> [JobRecord; 3] {
         },
     ];
     commit(state, writes).await;
-    early.checksums = vec![checksum];
+    early.content.checksums = vec![checksum];
     [early, late, other]
 }

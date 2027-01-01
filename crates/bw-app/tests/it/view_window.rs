@@ -34,7 +34,7 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
         })
     );
     assert_eq!(view.rows(0, 2), [id(1), id(4)]);
-    jobs.get_mut(id(4)).completed_bytes = 3;
+    jobs.get_mut(id(4)).content.completed_bytes = 3;
     view.refresh(jobs.seen(id(4), &query.filter));
     let expected = Emitted::Changed {
         base: 2,
@@ -113,12 +113,12 @@ fn a_bytes_only_change_leaves_no_rows_pending() {
     view.set_window(0, 1);
     select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
     let third = jobs.get_mut(id(3));
-    third.total_bytes = Some(10);
-    third.completed_bytes = 4;
+    third.content.total_bytes = Some(10);
+    third.content.completed_bytes = 4;
     view.refresh(jobs.seen(id(3), &JobMatch::default()));
     assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
     assert!(!view.has_rows_pending());
-    jobs.get_mut(id(1)).state = State::Active;
+    jobs.get_mut(id(1)).status.state = State::Active;
     view.refresh(jobs.seen(id(1), &JobMatch::default()));
     assert!(view.has_rows_pending());
 }

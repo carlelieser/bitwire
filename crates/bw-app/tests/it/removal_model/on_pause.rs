@@ -69,7 +69,7 @@ impl Oracle {
                 self.coverage.count("pause all passed over");
                 continue;
             }
-            let state = self.rows.get(*job).map(|row| row.state);
+            let state = self.rows.get(*job).map(|row| row.status.state);
             if state.is_some_and(is_running) {
                 return Err(format!(
                     "pauseAll skipped {job}, running in {state:?}, with no removal beside it"
@@ -89,7 +89,7 @@ impl Oracle {
             if !is_owed {
                 continue;
             }
-            let state = self.rows.get(*job).map(|row| row.state);
+            let state = self.rows.get(*job).map(|row| row.status.state);
             if state.is_some_and(is_running) {
                 return Err(format!(
                     "pauseAll passed over {job}, its removal skipped it, and it runs on in {state:?}"

@@ -25,8 +25,9 @@ impl Engine {
     pub async fn pause_all(&self) -> Result<Bulk<JobRecord>, AppError> {
         let shared_jobs = &self.core.shared.jobs;
         let jobs = shared_jobs.overlaid(shared_jobs.state.jobs(None).await?);
-        let is_running =
-            |job: &JobRecord| !job.state.is_terminal() && !matches!(job.state, State::Paused { .. });
+        let is_running = |job: &JobRecord| {
+            !job.status.state.is_terminal() && !matches!(job.status.state, State::Paused { .. })
+        };
         let ids: Vec<JobId> = jobs
             .iter()
             .filter(|job| is_running(job))
@@ -46,7 +47,7 @@ impl Engine {
         let jobs = self.core.shared.jobs.state.jobs(None).await?;
         let is_held = |job: &JobRecord| {
             matches!(
-                job.state,
+                job.status.state,
                 State::Paused {
                     reason: PauseReason::All,
                     ..
@@ -173,7 +174,7 @@ async fn log_stopped(jobs: &Jobs) -> Result<(), AppError> {
         .jobs(None)
         .await?
         .into_iter()
-        .filter(|job| holds_slot(job.state));
+        .filter(|job| holds_slot(job.status.state));
     let writes = left.map(|job| log::note(job.id, at, LogEvent::Stopped));
     jobs.commit(writes.collect()).await
 }

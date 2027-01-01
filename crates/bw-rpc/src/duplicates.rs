@@ -50,7 +50,7 @@ fn row(duplicate: &Duplicate) -> DuplicateRow {
         Duplicate::Fresh => DuplicateRow::Fresh,
         Duplicate::Existing(job) => DuplicateRow::Existing {
             job: job.id.to_string(),
-            state: job.state.into(),
+            state: job.status.state.into(),
         },
         Duplicate::Repeat(of) => DuplicateRow::Repeat {
             of: u32::try_from(*of).unwrap_or(u32::MAX),

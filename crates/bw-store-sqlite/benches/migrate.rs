@@ -40,8 +40,8 @@ fn signed(mut job: JobRecord) -> JobRecord {
         "{:0>140x}",
         u128::from(job.id.to_string().len() as u32) ^ 0xA5A5_5A5A
     );
-    let link = format!("{}?signature={signature}", job.input);
-    job.input = Locator::parse(&link).expect("URL");
+    let link = format!("{}?signature={signature}", job.source.input);
+    job.source.input = Locator::parse(&link).expect("URL");
     job
 }
 

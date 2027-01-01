@@ -61,7 +61,7 @@ async fn started(case: &Case) -> (Fixture, Vec<JobId>) {
             .add(download(&format!("https://example.com/files/stored-{place}.bin")))
             .await
             .expect("seed");
-        job.input = Locator::parse(input).expect("URL");
+        job.source.input = Locator::parse(input).expect("URL");
         fixture
             .state
             .commit(vec![StateWrite::put_job(job)])

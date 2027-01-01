@@ -49,7 +49,7 @@ impl Backed {
 
     async fn seal(&self, ciphertext: &[u8], revision: u32) {
         let mut job = support::job(JOB, QUEUE);
-        job.context_revision = revision;
+        job.source.context_revision = revision;
         let sealed = SealedContext {
             nonce: vec![u8::try_from(revision).expect("small"); 24],
             ciphertext: ciphertext.to_vec(),
@@ -77,7 +77,7 @@ impl Backed {
         let sealed = self.store.request_context(JOB).await.expect("read");
         let sealed = sealed.expect("the live context");
         let job = self.store.job(JOB).await.expect("read").expect("the job");
-        (sealed.nonce, sealed.ciphertext, job.context_revision)
+        (sealed.nonce, sealed.ciphertext, job.source.context_revision)
     }
 
     fn backup_row(&self) -> Option<Row> {

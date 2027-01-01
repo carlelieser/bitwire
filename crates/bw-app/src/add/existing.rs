@@ -7,10 +7,10 @@ use crate::{AppError, Engine};
 
 impl Shared {
     pub(crate) async fn is_left_out(&self, record: &JobRecord, is_chosen: bool) -> Result<bool, AppError> {
-        if !is_chosen || record.conflict.policy != ConflictPolicy::Skip {
+        if !is_chosen || record.placement.conflict.policy != ConflictPolicy::Skip {
             return Ok(false);
         }
-        let target = self.target(record, &record.name)?;
+        let target = self.target(record, &record.source.name)?;
         self.storage.exists(&target).await.map_err(AppError::Storage)
     }
 }

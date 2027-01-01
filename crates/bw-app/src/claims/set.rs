@@ -59,7 +59,7 @@ fn key_of(path: &Path) -> Vec<String> {
 }
 
 pub(crate) fn is_torrent(job: &JobRecord) -> bool {
-    matches!(job.input, bw_core::locator::Locator::Magnet(_))
+    matches!(job.source.input, bw_core::locator::Locator::Magnet(_))
 }
 
 pub(crate) fn claims_at(target: &TargetPath, job: &JobRecord) -> Result<Vec<Claim>, AppError> {

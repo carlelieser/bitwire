@@ -25,7 +25,7 @@ async fn a_preview_reserves_nothing_and_changes_nothing() {
     assert_eq!(first.as_deref().ok(), Some([save("free.pdf")].as_slice()));
     assert_eq!(second.as_deref().ok(), first.as_deref().ok());
     assert!(jobs.is_empty(), "a preview stored a job");
-    assert_eq!(job.name, "free.pdf", "a preview left a claim on the name");
+    assert_eq!(job.source.name, "free.pdf", "a preview left a claim on the name");
 }
 
 #[tokio::test(start_paused = true)]

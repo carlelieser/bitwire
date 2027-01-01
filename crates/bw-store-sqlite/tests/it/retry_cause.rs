@@ -1,7 +1,9 @@
 use bw_core::bounded::Message;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobErrorKind, State};
-use bw_core::ports::{FailureDetail, JobRecord, RecordedFailure, StatePort, StateWrite};
+use bw_core::ports::{
+    FailureDetail, JobErrors, JobRecord, JobScheduling, JobStatus, RecordedFailure, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use refinery::Target;
@@ -19,13 +21,22 @@ const RETRY_AT: Timestamp = Timestamp(90);
 
 fn waiting(id: JobId, queue: QueueId, kind: JobErrorKind) -> JobRecord {
     JobRecord {
-        state: State::Waiting,
-        retry_at: Some(RETRY_AT),
-        failure: Some(RecordedFailure {
-            detail: Some(FailureDetail::ProxyNotSet),
-            retry_kind: Some(kind),
-            ..RecordedFailure::said(Message::cut("the manual proxy has no host or port"))
-        }),
+        status: JobStatus {
+            state: State::Waiting,
+            ..job(id, queue).status
+        },
+        scheduling: JobScheduling {
+            retry_at: Some(RETRY_AT),
+            ..job(id, queue).scheduling
+        },
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                detail: Some(FailureDetail::ProxyNotSet),
+                retry_kind: Some(kind),
+                ..RecordedFailure::said(Message::cut("the manual proxy has no host or port"))
+            }),
+            ..job(id, queue).errors
+        },
         ..job(id, queue)
     }
 }
@@ -47,7 +58,7 @@ async fn a_waiting_jobs_cause_is_read_back_after_the_store_reopens() {
     let reopened = SqliteStore::open(&path).expect("reopen");
 
     let read = reopened.job(id).await.expect("read").expect("kept");
-    let cause = |job: &JobRecord| (job.state, job.retry_at, job.failure.clone());
+    let cause = |job: &JobRecord| (job.status.state, job.scheduling.retry_at, job.errors.failure.clone());
     assert_eq!(cause(&read), cause(&replaced));
 }
 
@@ -95,7 +106,7 @@ async fn a_job_waiting_before_the_kind_was_kept_reads_with_none_and_takes_one_af
 
     let read = store.job(id).await.expect("read").expect("kept");
     assert_eq!(
-        (read.state, read.retry_at, read.retry_kind()),
+        (read.status.state, read.scheduling.retry_at, read.retry_kind()),
         (State::Waiting, Some(RETRY_AT), None)
     );
     let caused = waiting(id, read.queue, JobErrorKind::Network);

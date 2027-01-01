@@ -40,7 +40,7 @@ async fn on(storage: MemoryStorage, conflict: ConflictPolicy) -> Fixture {
 async fn second_beside(storage: MemoryStorage, policy: ConflictPolicy, names: [&str; 2]) -> String {
     let fixture = on(storage, policy).await;
     fixture.engine.add(named(names[0])).await.expect("add");
-    fixture.engine.add(named(names[1])).await.expect("add").name
+    fixture.engine.add(named(names[1])).await.expect("add").source.name
 }
 
 #[tokio::test(start_paused = true)]
@@ -95,6 +95,6 @@ async fn a_file_at_a_names_part_is_never_taken_as_the_jobs_own() {
 
         let job = fixture.engine.add(named("file.bin")).await.expect("add");
 
-        assert_eq!(job.name, "file (1).bin", "under {policy:?}");
+        assert_eq!(job.source.name, "file (1).bin", "under {policy:?}");
     }
 }

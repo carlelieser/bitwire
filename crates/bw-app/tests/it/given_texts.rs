@@ -23,7 +23,7 @@ async fn a_reason_past_its_bound_is_stored_cut_and_said_to_be() {
     };
     let id = fixture.engine.add(add).await.expect("add").id;
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
 
     let stored = fixture.state.job(id).await.expect("readable").expect("present");

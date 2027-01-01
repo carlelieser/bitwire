@@ -40,8 +40,8 @@ impl TorrentWork {
     /// one's parts are deleted unless they are kept.
     pub fn of(job: &JobRecord, placed: TorrentData, data: Data) -> Self {
         let folder = placed.folder;
-        if job.state == State::Complete {
-            let is_trashed = data == Data::Delete && !job.is_file_replaced;
+        if job.status.state == State::Complete {
+            let is_trashed = data == Data::Delete && !job.placement.is_file_replaced;
             let trash = if is_trashed { placed.files } else { Vec::new() };
             let discard = placed.skipped.into_iter().chain(placed.store);
             let mut entries = entries_of(FileAction::Trash, trash.into_iter());

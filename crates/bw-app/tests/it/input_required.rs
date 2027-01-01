@@ -35,7 +35,7 @@ async fn a_pause_by_the_person_replaces_the_request_and_resume_meets_a_fresh_cha
 
     let paused = fixture.engine.pause(job.id).await.expect("pause");
 
-    assert_eq!(paused.state, BY_THE_PERSON, "the request no longer stands");
+    assert_eq!(paused.status.state, BY_THE_PERSON, "the request no longer stands");
     assert_eq!(paused.failure_message(), None);
     assert_eq!(paused.failure_challenge(), None);
     fixture.engine.resume(job.id).await.expect("resume");

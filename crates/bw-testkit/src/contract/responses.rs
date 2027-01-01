@@ -1,5 +1,5 @@
 use bw_core::ids::JobId;
-use bw_core::ports::{JobRecord, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{JobContent, JobRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 
 use super::state::{MAIN, commit, job};
@@ -34,7 +34,10 @@ pub async fn run(state: &dyn StatePort) {
 
 async fn kept_by_job_writes(state: &dyn StatePort, owner: &JobRecord) {
     let moved = JobRecord {
-        completed_bytes: 99,
+        content: JobContent {
+            completed_bytes: 99,
+            ..owner.clone().content
+        },
         ..owner.clone()
     };
     commit(state, vec![StateWrite::put_job(moved)]).await;

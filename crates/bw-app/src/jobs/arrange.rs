@@ -64,9 +64,9 @@ impl Jobs {
         };
         let edited = changed.iter_mut().find(|changed| changed.job.id == id);
         let edited = edited.ok_or(AppError::UnknownJob(id))?;
-        let category = edited.job.category.clone();
+        let category = edited.job.placement.category.clone();
         let before = super::edited(&mut edited.job, change.edit);
-        edited.has_moved |= edited.job.category != category;
+        edited.has_moved |= edited.job.placement.category != category;
         let mut writes = change.extra;
         writes.extend(stored(&edited.job, &before));
         let others = changed.iter().filter(|other| other.job.id != id);
@@ -129,8 +129,8 @@ fn renumber(jobs: Vec<JobRecord>, chosen: &HashSet<JobId>) -> Vec<JobRecord> {
     let mut changed = Vec::new();
     for (index, mut job) in jobs.into_iter().enumerate() {
         let position = i64::try_from(index).unwrap_or(i64::MAX);
-        if job.position != position || chosen.contains(&job.id) {
-            job.position = position;
+        if job.scheduling.position != position || chosen.contains(&job.id) {
+            job.scheduling.position = position;
             changed.push(job);
         }
     }

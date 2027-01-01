@@ -25,7 +25,7 @@ impl Jobs {
         jobs: &mut [JobRecord],
         now: Reading,
     ) -> Result<Vec<StateWrite>, AppError> {
-        let is_complete = |job: &JobRecord| job.state == State::Complete;
+        let is_complete = |job: &JobRecord| job.status.state == State::Complete;
         if !jobs.iter().any(is_complete) {
             return Ok(Vec::new());
         }
@@ -33,9 +33,10 @@ impl Jobs {
         let ageing_at = self.ageing_start(now);
         for job in jobs.iter_mut().filter(|job| is_complete(job)) {
             last += 1;
-            job.completion = Some(last);
-            job.ages_from = ageing_at.map(|at| job.completed_at.map_or(at, |completed| at.max(completed)));
-            job.ageing_at = ageing_at;
+            job.retention.completion = Some(last);
+            job.retention.ages_from =
+                ageing_at.map(|at| job.status.completed_at.map_or(at, |completed| at.max(completed)));
+            job.retention.ageing_at = ageing_at;
         }
         let order = StateWrite::PutSetting {
             key: COMPLETIONS_SETTING.to_owned(),

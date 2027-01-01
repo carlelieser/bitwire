@@ -116,9 +116,9 @@ async fn jobs_stored_before_categories_are_sorted_by_the_built_in_rules() {
 
     for (id, (name, _, expected)) in ids.into_iter().zip(STORED) {
         let job = store.job(id).await.expect("read").expect("job");
-        assert_eq!(job.category, expected, "{name}");
-        assert!(!job.is_category_chosen, "{name}");
-        assert!(!job.is_folder_by_category, "{name}");
+        assert_eq!(job.placement.category, expected, "{name}");
+        assert!(!job.placement.is_category_chosen, "{name}");
+        assert!(!job.placement.is_folder_by_category, "{name}");
     }
     let connection = Connection::open(&path).expect("raw open");
     assert_eq!(current_schema(&connection).expect("schema"), latest_schema());
@@ -137,7 +137,7 @@ async fn a_row_without_a_category_reads_as_the_built_in_rules_sort_it() {
 
     let jobs = store.jobs(None).await.expect("read");
 
-    let categories: Vec<&str> = jobs.iter().map(|job| job.category.as_str()).collect();
+    let categories: Vec<&str> = jobs.iter().map(|job| job.placement.category.as_str()).collect();
     let expected: Vec<&str> = STORED.iter().map(|(_, _, category)| *category).collect();
     assert_eq!(categories, expected);
     assert_eq!(jobs.len(), ids.len());

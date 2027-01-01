@@ -50,7 +50,7 @@ impl Attempt<'_> {
         let source = SourceRef {
             id: fresh::id(clock, SourceId::from_parts),
             resource: id,
-            locator: job.input.clone(),
+            locator: job.source.input.clone(),
             state: None,
         };
         Ok((Previous { resource, id }, source))
@@ -71,7 +71,11 @@ impl Attempt<'_> {
             None => {
                 let name = stored_name.unwrap_or_default();
                 let target = self.shared.target(job, &name);
-                (name, target.map_err(invalid_target)?, job.folder_kept.clone())
+                (
+                    name,
+                    target.map_err(invalid_target)?,
+                    job.placement.folder_kept.clone(),
+                )
             }
         };
         self.refuse_known_clash(job, &target).await?;
@@ -83,7 +87,7 @@ impl Attempt<'_> {
             size: probe.size,
             validator: probe.validator.clone(),
         };
-        let is_skip = job.conflict.policy == ConflictPolicy::Skip;
+        let is_skip = job.placement.conflict.policy == ConflictPolicy::Skip;
         Ok(Plan {
             resource,
             watched: is_skip.then(|| target.clone()),
@@ -122,7 +126,7 @@ impl Attempt<'_> {
             coverage: Coverage::Blocks(map),
             can_split: false,
             watched: None,
-            folder_kept: job.folder_kept.clone(),
+            folder_kept: job.placement.folder_kept.clone(),
         }))
     }
 
@@ -139,12 +143,16 @@ impl Attempt<'_> {
             .await
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
-        Ok((name.to_string_lossy().into_owned(), target, placed.folder_kept))
+        Ok((
+            name.to_string_lossy().into_owned(),
+            target,
+            placed.placement.folder_kept,
+        ))
     }
 
     /// A part it kept stays for a retry once the name is free.
     async fn refuse_known_clash(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
-        let policy = job.conflict.policy;
+        let policy = job.placement.conflict.policy;
         if !matches!(policy, ConflictPolicy::Skip | ConflictPolicy::Fail) {
             return Ok(());
         }
@@ -170,7 +178,7 @@ impl Attempt<'_> {
         }
         // A source without ranges cannot resume, and a job without stored
         // bytes has nothing for the setting to protect; both fetch anew.
-        if !probe.has_ranges || job.completed_bytes == 0 {
+        if !probe.has_ranges || job.content.completed_bytes == 0 {
             return Ok(None);
         }
         match self.shared.settings.get().on_remote_change {
@@ -189,7 +197,9 @@ impl Attempt<'_> {
         resume: Option<ResourceId>,
     ) -> Result<Coverage, Halt> {
         let Some(size) = size else {
-            return Ok(Coverage::Prefix(resume.map_or(0, |_| job.completed_bytes)));
+            return Ok(Coverage::Prefix(
+                resume.map_or(0, |_| job.content.completed_bytes),
+            ));
         };
         let mut map = SegmentMap::new(size).map_err(|error| too_large(&error))?;
         let Some(id) = resume else {
@@ -206,7 +216,7 @@ impl Attempt<'_> {
             Some(Ok(saved)) => Ok(Coverage::Blocks(saved)),
             Some(Err(_)) => Ok(Coverage::Blocks(map)),
             None => {
-                map.mark_complete(0..job.completed_bytes);
+                map.mark_complete(0..job.content.completed_bytes);
                 Ok(Coverage::Blocks(map))
             }
         }
@@ -219,14 +229,14 @@ impl Attempt<'_> {
         let folder_kept = plan.folder_kept.clone();
         let mut is_renamed = false;
         let update = |job: &mut JobRecord| {
-            is_renamed = job.name != resource.name || job.is_folder_by_category;
-            job.name.clone_from(&resource.name);
-            job.total_bytes = resource.size;
-            job.completed_bytes = completed_bytes;
-            if job.is_folder_by_category {
-                job.directory = folder;
-                job.is_folder_by_category = false;
-                job.folder_kept = folder_kept;
+            is_renamed = job.source.name != resource.name || job.placement.is_folder_by_category;
+            job.source.name.clone_from(&resource.name);
+            job.content.total_bytes = resource.size;
+            job.content.completed_bytes = completed_bytes;
+            if job.placement.is_folder_by_category {
+                job.placement.directory = folder;
+                job.placement.is_folder_by_category = false;
+                job.placement.folder_kept = folder_kept;
             }
         };
         let writes = vec![StateWrite::PutResource(plan.resource.clone())];
@@ -234,7 +244,7 @@ impl Attempt<'_> {
         let stored = jobs.update(self.id, update, writes).await.map_err(app_failure)?;
         // A job starting shows its name as it goes active; one paused
         // meanwhile sends no later event.
-        if is_renamed && stored.state != State::Starting {
+        if is_renamed && stored.status.state != State::Starting {
             let job = self.id;
             jobs.events.publish(DomainEvent::JobUpdated {
                 job,
@@ -247,9 +257,11 @@ impl Attempt<'_> {
 
 pub(crate) fn name_to_settle(job: &JobRecord, stored: Option<&str>, probe: &Probe) -> Option<String> {
     match stored {
-        Some(stored) if job.is_folder_by_category => Some(stored.to_owned()),
+        Some(stored) if job.placement.is_folder_by_category => Some(stored.to_owned()),
         Some(_) => None,
-        None => Some(sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name))),
+        None => Some(sanitize(
+            probe.suggested_name.as_deref().unwrap_or(&job.source.name),
+        )),
     }
 }
 

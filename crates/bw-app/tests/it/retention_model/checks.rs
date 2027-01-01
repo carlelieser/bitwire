@@ -86,8 +86,8 @@ impl Machine {
         let jobs = self.history().fixture.state.jobs(None).await.expect("jobs");
         let listed: HashMap<JobId, Option<i64>> = jobs
             .iter()
-            .filter(|job| job.state == State::Complete)
-            .map(|job| (job.id, job.ages_from.map(|at| at.0)))
+            .filter(|job| job.status.state == State::Complete)
+            .map(|job| (job.id, job.retention.ages_from.map(|at| at.0)))
             .collect();
         let (kept, removed): (Vec<Tracked>, _) =
             self.jobs.iter().partition(|job| listed.contains_key(&job.id));

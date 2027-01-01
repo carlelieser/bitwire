@@ -25,22 +25,22 @@ impl Attempt<'_> {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
-                job.mime = probe.mime.as_ref().map(|mime| Label::cut(mime.to_string()));
+                job.content.mime = probe.mime.as_ref().map(|mime| Label::cut(mime.to_string()));
                 // The file was named by this attempt's plan only if no
                 // probe came before.
-                if job.has_ranges.is_none() {
-                    let media_type = job.mime.clone();
-                    let was_in = job.category.clone();
+                if job.content.has_ranges.is_none() {
+                    let media_type = job.content.mime.clone();
+                    let was_in = job.placement.category.clone();
                     category::assign(job, &settings.get().categories, media_type.as_deref());
-                    has_moved = job.category != was_in;
+                    has_moved = job.placement.category != was_in;
                 }
-                job.has_ranges = Some(probe.has_ranges);
-                job.checksums = if job.mismatch_restarts > 0 {
-                    with_added(&job.checksums, &probe.digests)
+                job.content.has_ranges = Some(probe.has_ranges);
+                job.content.checksums = if job.content.mismatch_restarts > 0 {
+                    with_added(&job.content.checksums, &probe.digests)
                 } else if is_resumed {
-                    with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
+                    with_found(&job.content.checksums, &probe.digests, ChecksumOrigin::Header)
                 } else {
-                    let found = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
+                    let found = with_found(&job.content.checksums, &probe.digests, ChecksumOrigin::Header);
                     with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },

@@ -90,7 +90,7 @@ impl Model {
         let Some(place) = self.pick_live() else { return };
         let (id, path) = (self.jobs[place].id, self.jobs[place].path.clone());
         let job = self.job(id).await;
-        if matches!(job.state, State::Paused { .. }) {
+        if matches!(job.status.state, State::Paused { .. }) {
             self.check_silence(&path);
             let resumed = self
                 .hosted
@@ -105,7 +105,7 @@ impl Model {
             .call(move |engine| async move { engine.pause(id).await });
         if paused.await.is_ok() {
             self.silenced.push((path, self.hosted.server.arrived().len()));
-            let is_paused_waiting = is_waiting && job.state != State::Complete;
+            let is_paused_waiting = is_waiting && job.status.state != State::Complete;
             self.coverage.paused_waiting += usize::from(is_paused_waiting);
         }
     }

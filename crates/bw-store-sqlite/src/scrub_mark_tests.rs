@@ -7,7 +7,8 @@ use std::path::Path;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    Checkpoint, JobRecord, QueueRecord, SealedContext, StatePort, StateWrite, StorageErrorKind,
+    Checkpoint, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, SealedContext, StatePort,
+    StateWrite, StorageErrorKind,
 };
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, ffi};
@@ -37,9 +38,18 @@ pub(crate) fn sealed_job() -> Vec<StateWrite> {
     };
     let link = Locator::parse("https://ann:secret@example.com/disk.iso").expect("URL");
     let job = JobRecord {
-        name: "disk.iso".to_owned(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "disk.iso".to_owned(),
+            ..JobRecord::queued(JOB, queue.id, link.clone()).source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(JOB, queue.id, link.clone()).status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(JOB, queue.id, link.clone()).placement
+        },
         ..JobRecord::queued(JOB, queue.id, link)
     };
     vec![
@@ -103,8 +113,8 @@ impl Held {
 
     async fn move_writes(&self) -> Vec<StateWrite> {
         let mut job = self.store.job(JOB).await.expect("read").expect("the job");
-        job.input = job.input.without_login();
-        job.context_revision += 1;
+        job.source.input = job.source.input.without_login();
+        job.source.context_revision += 1;
         let mark = StateWrite::PutSetting {
             key: MARK.to_owned(),
             value: "1".to_owned(),
@@ -198,8 +208,8 @@ async fn a_link_login_move_whose_checkpoint_is_busy_is_stored() {
     let checkpoint = committed.map(|committed| committed.checkpoint);
     assert_eq!(checkpoint, Ok(Checkpoint::Busy));
     let job = held.store.job(JOB).await.expect("read").expect("the job");
-    assert!(!job.input.has_login(), "the move was not stored");
-    assert_eq!(job.context_revision, 1);
+    assert!(!job.source.input.has_login(), "the move was not stored");
+    assert_eq!(job.source.context_revision, 1);
     assert_eq!(held.mark().await.as_deref(), Some("1"));
     held.end_read();
 }
@@ -258,7 +268,7 @@ async fn a_mark_a_busy_deletion_left_stays_after_a_later_checkpoint_empties_the_
 async fn a_commit_that_erases_no_context_neither_checkpoints_nor_marks() {
     let held = Held::new().await;
     let mut job = held.store.job(JOB).await.expect("read").expect("the job");
-    job.name = "renamed.iso".to_owned();
+    job.source.name = "renamed.iso".to_owned();
     let has_checkpointed = Cell::new(false);
     let checkpoint = |_: &Connection| {
         has_checkpointed.set(true);

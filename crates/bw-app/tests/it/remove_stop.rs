@@ -7,15 +7,24 @@ use bw_app::{AddJob, BATCH, Data, Group, Removal};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 async fn seeded(fixture: &Fixture, queue: QueueId, count: u64, state: State) -> Vec<JobId> {
     let records = (1..=count).map(|n| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
-        name: format!("file-{n}.bin"),
-        position: i64::try_from(n).expect("small"),
-        state,
+        source: JobSource {
+            name: format!("file-{n}.bin"),
+            ..active_job(queue).source
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..active_job(queue).scheduling
+        },
+        status: JobStatus {
+            state: state,
+            ..active_job(queue).status
+        },
         ..active_job(queue)
     });
     let ids = records.clone().map(|job| job.id).collect();
@@ -36,9 +45,13 @@ async fn gated() -> (Fixture, Arc<GatedState>) {
 }
 
 async fn rename(fixture: &Fixture, id: JobId, name: &str) {
+    let base = fixture.engine.job(id).await.expect("job");
     let renamed = JobRecord {
-        name: name.to_owned(),
-        ..fixture.engine.job(id).await.expect("job")
+        source: JobSource {
+            name: name.to_owned(),
+            ..base.clone().source
+        },
+        ..base
     };
     let writes = vec![StateWrite::put_job(renamed)];
     fixture.state.commit(writes).await.expect("name");
@@ -118,10 +131,10 @@ async fn a_name_a_removal_took_stays_its_own_until_undo_can_no_longer_bring_it_b
     port.release();
     let removed = removing.await.expect("task").expect("remove");
 
-    assert_eq!(added.name, "file (1).bin", "the removed job keeps its name");
+    assert_eq!(added.source.name, "file (1).bin", "the removed job keeps its name");
     let undo = removed.undo.expect("undo");
     let restored = fixture.engine.restore(undo).await.expect("restore");
-    assert_eq!(restored.jobs[0].name, "file.bin");
+    assert_eq!(restored.jobs[0].source.name, "file.bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -168,7 +181,7 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_no_file_without_its_j
         queue: None,
     };
     let id = first.engine.add(add).await.expect("add").id;
-    let name = first.wait_for_state(id, State::Complete).await.name;
+    let name = first.wait_for_state(id, State::Complete).await.source.name;
     first.storage.hold_next_trash();
     let engine = first.engine.clone();
     let removing = tokio::spawn(async move { engine.remove(id, Data::Delete).await });

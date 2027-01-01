@@ -35,13 +35,13 @@ async fn skip_fails_before_fetching_when_a_selected_file_is_there() {
         .resume_queue(fixture.engine.default_queue())
         .await
         .expect("queue runs");
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     let kind = Failure {
         kind: JobErrorKind::FileExists,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(kind));
+    assert_eq!(failed.status.state, State::Failed(kind));
     assert_eq!(failed.failure_detail(), Some(FailureDetail::ConflictSkip));
     assert_eq!(
         fixture.swarm.told(job.id).joins,

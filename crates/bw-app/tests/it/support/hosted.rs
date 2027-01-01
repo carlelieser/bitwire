@@ -177,10 +177,10 @@ impl Hosted {
     pub async fn wait_for_state(&self, id: JobId, is_there: impl Fn(&State) -> bool) {
         let look = async || {
             let job = self.engine.job(id).await.expect("job exists");
-            if is_there(&job.state) {
+            if is_there(&job.status.state) {
                 Ok(())
             } else {
-                Err(format!("{:?}", job.state))
+                Err(format!("{:?}", job.status.state))
             }
         };
         self.watch().until("the job's state", look).await;
@@ -212,7 +212,7 @@ impl Hosted {
     pub async fn states(&self, ids: &[JobId]) -> Vec<State> {
         let mut states = Vec::new();
         for id in ids {
-            states.push(self.engine.job(*id).await.expect("job exists").state);
+            states.push(self.engine.job(*id).await.expect("job exists").status.state);
         }
         states
     }

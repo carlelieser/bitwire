@@ -121,11 +121,11 @@ pub struct Facts {
 impl Facts {
     pub fn of(job: &JobRecord) -> Self {
         Self {
-            total_bytes: job.total_bytes,
-            completed_bytes: job.completed_bytes,
-            state: JobState::from(job.state),
+            total_bytes: job.content.total_bytes,
+            completed_bytes: job.content.completed_bytes,
+            state: JobState::from(job.status.state),
             queue: job.queue,
-            is_file_replaced: job.is_file_replaced,
+            is_file_replaced: job.placement.is_file_replaced,
         }
     }
 }

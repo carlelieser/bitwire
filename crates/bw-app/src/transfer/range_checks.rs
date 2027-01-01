@@ -20,9 +20,9 @@ impl Attempt<'_> {
             return Ok(());
         };
         let keep = |job: &mut JobRecord| {
-            job.ignores_content_digest = learned.is_ignored;
-            job.has_seen_content_digest = learned.has_seen_digests;
-            job.checksums = with_pieces(&job.checksums, learned.pieces);
+            job.content.ignores_content_digest = learned.is_ignored;
+            job.content.has_seen_content_digest = learned.has_seen_digests;
+            job.content.checksums = with_pieces(&job.content.checksums, learned.pieces);
         };
         jobs.update(self.id, keep, Vec::new())
             .await

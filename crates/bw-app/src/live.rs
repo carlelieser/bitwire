@@ -66,13 +66,13 @@ impl Engine {
         if let Some(progress) = shared.jobs.progress(id) {
             let coverage = progress.coverage();
             return Ok(Segments {
-                size: job.total_bytes,
+                size: job.content.total_bytes,
                 complete: coverage.complete(),
                 failed: coverage.failed(),
             });
         }
         let resource = shared.jobs.state.resources(id).await?.into_iter().next();
-        let Some(resource) = resource.filter(|_| job.state != State::Complete) else {
+        let Some(resource) = resource.filter(|_| job.status.state != State::Complete) else {
             return Ok(prefix(&job));
         };
         let stored = shared.jobs.state.segment_map(resource.id).await?;
@@ -95,12 +95,12 @@ impl Engine {
         let job = self.job(id).await?;
         let shared = &self.core.shared;
         let progress = shared.jobs.progress(id);
-        let host_limit = match hosts::key(&job.input) {
+        let host_limit = match hosts::key(&job.source.input) {
             Some(key) => hosts::learned_connections(shared, &key).await,
             None => None,
         };
         Ok(OpenConnections {
-            host: host(&job.input),
+            host: host(&job.source.input),
             target: progress.as_ref().and_then(|progress| progress.target()),
             connections: progress.map(|progress| progress.links()).unwrap_or_default(),
             host_limit,
@@ -122,8 +122,8 @@ fn host(input: &Locator) -> Option<String> {
 /// The job's completed bytes, taken as one run from the start.
 fn prefix(job: &JobRecord) -> Segments {
     Segments {
-        size: job.total_bytes,
-        complete: std::iter::once(0..job.completed_bytes)
+        size: job.content.total_bytes,
+        complete: std::iter::once(0..job.content.completed_bytes)
             .filter(|range| !range.is_empty())
             .collect(),
         failed: Vec::new(),

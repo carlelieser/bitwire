@@ -28,12 +28,12 @@ async fn a_wrong_content_digest_is_fetched_again_before_the_file_is_placed() {
     let file = download.folder.path().join("data.bin");
     assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
     let job = download.engine.job(id).await.expect("job");
-    let origins: Vec<_> = job.checksums.iter().map(|checksum| checksum.origin).collect();
+    let origins: Vec<_> = job.content.checksums.iter().map(|checksum| checksum.origin).collect();
     assert_eq!(origins, [ChecksumOrigin::User, ChecksumOrigin::Header]);
     assert!(
-        job.checksums.iter().all(Checksum::is_verified),
+        job.content.checksums.iter().all(Checksum::is_verified),
         "{:?}",
-        job.checksums
+        job.content.checksums
     );
 }
 
@@ -55,14 +55,14 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
 
     assert_eq!(download.state(id).await, State::Complete);
     let job = download.engine.job(id).await.expect("job");
-    assert!(job.ignores_content_digest);
-    let piece = job.checksums.last().expect("the failed piece");
+    assert!(job.content.ignores_content_digest);
+    let piece = job.content.checksums.last().expect("the failed piece");
     assert_eq!(
         (piece.algorithm.clone(), piece.scope.clone()),
         (Algorithm::Md5, ChecksumScope::Range(0..SIZE))
     );
     assert!(
-        job.checksums[0].is_verified(),
+        job.content.checksums[0].is_verified(),
         "the user's checksum was not checked"
     );
     let file = download.folder.path().join("data.bin");

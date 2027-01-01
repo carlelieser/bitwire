@@ -145,7 +145,7 @@ async fn waiting_after_restart() -> (Fixture, JobId) {
 
 fn failed_with(job: &JobRecord, detail: FailureDetail) -> bool {
     let kind = JobErrorKind::Storage;
-    let is_failed = matches!(job.state, State::Failed(Failure { kind: failed, .. }) if failed == kind);
+    let is_failed = matches!(job.status.state, State::Failed(Failure { kind: failed, .. }) if failed == kind);
     is_failed && job.failure_detail() == Some(detail)
 }
 
@@ -157,7 +157,7 @@ async fn a_locked_keychain_fails_the_attempt_until_a_retry_after_unlocking() {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
     let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     assert!(
         failed_with(&failed, FailureDetail::CredentialsUnavailable),

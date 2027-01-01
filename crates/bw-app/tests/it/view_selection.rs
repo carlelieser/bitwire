@@ -46,7 +46,7 @@ fn an_outside_row_that_matches_again_rejoins_at_its_key() {
     select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2])));
     start(&mut jobs, &mut view, 2);
     view.take();
-    jobs.get_mut(id(2)).state = State::Queued;
+    jobs.get_mut(id(2)).status.state = State::Queued;
     view.refresh(jobs.seen(id(2), &queued_by_name().filter));
     let (ops, selection) = change(view.take());
     assert_eq!(ops, [Op::Move { from: 0, to: 1 }]);
@@ -117,7 +117,7 @@ fn a_range_whose_end_is_not_in_the_view_selects_nothing() {
 #[test]
 fn ids_the_view_does_not_hold_are_ignored() {
     let mut jobs = lettered(4);
-    jobs.get_mut(id(4)).state = State::Active;
+    jobs.get_mut(id(4)).status.state = State::Active;
     let mut view = open(&queued_by_name(), &jobs);
     let totals = select(&mut view, &jobs, Pick(SelectOp::Set, ids(&[1, 4, 99, 1])));
     assert_eq!(counts(&totals), (1, 1, 0));
@@ -179,7 +179,7 @@ fn positions_count_the_outside_rows_first() {
     assert_eq!(view.rows(1, 2), ids_of(&[1, 5]));
     let moved = view.set_window(0, 3);
     assert_eq!((moved.ids, moved.entered), (ids_of(&[3, 1, 5]), ids_of(&[5])));
-    jobs.get_mut(id(3)).completed_bytes = 9;
+    jobs.get_mut(id(3)).content.completed_bytes = 9;
     view.refresh(jobs.seen(id(3), &queued_by_name().filter));
     match view.take() {
         Some(Emitted::Changed { ops, changed, .. }) => assert_eq!((ops, changed), (vec![], ids_of(&[3]))),

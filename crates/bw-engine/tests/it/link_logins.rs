@@ -32,7 +32,7 @@ async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
     let opened = Opened::start(data.path(), folder.path(), &credentials).await;
 
     let moved = opened.engine.job(JOB).await.expect("job");
-    assert!(!moved.input.has_login(), "moved before the start returns");
+    assert!(!moved.source.input.has_login(), "moved before the start returns");
     assert!(server.requests().is_empty(), "moved at open, with no attempt");
     assert_not_stored(data.path());
     assert_eq!(opened.mark().await, None, "no scrub is owed");
@@ -40,14 +40,14 @@ async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
     opened.engine.resume(JOB).await.expect("resume");
     assert_eq!(opened.ended().await, State::Complete);
     let job = opened.engine.job(JOB).await.expect("job");
-    assert_eq!(job.input.to_string(), server.url(PATH).as_str());
-    assert!(!job.input.has_login(), "the stored link holds no login");
-    assert_eq!(job.context_revision, 1);
+    assert_eq!(job.source.input.to_string(), server.url(PATH).as_str());
+    assert!(!job.source.input.has_login(), "the stored link holds no login");
+    assert_eq!(job.source.context_revision, 1);
     assert_hidden("the engine", &opened.reported().await);
     opened.engine.stop().await;
     let again = Opened::start(data.path(), folder.path(), &credentials).await;
     let kept = again.store.job(JOB).await.expect("read").expect("stored");
-    assert_eq!(kept.context_revision, 1, "a second open moves nothing");
+    assert_eq!(kept.source.context_revision, 1, "a second open moves nothing");
     again.engine.stop().await;
     assert_not_stored(data.path());
 }
@@ -68,7 +68,7 @@ async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
     assert!(matches!(opened.ended().await, State::Failed(_)));
     let job = opened.engine.job(JOB).await.expect("job");
     assert_eq!(job.failure_detail(), Some(FailureDetail::CredentialsUnavailable));
-    assert!(job.input.has_login(), "kept where it was");
+    assert!(job.source.input.has_login(), "kept where it was");
     assert_hidden("the engine", &opened.reported().await);
     assert!(server.requests().is_empty(), "nothing is sent from the link");
     credentials.set_unavailable(false);
@@ -76,7 +76,7 @@ async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
 
     assert_eq!(opened.ended().await, State::Complete);
     let job = opened.engine.job(JOB).await.expect("job");
-    assert!(!job.input.has_login());
+    assert!(!job.source.input.has_login());
     let sent = server.requests().pop().expect("a request");
     assert!(
         sent.header("authorization")
@@ -106,7 +106,7 @@ async fn a_login_in_the_stored_link_keeps_a_refresh_on_its_origin() {
         panic!("a new link on another site is taken: {refused:?}");
     };
     assert_eq!(refusal.field.name(), "credentials");
-    assert!(opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(opened.engine.job(JOB).await.expect("job").source.input.has_login());
     credentials.set_unavailable(false);
     let same = bw_core::locator::Locator::Url(server.url(PATH));
     opened
@@ -115,7 +115,7 @@ async fn a_login_in_the_stored_link_keeps_a_refresh_on_its_origin() {
         .await
         .expect("the same site");
     assert_eq!(opened.ended().await, State::Complete);
-    assert!(!opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(!opened.engine.job(JOB).await.expect("job").source.input.has_login());
     let sent = server.requests().pop().expect("a request");
     assert!(
         sent.header("authorization").is_some(),

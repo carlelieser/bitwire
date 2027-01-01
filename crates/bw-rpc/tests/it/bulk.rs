@@ -5,7 +5,7 @@ use bw_core::api::ErrorKind;
 use bw_core::api::select::MAX_COMMAND_IDS;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
 use serde_json::{Value, json};
 
 /// The local frame limit (§9.2).
@@ -150,9 +150,18 @@ async fn seeded_in(peer: &mut Peer, is_paused: bool) -> (Vec<String>, String) {
     let template = peer.state.job(id).await.expect("read").expect("job");
     let records = (1..=MANY).map(|n| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
-        name: format!("file-{n}.bin"),
-        position: i64::try_from(n).expect("small"),
-        state: State::Queued,
+        source: JobSource {
+            name: format!("file-{n}.bin"),
+            ..template.clone().source
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..template.clone().scheduling
+        },
+        status: JobStatus {
+            state: State::Queued,
+            ..template.clone().status
+        },
         ..template.clone()
     });
     let ids = records.clone().map(|job| job.id.to_string()).collect();

@@ -14,7 +14,7 @@ impl Attempt<'_> {
         if !self.root_folder(placed).await? {
             return Ok(());
         }
-        match placed.conflict.policy {
+        match placed.placement.conflict.policy {
             policy @ (ConflictPolicy::Skip | ConflictPolicy::Fail) => Err(file_exists(policy)),
             ConflictPolicy::Rename | ConflictPolicy::Overwrite => Ok(()),
         }
@@ -22,7 +22,7 @@ impl Attempt<'_> {
 
     pub(super) async fn root_folder(&self, placed: &JobRecord) -> Result<bool, Halt> {
         let storage = self.shared.storage.as_ref();
-        let root = placed_at(&self.folder_of(placed), &placed.name).map_err(invalid_target)?;
+        let root = placed_at(&self.folder_of(placed), &placed.source.name).map_err(invalid_target)?;
         if !storage.exists(&root).await.map_err(storage_halt)? {
             return Ok(false);
         }

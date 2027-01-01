@@ -17,7 +17,7 @@ impl Attempt<'_> {
             let delay = until.saturating_duration_since(clock.now());
             let retry_at = wall_after(clock, delay);
             if is_waiting {
-                let edit = |job: &mut JobRecord| job.retry_at = Some(retry_at);
+                let edit = |job: &mut JobRecord| job.scheduling.retry_at = Some(retry_at);
                 jobs.update(self.id, edit, Vec::new())
                     .await
                     .map_err(crate::halt::gone)?;
@@ -26,7 +26,7 @@ impl Attempt<'_> {
                 let change = Change {
                     event: Event::Stalled,
                     command: "host quiet",
-                    edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
+                    edit: |job: &mut JobRecord| job.scheduling.retry_at = Some(retry_at),
                     extra: Vec::new(),
                     notes: vec![busy],
                 };

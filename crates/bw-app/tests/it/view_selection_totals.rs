@@ -37,10 +37,10 @@ fn jobs_of(case: &Value) -> Jobs {
     let listed = case["jobs"].as_array().expect("jobs");
     for (number, fields) in (1..).zip(listed) {
         let mut record = job(number, &number.to_string());
-        record.state = state_of(fields["state"].as_str().expect("a state"));
-        record.total_bytes = fields["totalBytes"].as_u64();
-        record.completed_bytes = fields["completedBytes"].as_u64().expect("bytes done");
-        record.is_file_replaced = fields["fileReplaced"].as_bool().unwrap_or(false);
+        record.status.state = state_of(fields["state"].as_str().expect("a state"));
+        record.content.total_bytes = fields["totalBytes"].as_u64();
+        record.content.completed_bytes = fields["completedBytes"].as_u64().expect("bytes done");
+        record.placement.is_file_replaced = fields["fileReplaced"].as_bool().unwrap_or(false);
         let queue = fields["queue"].as_str().unwrap_or("a");
         record.queue = QUEUES.iter().find(|(name, _)| *name == queue).expect("a queue").1;
         jobs.put(record, Default::default());
@@ -93,7 +93,7 @@ fn sized() -> (Jobs, View) {
     let mut jobs = lettered(3);
     for number in 1..=3 {
         let job = jobs.get_mut(id(number));
-        job.total_bytes = Some(number * 10);
+        job.content.total_bytes = Some(number * 10);
         job.queue = QUEUES[0].1;
     }
     let mut view = open(&every_job(), &jobs);
@@ -140,20 +140,20 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
     let (mut jobs, mut view) = sized();
     let queued = JobState::Queued;
     assert_eq!(view.totals(), whole((60, 0), 0, &[(queued, 3)], &[(0, 3)]));
-    jobs.get_mut(id(1)).state = State::Active;
+    jobs.get_mut(id(1)).status.state = State::Active;
     refresh(&mut view, &jobs, 1);
     let states = [(queued, 2), (JobState::Active, 1)];
     assert_eq!(told(&mut view).0, whole((60, 0), 0, &states, &[(0, 3)]));
     jobs.get_mut(id(2)).queue = QUEUES[1].1;
     refresh(&mut view, &jobs, 2);
     assert_eq!(told(&mut view).0, whole((60, 0), 0, &states, &[(0, 2), (1, 1)]));
-    jobs.get_mut(id(3)).is_file_replaced = true;
+    jobs.get_mut(id(3)).placement.is_file_replaced = true;
     refresh(&mut view, &jobs, 3);
     assert_eq!(told(&mut view).0, whole((60, 0), 1, &states, &[(0, 2), (1, 1)]));
     let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[2])));
     let states = [(queued, 1), (JobState::Active, 1)];
     assert_eq!(totals, whole((40, 0), 1, &states, &[(0, 2)]));
-    jobs.get_mut(id(3)).completed_bytes = 5;
+    jobs.get_mut(id(3)).content.completed_bytes = 5;
     let query = ViewQuery {
         sort: ViewSort::Stored(JobOrder {
             direction: Direction::Descending,
@@ -173,22 +173,22 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
 fn each_field_of_the_totals_is_news_of_its_kind() {
     let (mut jobs, mut view) = sized();
     assert_eq!(view.totals_news(), TotalsNews::None);
-    jobs.get_mut(id(1)).completed_bytes = 4;
+    jobs.get_mut(id(1)).content.completed_bytes = 4;
     refresh(&mut view, &jobs, 1);
     assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
     assert_eq!(told(&mut view), (view.totals(), TotalsNews::BytesOnly));
-    jobs.get_mut(id(1)).total_bytes = Some(11);
+    jobs.get_mut(id(1)).content.total_bytes = Some(11);
     refresh(&mut view, &jobs, 1);
     assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
     let edits: [fn(&mut JobRecord); 3] = [
-        |job| job.state = State::Active,
+        |job| job.status.state = State::Active,
         |job| job.queue = QUEUES[1].1,
-        |job| job.is_file_replaced = true,
+        |job| job.placement.is_file_replaced = true,
     ];
     for edit in edits {
         let _ = view.take();
         edit(jobs.get_mut(id(2)));
-        jobs.get_mut(id(1)).completed_bytes += 1;
+        jobs.get_mut(id(1)).content.completed_bytes += 1;
         refresh(&mut view, &jobs, 1);
         refresh(&mut view, &jobs, 2);
         assert_eq!(told(&mut view), (view.totals(), TotalsNews::Other));
@@ -213,7 +213,7 @@ fn a_selected_job_leaving_by_its_name_is_news() {
     let mut view = open(&query, &jobs);
     let before = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
     assert_eq!(counts(&before).2, 0);
-    jobs.get_mut(id(1)).name = "zz".to_owned();
+    jobs.get_mut(id(1)).source.name = "zz".to_owned();
     view.refresh(jobs.seen(id(1), &filter));
     assert_eq!(view.totals_news(), TotalsNews::Other);
     let (count, members, _) = counts(&before);
@@ -228,8 +228,8 @@ fn byte_sums_past_u64_are_read_as_u64_max() {
     let most = u64::try_from(i64::MAX).expect("fits");
     for number in 1..=3 {
         let job = jobs.get_mut(id(number));
-        job.total_bytes = Some(most);
-        job.completed_bytes = most;
+        job.content.total_bytes = Some(most);
+        job.content.completed_bytes = most;
     }
     let mut view = open(&queued_by_name(), &jobs);
     let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));

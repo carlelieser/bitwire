@@ -47,15 +47,15 @@ async fn kept(checksums: Vec<Checksum>) -> (Fixture, JobRecord) {
         ..add.into()
     };
     let job = fixture.engine.add(new).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     fixture.storage.put_file(target().as_path(), THEIRS);
     fixture.protocol.release();
     let failure = Failure {
         kind: JobErrorKind::FileExists,
         failed_step: None,
     };
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
-    assert_eq!(failed.state, State::Failed(failure));
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
+    assert_eq!(failed.status.state, State::Failed(failure));
     (fixture, job)
 }
 
@@ -96,5 +96,5 @@ async fn a_kept_part_changed_on_disk_is_verified_again_before_it_is_placed() {
         fixture.protocol.opens().len() > fetched,
         "the changed part was placed"
     );
-    assert!(done.checksums.iter().all(Checksum::is_verified));
+    assert!(done.content.checksums.iter().all(Checksum::is_verified));
 }

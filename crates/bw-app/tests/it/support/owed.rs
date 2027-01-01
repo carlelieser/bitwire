@@ -26,7 +26,7 @@ pub async fn finished(fixture: &Fixture, name: &str) -> (JobId, PathBuf) {
     };
     let id = fixture.engine.add(add).await.expect("add").id;
     let done = fixture.wait_for_state(id, State::Complete).await;
-    (id, folder().join(done.name))
+    (id, folder().join(done.source.name))
 }
 
 pub async fn owed(fixture: &Fixture) -> Vec<JobId> {

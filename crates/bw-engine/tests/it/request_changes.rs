@@ -159,11 +159,11 @@ async fn a_change_reaches_the_next_attempt_and_not_the_running_one() {
 
     change_while_running(&engine, id).await;
     let before_pause = server.requests();
-    assert_eq!(engine.job(id).await.expect("job").state, State::Active);
+    assert_eq!(engine.job(id).await.expect("job").status.state, State::Active);
     engine.pause(id).await.expect("pause");
     engine.resume(id).await.expect("resume");
     gate.open();
-    until(|| async { engine.job(id).await.expect("job").state == State::Complete }).await;
+    until(|| async { engine.job(id).await.expect("job").status.state == State::Complete }).await;
 
     assert_eq!(before_pause.len(), 2, "a probe and a range: {before_pause:?}");
     assert!(before_pause.iter().all(carries_old), "{before_pause:?}");

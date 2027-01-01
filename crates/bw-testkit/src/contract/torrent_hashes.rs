@@ -1,4 +1,4 @@
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, StatePort, StateWrite};
 use bw_core::torrent::InfoHashes;
 
 use super::state::{MAIN, commit, job};
@@ -36,7 +36,10 @@ pub async fn run(state: &dyn StatePort) {
         "each hash finds its jobs"
     );
     let moved = JobRecord {
-        position: 99,
+        scheduling: JobScheduling {
+            position: 99,
+            ..hybrid.clone().scheduling
+        },
         ..hybrid.clone()
     };
     commit(state, vec![StateWrite::put_job(moved)]).await;

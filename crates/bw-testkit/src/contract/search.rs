@@ -67,7 +67,7 @@ pub async fn run(state: &dyn StatePort) {
 async fn a_renamed_job_is_found_by_its_new_name(state: &dyn StatePort) {
     let mut renamed = job(750, SEARCHED, "before.bin", "https://example.com/x");
     commit(state, vec![StateWrite::put_job(renamed.clone())]).await;
-    renamed.name = "after.bin".into();
+    renamed.source.name = "after.bin".into();
     commit(state, vec![StateWrite::put_job(renamed.clone())]).await;
 
     assert_eq!(found(state, "before").await, []);
@@ -84,7 +84,7 @@ fn searched_jobs() -> Vec<JobRecord> {
         .zip(JOBS)
         .map(|(n, (name, url))| {
             let mut searched = job(n, SEARCHED, name, "https://example.com/");
-            searched.input = url.map_or_else(
+            searched.source.input = url.map_or_else(
                 || Locator::from_path(&file).expect("absolute path"),
                 |url| Locator::parse(url).expect("contract URL"),
             );

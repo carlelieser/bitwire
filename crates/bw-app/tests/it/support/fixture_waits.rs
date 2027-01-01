@@ -27,7 +27,7 @@ impl Fixture {
     }
 
     pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {
-        self.wait_for(id, |job| job.state == state).await
+        self.wait_for(id, |job| job.status.state == state).await
     }
 
     pub async fn until(&self, what: &str, condition: impl Fn() -> bool) {

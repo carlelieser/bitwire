@@ -73,7 +73,7 @@ impl Model {
         for place in self.live() {
             let (id, path) = (self.jobs[place].id, self.jobs[place].path.clone());
             let job = self.job(id).await;
-            if matches!(job.state, State::Paused { .. }) {
+            if matches!(job.status.state, State::Paused { .. }) {
                 self.check_silence(&path);
                 let resumed = self
                     .hosted

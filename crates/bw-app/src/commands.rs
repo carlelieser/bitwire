@@ -82,19 +82,19 @@ impl Engine {
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.job(id).await?;
         jobs::allowed(&job, Event::RefreshSource, COMMAND)?;
-        if crate::torrent::hashes_of(&job.input).is_some() {
+        if crate::torrent::hashes_of(&job.source.input).is_some() {
             let reason = "a torrent job's link names its torrent and cannot be replaced";
             return Err(AppError::InvalidInput(reason.to_owned()));
         }
         let moved = self.moved_context(&job, &input).await?;
-        let had_login = job.input.has_login();
+        let had_login = job.source.input.has_login();
         let revision = moved.as_ref().map(|(revision, _)| *revision);
         let change = Change {
             event: Event::RefreshSource,
             command: COMMAND,
             edit: |job: &mut JobRecord| {
-                job.input = input;
-                job.context_revision = revision.unwrap_or(job.context_revision);
+                job.source.input = input;
+                job.source.context_revision = revision.unwrap_or(job.source.context_revision);
             },
             extra: moved
                 .into_iter()
@@ -167,17 +167,18 @@ impl Engine {
 /// checks the server's digests again.
 fn retried(job: &mut JobRecord, is_restart: bool) {
     if is_restart {
-        job.completed_bytes = 0;
-        job.elapsed_seconds = 0;
-        job.mismatch_restarts = 0;
-        job.ignores_content_digest = false;
-        for checksum in &mut job.checksums {
+        job.content.completed_bytes = 0;
+        job.status.elapsed_seconds = 0;
+        job.content.mismatch_restarts = 0;
+        job.content.ignores_content_digest = false;
+        for checksum in &mut job.content.checksums {
             checksum.actual = None;
             checksum.verified_at = None;
         }
     }
-    if !job.ignores_content_digest {
-        job.checksums
+    if !job.content.ignores_content_digest {
+        job.content
+            .checksums
             .retain(|checksum| checksum.scope == ChecksumScope::WholeFile);
     }
 }

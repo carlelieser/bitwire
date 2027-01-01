@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent, LoggedOrigin};
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -24,9 +24,33 @@ fn queue() -> QueueRecord {
 
 fn queued() -> JobRecord {
     JobRecord {
-        name: "file.bin".into(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "file.bin".into(),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/file.bin").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/file.bin").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/file.bin").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JOB,
             QUEUE,

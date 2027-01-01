@@ -1,7 +1,8 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, StateErrorKind, StatePort, StateWrite,
+    JobMatch, JobOrder, JobPlacement, JobQuery, JobRecord, JobSource, JobStatus, QueueRecord, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -30,9 +31,33 @@ fn queue() -> QueueRecord {
 
 fn job() -> JobRecord {
     JobRecord {
-        name: "disk.iso".to_owned(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "disk.iso".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue().id,
+                Locator::parse("https://example.com/disk.iso").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue().id,
+                Locator::parse("https://example.com/disk.iso").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue().id,
+                Locator::parse("https://example.com/disk.iso").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(1, 1),
             queue().id,

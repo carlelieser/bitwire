@@ -17,7 +17,10 @@ use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::log::{ENTRIES_PER_JOB, JobLog, LogEntry, LoggedEntry};
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord, RecordedFailure};
+use bw_core::ports::{
+    AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobContent, JobErrors, JobPlacement, JobRecord,
+    JobSource, RecordedFailure,
+};
 use bw_core::response::{self, ProbeResponse, ResponseHeader};
 use bw_core::segment::MAX_SHOWN_RANGES;
 use bw_core::text_bounds::{
@@ -60,22 +63,34 @@ fn worst_challenge() -> AuthChallenge {
 
 fn worst(state: State) -> JobRecord {
     let mut job = JobRecord {
-        name: control(MAX_NAME_BYTES),
-        input: Locator::from_path(&root().join(control(PAST * MAX_INPUT_BYTES))).expect("a path"),
-        directory: Some(root().join(control(PAST * MAX_DIRECTORY_BYTES))),
-        failure: Some(RecordedFailure {
-            challenge: Some(worst_challenge()),
-            ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES + 1)))
-        }),
-        disk_full: Some(DiskFull::on(
-            Label::cut(control(MAX_LABEL_BYTES + 1)),
-            Some(u64::MAX),
-        )),
-        mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
-        category: control(CATEGORY_ID_CHARS),
+        source: JobSource {
+            input: Locator::from_path(&root().join(control(PAST * MAX_INPUT_BYTES))).expect("a path"),
+            name: control(MAX_NAME_BYTES),
+            ..record(state).source
+        },
+        placement: JobPlacement {
+            directory: Some(root().join(control(PAST * MAX_DIRECTORY_BYTES))),
+            category: control(CATEGORY_ID_CHARS),
+            ..record(state).placement
+        },
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                challenge: Some(worst_challenge()),
+                ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES + 1)))
+            }),
+            disk_full: Some(DiskFull::on(
+                Label::cut(control(MAX_LABEL_BYTES + 1)),
+                Some(u64::MAX),
+            )),
+            ..record(state).errors
+        },
+        content: JobContent {
+            mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
+            ..record(state).content
+        },
         ..record(state)
     };
-    job.checksums = (0..MAX_CHECKSUMS).map(longest_checksum).collect();
+    job.content.checksums = (0..MAX_CHECKSUMS).map(longest_checksum).collect();
     job
 }
 

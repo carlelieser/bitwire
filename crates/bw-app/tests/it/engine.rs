@@ -31,8 +31,8 @@ async fn an_added_job_downloads_to_completion() {
     let done = fixture.wait_for_state(job.id, State::Complete).await;
 
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
-    assert_eq!(done.completed_bytes, body().len() as u64);
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.content.completed_bytes, body().len() as u64);
+    assert_eq!(done.source.name, "file.bin");
     let states: Vec<State> = fixture
         .events
         .events()
@@ -59,12 +59,12 @@ async fn a_paused_job_resumes_from_its_checkpoint() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
     fixture
-        .wait_for(job.id, |job| job.completed_bytes == 2 * BLOCK)
+        .wait_for(job.id, |job| job.content.completed_bytes == 2 * BLOCK)
         .await;
 
     let paused = fixture.engine.pause(job.id).await.expect("pause");
     assert!(matches!(
-        paused.state,
+        paused.status.state,
         State::Paused {
             reason: PauseReason::User,
             ..
@@ -86,7 +86,7 @@ async fn a_paused_job_resumes_from_its_checkpoint() {
 async fn removing_a_running_job_deletes_it_and_its_part() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes == BLOCK).await;
 
     fixture
         .engine
@@ -112,8 +112,8 @@ async fn a_job_keeps_what_the_probe_said_about_its_source() {
     let job = fixture.engine.add(add()).await.expect("add");
     let done = fixture.wait_for_state(job.id, State::Complete).await;
 
-    assert_eq!(done.mime.as_deref(), Some("application/octet-stream"));
-    assert_eq!(done.has_ranges, Some(false));
+    assert_eq!(done.content.mime.as_deref(), Some("application/octet-stream"));
+    assert_eq!(done.content.has_ranges, Some(false));
 }
 
 #[tokio::test(start_paused = true)]
@@ -152,13 +152,13 @@ async fn a_fatal_failure_fails_the_job_with_its_kind() {
     let fixture = Fixture::start(protocol).await;
 
     let job = fixture.engine.add(add()).await.expect("add");
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     let expected = State::Failed(Failure {
         kind: JobErrorKind::LinkExpired,
         failed_step: None,
     });
-    assert_eq!(failed.state, expected);
+    assert_eq!(failed.status.state, expected);
     assert_eq!(
         failed.failure_message().map(|message| message.as_str()),
         Some("403")
@@ -175,11 +175,11 @@ async fn retrying_a_failed_job_drops_its_message() {
     ));
     let fixture = Fixture::start(protocol).await;
     let job = fixture.engine.add(add()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     let retried = fixture.engine.retry(job.id, false).await.expect("retry");
 
-    assert_eq!(retried.failure, None);
+    assert_eq!(retried.errors.failure, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -230,7 +230,7 @@ async fn a_queue_runs_at_most_its_slots_at_once() {
     let jobs = fixture.engine.jobs().await.expect("jobs");
     let started: Vec<_> = jobs
         .iter()
-        .filter(|job| job.state != State::Queued)
+        .filter(|job| job.status.state != State::Queued)
         .map(|job| job.id)
         .collect();
 

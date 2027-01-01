@@ -115,9 +115,9 @@ fn matches(job: &JobRecord, queue: Option<QueueId>, filter: &JobFilter) -> bool 
     let is_in_category = filter
         .category
         .as_ref()
-        .is_none_or(|category| job.category == *category);
+        .is_none_or(|category| job.placement.category == *category);
     let is_in_state = filter
         .state
-        .is_none_or(|state| JobState::from(job.state) == state);
+        .is_none_or(|state| JobState::from(job.status.state) == state);
     queue.is_none_or(|queue| job.queue == queue) && is_in_state && is_in_category
 }

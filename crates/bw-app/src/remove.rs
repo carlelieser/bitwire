@@ -44,7 +44,8 @@ pub struct Removal {
 
 impl Removal {
     pub(crate) fn is_expected(&self, job: &JobRecord) -> bool {
-        self.expect.is_none_or(|group| group == Group::of(job.state))
+        self.expect
+            .is_none_or(|group| group == Group::of(job.status.state))
     }
 }
 
@@ -72,7 +73,7 @@ impl Engine {
             Some(Skip::Gone) => return Err(AppError::UnknownJob(id)),
             // Another call is removing it.
             Some(Skip::StateChanged) => {
-                let state = self.core.shared.jobs.get(id).await?.state;
+                let state = self.core.shared.jobs.get(id).await?.status.state;
                 let command = "job.remove";
                 return Err(AppError::NotAllowed {
                     job: id,
@@ -94,8 +95,9 @@ impl Engine {
         let held = jobs.hold().await;
         let stored = jobs.state.job(listed.job).await?;
         let is_listed_completion = stored.is_some_and(|job| {
-            let is_complete = job.state == State::Complete;
-            let is_same = (job.completion, job.ages_from) == (Some(listed.completion), listed.ages_from);
+            let is_complete = job.status.state == State::Complete;
+            let is_same = (job.retention.completion, job.retention.ages_from)
+                == (Some(listed.completion), listed.ages_from);
             is_complete && is_same
         });
         if !is_listed_completion || jobs.is_being_removed(listed.job) {

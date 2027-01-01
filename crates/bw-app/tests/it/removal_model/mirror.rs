@@ -17,10 +17,10 @@ pub struct View {
 impl View {
     pub fn of(job: &JobRecord) -> Self {
         Self {
-            state: job.state,
-            name: job.name.clone(),
+            state: job.status.state,
+            name: job.source.name.clone(),
             queue: job.queue,
-            category: job.category.clone(),
+            category: job.placement.category.clone(),
         }
     }
 }

@@ -64,7 +64,7 @@ impl Coverage {
     }
 
     pub fn took(&mut self, job: &JobRecord) {
-        self.count(match job.state {
+        self.count(match job.status.state {
             State::Queued => "took queued",
             State::Waiting => "took scheduled",
             State::Verifying => "took verifying",

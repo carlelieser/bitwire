@@ -69,7 +69,7 @@ async fn a_limit_cleared_as_the_transfer_joins_is_gone_for_the_attempt() {
 
     let (updated, released) = tokio::join!(fixture.engine.update_job(id, change), release_when_idle(&state));
 
-    assert_eq!(updated.expect("update").download_limit, None);
+    assert_eq!(updated.expect("update").limits.download_limit, None);
     assert_eq!(
         fixture.completed(id, A).await,
         released,

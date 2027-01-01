@@ -68,7 +68,7 @@ impl Attempt<'_> {
 
     async fn place_file(&self, job: &mut Job, index: usize, part: PartHandle) -> Result<(), Halt> {
         let storage = self.shared.storage.as_ref();
-        let policy = job.record.conflict.policy;
+        let policy = job.record.placement.conflict.policy;
         let wanted = placed_target(&job.folder, &job.torrent.placed, index).map_err(invalid_target)?;
         if policy == ConflictPolicy::Overwrite {
             self.replace_at(&wanted, part).await?;

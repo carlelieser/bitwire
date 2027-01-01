@@ -62,7 +62,7 @@ async fn a_failing_tracker_waits_longer_after_each_failure_and_never_fails_the_j
             .iter()
             .all(|sent| sent.announce.event == AnnounceEvent::Started)
     );
-    assert_eq!(fixture.engine.job(job.id).await.unwrap().state, State::Active);
+    assert_eq!(fixture.engine.job(job.id).await.unwrap().status.state, State::Active);
 }
 
 #[tokio::test(start_paused = true)]
@@ -183,6 +183,6 @@ async fn a_torrent_without_trackers_announces_nothing() {
     let (builder, contents) = two_files(Version::V1);
     let bytes = fixture.seed(&builder, &contents, Script::default());
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
     assert_eq!(fixture.tracker.announced(), []);
 }

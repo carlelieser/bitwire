@@ -227,17 +227,17 @@ async fn a_paused_download_resumes_under_its_limit() {
     fixture.delivered(320_000).await;
     fixture.engine.pause(id).await.expect("pause");
     let paused = fixture
-        .until(id, |job| matches!(job.state, State::Paused { .. }))
+        .until(id, |job| matches!(job.status.state, State::Paused { .. }))
         .await;
     assert!(
-        paused.completed_bytes > 0,
+        paused.content.completed_bytes > 0,
         "the download resumes from where it was"
     );
     let resumed = Instant::now();
     fixture.engine.resume(id).await.expect("resume");
     let done = fixture.completed(id, A).await;
 
-    assert_rate(960_000 - paused.completed_bytes, done - resumed, 32_000);
+    assert_rate(960_000 - paused.content.completed_bytes, done - resumed, 32_000);
 }
 
 #[tokio::test(start_paused = true)]

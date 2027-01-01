@@ -155,7 +155,7 @@ impl Machine {
         let record = self.history().download().await;
         self.place += 1;
         let origin = self.truth();
-        let completed_at = record.completed_at.expect("complete").0;
+        let completed_at = record.status.completed_at.expect("complete").0;
         self.completed(record.id, origin, completed_at);
         self.changed();
         self.settle(Moment::Act).await.map(|_| ())
@@ -193,7 +193,7 @@ impl Machine {
         let back = restored.jobs.first().ok_or("nothing came back")?;
         self.live.iter_mut().for_each(|live| live.removed(job.place));
         self.place += 1;
-        let completed_at = back.completed_at.expect("complete").0;
+        let completed_at = back.status.completed_at.expect("complete").0;
         self.completed(back.id, self.truth(), completed_at);
         self.changed();
         self.settle(Moment::Act).await.map(|_| ())

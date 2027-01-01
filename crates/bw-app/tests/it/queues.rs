@@ -43,14 +43,14 @@ async fn add(fixture: &Fixture, queue: QueueId, index: usize) -> JobRecord {
 async fn states(fixture: &Fixture, ids: &[JobId]) -> Vec<State> {
     let mut states = Vec::new();
     for id in ids {
-        states.push(fixture.engine.job(*id).await.expect("job").state);
+        states.push(fixture.engine.job(*id).await.expect("job").status.state);
     }
     states
 }
 
 fn is_held_by_queue(job: &JobRecord) -> bool {
     matches!(
-        job.state,
+        job.status.state,
         State::Paused {
             reason: PauseReason::Queue,
             ..
@@ -72,7 +72,7 @@ async fn a_queue_runs_at_most_its_limit_in_the_order_jobs_were_added() {
     }
 
     for id in &ids[..2] {
-        fixture.wait_for(*id, |job| job.completed_bytes == BLOCK).await;
+        fixture.wait_for(*id, |job| job.content.completed_bytes == BLOCK).await;
     }
     let held = states(&fixture, &ids).await;
     let running: Vec<bool> = held.iter().map(|state| holds_slot(*state)).collect();
@@ -142,7 +142,7 @@ async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
     let mine = add(&fixture, queue.id, 2).await;
     fixture.engine.pause(mine.id).await.expect("pause");
     fixture
-        .wait_for(running.id, |job| job.completed_bytes == BLOCK)
+        .wait_for(running.id, |job| job.content.completed_bytes == BLOCK)
         .await;
 
     let paused = fixture.engine.pause_queue(queue.id).await.expect("pause queue");
@@ -157,7 +157,7 @@ async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
     for id in [running.id, waiting.id, late.id] {
         fixture.wait_for_state(id, State::Complete).await;
     }
-    let user_paused = fixture.engine.job(mine.id).await.expect("job").state;
+    let user_paused = fixture.engine.job(mine.id).await.expect("job").status.state;
     assert!(matches!(
         user_paused,
         State::Paused {
@@ -168,7 +168,7 @@ async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
 }
 
 fn is_paused_by(job: &JobRecord, expected: PauseReason) -> bool {
-    matches!(job.state, State::Paused { reason, .. } if reason == expected)
+    matches!(job.status.state, State::Paused { reason, .. } if reason == expected)
 }
 
 #[tokio::test(start_paused = true)]
@@ -188,7 +188,7 @@ async fn a_job_the_user_pauses_in_a_paused_queue_stays_paused_when_the_queue_res
     idle().await;
 
     let state = fixture.engine.job(job.id).await.expect("job");
-    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.state);
+    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.status.state);
 }
 
 #[tokio::test(start_paused = true)]
@@ -207,7 +207,7 @@ async fn a_queue_pause_leaves_a_job_the_user_paused_paused_when_the_queue_resume
     idle().await;
 
     let state = fixture.engine.job(job.id).await.expect("job");
-    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.state);
+    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.status.state);
 }
 
 #[tokio::test(start_paused = true)]

@@ -27,10 +27,10 @@ async fn a_segmented_download_matching_its_digest_is_placed_and_marked_verified(
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(fixture.storage.file(&fixture.target()), Some(body.to_vec()));
-    let [verified] = done.checksums.as_slice() else {
-        panic!("one checksum: {:?}", done.checksums)
+    let [verified] = done.content.checksums.as_slice() else {
+        panic!("one checksum: {:?}", done.content.checksums)
     };
     assert_eq!(verified.actual.as_ref(), Some(&expected));
     assert!(verified.is_verified(), "no verification time");
@@ -88,14 +88,14 @@ async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
         kind: JobErrorKind::ChecksumMismatch,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(mismatch));
+    assert_eq!(failed.status.state, State::Failed(mismatch));
     assert_eq!(protocol.downloads(), 2, "one automatic restart");
     assert_eq!(
         fixture.storage.file(&fixture.target()),
         None,
         "a file at the final path"
     );
-    assert_eq!(failed.checksums[0].actual, Some(fnv(&body).await));
+    assert_eq!(failed.content.checksums[0].actual, Some(fnv(&body).await));
     let message = failed.failure_message().cloned().unwrap_or_default();
     assert!(
         message.contains(&fnv(&body).await.to_hex()),
@@ -124,7 +124,7 @@ async fn a_corrupted_download_is_replaced_by_the_automatic_restart() {
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(protocol.downloads(), 2);
     assert_eq!(fixture.storage.file(&fixture.target()), Some(body.to_vec()));
 }
@@ -139,9 +139,9 @@ async fn a_checksum_no_verifier_computes_is_not_enforced() {
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    assert_eq!(done.checksums[0].actual, None);
-    assert!(!done.checksums[0].is_verified());
+    assert_eq!(done.status.state, State::Complete);
+    assert_eq!(done.content.checksums[0].actual, None);
+    assert!(!done.content.checksums[0].is_verified());
 }
 
 #[tokio::test(start_paused = true)]
@@ -164,7 +164,7 @@ async fn a_download_resumed_by_a_new_engine_is_verified_from_its_first_byte() {
     reached.wait_for(|is_held| *is_held).await.expect("served");
     first.engine.stop().await;
     let stopped = state.job(id).await.expect("stored").expect("kept");
-    assert_eq!(stopped.completed_bytes, UNIT, "the stop kept its progress");
+    assert_eq!(stopped.content.completed_bytes, UNIT, "the stop kept its progress");
 
     let open = Arc::new(Served::new(body.clone(), digests));
     let second = Fixture::start(Setup {
@@ -175,9 +175,9 @@ async fn a_download_resumed_by_a_new_engine_is_verified_from_its_first_byte() {
     .await;
     let done = second.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(open.downloads(), 0, "the resumed download started over");
-    assert!(done.checksums[0].is_verified());
+    assert!(done.content.checksums[0].is_verified());
 }
 
 #[tokio::test(start_paused = true)]
@@ -207,7 +207,7 @@ async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
         4 * UNIT,
         "the whole chunk written before the gate was not hashed during the download"
     );
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(
         *verifier.hashed.borrow(),
         8 * UNIT,
@@ -230,12 +230,12 @@ async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
     let restarted = fixture.engine.retry(id, true).await.expect("retry");
     let failed = fixture.settled(id).await;
 
-    assert_eq!(restarted.checksums[0].actual, None);
+    assert_eq!(restarted.content.checksums[0].actual, None);
     let mismatch = Failure {
         kind: JobErrorKind::ChecksumMismatch,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(mismatch));
+    assert_eq!(failed.status.state, State::Failed(mismatch));
     assert_eq!(protocol.downloads(), 4, "the second attempt restarted once too");
 }
 
@@ -259,7 +259,7 @@ async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_c
         kind: JobErrorKind::PluginFault,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(fault));
+    assert_eq!(failed.status.state, State::Failed(fault));
     assert_eq!(
         fixture.storage.file(&fixture.target()),
         None,
@@ -284,7 +284,7 @@ async fn checkpoints_during_a_download_leave_its_checksums_alone() {
     let id = fixture.add_checked(Some(mine.expect("valid"))).await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(
         state.checksum_writes(),
         2,

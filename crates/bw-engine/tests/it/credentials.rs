@@ -26,7 +26,7 @@ async fn a_link_with_a_login_signs_in_and_keeps_it_out_of_every_record() {
     let saved = std::fs::read(setup.folder.path().join("private.bin")).expect("downloaded file");
     assert_eq!(saved, body());
     assert_eq!(
-        setup.engine.job(id).await.expect("job").input,
+        setup.engine.job(id).await.expect("job").source.input,
         Locator::Url(server.url(PATH))
     );
     let reported = setup.reported(id).await;
@@ -88,7 +88,7 @@ async fn a_refused_sign_in_resumes_from_its_part_with_new_credentials() {
     );
     let job = setup.engine.job(id).await.expect("job");
     assert_eq!(job.failure_detail(), Some(FailureDetail::SignInRejected));
-    let kept = job.completed_bytes;
+    let kept = job.content.completed_bytes;
     assert!(kept > 0, "the part is kept");
     setup.sign_in_again(id, NEW_PASSWORD).await;
 

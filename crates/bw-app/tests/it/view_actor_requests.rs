@@ -52,8 +52,8 @@ async fn sized(viewed: &Viewed, done: u64) {
         .await
         .expect("a read")
         .expect("the first job");
-    first.total_bytes = Some(10);
-    first.completed_bytes = done;
+    first.content.total_bytes = Some(10);
+    first.content.completed_bytes = done;
     viewed.change(first).await;
 }
 
@@ -199,7 +199,7 @@ async fn asked_after_a_change(op: ViewOp) -> (u64, ViewReply) {
     let mut viewed = start(Setup::new(lettered(3).records().to_vec(), by_name(), (0, 3))).await;
     viewed.opened().await;
     let mut first = viewed.stored(id(1)).await;
-    "d".clone_into(&mut first.name);
+    "d".clone_into(&mut first.source.name);
     viewed.change(first).await;
     viewed.ask(1, op).await;
     let ViewOutbound::Changed(change) = viewed.recv().await else {
@@ -213,7 +213,7 @@ async fn matching_keeps_to_the_views_own_ids() {
     let mut viewed = start(Setup::new(lettered(3).records().to_vec(), only(1..=2), (0, 3))).await;
     assert_eq!(viewed.opened().await.total, 2);
     let mut third = viewed.stored(id(3)).await;
-    "aa".clone_into(&mut third.name);
+    "aa".clone_into(&mut third.source.name);
     viewed.change(third).await;
     viewed.tick(FLUSH).await;
     viewed.tick(Duration::from_secs(1)).await;

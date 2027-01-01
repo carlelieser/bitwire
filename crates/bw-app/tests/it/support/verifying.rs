@@ -178,7 +178,7 @@ impl Fixture {
     }
 
     pub async fn settled(&self, id: JobId) -> JobRecord {
-        self.until(id, |job| job.state.is_terminal()).await
+        self.until(id, |job| job.status.state.is_terminal()).await
     }
 
     pub async fn held(&self) {

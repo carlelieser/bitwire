@@ -21,7 +21,7 @@ async fn a_job_running_at_a_clean_stop_is_logged_as_stopped_not_interrupted() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(state.clone(), GatedProtocol::gated_at(BLOCK)).await;
     let id = fixture.engine.add(add()).await.expect("add").id;
-    fixture.wait_for(id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(id, |job| job.content.completed_bytes >= BLOCK).await;
 
     fixture.engine.stop().await;
     let again = Setup {

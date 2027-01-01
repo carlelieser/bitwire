@@ -44,9 +44,9 @@ async fn a_link_inside_the_folder_never_reaches_another_jobs_file() {
     let seeded = fixture.seed(&builder, &[bytes(1)], Script::default());
 
     let job = fixture.add(TorrentSource::File(seeded)).await;
-    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let ended = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
-    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
+    assert_eq!(failed_kind(ended.status.state), Some(JobErrorKind::Storage), "{ended:?}");
     assert_eq!(
         fixture.storage.file(&placed("Other/a.bin")).as_deref(),
         Some(THEIRS)
@@ -67,9 +67,9 @@ async fn a_link_between_two_of_its_folders_never_makes_them_one_part() {
     let seeded = fixture.seed(&builder, &[bytes(2), bytes(3)], Script::default());
 
     let job = fixture.add(TorrentSource::File(seeded)).await;
-    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let ended = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
-    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
+    assert_eq!(failed_kind(ended.status.state), Some(JobErrorKind::Storage), "{ended:?}");
     assert_eq!(
         fixture.swarm.told(job.id).joins,
         0,
@@ -95,16 +95,16 @@ async fn a_root_swapped_for_a_link_between_runs_stops_it_on_resume() {
     };
     let seeded = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(seeded)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
     fixture.engine.pause(job.id).await.expect("pause");
-    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
     fixture.storage.put_link(placed("album"), placed("Other"));
 
     fixture.engine.resume(job.id).await.expect("resume");
-    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let ended = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     assert_eq!(
-        failed_kind(ended.state),
+        failed_kind(ended.status.state),
         Some(JobErrorKind::FileExists),
         "{ended:?}"
     );
@@ -144,7 +144,7 @@ async fn removing_a_named_unfinished_torrent_opens_no_part_by_its_name() {
     let named = ResourceRecord {
         id: ResourceId::from_parts(1, 7),
         job: job.id,
-        name: job.name.clone(),
+        name: job.source.name.clone(),
         size: None,
         validator: None,
     };
@@ -203,9 +203,9 @@ async fn paused_part_way(
         ..NewTorrent::new(TorrentSource::File(seeded))
     };
     let job = fixture.add_new(new).await;
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
     fixture.engine.pause(job.id).await.expect("pause");
-    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
     (fixture, job)
 }
 
@@ -223,7 +223,7 @@ async fn a_link_at_a_skipped_files_part_is_left_alone_and_the_torrent_resumes() 
     let (fixture, job, link) = paused_with_a_link("album/b.bin").await;
 
     fixture.engine.resume(job.id).await.expect("resume");
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
 
     assert_eq!(fixture.swarm.told(job.id).joins, 2, "it joined its swarm again");
     assert!(fixture.storage.has_link(&link), "the link went");
@@ -255,9 +255,9 @@ async fn the_same_link_at_a_wanted_files_part_stops_the_resume() {
     let (fixture, job, link) = paused_with_a_link("album/a.bin").await;
 
     fixture.engine.resume(job.id).await.expect("resume");
-    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let ended = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
-    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
+    assert_eq!(failed_kind(ended.status.state), Some(JobErrorKind::Storage), "{ended:?}");
     assert_eq!(fixture.swarm.told(job.id).joins, 1, "it wrote through the link");
     assert!(fixture.storage.has_link(&link));
     assert_eq!(

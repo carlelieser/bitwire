@@ -24,13 +24,13 @@ pub fn admit(queues: &[QueueRecord], jobs: &[JobRecord]) -> Vec<JobId> {
         .filter(|queue| !queue.is_paused)
         .map(|queue| (queue.id, usize::from(queue.max_active)))
         .collect();
-    for job in jobs.iter().filter(|job| holds_slot(job.state)) {
+    for job in jobs.iter().filter(|job| holds_slot(job.status.state)) {
         if let Some(slots) = free.get_mut(&job.queue) {
             *slots = slots.saturating_sub(1);
         }
     }
     let mut admitted = Vec::new();
-    for job in jobs.iter().filter(|job| job.state == State::Queued) {
+    for job in jobs.iter().filter(|job| job.status.state == State::Queued) {
         let Some(slots) = free.get_mut(&job.queue) else {
             continue;
         };
@@ -44,6 +44,6 @@ pub fn admit(queues: &[QueueRecord], jobs: &[JobRecord]) -> Vec<JobId> {
 
 /// A job in a paused or unknown queue waits for a command, so it is not work.
 pub fn has_work(queues: &[QueueRecord], jobs: &[JobRecord]) -> bool {
-    let holds_one = jobs.iter().any(|job| holds_slot(job.state));
+    let holds_one = jobs.iter().any(|job| holds_slot(job.status.state));
     holds_one || !admit(queues, jobs).is_empty()
 }

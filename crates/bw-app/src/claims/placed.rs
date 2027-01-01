@@ -13,7 +13,10 @@ use crate::{AppError, Settings, category};
 pub(crate) fn torrent_folder(job: &JobRecord, settings: &Settings) -> PathBuf {
     let mut placed = job.clone();
     category::place_or_keep(&mut placed, settings);
-    placed.directory.unwrap_or_else(|| settings.default_dir.clone())
+    placed
+        .placement
+        .directory
+        .unwrap_or_else(|| settings.default_dir.clone())
 }
 
 pub(crate) fn placed_at(folder: &Path, placed: &str) -> Result<TargetPath, AppError> {

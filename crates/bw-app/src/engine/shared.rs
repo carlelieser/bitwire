@@ -50,7 +50,7 @@ pub(crate) struct Shared {
 
 impl Shared {
     pub fn protocol_for(&self, job: &JobRecord) -> Option<Gateway> {
-        self.protocol_for_input(&job.input)
+        self.protocol_for_input(&job.source.input)
     }
 
     pub fn protocol_for_input(&self, input: &Locator) -> Option<Gateway> {
@@ -64,7 +64,7 @@ impl Shared {
 
     pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
         let settings = self.settings.get();
-        let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
+        let folder = job.placement.directory.as_ref().unwrap_or(&settings.default_dir);
         TargetPath::new(folder.join(file_name)).map_err(AppError::from)
     }
 }

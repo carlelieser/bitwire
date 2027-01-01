@@ -21,7 +21,7 @@ async fn paused(shared: &Shared, id: JobId, full: Option<DiskFull>) {
     let change = Change {
         event: Event::Pause(PauseReason::DiskFull),
         command: "job actor",
-        edit: move |job: &mut JobRecord| job.disk_full = full,
+        edit: move |job: &mut JobRecord| job.errors.disk_full = full,
         extra: Vec::new(),
         notes: Vec::new(),
     };
@@ -31,13 +31,14 @@ async fn paused(shared: &Shared, id: JobId, full: Option<DiskFull>) {
 async fn shortfall(shared: &Shared, id: JobId) -> Option<DiskFull> {
     let job = shared.jobs.get(id).await.ok()?;
     let settings = shared.settings.get();
-    let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
+    let folder = job.placement.directory.as_ref().unwrap_or(&settings.default_dir);
     let space = shared.storage.free_space(folder).await.ok()?;
     // A torrent also needs room for its part store to grow.
     let store = crate::torrent::store_bound(shared, id).await;
     let needed_bytes = job
+        .content
         .total_bytes
-        .map(|total| total.saturating_sub(job.completed_bytes) + store)
+        .map(|total| total.saturating_sub(job.content.completed_bytes) + store)
         .map(|remaining| remaining.saturating_sub(space.available_bytes))
         .filter(|needed| *needed > 0);
     Some(DiskFull::on(Label::cut(space.volume), needed_bytes))

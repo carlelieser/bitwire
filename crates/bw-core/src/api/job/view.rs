@@ -42,13 +42,19 @@ impl Texts {
         let (paused_reason, error) = reason(job, &mut shown);
         Self {
             last_error: JobErrorView::retried_shown(job, &mut shown),
-            input: shown.text(JobText::Input, &job.input.to_string()),
+            input: shown.text(JobText::Input, &job.source.input.to_string()),
             directory: job
+                .placement
                 .directory
                 .as_ref()
                 .map(|folder| shown.text(JobText::Directory, &folder.display().to_string())),
-            mime: job.mime.as_ref().map(|mime| shown.given(JobText::Mime, mime)),
+            mime: job
+                .content
+                .mime
+                .as_ref()
+                .map(|mime| shown.given(JobText::Mime, mime)),
             disk_full: job
+                .errors
                 .disk_full
                 .as_ref()
                 .map(|full| DiskFullView::new(full, &mut shown)),
@@ -70,13 +76,13 @@ impl JobErrorView {
 
     /// Only a wait after a failed attempt has a `retry_at`.
     fn retried_shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
-        let is_retry_wait = job.state == State::Waiting && job.retry_at.is_some();
+        let is_retry_wait = job.status.state == State::Waiting && job.scheduling.retry_at.is_some();
         let kind = job.retry_kind().filter(|_| is_retry_wait)?;
         Some(Self::recorded(kind, job, shown))
     }
 
     fn shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
-        let State::Failed(Failure { kind, .. }) = job.state else {
+        let State::Failed(Failure { kind, .. }) = job.status.state else {
             return None;
         };
         Some(Self::recorded(kind, job, shown))
@@ -98,7 +104,7 @@ impl JobErrorView {
 }
 
 fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<JobErrorView>) {
-    match job.state {
+    match job.status.state {
         State::Paused { reason, .. } => (Some(reason), None),
         _ => (None, JobErrorView::shown(job, shown)),
     }
@@ -118,9 +124,10 @@ impl DiskFullView {
 }
 
 fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
-    job.checksums
+    job.content
+        .checksums
         .iter()
-        .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
+        .map(|checksum| ChecksumView::new(checksum, &is_supported, job.content.ignores_content_digest))
         .collect()
 }
 
@@ -130,33 +137,33 @@ impl JobView {
         Self {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
-            name: job.name.clone(),
+            name: job.source.name.clone(),
             input: texts.input,
-            state: job.state.into(),
+            state: job.status.state.into(),
             paused_reason: texts.paused_reason,
             disk_full: texts.disk_full,
             error: texts.error,
             last_error: texts.last_error,
             directory: texts.directory,
-            category: job.category.clone(),
-            is_category_chosen: job.is_category_chosen,
-            folder_kept: job.folder_kept.clone(),
-            total_bytes: job.total_bytes,
-            completed_bytes: job.completed_bytes,
+            category: job.placement.category.clone(),
+            is_category_chosen: job.placement.is_category_chosen,
+            folder_kept: job.placement.folder_kept.clone(),
+            total_bytes: job.content.total_bytes,
+            completed_bytes: job.content.completed_bytes,
             mime: texts.mime,
-            has_ranges: job.has_ranges,
-            created_at: job.created_at.0,
-            completed_at: job.completed_at.map(|at| at.0),
-            started_at: job.started_at.map(|at| at.0),
+            has_ranges: job.content.has_ranges,
+            created_at: job.status.created_at.0,
+            completed_at: job.status.completed_at.map(|at| at.0),
+            started_at: job.status.started_at.map(|at| at.0),
             retry_at: retry_at(job),
-            elapsed_seconds: job.elapsed_seconds,
-            position: job.position,
+            elapsed_seconds: job.status.elapsed_seconds,
+            position: job.scheduling.position,
             checksums: checksum_views(job, is_supported),
-            max_connections: job.max_connections,
-            download_limit: job.download_limit,
-            conflict: job.conflict.policy,
-            file_replaced: job.is_file_replaced,
-            is_private: job.is_private_download,
+            max_connections: job.limits.max_connections,
+            download_limit: job.limits.download_limit,
+            conflict: job.placement.conflict.policy,
+            file_replaced: job.placement.is_file_replaced,
+            is_private: job.placement.is_private_download,
             segments: None,
             connections: None,
             request: None,
@@ -170,7 +177,8 @@ impl JobView {
 }
 
 fn retry_at(job: &JobRecord) -> Option<i64> {
-    job.retry_at
-        .filter(|_| job.state == State::Waiting)
+    job.scheduling
+        .retry_at
+        .filter(|_| job.status.state == State::Waiting)
         .map(|at| at.0)
 }

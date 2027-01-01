@@ -83,12 +83,12 @@ impl SortKey {
     pub fn of(by: SortBy, job: &JobRecord) -> Self {
         match by {
             SortBy::Id => Self::Id,
-            SortBy::Added => Self::Added(job.created_at),
-            SortBy::Name => Self::Name(sort_name(&job.name)),
-            SortBy::Size => Self::Size(job.total_bytes),
-            SortBy::State => Self::State(JobState::from(job.state)),
+            SortBy::Added => Self::Added(job.status.created_at),
+            SortBy::Name => Self::Name(sort_name(&job.source.name)),
+            SortBy::Size => Self::Size(job.content.total_bytes),
+            SortBy::State => Self::State(JobState::from(job.status.state)),
             SortBy::Checksum => Self::Checksum(checksum_rank(job)),
-            SortBy::Position => Self::Position(job.position),
+            SortBy::Position => Self::Position(job.scheduling.position),
         }
     }
 
@@ -162,9 +162,9 @@ impl JobCursor {
 pub fn checksum_rank(job: &JobRecord) -> u8 {
     let is_enforced = |checksum: &&Checksum| {
         let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
-        !(is_piece && job.ignores_content_digest)
+        !(is_piece && job.content.ignores_content_digest)
     };
-    let enforced: Vec<&Checksum> = job.checksums.iter().filter(is_enforced).collect();
+    let enforced: Vec<&Checksum> = job.content.checksums.iter().filter(is_enforced).collect();
     if enforced.is_empty() {
         3
     } else if enforced.iter().any(|checksum| checksum.is_mismatch()) {

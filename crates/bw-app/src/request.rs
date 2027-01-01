@@ -2,7 +2,7 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StateErrorKind, StateWrite};
+use bw_core::ports::{JobRecord, JobSource, StateErrorKind, StateWrite};
 use bw_core::request::{Credentials, Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use bw_core::response::ProbeResponse;
@@ -133,7 +133,7 @@ impl Engine {
         let mut context = self.stored_context(job).await?;
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
-        request_rules::check_sent_to(&context, &job.input).map_err(AppError::RequestOption)?;
+        request_rules::check_sent_to(&context, &job.source.input).map_err(AppError::RequestOption)?;
         self.resealed(job, &context).await
     }
 
@@ -143,7 +143,7 @@ impl Engine {
         input: &Locator,
     ) -> Result<Option<(u32, StateWrite)>, AppError> {
         let stored = self.opened(job).await?;
-        let login = request_rules::take_login(job.input.clone())
+        let login = request_rules::take_login(job.source.input.clone())
             .ok()
             .and_then(|(_, login)| login);
         if stored.is_none() && login.is_none() {
@@ -152,11 +152,14 @@ impl Engine {
         let mut context = stored.map(|opened| opened.context).unwrap_or_default();
         if login.is_some() {
             link_logins::adopt(&mut context, login);
-            context = context.bound_to(&job.input);
+            context = context.bound_to(&job.source.input);
         }
         request_rules::check_moved(&context, input).map_err(AppError::RequestOption)?;
         let moved = JobRecord {
-            input: input.clone(),
+            source: JobSource {
+                input: input.clone(),
+                ..job.clone().source
+            },
             ..job.clone()
         };
         self.resealed(&moved, &context).await.map(Some)
@@ -167,7 +170,7 @@ impl Engine {
         job: &JobRecord,
         context: &RequestContext,
     ) -> Result<(u32, StateWrite), AppError> {
-        let revision = job.context_revision.checked_add(1).ok_or_else(|| {
+        let revision = job.source.context_revision.checked_add(1).ok_or_else(|| {
             AppError::InvalidInput("the job's request options cannot change again".to_owned())
         })?;
         if context.is_empty() {

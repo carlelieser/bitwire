@@ -41,7 +41,7 @@ pub fn read(
             continue;
         };
         if let Some(sorted) = page.last_mut() {
-            sorted.job.checksums.push(checksum);
+            sorted.job.content.checksums.push(checksum);
         }
     }
     Ok(page)

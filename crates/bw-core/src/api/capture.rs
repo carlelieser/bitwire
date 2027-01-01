@@ -74,10 +74,10 @@ impl RecentJob {
     pub fn of(job: &JobRecord) -> Self {
         Self {
             id: job.id.to_string(),
-            name: job.name.clone(),
-            state: JobState::from(job.state),
-            completed_bytes: job.completed_bytes,
-            total_bytes: job.total_bytes,
+            name: job.source.name.clone(),
+            state: JobState::from(job.status.state),
+            completed_bytes: job.content.completed_bytes,
+            total_bytes: job.content.total_bytes,
         }
     }
 }

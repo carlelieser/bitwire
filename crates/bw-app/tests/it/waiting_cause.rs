@@ -19,7 +19,7 @@ async fn a_failure_that_schedules_a_retry_is_kept_with_the_wait_and_told_with_it
 
     let waiting = after_waits(&fixture, id, 1).await;
 
-    assert!(waiting.retry_at.is_some(), "{waiting:?}");
+    assert!(waiting.scheduling.retry_at.is_some(), "{waiting:?}");
     assert_eq!(cause(&waiting), not_set_cause());
     assert_eq!(last_error(&waiting), Some(not_set_view()));
     let changes = told(&fixture, id);
@@ -62,11 +62,11 @@ async fn a_retry_that_fails_for_good_replaces_the_cause_with_the_jobs_failure() 
     let id = add(&fixture).await;
     let waiting = after_waits(&fixture, id, 1).await;
 
-    let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
 
     assert_eq!(cause(&waiting), not_set_cause());
     let is_expired =
-        matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::LinkExpired);
+        matches!(failed.status.state, State::Failed(failure) if failure.kind == JobErrorKind::LinkExpired);
     assert!(is_expired, "{failed:?}");
     assert_eq!(cause(&failed), (None, None, Some("403".to_owned())));
     assert_eq!(last_error(&failed), None);
@@ -123,7 +123,7 @@ async fn a_refused_retry_of_a_waiting_job_keeps_its_cause() {
 
     assert!(matches!(refused, Err(AppError::NotAllowed { .. })), "{refused:?}");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.state, State::Waiting);
+    assert_eq!(job.status.state, State::Waiting);
     assert_eq!(cause(&job), not_set_cause());
     assert_eq!(last_error(&job), Some(not_set_view()));
 }

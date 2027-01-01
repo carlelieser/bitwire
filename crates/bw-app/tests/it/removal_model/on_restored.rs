@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use bw_app::{AppError, Restored};
 use bw_core::ids::{JobId, RemovalId};
+use bw_core::ports::JobContent;
 use bw_core::ports::JobRecord;
 
 use super::calls::Reply;
@@ -115,7 +116,10 @@ fn claim(oracle: &mut Oracle, (n, undo): (usize, RemovalId), job: &JobRecord) ->
     one.back_by = vec![n];
     // A job's checksums are stored apart from its row.
     let stored = one.returned.as_ref().map(|stored| JobRecord {
-        checksums: job.checksums.clone(),
+        content: JobContent {
+            checksums: job.content.checksums.clone(),
+            ..stored.clone().content
+        },
         ..stored.clone()
     });
     if stored.as_ref() != Some(job) {

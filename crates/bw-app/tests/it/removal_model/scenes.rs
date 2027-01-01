@@ -38,7 +38,7 @@ impl Scene<'_> {
     }
 
     fn remove_waiting(&self, draw: &mut Draw) -> Option<Step> {
-        let waiting = self.listed(|job| job.state == State::Waiting);
+        let waiting = self.listed(|job| job.status.state == State::Waiting);
         let job = *draw.pick(&waiting)?;
         let expect = draw.chance(1, 2).then_some(Group::Finished);
         let data = DATA[draw.below(DATA.len())];
@@ -57,7 +57,7 @@ impl Scene<'_> {
             .values()
             .flat_map(|removing| removing.ids.iter());
         let mut named = named.filter_map(|id| self.oracle.rows.get(*id));
-        let is_waiting = named.any(|job| job.state == State::Waiting);
+        let is_waiting = named.any(|job| job.status.state == State::Waiting);
         let is_held = !self.world.gates.held().is_empty();
         (is_waiting && is_held).then_some(Step::Advance(RETRY + Duration::from_secs(1)))
     }
@@ -75,7 +75,7 @@ impl Scene<'_> {
                 hold: None,
             });
         }
-        let running = self.listed(|job| spec::holds_slot(job.state));
+        let running = self.listed(|job| spec::holds_slot(job.status.state));
         draw.pick(&running)
             .map(|job| Step::Refuse(Refusal::RemovalOf(*job)))
     }
@@ -84,7 +84,7 @@ impl Scene<'_> {
     fn clear_refused(&self, draw: &mut Draw) -> Option<Step> {
         let refusal = *self.world.store.refusal.lock().expect("refusal");
         let Some(Refusal::ClearOnly(job)) = refusal else {
-            let done = self.listed(|job| job.state == State::Complete);
+            let done = self.listed(|job| job.status.state == State::Complete);
             let known = done.into_iter().filter(|id| self.world.link_of(*id).is_some());
             let job = draw.pick(&known.collect::<Vec<_>>()).copied()?;
             return Some(Step::Refuse(Refusal::ClearOnly(job)));
@@ -102,18 +102,18 @@ impl Scene<'_> {
                 is_untrash_refused,
             });
         }
-        self.name_taken_again(job, &one.record.name, draw)
+        self.name_taken_again(job, &one.record.source.name, draw)
     }
 
     fn name_taken_again(&self, job: JobId, name: &str, draw: &mut Draw) -> Option<Step> {
-        let again = self.listed(|other| other.name == name);
+        let again = self.listed(|other| other.source.name == name);
         // A job added again under a new id has no link of its own to finish.
         let is_finishable = |other: JobId| self.world.link_of(other).is_some();
         match (again.first(), draw.chance(1, 2)) {
             (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
             (None, _) => Some(Step::AddAgain(job)),
             (Some(other), _)
-                if self.oracle.rows.get(*other)?.state != State::Complete && is_finishable(*other) =>
+                if self.oracle.rows.get(*other)?.status.state != State::Complete && is_finishable(*other) =>
             {
                 Some(Step::Finish {
                     job: *other,
@@ -161,10 +161,10 @@ impl Scene<'_> {
             let queued = rows
                 .jobs
                 .values()
-                .filter(|one| one.queue == job.queue && one.state == State::Queued);
+                .filter(|one| one.queue == job.queue && one.status.state == State::Queued);
             queued.count() >= 2
         };
-        let running = self.listed(|job| job.state == State::Active && is_lined(job));
+        let running = self.listed(|job| job.status.state == State::Active && is_lined(job));
         let made = running.into_iter().filter(|id| self.world.link_of(*id).is_some());
         let job = *draw.pick(&made.collect::<Vec<_>>())?;
         Some(Step::Finish {
@@ -174,7 +174,7 @@ impl Scene<'_> {
     }
 
     fn resume_part(&self, draw: &mut Draw) -> Option<Step> {
-        let paused = self.listed(|job| matches!(job.state, State::Paused { .. }) && job.completed_bytes > 0);
+        let paused = self.listed(|job| matches!(job.status.state, State::Paused { .. }) && job.content.completed_bytes > 0);
         let job = *draw.pick(&paused)?;
         Some(match draw.chance(1, 2) {
             true => Step::FailNext("part_size"),
@@ -193,7 +193,7 @@ impl Scene<'_> {
             .filter_map(|id| rows.get(id).map(|job| job.queue))
             .collect();
         let is_beside = |job: &&bw_core::ports::JobRecord| {
-            let is_running = spec::holds_slot(job.state) && !oracle.is_placing(job.id);
+            let is_running = spec::holds_slot(job.status.state) && !oracle.is_placing(job.id);
             is_running && queues.contains(&job.queue)
         };
         let mut beside: Vec<JobId> = rows.jobs.values().filter(is_beside).map(|job| job.id).collect();
@@ -222,7 +222,7 @@ impl Scene<'_> {
             self.oracle
                 .rows
                 .get(id)
-                .is_some_and(|job| job.state == State::Verifying)
+                .is_some_and(|job| job.status.state == State::Verifying)
         };
         let made = self.world.made().into_iter().map(|(id, _)| id);
         made.into_iter()
@@ -237,8 +237,8 @@ impl Scene<'_> {
         let mut queued: Vec<_> = rows
             .jobs
             .values()
-            .filter(|one| one.queue == queue && one.state == State::Queued)
-            .map(|one| (one.position, one.id))
+            .filter(|one| one.queue == queue && one.status.state == State::Queued)
+            .map(|one| (one.scheduling.position, one.id))
             .collect();
         queued.sort_unstable();
         queued.into_iter().map(|(_, id)| id).collect()

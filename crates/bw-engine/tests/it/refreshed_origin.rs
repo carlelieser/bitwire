@@ -47,8 +47,8 @@ async fn a_new_link_on_another_origin_is_refused_while_secrets_are_saved() {
         assert!(!refusal.reason.contains(secret), "{}", refusal.reason);
     }
     let job = stored.engine.job(id).await.expect("job");
-    assert!(matches!(job.state, State::Failed(_)));
-    assert_eq!(job.input, Locator::Url(expired.url(EXPIRED)));
+    assert!(matches!(job.status.state, State::Failed(_)));
+    assert_eq!(job.source.input, Locator::Url(expired.url(EXPIRED)));
     assert_eq!(elsewhere.requests(), Vec::new(), "nothing reached the other site");
     stored.engine.stop().await;
 }

@@ -50,9 +50,9 @@ async fn all_run(fixture: &Fixture, ids: &[JobId]) {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
     for id in ids {
-        let ended = |job: &JobRecord| matches!(job.state, State::Active | State::Failed(_));
+        let ended = |job: &JobRecord| matches!(job.status.state, State::Active | State::Failed(_));
         let job = fixture.wait_for(*id, ended).await;
-        assert_eq!(job.state, State::Active, "{job:?}");
+        assert_eq!(job.status.state, State::Active, "{job:?}");
     }
 }
 
@@ -131,10 +131,10 @@ async fn a_lost_key_fails_only_the_rows_it_sealed() {
     fixture.engine.resume_queue(queue).await.expect("resume");
 
     let failed = fixture
-        .wait_for(lost, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(lost, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     let is_storage = matches!(
-        failed.state,
+        failed.status.state,
         State::Failed(Failure {
             kind: JobErrorKind::Storage,
             ..
@@ -160,7 +160,7 @@ async fn a_key_the_keychain_cannot_hand_back_fails_the_job_as_unreadable() {
     fixture.engine.resume_queue(queue).await.expect("resume");
 
     let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     assert_eq!(
         failed.failure_detail(),

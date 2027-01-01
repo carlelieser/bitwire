@@ -86,7 +86,7 @@ fn outside_rows_under_a_live_sort_keep_their_frozen_order() {
     start(&mut jobs, &mut view, 4);
     assert_eq!(view.rows(0, 9), ids_of(&[4, 2, 3, 1]));
     let _ = change(view.take());
-    jobs.get_mut(id(4)).state = bw_core::job::State::Queued;
+    jobs.get_mut(id(4)).status.state = bw_core::job::State::Queued;
     view.refresh(jobs.seen(id(4), &query.filter));
     assert_eq!(view.rows(0, 9), ids_of(&[2, 4, 3, 1]));
     assert_eq!(view.outside_count(), 1);

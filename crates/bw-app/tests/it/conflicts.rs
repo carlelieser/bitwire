@@ -16,7 +16,7 @@ fn download() -> AddJob {
 
 async fn downloading(fixture: &Fixture) -> JobRecord {
     let job = fixture.engine.add(download()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await
 }
 
 fn file(fixture: &Fixture, name: &str) -> Option<Vec<u8>> {
@@ -30,20 +30,20 @@ async fn a_name_a_file_has_is_numbered_at_add() {
 
     let added = fixture.engine.add(download()).await.expect("add");
 
-    assert_eq!(added.name, "file (1).bin");
+    assert_eq!(added.source.name, "file (1).bin");
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_file_that_takes_the_name_during_the_download_is_kept_and_the_job_numbered() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = downloading(&fixture).await;
-    assert_eq!(job.name, "file.bin");
+    assert_eq!(job.source.name, "file.bin");
     fixture.storage.put_file(folder().join("file.bin"), THEIRS);
 
     fixture.protocol.release();
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file (1).bin");
+    assert_eq!(done.source.name, "file (1).bin");
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
     assert_eq!(file(&fixture, "file (1).bin").as_deref(), Some(&body()[..]));
 }

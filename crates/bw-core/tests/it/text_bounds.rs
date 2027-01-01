@@ -12,7 +12,10 @@ use bw_core::checksum::{
 use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, JobRecord, RecordedFailure};
+use bw_core::ports::{
+    AuthChallenge, AuthScheme, DiskFull, JobContent, JobErrors, JobPlacement, JobRecord, JobSource,
+    RecordedFailure,
+};
 use bw_core::text_bounds::{
     MAX_DIRECTORY_BYTES, MAX_INPUT_BYTES, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES, MAX_VIEW_BYTES,
 };
@@ -43,12 +46,24 @@ fn wire(job: &JobRecord) -> Value {
 fn each_text_past_its_bound_is_cut_to_it_and_named() {
     let link = format!("https://example.com/?{}", "q".repeat(2 * MAX_INPUT_BYTES));
     let job = JobRecord {
-        input: Locator::parse(&link).expect("a URL"),
-        directory: Some(root().join("d".repeat(2 * MAX_DIRECTORY_BYTES))),
-        failure: Some(RecordedFailure::said(Message::cut(
-            "m".repeat(2 * MAX_MESSAGE_BYTES),
-        ))),
-        mime: Some(Label::cut("t".repeat(2 * MAX_LABEL_BYTES))),
+        source: JobSource {
+            input: Locator::parse(&link).expect("a URL"),
+            ..record(failed()).source
+        },
+        placement: JobPlacement {
+            directory: Some(root().join("d".repeat(2 * MAX_DIRECTORY_BYTES))),
+            ..record(failed()).placement
+        },
+        errors: JobErrors {
+            failure: Some(RecordedFailure::said(Message::cut(
+                "m".repeat(2 * MAX_MESSAGE_BYTES),
+            ))),
+            ..record(failed()).errors
+        },
+        content: JobContent {
+            mime: Some(Label::cut("t".repeat(2 * MAX_LABEL_BYTES))),
+            ..record(failed()).content
+        },
         ..record(failed())
     };
 
@@ -75,7 +90,10 @@ fn a_full_volumes_long_name_is_cut_and_named() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull::on(Label::cut("v".repeat(MAX_LABEL_BYTES + 1)), None)),
+        errors: JobErrors {
+            disk_full: Some(DiskFull::on(Label::cut("v".repeat(MAX_LABEL_BYTES + 1)), None)),
+            ..record(paused).errors
+        },
         ..record(paused)
     };
 
@@ -91,7 +109,10 @@ fn a_full_volumes_long_name_is_cut_and_named() {
 #[test]
 fn a_text_cut_inside_a_character_keeps_the_whole_characters_before_it() {
     let job = JobRecord {
-        mime: Some(Label::cut(format!("{}é", "t".repeat(MAX_LABEL_BYTES - 1)))),
+        content: JobContent {
+            mime: Some(Label::cut(format!("{}é", "t".repeat(MAX_LABEL_BYTES - 1)))),
+            ..record(failed()).content
+        },
         ..record(failed())
     };
 
@@ -108,22 +129,34 @@ fn a_view_within_every_bound_names_nothing_cut() {
 
 fn largest() -> JobRecord {
     let mut job = JobRecord {
-        name: control(MAX_NAME_BYTES),
-        input: Locator::from_path(&root().join(control(MAX_INPUT_BYTES - root().as_os_str().len())))
-            .expect("a path"),
-        directory: Some(root().join(control(MAX_DIRECTORY_BYTES - root().as_os_str().len()))),
-        failure: Some(RecordedFailure {
-            challenge: Some(AuthChallenge {
-                origin: OriginText::cut(format!("https://{}.example", "h".repeat(240))),
-                schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
-                realm: Some("\u{10ffff}".repeat(AuthChallenge::MAX_REALM_CHARS)),
+        source: JobSource {
+            input: Locator::from_path(&root().join(control(MAX_INPUT_BYTES - root().as_os_str().len())))
+                .expect("a path"),
+            name: control(MAX_NAME_BYTES),
+            ..record(failed()).source
+        },
+        placement: JobPlacement {
+            directory: Some(root().join(control(MAX_DIRECTORY_BYTES - root().as_os_str().len()))),
+            ..record(failed()).placement
+        },
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                challenge: Some(AuthChallenge {
+                    origin: OriginText::cut(format!("https://{}.example", "h".repeat(240))),
+                    schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
+                    realm: Some("\u{10ffff}".repeat(AuthChallenge::MAX_REALM_CHARS)),
+                }),
+                ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES)))
             }),
-            ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES)))
-        }),
-        mime: Some(Label::cut(control(MAX_LABEL_BYTES))),
+            ..record(failed()).errors
+        },
+        content: JobContent {
+            mime: Some(Label::cut(control(MAX_LABEL_BYTES))),
+            ..record(failed()).content
+        },
         ..record(failed())
     };
-    job.checksums = (0..MAX_CHECKSUMS).map(plugin_checksum).collect();
+    job.content.checksums = (0..MAX_CHECKSUMS).map(plugin_checksum).collect();
     job
 }
 
@@ -229,7 +262,10 @@ fn whole_file_checksums_found_after_pieces_fill_a_job_are_all_kept() {
 #[test]
 fn a_job_sorting_left_in_its_folder_says_so_in_its_view() {
     let job = JobRecord {
-        folder_kept: Some(FolderKept::too_long("documents")),
+        placement: JobPlacement {
+            folder_kept: Some(FolderKept::too_long("documents")),
+            ..record(failed()).placement
+        },
         ..record(failed())
     };
 

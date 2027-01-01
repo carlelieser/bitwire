@@ -34,7 +34,7 @@ fn store() -> TargetPath {
 }
 
 fn failed_kind(job: &JobRecord) -> Option<JobErrorKind> {
-    match job.state {
+    match job.status.state {
         State::Failed(failure) => Some(failure.kind),
         _ => None,
     }
@@ -46,7 +46,7 @@ async fn the_part_store_is_created_new_with_its_header_before_any_write() {
     let (job, contents) = held_with_b_skipped(&fixture).await;
 
     run_queue(&fixture).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     let store_path = store().as_path().to_owned();
     let ops = fixture.storage.ops();
@@ -79,7 +79,7 @@ async fn a_missing_store_while_its_piece_is_verified_fails_the_job_as_internal()
     fixture.state.commit(vec![write]).await.expect("stored");
 
     run_queue(&fixture).await;
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     assert_eq!(failed_kind(&failed), Some(JobErrorKind::Internal), "{failed:?}");
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
@@ -102,7 +102,7 @@ async fn a_store_left_torn_before_anything_verified_is_adopted_and_the_job_runs(
     storage.close(torn).await.expect("close");
 
     run_queue(&fixture).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     assert_eq!(
         fixture.storage.file(&placed("album/a.bin")),
@@ -121,7 +121,7 @@ async fn a_record_that_does_not_fit_its_torrent_fails_as_internal_before_joining
     fixture.state.commit(vec![write]).await.expect("stored");
 
     run_queue(&fixture).await;
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     assert_eq!(failed_kind(&failed), Some(JobErrorKind::Internal), "{failed:?}");
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
@@ -141,7 +141,7 @@ async fn a_skipped_file_keeps_the_part_it_has_and_needs_no_store() {
     storage.close(part).await.expect("close");
 
     run_queue(&fixture).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     assert_eq!(
         part_of(&fixture.storage, "album.parts").await,

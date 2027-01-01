@@ -153,11 +153,11 @@ async fn a_fatal_failure_of_one_connection_fails_the_job() {
     let (fixture, breaking) = Fixture::start_breaking(setup, held_at_end(), rule).await;
     let id = add(&fixture, URL, None).await;
 
-    let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
 
     let is_expired =
-        matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::LinkExpired);
-    assert!(is_expired, "{:?}", failed.state);
+        matches!(failed.status.state, State::Failed(failure) if failure.kind == JobErrorKind::LinkExpired);
+    assert!(is_expired, "{:?}", failed.status.state);
     assert_eq!(
         failed.failure_message().map(|message| message.as_str()),
         Some("403")
@@ -179,10 +179,10 @@ async fn a_range_that_keeps_failing_fails_the_job_after_its_attempts() {
     let (fixture, breaking) = Fixture::start_breaking(on_paused_time(settings), held_at_end(), rule).await;
     let id = add(&fixture, URL, None).await;
 
-    let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
 
-    let is_network = matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::Network);
-    assert!(is_network, "{:?}", failed.state);
+    let is_network = matches!(failed.status.state, State::Failed(failure) if failure.kind == JobErrorKind::Network);
+    assert!(is_network, "{:?}", failed.status.state);
     assert_eq!(
         failed.failure_message().map(|message| message.as_str()),
         Some("reset")
@@ -209,10 +209,10 @@ async fn a_connection_waiting_to_retry_frees_its_permit() {
     let second = add(&fixture, SECOND, Some("elsewhere")).await;
 
     fixture
-        .wait_for(second, |job| job.completed_bytes >= 2 * BLOCK)
+        .wait_for(second, |job| job.content.completed_bytes >= 2 * BLOCK)
         .await;
     let job = fixture.engine.job(first).await.expect("job");
-    assert_eq!(job.state, State::Active, "the first job still retries");
+    assert_eq!(job.status.state, State::Active, "the first job still retries");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -245,7 +245,7 @@ async fn paused(fixture: &Fixture, id: JobId) {
     fixture.engine.pause(id).await.expect("pause");
     let is_paused = |job: &JobRecord| {
         matches!(
-            job.state,
+            job.status.state,
             State::Paused {
                 reason: PauseReason::User,
                 ..

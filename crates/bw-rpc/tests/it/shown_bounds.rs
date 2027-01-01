@@ -89,7 +89,7 @@ async fn a_connections_host_from_a_link_stored_before_the_bound_is_cut_to_an_ori
     let long = format!("https://{host}/unsized/file.bin");
     peer.serve(&long, b"twelve bytes");
     let mut stored = state.job(job).await.expect("read").expect("the job");
-    stored.input = Locator::parse(&long).expect("a URL");
+    stored.source.input = Locator::parse(&long).expect("a URL");
     state
         .commit(vec![StateWrite::put_job(stored)])
         .await

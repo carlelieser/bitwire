@@ -7,7 +7,8 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    Direction, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, StateWrite, TimeRange,
+    Direction, JobMatch, JobOrder, JobQuery, JobRecord, JobSource, SizeRange, SortBy, StatePort, StateWrite,
+    TimeRange,
 };
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -89,7 +90,7 @@ fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
             0 => StateWrite::DeleteJob(job.id),
             1 => {
                 let mut renamed = job.clone();
-                renamed.name = format!("{}.iso", draw.pick(&NAMES));
+                renamed.source.name = format!("{}.iso", draw.pick(&NAMES));
                 StateWrite::put_job(renamed)
             }
             2 => StateWrite::PutChecksums {
@@ -98,13 +99,13 @@ fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
             },
             3 => {
                 let mut changed = job.clone();
-                changed.ignores_content_digest = !job.ignores_content_digest;
-                changed.state = state(draw);
+                changed.content.ignores_content_digest = !job.content.ignores_content_digest;
+                changed.status.state = state(draw);
                 StateWrite::put_job(changed)
             }
             4 => {
                 let mut moved = job.clone();
-                moved.position = place(draw);
+                moved.scheduling.position = place(draw);
                 StateWrite::put_job(moved)
             }
             _ => continue,
@@ -124,16 +125,19 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     let name = format!("{}.iso", draw.pick(&NAMES));
     let input = Locator::parse(&format!("https://example.com/{n}")).expect("URL");
     let mut job = JobRecord {
-        name,
-        input,
+        source: JobSource {
+            input: input,
+            name: name,
+            ..support::job(id, *draw.pick(&QUEUES)).source
+        },
         ..support::job(id, *draw.pick(&QUEUES))
     };
-    job.state = state(draw);
-    job.total_bytes = *draw.pick(&SIZES);
-    job.created_at = Timestamp(i64::try_from(draw.below(20)).expect("small"));
-    job.position = place(draw);
-    job.ignores_content_digest = draw.below(2) == 0;
-    job.category = (*draw.pick(&CATEGORIES)).to_owned();
+    job.status.state = state(draw);
+    job.content.total_bytes = *draw.pick(&SIZES);
+    job.status.created_at = Timestamp(i64::try_from(draw.below(20)).expect("small"));
+    job.scheduling.position = place(draw);
+    job.content.ignores_content_digest = draw.below(2) == 0;
+    job.placement.category = (*draw.pick(&CATEGORIES)).to_owned();
     job
 }
 

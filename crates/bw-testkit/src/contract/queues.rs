@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{JobRecord, QueueRecord, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobRecord, JobScheduling, JobStatus, QueueRecord, StateErrorKind, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 
 const OLDER: QueueId = QueueId::from_parts(5, 1);
@@ -22,10 +24,19 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
 fn job(queue: QueueId) -> JobRecord {
     JobRecord {
         id: JobId::from_parts(5, 1),
-        total_bytes: None,
-        completed_bytes: 0,
-        created_at: Timestamp(5),
-        position: 0,
+        content: JobContent {
+            total_bytes: None,
+            completed_bytes: 0,
+            ..super::state::job(5, queue, "queued.bin", "https://example.com/queued.bin").content
+        },
+        status: JobStatus {
+            created_at: Timestamp(5),
+            ..super::state::job(5, queue, "queued.bin", "https://example.com/queued.bin").status
+        },
+        scheduling: JobScheduling {
+            position: 0,
+            ..super::state::job(5, queue, "queued.bin", "https://example.com/queued.bin").scheduling
+        },
         ..super::state::job(5, queue, "queued.bin", "https://example.com/queued.bin")
     }
 }

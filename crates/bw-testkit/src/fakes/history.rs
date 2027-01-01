@@ -30,10 +30,10 @@ pub(super) fn history(jobs: &HashMap<JobId, Arc<JobRecord>>, cut: HistoryCut) ->
 }
 
 pub(super) fn latest_ageing_start(jobs: &HashMap<JobId, Arc<JobRecord>>) -> Option<Timestamp> {
-    let is_complete = |job: &&Arc<JobRecord>| job.state == State::Complete;
+    let is_complete = |job: &&Arc<JobRecord>| job.status.state == State::Complete;
     jobs.values()
         .filter(is_complete)
-        .filter_map(|job| job.ageing_at)
+        .filter_map(|job| job.retention.ageing_at)
         .max()
 }
 
@@ -50,18 +50,18 @@ pub(super) fn start_ageing(jobs: &mut HashMap<JobId, Arc<JobRecord>>, ageing: Ag
     for id in &taken {
         if let Some(job) = jobs.get_mut(id) {
             let job = Arc::make_mut(job);
-            job.ages_from = Some(job.completed_at.map_or(at, |completed| completed.max(at)));
-            job.ageing_at = Some(at);
+            job.retention.ages_from = Some(job.status.completed_at.map_or(at, |completed| completed.max(at)));
+            job.retention.ageing_at = Some(at);
         }
     }
     u64::try_from(taken.len()).unwrap_or(u64::MAX)
 }
 
 fn entry(job: &JobRecord) -> Option<HistoryEntry> {
-    let is_complete = job.state == State::Complete;
+    let is_complete = job.status.state == State::Complete;
     is_complete.then_some(HistoryEntry {
         job: job.id,
-        completion: job.completion?,
-        ages_from: job.ages_from,
+        completion: job.retention.completion?,
+        ages_from: job.retention.ages_from,
     })
 }

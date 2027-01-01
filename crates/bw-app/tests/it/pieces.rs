@@ -38,7 +38,7 @@ async fn a_single_connection_that_keeps_dropping_completes_piece_by_piece() {
 
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert!(protocol.dropping.drops() > 2, "fewer drops than tries");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(16 * UNIT)[..]));
 }
@@ -61,7 +61,7 @@ async fn a_pause_near_the_end_keeps_every_verified_piece() {
 
     protocol.gate.send_replace(true);
     fixture.engine.resume(id).await.expect("resume");
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(
         protocol.opens().last(),
         Some(&(6 * UNIT)),
@@ -83,12 +83,12 @@ async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
     reached(&protocol).await;
-    fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes >= 4 * UNIT).await;
     idle().await;
 
     protocol.gate.send_replace(true);
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT], "the range was split before its headers");
@@ -113,7 +113,7 @@ async fn a_job_whose_server_sent_digests_asks_for_pieces_from_the_first_request(
     protocol.gate.send_replace(true);
     fixture.engine.resume(id).await.expect("resume");
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let pieces = [0, 0, 2 * UNIT, 2 * UNIT, 4 * UNIT, 6 * UNIT];
     assert_eq!(
         protocol.opens(),
@@ -138,7 +138,7 @@ async fn an_idle_connection_splits_another_range_when_the_largest_is_held() {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.completed_bytes >= 9 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes >= 9 * UNIT).await;
     idle().await;
     let mut opens = protocol.opens();
     opens.sort_unstable();
@@ -146,6 +146,6 @@ async fn an_idle_connection_splits_another_range_when_the_largest_is_held() {
 
     protocol.gate.send_replace(true);
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(16 * UNIT)[..]));
 }

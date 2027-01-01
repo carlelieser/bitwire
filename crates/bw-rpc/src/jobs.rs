@@ -28,7 +28,7 @@ pub const OPTIONS: &str = "options";
 pub async fn status(engine: &Engine, version: &str, clients: usize) -> Outcome {
     let jobs = engine.jobs().await.map_err(app_error)?;
     let count = |is_counted: fn(State) -> bool| {
-        let total = jobs.iter().filter(|job| is_counted(job.state)).count();
+        let total = jobs.iter().filter(|job| is_counted(job.status.state)).count();
         u32::try_from(total).unwrap_or(u32::MAX)
     };
     reply(&EngineStatus {

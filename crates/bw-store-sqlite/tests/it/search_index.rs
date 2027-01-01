@@ -1,7 +1,9 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -20,10 +22,42 @@ fn main_queue() -> QueueRecord {
 
 fn queued(queue: QueueId) -> JobRecord {
     JobRecord {
-        name: "ubuntu.iso".into(),
-        total_bytes: Some(1_000),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "ubuntu.iso".into(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse("https://example.com/ubuntu.iso").expect("URL"),
+            )
+            .source
+        },
+        content: JobContent {
+            total_bytes: Some(1_000),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse("https://example.com/ubuntu.iso").expect("URL"),
+            )
+            .content
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse("https://example.com/ubuntu.iso").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                queue,
+                Locator::parse("https://example.com/ubuntu.iso").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(1, 1),
             queue,
@@ -54,8 +88,8 @@ async fn progress_and_state_writes_leave_the_search_index_alone() {
     let indexed = index_blocks(&path);
 
     for completed in [100, 600, 1_000] {
-        job.completed_bytes = completed;
-        job.state = if completed == 1_000 {
+        job.content.completed_bytes = completed;
+        job.status.state = if completed == 1_000 {
             State::Complete
         } else {
             State::Active

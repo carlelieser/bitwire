@@ -39,8 +39,8 @@ async fn a_lost_count_goes_on_after_the_place_a_watch_noted() {
     let downloaded = history.download().await;
     history.passes_until(HOUR).await;
 
-    assert_eq!(downloaded.completion, Some(6), "after the place noted");
+    assert_eq!(downloaded.retention.completion, Some(6), "after the place noted");
     let job = history.fixture.state.job(downloaded.id).await.expect("read");
-    let ages_from = job.expect("listed").ages_from;
+    let ages_from = job.expect("listed").retention.ages_from;
     assert_eq!(ages_from, None, "the watch's hold does not age it");
 }

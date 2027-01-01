@@ -50,7 +50,7 @@ async fn items_keep_a_download_finished_while_the_clock_read_1970() {
     history.pass_after(EVERY).await;
 
     assert!(
-        in_1970.completed_at.expect("completed").0 < DAY,
+        in_1970.status.completed_at.expect("completed").0 < DAY,
         "shown as the clock read"
     );
     assert!(history.is_listed(in_1970.id).await, "completed last");
@@ -229,8 +229,8 @@ async fn only_a_job_that_completes_takes_a_place_in_the_order() {
     let second = history.download().await;
 
     assert_eq!(
-        second.completion,
-        first.completion.map(|place| place + 1),
+        second.retention.completion,
+        first.retention.completion.map(|place| place + 1),
         "the steps before completing take none"
     );
 }

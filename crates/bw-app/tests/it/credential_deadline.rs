@@ -105,7 +105,7 @@ async fn a_fetch_the_keychain_does_not_answer_fails_the_attempt_and_sends_nothin
     fixture.engine.resume_queue(queue).await.expect("resume");
 
     let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     assert_eq!(
         failed.failure_detail(),

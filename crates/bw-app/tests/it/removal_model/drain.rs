@@ -82,18 +82,18 @@ fn stalled(oracle: &Oracle) -> Result<(), String> {
         |state: State| matches!(state, State::Complete | State::Failed(_) | State::Paused { .. });
     let jobs = oracle.rows.jobs.values();
     let is_in_line = |state: State| spec::holds_slot(state) || state == State::Queued;
-    let stranded = jobs.filter(|job| oracle.stranded.contains(&job.id) && is_in_line(job.state));
+    let stranded = jobs.filter(|job| oracle.stranded.contains(&job.id) && is_in_line(job.status.state));
     let blocked: HashSet<QueueId> = stranded.map(|job| job.queue).collect();
-    let is_behind = |job: &JobRecord| job.state == State::Queued && blocked.contains(&job.queue);
+    let is_behind = |job: &JobRecord| job.status.state == State::Queued && blocked.contains(&job.queue);
     let is_stuck = |job: &&JobRecord| {
         let is_excused = oracle.stranded.contains(&job.id) || is_behind(job);
-        !is_at_rest(job.state) && !is_excused
+        !is_at_rest(job.status.state) && !is_excused
     };
     let stuck = oracle.rows.jobs.values().find(is_stuck);
     match stuck {
         Some(job) => Err(format!(
             "{} stalled in {:?}, with nothing to wait for",
-            job.id, job.state
+            job.id, job.status.state
         )),
         None => Ok(()),
     }
@@ -102,7 +102,7 @@ fn stalled(oracle: &Oracle) -> Result<(), String> {
 /// Engine faults outside removals the model excuses: they leave a job
 /// unfinished with its file in place.
 fn is_placed_unfinished(oracle: &Oracle, one: &Taken) -> bool {
-    one.record.state != State::Complete && oracle.placed_by.get(&one.file()) == Some(&one.id())
+    one.record.status.state != State::Complete && oracle.placed_by.get(&one.file()) == Some(&one.id())
 }
 
 fn is_file_listed(oracle: &Oracle, file: &Path) -> bool {
@@ -110,7 +110,7 @@ fn is_file_listed(oracle: &Oracle, file: &Path) -> bool {
         .rows
         .jobs
         .values()
-        .any(|job| spec::path_in(job, &job.name) == file);
+        .any(|job| spec::path_in(job, &job.source.name) == file);
     is_named
         || oracle
             .placed_by
@@ -124,7 +124,7 @@ fn is_file_left(oracle: &Oracle, file: &Path) -> bool {
             one.outcome,
             Outcome::Restorable { is_trashed: false } | Outcome::Refused(_) | Outcome::Cut
         );
-        let is_finished = one.record.state == State::Complete;
+        let is_finished = one.record.status.state == State::Complete;
         let is_its = one.file() == file && (is_finished && is_left || is_placed_unfinished(oracle, one));
         is_its || is_placed_before(oracle, one, file)
     })

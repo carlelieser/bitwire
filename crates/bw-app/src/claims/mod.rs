@@ -55,7 +55,7 @@ impl Engine {
             };
             let settled = shared.settle_name(&mut claimed, record).await.map_err(row)?;
             if let Some(name) = settled.free.as_path().file_name() {
-                record.name = name.to_string_lossy().into_owned();
+                record.source.name = name.to_string_lossy().into_owned();
             }
         }
         Ok(())
@@ -79,7 +79,7 @@ impl Shared {
         claims: &mut Claims,
         record: &JobRecord,
     ) -> Result<Settled, AppError> {
-        let wanted = self.target(record, &record.name)?;
+        let wanted = self.target(record, &record.source.name)?;
         let free = self.first_free(record, wanted.clone(), claims).await?;
         claims.insert(record.id, claims_at(&free, record)?);
         Ok(Settled { wanted, free })
@@ -107,10 +107,10 @@ impl Shared {
             return Err(AppError::FolderClaimed {
                 torrent,
                 row: None,
-                is_by_category: job.is_folder_by_category,
+                is_by_category: job.placement.is_folder_by_category,
             });
         }
-        let is_file_ignored = job.conflict.policy != ConflictPolicy::Rename;
+        let is_file_ignored = job.placement.conflict.policy != ConflictPolicy::Rename;
         if self
             .is_free(claimed, &claims_at(&wanted, job)?, is_file_ignored)
             .await?
@@ -162,7 +162,7 @@ impl Shared {
         let folding = self.folding(target).await?;
         let mut owners = Vec::new();
         for job in self.jobs.state.jobs(None).await? {
-            let is_owner = job.state == State::Complete && !job.is_file_replaced;
+            let is_owner = job.status.state == State::Complete && !job.placement.is_file_replaced;
             if job.id != except && is_owner && self.is_owner(&job, target, folding).await? {
                 owners.push(job.id);
             }
@@ -178,7 +178,7 @@ impl Shared {
     ) -> Result<bool, AppError> {
         let is_at = |file: &TargetPath| folding.is_same(file.as_path(), target.as_path());
         if !is_torrent(job) {
-            return Ok(is_at(&self.target(job, &job.name)?));
+            return Ok(is_at(&self.target(job, &job.source.name)?));
         }
         let files = finished_files(self, job).await?.unwrap_or_default();
         Ok(files.iter().any(is_at))
@@ -219,7 +219,9 @@ impl Shared {
         job: &JobRecord,
         resources: &[ResourceRecord],
     ) -> Result<TargetPath, AppError> {
-        let name = resources.first().map_or(&job.name, |resource| &resource.name);
+        let name = resources
+            .first()
+            .map_or(&job.source.name, |resource| &resource.name);
         let mut placed = job.clone();
         category::place_or_keep(&mut placed, &self.settings.get());
         self.target(&placed, name)
@@ -229,5 +231,5 @@ impl Shared {
 /// A torrent job holds its folder and part store while it exists, finished
 /// or not, as it seeds from them.
 fn holds_name(job: &JobRecord) -> bool {
-    job.state != State::Complete || is_torrent(job)
+    job.status.state != State::Complete || is_torrent(job)
 }

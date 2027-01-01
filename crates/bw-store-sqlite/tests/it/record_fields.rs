@@ -24,11 +24,11 @@ use crate::support::filled;
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 
 fn failed(job: &mut JobRecord) {
-    job.state = State::Failed(Failure {
+    job.status.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    job.failure = Some(RecordedFailure {
+    job.errors.failure = Some(RecordedFailure {
         message: Message::cut("request to example.com failed: reset"),
         detail: Some(FailureDetail::CredentialsUnavailable),
         challenge: Some(AuthChallenge {
@@ -39,50 +39,50 @@ fn failed(job: &mut JobRecord) {
         retry_kind: None,
         http_status: None,
     });
-    job.disk_full = Some(DiskFull {
+    job.errors.disk_full = Some(DiskFull {
         volume: Some(Label::cut("Backup")),
         needed_bytes: Some(1 << 40),
         is_data_folder: false,
     });
-    job.retry_at = Some(Timestamp(1_700_000_030));
+    job.scheduling.retry_at = Some(Timestamp(1_700_000_030));
 }
 
 fn progressed(job: &mut JobRecord) {
-    job.name = "every.iso".to_owned();
-    job.directory = Some(PathBuf::from("/downloads/isos"));
-    job.total_bytes = Some(4_096);
-    job.completed_bytes = 1_024;
-    job.mime = Some(Label::cut("application/x-iso9660-image"));
-    job.has_ranges = Some(true);
-    job.created_at = Timestamp(1_700_000_000);
-    job.completed_at = Some(Timestamp(1_700_000_900));
-    job.completion = Some(7);
-    job.ages_from = Some(Timestamp(1_700_000_800));
-    job.ageing_at = Some(Timestamp(1_700_000_700));
-    job.started_at = Some(Timestamp(1_700_000_500));
-    job.elapsed_seconds = 75;
-    job.position = -3;
-    job.context_revision = 3;
-    job.mismatch_restarts = 1;
-    job.checksums = vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
+    job.source.name = "every.iso".to_owned();
+    job.placement.directory = Some(PathBuf::from("/downloads/isos"));
+    job.content.total_bytes = Some(4_096);
+    job.content.completed_bytes = 1_024;
+    job.content.mime = Some(Label::cut("application/x-iso9660-image"));
+    job.content.has_ranges = Some(true);
+    job.status.created_at = Timestamp(1_700_000_000);
+    job.status.completed_at = Some(Timestamp(1_700_000_900));
+    job.retention.completion = Some(7);
+    job.retention.ages_from = Some(Timestamp(1_700_000_800));
+    job.retention.ageing_at = Some(Timestamp(1_700_000_700));
+    job.status.started_at = Some(Timestamp(1_700_000_500));
+    job.status.elapsed_seconds = 75;
+    job.scheduling.position = -3;
+    job.source.context_revision = 3;
+    job.content.mismatch_restarts = 1;
+    job.content.checksums = vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
 }
 
 fn chosen(job: &mut JobRecord) {
-    job.max_connections = Some(32);
-    job.download_limit = Some(64_000);
-    job.ignores_content_digest = true;
-    job.has_seen_content_digest = true;
-    job.category = "my-isos".to_owned();
-    job.is_category_chosen = true;
-    job.is_folder_by_category = true;
-    job.folder_kept = Some(FolderKept::too_long("documents"));
-    job.is_file_replaced = true;
-    job.is_private_download = true;
-    job.conflict = ConflictPolicy::Overwrite.into();
-    job.seeding = Some(Seeding::Stopped {
+    job.limits.max_connections = Some(32);
+    job.limits.download_limit = Some(64_000);
+    job.content.ignores_content_digest = true;
+    job.content.has_seen_content_digest = true;
+    job.placement.category = "my-isos".to_owned();
+    job.placement.is_category_chosen = true;
+    job.placement.is_folder_by_category = true;
+    job.placement.folder_kept = Some(FolderKept::too_long("documents"));
+    job.placement.is_file_replaced = true;
+    job.placement.is_private_download = true;
+    job.placement.conflict = ConflictPolicy::Overwrite.into();
+    job.torrent.seeding = Some(Seeding::Stopped {
         reason: SeedStop::Ratio,
     });
-    job.swarm = SwarmOptions {
+    job.torrent.swarm = SwarmOptions {
         seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
         seed_time: SeedLimit::At(Duration::from_secs(60)),
         upload_limit: Some(32_000),
@@ -103,13 +103,21 @@ fn fields(job: &JobRecord) -> Vec<(String, String)> {
     let mut fields: Vec<(String, String)> = Vec::new();
     for line in format!("{job:#?}").lines().skip(1) {
         // A nested value's lines, and its closing bracket, go with the field
-        // before.
-        let name = line.strip_prefix("    ");
+        // before. Sub-struct fields sit one level deeper and count too;
+        // deeper still is a value's own fields.
+        let name = line.strip_prefix("        ").or_else(|| line.strip_prefix("    "));
         let is_field = name.is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()));
         match (is_field, fields.last_mut()) {
             (true, _) => {
                 let (name, value) = line.trim().split_once(':').expect("a field");
-                fields.push((name.to_owned(), value.to_owned()));
+                let is_container = ["JobSource", "JobStatus", "JobScheduling", "JobRetention", "JobErrors", "JobContent", "JobPlacement", "JobLimits", "JobTorrent"]
+                    .iter()
+                    .any(|ty| value.trim_end().ends_with(&format!("{ty} {{")));
+                if is_container {
+                    // A sub-struct's opening; its fields follow on their own lines.
+                } else {
+                    fields.push((name.to_owned(), value.to_owned()));
+                }
             }
             (false, Some((_, value))) => value.push_str(line),
             (false, None) => {}
@@ -121,7 +129,7 @@ fn fields(job: &JobRecord) -> Vec<(String, String)> {
 #[test]
 fn the_record_sets_every_field_but_the_queued_records_own() {
     let full = full();
-    let queued = JobRecord::queued(full.id, full.queue, full.input.clone());
+    let queued = JobRecord::queued(full.id, full.queue, full.source.input.clone());
 
     let (set, unset) = (fields(&full), fields(&queued));
 
@@ -144,7 +152,7 @@ async fn every_field_reads_back_after_a_reopen() {
     filled(&store, &[QUEUE], std::slice::from_ref(&record)).await;
     let checksums = StateWrite::PutChecksums {
         job: record.id,
-        checksums: record.checksums.clone(),
+        checksums: record.content.checksums.clone(),
     };
     store.commit(vec![checksums]).await.expect("checksums");
     drop(store);

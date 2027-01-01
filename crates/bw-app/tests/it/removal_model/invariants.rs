@@ -55,8 +55,8 @@ fn names(oracle: &Oracle, now: Duration) -> Result<(), String> {
         .rows
         .jobs
         .values()
-        .map(|job| (job, spec::path_in(job, &job.name)));
-    let listed = listed.filter(|(job, path)| job.state != State::Complete || is_file_its(job.id, path));
+        .map(|job| (job, spec::path_in(job, &job.source.name)));
+    let listed = listed.filter(|(job, path)| job.status.state != State::Complete || is_file_its(job.id, path));
     let listed = listed.map(|(job, path)| (job.id, path));
     // A fault of the engine outside removals, which the model excuses: a
     // finished job back without its file holds no name, so another job's
@@ -79,7 +79,7 @@ fn names(oracle: &Oracle, now: Duration) -> Result<(), String> {
 fn slots(world: &World, oracle: &Oracle) -> Result<(), String> {
     for (queue, slots) in world.queues.iter().zip(&world.slots) {
         let jobs = oracle.rows.jobs.values().filter(|job| job.queue == *queue);
-        let running = jobs.filter(|job| spec::holds_slot(job.state)).count();
+        let running = jobs.filter(|job| spec::holds_slot(job.status.state)).count();
         if running > usize::from(*slots) {
             return Err(format!("{running} jobs hold the {slots} slots of {queue}"));
         }
@@ -115,11 +115,11 @@ fn admitted(world: &World, oracle: &Oracle) -> Result<(), String> {
         };
         let holding = jobs
             .clone()
-            .filter(|job| spec::holds_slot(job.state) || is_placing(job))
+            .filter(|job| spec::holds_slot(job.status.state) || is_placing(job))
             .count();
         let stopping = oracle.taken.iter().filter(|one| is_stopping(oracle, one, *queue));
         let holding = holding + stopping.count();
-        let waiting = jobs.find(|job| job.state == State::Queued && !is_named(job.id) && !is_placing(job));
+        let waiting = jobs.find(|job| job.status.state == State::Queued && !is_named(job.id) && !is_placing(job));
         if let Some(job) = waiting.filter(|_| holding < usize::from(*slots)) {
             return Err(format!(
                 "{} waits in {queue} with {holding} of its {slots} slots held",
@@ -175,14 +175,14 @@ fn placed(oracle: &Oracle, now: Duration) -> Result<(), String> {
 fn is_had_by_another(oracle: &Oracle, path: &Path, one: &Taken) -> bool {
     let listed = oracle.rows.jobs.values().any(|job| {
         let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
-        spec::path_in(job, &job.name) == path || part.as_deref() == Some(path)
+        spec::path_in(job, &job.source.name) == path || part.as_deref() == Some(path)
     });
     let is_staying = |other: &&Taken| {
         let stays = !matches!(
             other.outcome,
             Outcome::Final | Outcome::Restorable { is_trashed: true }
         );
-        let is_same = other.id() == one.id() && other.record.name == one.record.name;
+        let is_same = other.id() == one.id() && other.record.source.name == one.record.source.name;
         stays && !is_same && !other.is_back
     };
     let removed = oracle
@@ -194,7 +194,7 @@ fn is_had_by_another(oracle: &Oracle, path: &Path, one: &Taken) -> bool {
 }
 
 fn is_kept_here(one: &Taken) -> bool {
-    one.record.state == State::Complete && !one.record.is_file_replaced && !one.is_file_away
+    one.record.status.state == State::Complete && !one.record.placement.is_file_replaced && !one.is_file_away
 }
 
 fn listed_by_events(world: &World, oracle: &Oracle) -> Result<(), String> {
@@ -234,7 +234,7 @@ fn is_stopping(oracle: &Oracle, one: &super::taken::Taken, queue: bw_core::ids::
         .part_path()
         .is_some_and(|part| oracle.held_parts.iter().any(|(_, path)| *path == part));
     let is_waited_for = !one.is_halted && (!one.is_reported || is_held) && !one.is_ended;
-    is_waited_for && one.record.queue == queue && spec::holds_slot(one.record.state)
+    is_waited_for && one.record.queue == queue && spec::holds_slot(one.record.status.state)
 }
 
 /// Whether the store holds a call: a gate armed holds none till a call

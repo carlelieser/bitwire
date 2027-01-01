@@ -63,7 +63,7 @@ async fn a_resumed_job_runs_under_its_limit() {
 
     fixture.engine.pause(id).await.expect("pause");
     fixture
-        .until(id, |job| matches!(job.state, State::Paused { .. }))
+        .until(id, |job| matches!(job.status.state, State::Paused { .. }))
         .await;
     let resumed = started(&fixture);
     fixture.engine.resume(id).await.expect("resume");
@@ -77,7 +77,7 @@ async fn a_retried_job_runs_under_its_limit() {
     let protocol = Flowing::default().serving(A, LENGTH).failing_after(HELD, refused);
     let fixture = Limited::start(protocol, settings(1)).await;
     let id = add(&fixture).await;
-    fixture.until(id, |job| job.state.is_terminal()).await;
+    fixture.until(id, |job| job.status.state.is_terminal()).await;
 
     let retried = started(&fixture);
     fixture.engine.retry(id, false).await.expect("retry");
@@ -91,7 +91,7 @@ async fn a_job_runs_under_its_limit_once_the_engine_starts_again() {
 
     let restart = started(&fixture);
     let fixture = fixture.restarted(settings(1)).await;
-    fixture.until(id, |job| job.state == State::Active).await;
+    fixture.until(id, |job| job.status.state == State::Active).await;
 
     rest_holds_the_limit(&fixture, id, restart).await;
 }

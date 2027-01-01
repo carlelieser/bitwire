@@ -8,7 +8,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::NameFolding;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{
     FakeNetEnv, FnvVerifier, ManualClock, MemoryCredentials, MemoryState, MemoryStorage,
@@ -121,10 +121,19 @@ impl World {
         };
         let records = [(STILL[0], failed), (STILL[1], waiting)].map(|(url, state)| JobRecord {
             id: fresh_id(url),
-            name: url.rsplit('/').next().expect("a name").to_owned(),
-            input: Locator::parse(url).expect("link"),
-            position: 100 + i64::from(state.is_terminal()),
-            state,
+            source: JobSource {
+                input: Locator::parse(url).expect("link"),
+                name: url.rsplit('/').next().expect("a name").to_owned(),
+                ..active_job(self.queues[0]).source
+            },
+            scheduling: JobScheduling {
+                position: 100 + i64::from(state.is_terminal()),
+                ..active_job(self.queues[0]).scheduling
+            },
+            status: JobStatus {
+                state: state,
+                ..active_job(self.queues[0]).status
+            },
             ..active_job(self.queues[0])
         });
         let writes: Vec<StateWrite> = records.iter().cloned().map(StateWrite::put_job).collect();
@@ -134,7 +143,7 @@ impl World {
             is_refused: false,
         });
         let mut jobs = self.jobs.lock().expect("jobs");
-        jobs.extend(records.iter().map(|job| (job.id, job.input.to_string())));
+        jobs.extend(records.iter().map(|job| (job.id, job.source.input.to_string())));
     }
 
     fn new(start: Timestamp, is_case_insensitive: bool) -> Self {

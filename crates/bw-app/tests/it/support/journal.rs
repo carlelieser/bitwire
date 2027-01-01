@@ -41,7 +41,7 @@ pub async fn finished(fixture: &SwarmFixture, paths: &[Vec<String>]) -> (JobId, 
     }
     let seeded = fixture.seed(&builder, &contents, Script::default());
     let job = fixture.add(TorrentSource::File(seeded)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
     (job.id, contents)
 }
 

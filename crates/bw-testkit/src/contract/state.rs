@@ -1,6 +1,9 @@
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobPlacement, JobRecord, JobScheduling, JobSource, JobStatus, QueueRecord, ResourceRecord,
+    StateErrorKind, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 
@@ -49,12 +52,52 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
 
 pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
     JobRecord {
-        name: name.to_owned(),
-        total_bytes: Some(1 << 40),
-        completed_bytes: n,
-        created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
-        position: i64::try_from(n).expect("small n"),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: name.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                queue,
+                Locator::parse(url).expect("contract URL"),
+            )
+            .source
+        },
+        content: JobContent {
+            total_bytes: Some(1 << 40),
+            completed_bytes: n,
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                queue,
+                Locator::parse(url).expect("contract URL"),
+            )
+            .content
+        },
+        status: JobStatus {
+            created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                queue,
+                Locator::parse(url).expect("contract URL"),
+            )
+            .status
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small n"),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                queue,
+                Locator::parse(url).expect("contract URL"),
+            )
+            .scheduling
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                queue,
+                Locator::parse(url).expect("contract URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(n, u128::from(n)),
             queue,

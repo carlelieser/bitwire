@@ -87,7 +87,7 @@ async fn a_checkpoint_that_keeps_failing_leaves_the_scrub_owed_and_the_start_goe
         .iter()
         .any(|line| line.starts_with("credentials_scrub_owed"));
     assert!(is_warned, "{lines:?}");
-    assert!(!opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(!opened.engine.job(JOB).await.expect("job").source.input.has_login());
     // The exit tries the scrub again, so it must not wait on the clock.
     opened.store.fail_checkpoints(0);
     opened.engine.stop().await;
