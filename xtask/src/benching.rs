@@ -16,6 +16,7 @@ pub(crate) fn run_bench(args: &[String]) -> Result<(), Failure> {
             println!("{}", scenarios::HELP);
             return Ok(());
         }
+        [first, rest @ ..] if first == "public" => return scenarios::run_public(&rest.to_vec()),
         [scenario] if scenarios::is_scenario(scenario) => return scenarios::run(scenario),
         [] => (None, None),
         [flag, machine] if flag == "--record" => (Some(machine), None),

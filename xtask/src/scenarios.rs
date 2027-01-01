@@ -3,6 +3,8 @@
 use crate::Failure;
 
 #[cfg(unix)]
+mod public;
+#[cfg(unix)]
 mod runs;
 
 pub(crate) const HELP: &str = r#"usage: cargo xtask bench <scenario>        (Unix only)
@@ -11,6 +13,11 @@ pub(crate) const HELP: &str = r#"usage: cargo xtask bench <scenario>        (Uni
   p3    NFR-P3: p1's run with a SHA-256 checksum; engine CPU over the middle 60 s
   idle  NFR-P4 and NFR-P5: no jobs; 60 s to settle, then engine CPU and peak RSS over 60 s
   p9    NFR-P9: p1's run; bytes the whole engine process wrote over bytes the server sent
+  public  SPEC §8 / P-81: downloads every host in a host-list file (default
+          bench/public-hosts.txt, one https URL per line) with both Bitwire and
+          Chrome, alternating over 3 rounds, and reports the median ratio.
+          Needs a release build of bitwired, node with the playwright package,
+          and curl; see bench/README.md.
 
 It runs bitwired and bw-bench-server from the release folder of CARGO_TARGET_DIR (or target),
 which it does not build. Build them in two invocations: one build of both unifies their features
@@ -39,4 +46,14 @@ pub(crate) fn run(name: &str) -> Result<(), Failure> {
 #[cfg(not(unix))]
 pub(crate) fn run(_name: &str) -> Result<(), Failure> {
     Err(String::from("xtask bench <scenario> runs on Unix only").into())
+}
+
+#[cfg(unix)]
+pub(crate) fn run_public(args: &[String]) -> Result<(), Failure> {
+    public::run(args)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn run_public(_args: &[String]) -> Result<(), Failure> {
+    Err(String::from("xtask bench public runs on Unix only").into())
 }

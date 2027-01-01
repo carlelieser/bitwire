@@ -1,0 +1,4 @@
+# Public benchmark host list (SPEC §8, P-81). One https URL per line.
+# The Product owner owns this list: it must contain 20 hosts serving
+# files of 100 MB to 5 GB. `cargo xtask bench public` reads this file
+# by default; pass a different path as its first argument.

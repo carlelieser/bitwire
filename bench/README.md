@@ -65,3 +65,24 @@ scenarios.
   NFR-P9's bytes written are the whole process's.
 - Every wait has a limit: the engine's start (30 s), each RPC call (30 s),
   and a transfer (10 min).
+
+## Public benchmark (SPEC §8, P-81)
+
+`cargo xtask bench public [<hosts-file>] [--rounds <n>] [--target <ratio>]
+[--allow-few]` downloads the same file from each host in the host list
+(default `bench/public-hosts.txt`, one https URL per line) with both
+Bitwire and Chrome, alternating the order between them over 3 rounds
+by default. The list is owned by the Product owner and must contain
+20 hosts serving files of 100 MB to 5 GB. Each attempt's file is
+deleted when the attempt ends.
+
+Chrome is driven through Playwright: the `chrome` channel when Google
+Chrome is installed, otherwise Playwright's bundled Chromium, and the
+result states which one was used. This needs a release build of
+`bitwired`, `node` with the `playwright` package, and `curl`. A host
+whose size is outside the allowed range, or where either browser fails
+more than one attempt, is excluded and the reason is printed; a run
+with fewer than 18 valid hosts fails. The tool reports the median of
+the per-host Chrome/Bitwire time ratios and fails when that median is
+below the target (2.0 by default) or any per-host ratio is below
+0.95. Use `--allow-few` to measure a smaller list.
