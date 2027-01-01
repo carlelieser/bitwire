@@ -56,7 +56,6 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
-| `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
 | log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |
 
 Job data the API doesn't report, which the detail pane needs:

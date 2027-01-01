@@ -28,6 +28,7 @@ pub enum ErrorKind {
     InvalidState,
     Duplicate,
     InvalidInput,
+    TooLarge,
     UnsupportedLocator,
     Storage,
     Plugin,
@@ -39,7 +40,7 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -52,6 +53,7 @@ impl ErrorKind {
         Self::InvalidState,
         Self::Duplicate,
         Self::InvalidInput,
+        Self::TooLarge,
         Self::UnsupportedLocator,
         Self::Storage,
         Self::Plugin,
@@ -88,6 +90,7 @@ impl ErrorKind {
             Self::InvalidState => (1102, "invalid_state"),
             Self::Duplicate => (1103, "duplicate"),
             Self::InvalidInput => (1104, "invalid_input"),
+            Self::TooLarge => (1105, "too_large"),
             Self::UnsupportedLocator => (1201, "unsupported_locator"),
             Self::Storage => (1301, "storage"),
             Self::Plugin => (1401, "plugin"),
@@ -185,6 +188,9 @@ pub struct ErrorData {
     /// together disagreeing: the other one, and where its value comes from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pair: Option<crate::api::settings::PairRefusal>,
+    /// `too_large`: the frame limit in bytes, which the reply would pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u64>,
 }
 
 /// Why a call failed as `internal`, when a client can do better than say so.
@@ -250,6 +256,7 @@ impl ErrorData {
             detail: None,
             inputs: None,
             pair: None,
+            max: None,
         }
     }
 }
