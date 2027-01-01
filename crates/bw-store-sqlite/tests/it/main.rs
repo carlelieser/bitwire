@@ -17,6 +17,7 @@ mod kept_options;
 mod last_response;
 mod log;
 mod lossy_paths;
+mod migration_fixtures;
 mod plugin_migration;
 mod plugins;
 mod private_rows;
