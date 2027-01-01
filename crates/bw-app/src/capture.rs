@@ -48,7 +48,7 @@ impl Engine {
         };
         connected.insert(clamped(browser).to_owned(), connection);
         drop_oldest(&mut connected);
-        held.commit(vec![connected_write(&connected)]).await
+        held.commit(vec![connected_write(&connected)]).await.map(|_| ())
     }
 
     /// A mark the store cannot read counts as none; the next connection mends it.

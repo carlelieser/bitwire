@@ -56,7 +56,7 @@ impl Jobs {
         if stored.is_err() {
             taken.into_iter().for_each(Waiting::restore);
         }
-        stored
+        stored.map(|_| ())
     }
 
     pub fn track(&self, progress: Arc<Progress>) {

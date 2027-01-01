@@ -17,7 +17,7 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
+use bw_core::ports::{JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 
 use crate::torrent::TorrentRow;
@@ -272,12 +272,6 @@ impl Engine {
         }
         held.commit(writes).await?;
         drop(held);
-        for record in records.iter() {
-            jobs.events.publish(DomainEvent::JobAdded {
-                job: record.id,
-                queue: record.queue,
-            });
-        }
         self.core.kick();
         Ok(())
     }

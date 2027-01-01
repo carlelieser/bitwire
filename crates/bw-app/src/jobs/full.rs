@@ -110,7 +110,7 @@ impl Jobs {
         let staged = self.staged(job, change, now)?;
         let (job, previous, writes, waiting) = staged.into_parts();
         match self.write(writes.clone()).await {
-            Ok(()) => {}
+            Ok(_) => {}
             Err(AppError::DataFolderFull { .. }) => self.full.hold(job.clone(), writes),
             Err(error) => {
                 waiting.restore();

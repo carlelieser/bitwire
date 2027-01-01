@@ -1,4 +1,4 @@
-use bw_core::ports::StateWrite;
+use bw_core::ports::{DomainEvent, StateWrite};
 use tokio::sync::MutexGuard;
 
 use super::Jobs;
@@ -21,7 +21,7 @@ impl Jobs {
 }
 
 impl Held<'_> {
-    pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
+    pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<Vec<DomainEvent>, AppError> {
         self.jobs.write(writes).await
     }
 }

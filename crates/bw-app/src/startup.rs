@@ -92,5 +92,5 @@ pub(crate) async fn regain_unknown(jobs: &Jobs, settings: &Settings) -> Result<(
     if writes.is_empty() {
         return Ok(());
     }
-    held.commit(writes).await
+    held.commit(writes).await.map(|_| ())
 }

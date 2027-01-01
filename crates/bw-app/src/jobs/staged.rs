@@ -119,9 +119,6 @@ impl Jobs {
                 self.forget_reading(job.id);
             }
         }
-        for job in ended {
-            self.events.publish(DomainEvent::JobRemoved { job });
-        }
         Ok(jobs)
     }
 

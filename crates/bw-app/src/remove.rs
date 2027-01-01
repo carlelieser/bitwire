@@ -1,6 +1,6 @@
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
-use bw_core::ports::{DomainEvent, HistoryEntry, JobRecord, StateWrite};
+use bw_core::ports::{HistoryEntry, JobRecord, StateWrite};
 
 use crate::bulk::Skip;
 use crate::remove_batch::Removing;
@@ -106,7 +106,6 @@ impl Engine {
         held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
         drop(held);
         jobs.forget_reading(listed.job);
-        jobs.events.publish(DomainEvent::JobRemoved { job: listed.job });
         self.core.kick();
         Ok(())
     }

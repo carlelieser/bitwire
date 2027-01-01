@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use bw_core::ids::{QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, StateWrite, Trashed};
+use bw_core::ports::{JobRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
 use crate::removals::Files;
@@ -110,13 +110,6 @@ impl Engine {
         held.commit(writes).await?;
         shared.removals.take_first(id, returned.len());
         drop(held);
-        for job in &returned {
-            let added = DomainEvent::JobAdded {
-                job: job.id,
-                queue: job.queue,
-            };
-            jobs.events.publish(added);
-        }
         Ok(returned)
     }
 
