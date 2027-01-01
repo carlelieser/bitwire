@@ -88,6 +88,7 @@ async fn start(holds: Holds) -> Replacing {
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         instance: bw_testkit::fakes::TEST_INSTANCE,
+        data_dir: None,
     };
     let engine = Engine::start(ports, two_connections(), Layers::default())
         .await

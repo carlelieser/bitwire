@@ -1868,7 +1868,9 @@ its log (FEATURES F-5.1, Log): a typed entry with the wall time from
 entry of a job references it (`job_id`, `ON DELETE CASCADE`), so
 `job.remove` and `job.forget` take the job's log along, and Undo puts it
 back with its `seq`; `job_id` may be empty, for an entry that belongs to no
-job, though none is written yet.
+job, though none is written yet. `job.forget` also removes lines naming
+the job's id, input, or name from `<data_dir>/logs/nmhost.log`; a failed
+check is dropped and the forget still succeeds.
 
 - **Bounds.** The ring's default size, and today its only one, is 10,000
   rows in all; each job keeps its newest 500. No setting changes either

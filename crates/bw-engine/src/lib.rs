@@ -59,7 +59,8 @@ impl Engine {
         let layers = layers::read(&config)?;
         let config_warning = ConfigWarning::of(&layers.file, &layers.state);
         let data = open_data(data_dir, &own).await?;
-        let (app, events, lifecycle) = wiring::app(data, config.download_dir.clone(), layers).await?;
+        let (app, events, lifecycle) =
+            wiring::app(data, config.download_dir.clone(), data_dir.to_path_buf(), layers).await?;
         let tokens = token::rotate(&own)?;
         let listener = Listener::bind(config.endpoint()).map_err(io_error("listen on", roots.endpoint()))?;
         let record = own.join(paths::ENDPOINT_RECORD);

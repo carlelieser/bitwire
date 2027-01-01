@@ -77,6 +77,7 @@ impl Download {
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
+            data_dir: None,
         };
         let settings = settings(Settings {
             checkpoint_interval: Duration::from_secs(3_600),

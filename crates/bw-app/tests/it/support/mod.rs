@@ -111,6 +111,7 @@ pub struct Setup {
     pub woke: watch::Receiver<u64>,
     pub net_env: Arc<FakeNetEnv>,
     pub credentials: Arc<MemoryCredentials>,
+    pub data_dir: Option<PathBuf>,
 }
 
 impl Default for Setup {
@@ -129,6 +130,7 @@ impl Default for Setup {
             clock,
             net_env: Arc::default(),
             credentials: Arc::default(),
+            data_dir: None,
         }
     }
 }
@@ -192,6 +194,7 @@ impl Fixture {
             woke,
             net_env,
             credentials,
+            ..
         } = setup;
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
@@ -209,6 +212,7 @@ impl Fixture {
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
+            data_dir: setup.data_dir.clone(),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -253,6 +257,7 @@ impl Fixture {
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
             drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
+            data_dir: setup.data_dir.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

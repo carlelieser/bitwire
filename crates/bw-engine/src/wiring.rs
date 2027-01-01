@@ -34,6 +34,7 @@ pub struct Data {
 pub async fn app(
     data: Data,
     download_dir: PathBuf,
+    data_dir: PathBuf,
     read: layers::Read,
 ) -> Result<(bw_app::Engine, Subscribe, Option<Arc<Lifecycle>>), StartError> {
     let Data { store, instance } = data;
@@ -68,6 +69,7 @@ pub async fn app(
         trackers: Arc::new(trackers),
         drives: Arc::new(SystemDrives),
         instance,
+        data_dir: Some(data_dir),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await

@@ -111,3 +111,39 @@ async fn a_forgotten_job_is_gone() {
         Err(AppError::UnknownJob(_))
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn forgetting_a_job_removes_its_trace_from_the_log_file() {
+    use crate::support::Setup;
+    use bw_app::AddJob;
+    use bw_core::locator::Locator;
+
+    let data = std::env::temp_dir().join(format!("bitwire-forget-log-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let setup = Setup {
+        data_dir: Some(data.clone()),
+        ..Setup::default()
+    };
+    let fixture = crate::support::Fixture::start_with(setup, GatedProtocol::open()).await;
+    let add = AddJob {
+        input: Locator::parse("https://example.com/files/secret.bin").expect("URL"),
+        directory: None,
+        queue: None,
+    };
+    let id = fixture.engine.add(add).await.expect("add").id;
+    let log = data.join("logs").join("nmhost.log");
+    std::fs::create_dir_all(log.parent().expect("log parent")).expect("make logs dir");
+    std::fs::write(
+        &log,
+        format!("1700000000 added the job {id}\n1700000001 the port closed\n"),
+    )
+    .expect("write log");
+
+    fixture.engine.forget(id).await.expect("forget");
+
+    assert_eq!(
+        std::fs::read_to_string(&log).expect("read log"),
+        "1700000001 the port closed"
+    );
+    let _ = std::fs::remove_dir_all(&data);
+}

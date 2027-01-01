@@ -127,6 +127,7 @@ impl Engine {
             owed_at_start: started.owed,
             announcing: Arc::new(Announcing::new(ports.trackers)),
             logins: Logins::new(),
+            data_dir: ports.data_dir.clone(),
         };
         let core = Arc::new(Core::new(shared, kick));
         Self::run_at_start(core, kicks, started.warnings, default_queue).await
