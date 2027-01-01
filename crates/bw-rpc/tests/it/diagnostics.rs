@@ -86,8 +86,8 @@ async fn plugins_are_listed_by_id_with_their_version_and_state_alone() {
     let report = peer.ok("engine.diagnostics", json!(null)).await;
 
     let expected = json!([
-        { "id": "dev.example.first", "version": "1.2.0", "isEnabled": false },
-        { "id": "dev.example.second", "version": "0.3.1", "isEnabled": true },
+        { "id": "dev.example.first", "version": "1.2.0", "isEnabled": false, "faultsLast24Hours": 3 },
+        { "id": "dev.example.second", "version": "0.3.1", "isEnabled": true, "faultsLast24Hours": 0 },
     ]);
     assert_eq!(report["plugins"], expected);
     let text = report.to_string();

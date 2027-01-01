@@ -4010,6 +4010,12 @@
       "PluginFacts": {
         "description": "An installed plugin: its id, its version, and whether it is on.",
         "properties": {
+          "faultsLast24Hours": {
+            "description": "Faults in the last 24 h, counted since the engine started:\nin memory only, none survives a restart.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -4023,7 +4029,8 @@
         "required": [
           "id",
           "version",
-          "isEnabled"
+          "isEnabled",
+          "faultsLast24Hours"
         ],
         "type": "object"
       },

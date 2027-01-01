@@ -199,6 +199,14 @@ impl PluginsPort for Lifecycle {
         Ok(views)
     }
 
+    async fn fault_counts_last_24_hours(&self) -> Result<Vec<(PluginId, u64)>, PluginRefusal> {
+        Ok(self
+            .host
+            .ports()
+            .activity
+            .fault_counts_24h(self.host.ports().clock.now()))
+    }
+
     async fn logs(&self, id: &PluginId) -> Result<PluginLogsResult, PluginRefusal> {
         self.record(id).await?;
         let ports = self.host.ports();
