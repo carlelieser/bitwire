@@ -234,7 +234,7 @@ function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
   return (
     <Disclosure title={message("edit-advanced")} isOpen={isOpen()} onToggle={setOpen}>
       <Show when={request.failure()}>{(reason) => <InlineAlert severity="danger">{message("edit-advanced-load-failed", { reason: reason() })}</InlineAlert>}</Show>
-      <Show when={request.isLoaded()}>
+      <Show when={request.isLoaded() || request.isUnreadable()}>
         <Show when={isRunning()}>
           <InlineAlert severity="info">{message("edit-running-options")}</InlineAlert>
         </Show>
