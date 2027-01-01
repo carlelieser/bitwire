@@ -114,6 +114,11 @@ impl Jobs {
             return Err(error);
         }
         let jobs = self.publish_changes(changed, now);
+        for job in &jobs {
+            if job.status.state != State::Active {
+                self.forget_reading(job.id);
+            }
+        }
         for job in ended {
             self.events.publish(DomainEvent::JobRemoved { job });
         }

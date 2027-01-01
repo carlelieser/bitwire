@@ -129,6 +129,7 @@ impl Attempt<'_> {
         jobs.update(self.id, record, vec![write])
             .await
             .map_err(app_failure)?;
+        jobs.note_progress(self.id, tally.stats.download_rate, tally.stats.peers);
         jobs.events.publish(DomainEvent::JobProgress {
             job: self.id,
             completed_bytes: completed,

@@ -23,12 +23,12 @@ pub trait Readings: Send + Sync {
 }
 
 impl Engine {
-    pub fn view_ports(&self, readings: Arc<dyn Readings>) -> ViewPorts {
+    pub fn view_ports(&self) -> ViewPorts {
         let jobs = &self.core.shared.jobs;
         ViewPorts {
             state: Arc::clone(&jobs.state),
             clock: Arc::clone(&jobs.clock),
-            readings,
+            readings: jobs.latest_readings.clone() as Arc<dyn Readings>,
             random: Arc::clone(&self.core.shared.random),
             warnings: self.core.warnings.sender(),
             rebuilds: self.core.rebuilds.clone(),
