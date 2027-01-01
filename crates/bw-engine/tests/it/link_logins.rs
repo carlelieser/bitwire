@@ -17,7 +17,9 @@ use bw_core::ports::{FailureDetail, StatePort};
 use bw_testkit::fakes::MemoryCredentials;
 use bw_testkit::server::FaultServer;
 
-use self::fixture::{JOB, Opened, PATH, assert_hidden, assert_not_stored, protected, stored_before};
+use self::fixture::{
+    JOB, Opened, PATH, assert_hidden, assert_not_stored, assert_sealed_at_rest, protected, stored_before,
+};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
@@ -50,6 +52,25 @@ async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
     assert_eq!(kept.context_revision, 1, "a second open moves nothing");
     again.engine.stop().await;
     assert_not_stored(data.path());
+}
+
+/// NFR-S2: the credential written at open is not in the database or its
+/// WAL in plain text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_written_credential_is_not_in_the_database_or_its_wal_in_plain_text() {
+    let (_server, link) = protected().await;
+    let (data, folder) = (
+        tempfile::tempdir().expect("data"),
+        tempfile::tempdir().expect("folder"),
+    );
+    stored_before(&data.path().join("bitwire.db"), &link, "paused:user");
+    let credentials = Arc::new(MemoryCredentials::default());
+
+    let opened = Opened::start(data.path(), folder.path(), &credentials).await;
+
+    assert!(!credentials.names().is_empty(), "no credential was written");
+    assert_sealed_at_rest(data.path());
+    opened.engine.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
