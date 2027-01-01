@@ -14,13 +14,22 @@ use super::{ConnectionId, Fault, Generated, Open, Recorded, Redirect, Resource, 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
     let open = Open::response(&state);
     let Taken {
-        fault,
+        mut fault,
         resource,
         generated,
         redirect,
         is_digest_wrong,
         challenge,
+        is_corrupt,
+        drop_after,
+        always_429,
     } = take(&state, &request);
+    if always_429 {
+        return Ok(too_many(0));
+    }
+    if let Some(drop_after) = drop_after {
+        fault = Some(Fault::DropAfter(drop_after));
+    }
     if let Some(lines) = challenge {
         return Ok(challenged(&lines));
     }
@@ -43,9 +52,9 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
         (Some(resource), _) => {
             refused(sending.fault.as_ref()).unwrap_or_else(|| serve(&resource, &request, sending))
         }
-        (None, Some(content)) => {
-            refused(sending.fault.as_ref()).unwrap_or_else(|| serve_generated(&content, &request, sending))
-        }
+        (None, Some(content)) => refused(sending.fault.as_ref()).unwrap_or_else(|| {
+            serve_generated(&content, &request, sending, is_corrupt)
+        })
     };
     Ok(response.map(|body| hold_until_sent(body, open)))
 }
@@ -90,6 +99,9 @@ struct Taken {
     redirect: Option<Redirect>,
     is_digest_wrong: bool,
     challenge: Option<Vec<String>>,
+    is_corrupt: bool,
+    drop_after: Option<u64>,
+    always_429: bool,
 }
 
 /// A request a sign-in turns away takes no fault.
@@ -105,6 +117,9 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
         .path_and_query()
         .map_or("/", |target| target.as_str());
     let authorization = header_of(request, AUTHORIZATION);
+    let is_corrupt = shared.corrupt_generated;
+    let drop_after = shared.drop_after;
+    let always_429 = shared.always_429;
     let guard = shared.sign_ins.get_mut(&path);
     if let Some(lines) = guard.and_then(|guard| guard.turns_away(authorization.as_deref(), target)) {
         return Taken {
@@ -114,6 +129,9 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
             redirect: None,
             is_digest_wrong: false,
             challenge: Some(lines),
+            is_corrupt,
+            drop_after,
+            always_429,
         };
     }
     let fault = shared
@@ -133,6 +151,9 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
         redirect: shared.redirects.get(&path).cloned(),
         is_digest_wrong,
         challenge: None,
+        is_corrupt,
+        drop_after,
+        always_429,
     }
 }
 

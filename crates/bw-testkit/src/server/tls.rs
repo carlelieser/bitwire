@@ -145,13 +145,44 @@ struct Offer<'a> {
 
 const ALPN: [&[u8]; 2] = [b"h2", b"http/1.1"];
 
-pub(super) fn bench(offers_h2: bool) -> Tls {
+pub(super) fn bench_cert(offers_h2: bool, cert: crate::server::BenchCert) -> Tls {
+    use crate::server::BenchCert;
     let alpn: &[&[u8]] = if offers_h2 { &ALPN } else { &ALPN[1..] };
     let offer = Offer {
         versions: &[&rustls::version::TLS13],
         alpn,
     };
-    signed(None, &offer)
+    match cert {
+        BenchCert::Normal => signed(None, &offer),
+        BenchCert::Expired => {
+            let mut leaf = leaf_params(None);
+            let now = OffsetDateTime::now_utc();
+            leaf.not_before = now - Duration::days(3);
+            leaf.not_after = now - Duration::days(1);
+            signed_leaf(leaf, &offer)
+        }
+        BenchCert::SelfSigned => self_signed_with(&offer),
+        BenchCert::WrongName => {
+            let mut leaf = leaf_params(None);
+            leaf.subject_alt_names = CertificateParams::new(vec!["other.example".to_owned()])
+                .expect("server params")
+                .subject_alt_names;
+            signed_leaf(leaf, &offer)
+        }
+    }
+}
+
+fn self_signed_with(offer: &Offer<'_>) -> Tls {
+    let key = KeyPair::generate().expect("server key");
+    let certificate = leaf_params(None)
+        .self_signed(&key)
+        .expect("self-signed certificate")
+        .der()
+        .clone();
+    Tls {
+        root: certificate.clone(),
+        acceptor: acceptor(certificate, &key, offer),
+    }
 }
 
 fn acceptor(certificate: CertificateDer<'static>, key: &KeyPair, offer: &Offer<'_>) -> TlsAcceptor {

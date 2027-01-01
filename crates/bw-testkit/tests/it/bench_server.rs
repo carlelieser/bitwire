@@ -102,6 +102,25 @@ fn an_idle_link_fills_only_to_its_burst() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_corrupt_generated_body_flips_a_byte() {
+    let server = FaultServer::start().await;
+    server.serve_generated("/g", CONTENT);
+    server.set_corrupt_generated(true);
+
+    let reply = get(&server, "/g", &[]).await;
+
+    assert_eq!(reply.status, 200);
+    assert_ne!(reply.body.as_slice(), &CONTENT.read(0..5000)[..]);
+    let mut diffs = 0;
+    for (got, want) in reply.body.iter().zip(CONTENT.read(0..5000).iter()) {
+        if got != want {
+            diffs += 1;
+        }
+    }
+    assert_eq!(diffs, 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_shaped_body_waits_on_the_clock_and_counts_its_source() {
     let clock = Arc::new(ManualClock::new(Timestamp(0)));
     let server = FaultServer::start_on(clock.clone()).await;

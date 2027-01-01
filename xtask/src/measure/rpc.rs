@@ -23,6 +23,7 @@ pub struct Rpc {
 pub struct Job {
     pub state: String,
     pub completed_bytes: u64,
+    pub error_kind: Option<String>,
 }
 
 impl Rpc {
@@ -67,11 +68,13 @@ impl Rpc {
         let job = self.call("job.get", json!({ "id": id }))?;
         let state = job["state"].as_str().map(str::to_owned);
         let completed_bytes = job["completedBytes"].as_u64();
+        let error_kind = job["error"]["kind"].as_str().map(str::to_owned);
         state
             .zip(completed_bytes)
             .map(|(state, completed_bytes)| Job {
                 state,
                 completed_bytes,
+                error_kind,
             })
             .ok_or_else(|| format!("job.get {id}: no state or completedBytes in {job}"))
     }

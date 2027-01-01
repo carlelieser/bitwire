@@ -8,11 +8,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bw_runtime::TokioClock;
-use bw_testkit::server::{FaultServer, Generated, Link, SourceCount};
+use bw_testkit::server::{BenchCert, FaultServer, Generated, Link, SourceCount};
 use serde_json::json;
 
 const PATH: &str = "/bench.bin";
-const USAGE: &str = "usage: bw-bench-server serve --size <bytes> --seed <n> [--rate <bytes/s>] [--h2]
+const USAGE: &str = "usage: bw-bench-server serve --size <bytes> --seed <n> [--rate <bytes/s>] [--h2] \
+       [--corrupt] [--always-429] [--drop-after <bytes>] [--tls expired|self-signed|wrong-name]
        bw-bench-server digest --size <bytes> --seed <n>";
 
 #[derive(Default)]
@@ -21,6 +22,10 @@ struct Args {
     seed: u64,
     rate: Option<u64>,
     offers_h2: bool,
+    corrupt: bool,
+    always_429: bool,
+    drop_after: Option<u64>,
+    cert: Option<BenchCert>,
 }
 
 fn main() -> ExitCode {
@@ -45,15 +50,28 @@ fn parse(flags: &[String]) -> Option<Args> {
     let mut args = Args::default();
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
-        if flag == "--h2" {
-            args.offers_h2 = true;
-            continue;
-        }
-        let value: u64 = flags.next()?.parse().ok()?;
         match flag.as_str() {
-            "--size" => args.size = value,
-            "--seed" => args.seed = value,
-            "--rate" => args.rate = Some(value),
+            "--h2" => args.offers_h2 = true,
+            "--corrupt" => args.corrupt = true,
+            "--always-429" => args.always_429 = true,
+            "--tls" => {
+                args.cert = Some(match flags.next()?.as_str() {
+                    "expired" => BenchCert::Expired,
+                    "self-signed" => BenchCert::SelfSigned,
+                    "wrong-name" => BenchCert::WrongName,
+                    _ => return None,
+                });
+            }
+            "--size" | "--seed" | "--rate" | "--drop-after" => {
+                let value: u64 = flags.next()?.parse().ok()?;
+                match flag.as_str() {
+                    "--size" => args.size = value,
+                    "--seed" => args.seed = value,
+                    "--rate" => args.rate = Some(value),
+                    "--drop-after" => args.drop_after = Some(value),
+                    _ => unreachable!(),
+                }
+            }
             _ => return None,
         }
     }
@@ -73,8 +91,16 @@ fn serve(args: &Args) -> ExitCode {
         .build()
         .expect("the async runtime starts");
     runtime.block_on(async {
-        let server = FaultServer::start_bench(Arc::new(TokioClock), args.offers_h2).await;
+        let server = FaultServer::start_bench_cert(
+            Arc::new(TokioClock),
+            args.offers_h2,
+            args.cert.unwrap_or(BenchCert::Normal),
+        )
+        .await;
         server.serve_generated(PATH, content(args));
+        server.set_corrupt_generated(args.corrupt);
+        server.set_drop_after(args.drop_after);
+        server.set_always_429(args.always_429);
         server.shape_link(args.rate.map(|rate| Link::new(rate, rate / 100)));
         println!("{}", server.url(PATH));
         let stdin =
