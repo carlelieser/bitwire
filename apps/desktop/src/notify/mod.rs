@@ -174,19 +174,19 @@ pub fn refused<R: Runtime>(app: &AppHandle<R>, id: Option<&str>, cause: &str) {
 /// May be called from any thread.
 pub fn answer<R: Runtime>(app: &AppHandle<R>, heard: &Answer) {
     let alerts = app.state::<Alerts<R>>();
-    let Some(effect) = alerts.notifier().respond(heard) else {
+    let Some(answered) = alerts.notifier().respond(heard) else {
         return;
     };
-    if let Some(effect) = alerts.before_engine().pass(effect) {
-        alerts.desk.run(app, effect);
+    if let Some((effect, given)) = alerts.before_engine().pass(answered) {
+        alerts.desk.run(app, effect, given);
     }
 }
 
 pub fn on_engine_connected<R: Runtime>(app: &AppHandle<R>) {
     let alerts = app.state::<Alerts<R>>();
     let due = alerts.before_engine().connected();
-    for effect in due {
-        alerts.desk.run(app, effect);
+    for (effect, given) in due {
+        alerts.desk.run(app, effect, given);
     }
 }
 

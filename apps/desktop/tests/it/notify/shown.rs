@@ -51,6 +51,19 @@ fn an_answer_from_another_program_on_the_bus_counts_for_nothing() {
 }
 
 #[test]
+fn an_activation_token_is_taken_once_and_only_for_its_sender() {
+    use bitwire_desktop::activation::Given;
+    let mut shown = Shown::default();
+    shown.put(7, SERVER.to_owned(), "bitwire-1".to_owned());
+
+    shown.remember_token(7, ":1.99".to_owned(), Given::Token("other".to_owned()));
+    assert_eq!(shown.take_token(7, SERVER), Given::None);
+    shown.remember_token(7, SERVER.to_owned(), Given::Token("secret".to_owned()));
+    assert_eq!(shown.take_token(7, SERVER), Given::Token("secret".to_owned()));
+    assert_eq!(shown.take_token(7, SERVER), Given::None);
+}
+
+#[test]
 fn only_as_many_as_the_notifier_remembers_are_kept() {
     let mut shown = Shown::default();
     for server_id in 0..=u32::try_from(MAX_WAITING).expect("fits") {

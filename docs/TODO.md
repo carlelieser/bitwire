@@ -109,7 +109,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| A notification click on Linux takes the notification server's `ActivationToken` and raises the window with it; until it does, it asks for attention, as the tray does | #259 | Unscheduled |
 | The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
 | **View log** on the slow-start banner and the Start failed screen, opening the engine's log file | #638 (the log file) | Unscheduled |
 | **Save diagnostics…** on the Start failed screen | #502 (diagnostics, parked) | Unscheduled |

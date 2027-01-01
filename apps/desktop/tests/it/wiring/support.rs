@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bitwire_desktop::activation::{Activator, Line, Observed, WindowActivator};
+use bitwire_desktop::activation::{Activator, Given, Line, Observed, WindowActivator};
 use bitwire_desktop::link::{self, Folders};
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
@@ -60,7 +60,7 @@ impl Desk<MockRuntime> for FakeDesk {
         self.told().stops += 1;
     }
 
-    fn run(&self, _app: &AppHandle<MockRuntime>, effect: Effect) {
+    fn run(&self, _app: &AppHandle<MockRuntime>, effect: Effect, _given: Given) {
         self.told().ran.push(effect);
     }
 }

@@ -70,6 +70,7 @@ async fn connecting_does_what_a_notification_asked_of_the_engine_before() {
         id: EARLIER_RUN.to_owned(),
         response: Response::Default,
         carried: Some(open.clone()),
+        given: bitwire_desktop::activation::Given::None,
     };
 
     notify::answer(app.handle(), &answer);

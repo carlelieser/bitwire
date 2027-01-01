@@ -43,6 +43,7 @@ fn answer(response: Response, carried: Option<Effect>) -> Option<Answer> {
         id: ID.to_owned(),
         response,
         carried,
+        given: bitwire_desktop::activation::Given::None,
     })
 }
 

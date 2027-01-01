@@ -34,7 +34,7 @@ impl Given {
         }
     }
 
-    fn of(text: &str) -> Self {
+    pub fn of(text: &str) -> Self {
         if text.is_empty() {
             Self::None
         } else if is_token(text) {

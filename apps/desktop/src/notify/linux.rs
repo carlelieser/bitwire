@@ -127,6 +127,17 @@ async fn connect(app: AppHandle) -> zbus::Result<Connection> {
 fn hear(app: &AppHandle, message: &zbus::Message) {
     let header = message.header();
     let body = message.body();
+    if header.member().map(|member| member.as_str()) == Some("ActivationToken") {
+        if let (Ok((server_id, token)), Some(sender)) = (body.deserialize::<(u32, String)>(), header.sender())
+        {
+            shown().remember_token(
+                server_id,
+                sender.to_string(),
+                crate::activation::Given::of(&token),
+            );
+        }
+        return;
+    }
     let answered = match header.member().map(|member| member.as_str()) {
         Some("ActionInvoked") => body
             .deserialize::<(u32, String)>()
@@ -146,8 +157,10 @@ fn hear(app: &AppHandle, message: &zbus::Message) {
         sender: sender.to_string(),
         response,
     };
-    let id = shown().bitwire_id(&heard);
+    let mut shown = shown();
+    let id = shown.bitwire_id(&heard);
+    let given = shown.take_token(server_id, &sender.to_string());
     if let Some(id) = id {
-        answer(app, &Answer::in_run(id, heard.response));
+        answer(app, &Answer::with_given(id, heard.response, given));
     }
 }
