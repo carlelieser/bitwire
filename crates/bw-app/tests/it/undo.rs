@@ -10,6 +10,7 @@ use bw_app::{AppError, Data, NewQueue};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::JobRecord;
+use bw_core::ports::JobRetention;
 use bw_testkit::fakes::MemoryState;
 
 #[tokio::test(start_paused = true)]
@@ -24,7 +25,10 @@ async fn a_removed_job_comes_back_as_it_was() {
 
     // Last in the completion order, as if just completed.
     let before = JobRecord {
-        completion: before.completion.map(|place| place + 1),
+        retention: JobRetention {
+            completion: before.retention.completion.map(|place| place + 1),
+            ..before.clone().retention
+        },
         ..before
     };
     assert_eq!(restored.jobs, vec![before.clone()]);
@@ -38,15 +42,15 @@ async fn a_kept_part_comes_back_queued_and_resumes() {
     let undo = Undo::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = undo.add(None).await;
     undo.fixture
-        .wait_for(id, |job| job.completed_bytes >= 2 * BLOCK)
+        .wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK)
         .await;
     let removal = undo.remove(id, Data::Keep).await;
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
     undo.fixture.protocol.release();
 
-    assert_eq!(restored.jobs[0].state, State::Queued);
-    assert!(restored.jobs[0].completed_bytes >= 2 * BLOCK);
+    assert_eq!(restored.jobs[0].status.state, State::Queued);
+    assert!(restored.jobs[0].content.completed_bytes >= 2 * BLOCK);
     undo.fixture.wait_for_state(id, State::Complete).await;
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
 }
@@ -56,7 +60,7 @@ async fn deleting_unfinished_data_is_final() {
     let undo = Undo::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = undo.add(None).await;
     undo.fixture
-        .wait_for(id, |job| job.completed_bytes >= 2 * BLOCK)
+        .wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK)
         .await;
 
     let removed = undo.fixture.engine.remove(id, Data::KeepFinished).await;
@@ -106,7 +110,7 @@ async fn a_removed_job_keeps_its_name_while_undo_can_bring_it_back() {
     let second = undo.fixture.wait_for_state(second, State::Complete).await;
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
-    assert_eq!(second.name, "file (1).bin");
+    assert_eq!(second.source.name, "file (1).bin");
     assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
 }

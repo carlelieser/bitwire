@@ -21,14 +21,14 @@ async fn a_volume_without_room_for_the_selected_bytes_pauses_before_joining() {
     let bytes = fixture.seed(&builder, &contents, Script::default());
 
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let paused = fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
 
     let disk_full = State::Paused {
         reason: PauseReason::DiskFull,
         resume_step: None,
     };
-    assert_eq!(paused.state, disk_full);
-    assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), Some(20_000));
+    assert_eq!(paused.status.state, disk_full);
+    assert_eq!(paused.errors.disk_full.and_then(|full| full.needed_bytes), Some(20_000));
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
 }
 
@@ -51,15 +51,15 @@ async fn the_room_counts_the_part_store_the_selection_may_grow() {
     };
 
     let job = fixture.add_new(new).await;
-    let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let paused = fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
 
     // The selected 40,000 bytes fit; with the store's bound they do not,
     // and the gap shown counts the bound.
     let gap = (40_000 + bound).checked_sub(50_000);
     assert!(gap.is_some(), "the bound is {bound}");
-    assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), gap);
+    assert_eq!(paused.errors.disk_full.and_then(|full| full.needed_bytes), gap);
     assert!(matches!(
-        paused.state,
+        paused.status.state,
         State::Paused {
             reason: PauseReason::DiskFull,
             ..
@@ -76,10 +76,10 @@ async fn a_disk_that_fills_mid_download_pauses_the_job_as_disk_full() {
     let bytes = fixture.seed(&builder, &contents, Script::default());
 
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let paused = fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
 
     assert!(matches!(
-        paused.state,
+        paused.status.state,
         State::Paused {
             reason: PauseReason::DiskFull,
             ..
@@ -106,7 +106,7 @@ async fn removing_an_unfinished_torrent_deletes_its_parts() {
     };
     let bytes = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
     assert!(part_of(&fixture.storage, "album/a.bin").await.is_some());
 
     fixture.engine.remove(job.id, Data::KeepFinished).await.unwrap();
@@ -121,7 +121,7 @@ async fn removing_a_finished_torrent_with_its_data_trashes_each_file_and_undo_br
     let (builder, contents) = two_files(Version::Hybrid);
     let bytes = fixture.seed(&builder, &contents, Script::default());
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     let removed = fixture.engine.remove(job.id, Data::Delete).await.unwrap();
     let removal = removed.expect("the removal can be undone");
@@ -157,10 +157,10 @@ async fn a_restarted_engine_finishes_from_the_stored_bitfield() {
     };
     let bytes = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
 
     let fixture = fixture.restart(slow()).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     assert_eq!(fixture.swarm.told(job.id).joins, 2);
     assert_eq!(
@@ -196,7 +196,7 @@ async fn re_download_fetches_every_piece_again_and_a_torrent_link_is_never_repla
     let bytes = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(bytes)).await;
     fixture
-        .wait_for(job.id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(job.id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     let failed = fixture.state.torrent_progress(job.id).await.unwrap().unwrap();
     assert_eq!(failed.have.count(), 2);
@@ -209,7 +209,7 @@ async fn re_download_fetches_every_piece_again_and_a_torrent_link_is_never_repla
         matches!(refused, Err(bw_app::AppError::InvalidInput(_))),
         "{refused:?}"
     );
-    assert_eq!(retried.completed_bytes, 0);
+    assert_eq!(retried.content.completed_bytes, 0);
     let progress = fixture.state.torrent_progress(job.id).await.unwrap().unwrap();
     assert_eq!(progress.have.count(), 0);
 }
@@ -231,13 +231,13 @@ async fn a_swarm_that_never_gives_a_piece_runs_out_of_retries() {
     fixture
         .until("the job fail or join too often", async || {
             let job = engine.job(job.id).await.expect("job exists");
-            let is_done = matches!(job.state, State::Failed(_)) || swarm.told(job.id).joins > attempts;
+            let is_done = matches!(job.status.state, State::Failed(_)) || swarm.told(job.id).joins > attempts;
             if is_done { Ok(()) } else { Err(format!("{job:?}")) }
         })
         .await;
 
     let failed = fixture.engine.job(job.id).await.unwrap();
-    assert!(matches!(failed.state, State::Failed(_)), "{failed:?}");
+    assert!(matches!(failed.status.state, State::Failed(_)), "{failed:?}");
     assert_eq!(fixture.swarm.told(job.id).joins, attempts);
 }
 
@@ -251,7 +251,7 @@ async fn a_finished_torrent_keeps_its_part_store_until_it_is_removed() {
         ..NewTorrent::new(TorrentSource::File(bytes))
     };
     let job = fixture.add_new(new).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
     let store = TargetPath::new(placed("album.parts")).expect("absolute");
 
     let kept = fixture.storage.part_size(&store).await.expect("part_size");
@@ -283,7 +283,7 @@ async fn a_selected_file_with_no_place_fails_the_job_and_writes_nowhere() {
 
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");
-    let failed = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
 
     let message = failed.failure_message().cloned().unwrap_or_default();
     assert!(message.contains("file 1 has no place"), "{message}");

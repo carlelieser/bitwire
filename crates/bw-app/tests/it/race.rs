@@ -114,8 +114,8 @@ async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write()
 async fn until_terminal(race: &Race, id: JobId) -> State {
     let look = async || {
         let job = race.engine.job(id).await.expect("job");
-        if job.state.is_terminal() {
-            Ok(job.state)
+        if job.status.state.is_terminal() {
+            Ok(job.status.state)
         } else {
             Err(format!("{job:?}"))
         }

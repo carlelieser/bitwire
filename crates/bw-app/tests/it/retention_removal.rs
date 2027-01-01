@@ -80,8 +80,8 @@ async fn a_job_back_by_undo_while_held_in_step_ages_from_its_return() {
 
     let back = removed_and_back(&history, before.id).await;
 
-    assert!(back.completion > before.completion, "last in the order");
-    assert_eq!(back.ages_from, Some(Timestamp(history.now())));
+    assert!(back.retention.completion > before.retention.completion, "last in the order");
+    assert_eq!(back.retention.ages_from, Some(Timestamp(history.now())));
 }
 
 #[tokio::test(start_paused = true)]
@@ -95,13 +95,13 @@ async fn a_job_back_by_undo_during_a_watch_waits_for_the_hold_after() {
 
     let back = removed_and_back(&history, before.id).await;
 
-    assert!(back.completion > before.completion, "last in the order");
-    assert_eq!(back.ages_from, None);
+    assert!(back.retention.completion > before.retention.completion, "last in the order");
+    assert_eq!(back.retention.ages_from, None);
     history.passes_until(HOUR).await;
     let read = async || history.fixture.state.job(back.id).await.expect("read");
-    assert_eq!(read().await.expect("listed").ages_from, None, "the watch held");
+    assert_eq!(read().await.expect("listed").retention.ages_from, None, "the watch held");
     history.passes_until(2 * HOUR).await;
-    let ages_from = read().await.expect("listed").ages_from;
+    let ages_from = read().await.expect("listed").retention.ages_from;
     assert_eq!(ages_from, Some(Timestamp(START + 7_200)), "the hold after");
 }
 
@@ -145,9 +145,9 @@ async fn the_place_of_a_removed_newest_job_is_never_handed_out_again() {
     let next = history.download().await;
 
     assert!(
-        next.completion > newest.completion,
+        next.retention.completion > newest.retention.completion,
         "{:?} after {:?}",
-        next.completion,
-        newest.completion
+        next.retention.completion,
+        newest.retention.completion
     );
 }

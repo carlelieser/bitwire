@@ -37,28 +37,30 @@ pub struct JobChange {
 impl JobChange {
     fn apply(&self, job: &mut JobRecord, revision: Option<u32>) {
         if let Some(name) = &self.name {
-            job.name.clone_from(name);
+            job.source.name.clone_from(name);
         }
         if let Some(directory) = &self.directory {
-            job.directory = Some(directory.clone());
-            job.is_folder_by_category = false;
-            job.folder_kept = None;
+            job.placement.directory = Some(directory.clone());
+            job.placement.is_folder_by_category = false;
+            job.placement.folder_kept = None;
         }
         if let Some(checksum) = &self.checksum {
-            job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);
-            job.checksums.splice(0..0, checksum.clone());
+            job.content
+                .checksums
+                .retain(|kept| kept.origin != ChecksumOrigin::User);
+            job.content.checksums.splice(0..0, checksum.clone());
         }
         if let Some(count) = self.max_connections {
-            job.max_connections = count;
+            job.limits.max_connections = count;
         }
         if let Some(limit) = self.download_limit {
-            job.download_limit = limit;
+            job.limits.download_limit = limit;
         }
         if let Some(policy) = self.conflict {
-            job.conflict = policy.into();
+            job.placement.conflict = policy.into();
         }
         if let Some(next) = revision {
-            job.context_revision = next;
+            job.source.context_revision = next;
         }
     }
 }
@@ -110,7 +112,7 @@ impl Engine {
         let edit = |record: &mut JobRecord| {
             change.apply(record, revision);
             if change.name.is_some() {
-                let media_type = record.mime.clone();
+                let media_type = record.content.mime.clone();
                 category::assign(record, &settings.get().categories, media_type.as_deref());
             }
         };
@@ -149,19 +151,19 @@ impl Engine {
 /// Refused until a torrent move is built.
 fn refuse_torrent_move(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
     let is_moving = change.name.is_some() || change.directory.is_some();
-    if is_moving && matches!(job.input, Locator::Magnet(_)) {
+    if is_moving && matches!(job.source.input, Locator::Magnet(_)) {
         return Err(AppError::Torrent(TorrentRefusal::PlaceFixed));
     }
     Ok(())
 }
 
 fn refuse_finished(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
-    if job.state != State::Complete || *change == JobChange::default() {
+    if job.status.state != State::Complete || *change == JobChange::default() {
         return Ok(());
     }
     Err(AppError::NotAllowed {
         job: job.id,
-        state: job.state,
+        state: job.status.state,
         command: COMMAND,
     })
 }

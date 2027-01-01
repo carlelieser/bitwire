@@ -138,7 +138,7 @@ impl Oracle {
     fn contest(&mut self, removing: &mut Removing) {
         for id in &removing.ids {
             let row = self.rows.get(*id);
-            if row.is_some_and(|row| !spec::admits(removing.expect, row.state)) {
+            if row.is_some_and(|row| !spec::admits(removing.expect, row.status.state)) {
                 removing.unfit.insert(*id);
             }
         }

@@ -113,7 +113,7 @@ pub(crate) async fn record_failure(
     let change = Change {
         event: Event::Fatal(failure.kind),
         command: "job actor",
-        edit: |job: &mut JobRecord| job.failure = Some(RecordedFailure::of(failure)),
+        edit: |job: &mut JobRecord| job.errors.failure = Some(RecordedFailure::of(failure)),
         extra: Vec::new(),
         notes: vec![failed],
     };
@@ -128,7 +128,7 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         event: Event::Stalled,
         command: "network down",
         // A wait for the network waits for no retry, so it keeps no cause.
-        edit: |job: &mut JobRecord| job.failure = None,
+        edit: |job: &mut JobRecord| job.errors.failure = None,
         extra: Vec::new(),
         notes: vec![LogEvent::Offline],
     };
@@ -180,8 +180,8 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         event: Event::Stalled,
         command: "job actor",
         edit: |job: &mut JobRecord| {
-            job.retry_at = Some(retry_at);
-            job.failure = Some(cause);
+            job.scheduling.retry_at = Some(retry_at);
+            job.errors.failure = Some(cause);
         },
         extra: Vec::new(),
         notes: vec![retrying],

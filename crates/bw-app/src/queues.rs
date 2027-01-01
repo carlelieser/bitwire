@@ -109,7 +109,7 @@ impl Engine {
         let queue = self.set_paused(id, true).await?;
         let shared = &self.core.shared;
         for job in shared.jobs.state.jobs(Some(id)).await? {
-            if !is_pausable(job.state) {
+            if !is_pausable(job.status.state) {
                 continue;
             }
             let pause = Event::Pause(PauseReason::Queue);
@@ -125,7 +125,7 @@ impl Engine {
         let shared = &self.core.shared;
         for job in shared.jobs.state.jobs(Some(id)).await? {
             let is_held = matches!(
-                job.state,
+                job.status.state,
                 State::Paused {
                     reason: PauseReason::Queue,
                     ..

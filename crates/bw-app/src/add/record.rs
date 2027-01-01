@@ -5,6 +5,7 @@ use bw_core::job::{PauseReason, State};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::{self, Locator};
 use bw_core::ports::JobRecord;
+use bw_core::ports::{JobContent, JobLimits, JobPlacement, JobSource, JobStatus};
 use bw_core::request_rules::{self, RequestRefusal};
 use bw_core::text_bounds::{self, JobText};
 
@@ -33,23 +34,22 @@ impl Engine {
         let is_placed = add.directory.is_none() && queue.directory.is_none();
         let directory = add.directory.or(queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
-        let mut record = JobRecord {
-            name: name.clone().unwrap_or_else(|| match suggested {
-                Some(suggested) => suggested.to_owned(),
-                None => name::from_locator(&add.input),
-            }),
-            directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
-            checksums: new.checksums,
-            max_connections: new.max_connections,
-            download_limit: new.download_limit,
-            conflict: new.conflict.unwrap_or(settings.conflict).into(),
-            is_category_chosen: new.category.is_some(),
-            category: new.category.unwrap_or_default(),
-            is_folder_by_category: is_placed && settings.sort_by_category,
-            is_private_download: new.is_private_download,
-            created_at: shared.jobs.clock.wall(),
-            ..untouched(id, queue.id, add.input)
-        };
+        let fallback = name::from_locator(&add.input);
+        let mut record = untouched(id, queue.id, add.input);
+        record.source.name = name.clone().unwrap_or_else(|| match suggested {
+            Some(suggested) => suggested.to_owned(),
+            None => fallback,
+        });
+        record.placement.directory = Some(directory.unwrap_or_else(|| settings.default_dir.clone()));
+        record.placement.is_category_chosen = new.category.is_some();
+        record.placement.category = new.category.unwrap_or_default();
+        record.placement.is_folder_by_category = is_placed && settings.sort_by_category;
+        record.placement.is_private_download = new.is_private_download;
+        record.placement.conflict = new.conflict.unwrap_or(settings.conflict).into();
+        record.content.checksums = new.checksums;
+        record.limits.max_connections = new.max_connections;
+        record.limits.download_limit = new.download_limit;
+        record.status.created_at = shared.jobs.clock.wall();
         category::assign(&mut record, &settings.categories, None);
         category::place_or_keep(&mut record, &settings);
         check_path(&record, is_placed)?;
@@ -87,14 +87,14 @@ fn check_path(record: &JobRecord, is_placed: bool) -> Result<(), AppError> {
         true => ErrorField::StorageDefaultDir,
         false => ErrorField::Directory,
     };
-    if let Some(folder) = &record.directory {
+    if let Some(folder) = &record.placement.directory {
         unicode(folder, field)?;
     }
-    let is_sorted = record.is_folder_by_category && record.folder_kept.is_none();
-    let Some(folder) = record.directory.as_ref().filter(|_| !is_sorted) else {
+    let is_sorted = record.placement.is_folder_by_category && record.placement.folder_kept.is_none();
+    let Some(folder) = record.placement.directory.as_ref().filter(|_| !is_sorted) else {
         return Ok(());
     };
-    let path = folder.join(&record.name);
+    let path = folder.join(&record.source.name);
     text_bounds::check(JobText::Directory, unicode(&path, field)?)
         .map_err(|refusal| AppError::PathTooLong { refusal, row: None })
 }

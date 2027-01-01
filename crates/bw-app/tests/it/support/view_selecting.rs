@@ -55,7 +55,7 @@ pub fn select(view: &mut View, jobs: &Jobs, Pick(op, target): Pick) -> Totals {
 }
 
 pub fn start(jobs: &mut Jobs, view: &mut View, number: u64) {
-    jobs.get_mut(id(number)).state = State::Active;
+    jobs.get_mut(id(number)).status.state = State::Active;
     let filter = view.query().filter.clone();
     view.refresh(jobs.seen(id(number), &filter));
 }

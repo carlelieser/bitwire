@@ -3,7 +3,7 @@ use crate::support;
 use crate::support::Draw;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, StatePort};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, JobSource, StatePort};
 use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
@@ -85,8 +85,11 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     let name = text(draw, parts);
     let input = input(draw);
     JobRecord {
-        name,
-        input,
+        source: JobSource {
+            input: input,
+            name: name,
+            ..support::job(JobId::from_parts(n + 1, u128::from(n)), QUEUE).source
+        },
         ..support::job(JobId::from_parts(n + 1, u128::from(n)), QUEUE)
     }
 }

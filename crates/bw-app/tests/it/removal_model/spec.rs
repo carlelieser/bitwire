@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use bw_app::{Data, Group};
 use bw_core::job::State;
 use bw_core::ports::JobRecord;
+use bw_core::ports::{JobScheduling, JobStatus};
 
 use crate::support::folder;
 
@@ -33,14 +34,14 @@ impl Work {
 }
 
 pub fn path_in(record: &JobRecord, name: &str) -> PathBuf {
-    record.directory.clone().unwrap_or_else(folder).join(name)
+    record.placement.directory.clone().unwrap_or_else(folder).join(name)
 }
 
 pub fn work(record: &JobRecord, part: Option<&str>, data: Data) -> Work {
-    if record.state == State::Complete {
-        let is_own_file = !record.is_file_replaced;
+    if record.status.state == State::Complete {
+        let is_own_file = !record.placement.is_file_replaced;
         return match data {
-            Data::Delete if is_own_file => Work::Trash(path_in(record, &record.name)),
+            Data::Delete if is_own_file => Work::Trash(path_in(record, &record.source.name)),
             _ => Work::Nothing,
         };
     }
@@ -52,13 +53,19 @@ pub fn work(record: &JobRecord, part: Option<&str>, data: Data) -> Work {
 }
 
 pub fn returning(record: &JobRecord) -> JobRecord {
-    if !holds_slot(record.state) {
+    if !holds_slot(record.status.state) {
         return record.clone();
     }
     JobRecord {
-        state: State::Queued,
-        started_at: None,
-        retry_at: None,
+        status: JobStatus {
+            state: State::Queued,
+            started_at: None,
+            ..record.clone().status
+        },
+        scheduling: JobScheduling {
+            retry_at: None,
+            ..record.clone().scheduling
+        },
         ..record.clone()
     }
 }

@@ -31,7 +31,7 @@ async fn halfway() -> (Fixture, JobId) {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
     fixture
-        .wait_for(job.id, |job| job.completed_bytes == 2 * BLOCK)
+        .wait_for(job.id, |job| job.content.completed_bytes == 2 * BLOCK)
         .await;
     (fixture, job.id)
 }
@@ -77,10 +77,10 @@ async fn a_changed_remote_fails_the_job_when_the_setting_says_fail() {
         .expect("patch");
 
     resume_after_change(&fixture, id).await;
-    let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    let failed = fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
 
     assert_eq!(
-        failed.state,
+        failed.status.state,
         State::Failed(Failure {
             kind: JobErrorKind::RemoteChanged,
             failed_step: None,
@@ -126,7 +126,7 @@ async fn a_redownload_fetches_the_whole_file_after_a_change_failure() {
         .expect("patch");
 
     resume_after_change(&fixture, id).await;
-    fixture.wait_for(id, |job| job.state.is_terminal()).await;
+    fixture.wait_for(id, |job| job.status.state.is_terminal()).await;
     fixture.engine.retry(id, true).await.expect("retry");
     fixture.wait_for_state(id, State::Complete).await;
 

@@ -17,7 +17,7 @@ async fn failing(fraction: f64, failures: usize) -> Viewed {
     viewed.opened().await;
     viewed.state.fail_next_view_reads(failures);
     let mut job = viewed.stored(id(1)).await;
-    job.completed_bytes = 1;
+    job.content.completed_bytes = 1;
     viewed.change(job).await;
     viewed
 }

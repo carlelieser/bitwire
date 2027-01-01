@@ -31,23 +31,23 @@ async fn a_checkpoint_sets_no_column_an_index_reads_and_a_state_change_does() {
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let mut job = support::job(JobId::from_parts(1, 1), QUEUE);
-    job.state = State::Active;
-    job.total_bytes = Some(1 << 30);
+    job.status.state = State::Active;
+    job.content.total_bytes = Some(1 << 30);
     support::filled(&store, &[QUEUE], std::slice::from_ref(&job)).await;
     Connection::open(&path)
         .expect("raw open")
         .execute_batch(COUNT_INDEXED_WRITES)
         .expect("trigger");
 
-    job.completed_bytes = 4_096;
-    job.elapsed_seconds = 3;
+    job.content.completed_bytes = 4_096;
+    job.status.elapsed_seconds = 3;
     store
         .commit(vec![StateWrite::put_job(job.clone())])
         .await
         .expect("checkpoint");
     let checkpointed = store.job(job.id).await.expect("read").expect("stored");
     let after_checkpoint = indexed_writes(&path);
-    job.state = State::Paused {
+    job.status.state = State::Paused {
         reason: PauseReason::User,
         resume_step: None,
     };
@@ -59,7 +59,7 @@ async fn a_checkpoint_sets_no_column_an_index_reads_and_a_state_change_does() {
 
     assert_eq!(after_checkpoint, 0);
     assert_eq!(
-        (checkpointed.completed_bytes, checkpointed.elapsed_seconds),
+        (checkpointed.content.completed_bytes, checkpointed.status.elapsed_seconds),
         (4_096, 3)
     );
     assert_eq!(indexed_writes(&path), 1);

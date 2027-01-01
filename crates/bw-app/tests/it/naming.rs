@@ -38,7 +38,7 @@ async fn add_together(fixture: &Fixture, count: usize) -> Vec<JobRecord> {
 }
 
 fn names(jobs: &[JobRecord]) -> Vec<&str> {
-    jobs.iter().map(|job| job.name.as_str()).collect()
+    jobs.iter().map(|job| job.source.name.as_str()).collect()
 }
 
 #[tokio::test(start_paused = true)]
@@ -67,7 +67,7 @@ async fn a_finished_file_takes_its_name_from_a_new_job() {
 
     let next = add(&fixture).await;
 
-    assert_eq!(next.name, "file (1).bin");
+    assert_eq!(next.source.name, "file (1).bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -81,7 +81,7 @@ async fn a_completed_job_whose_file_is_gone_leaves_its_name_free() {
 
     let next = add(&fixture).await;
 
-    assert_eq!(next.name, "file.bin");
+    assert_eq!(next.source.name, "file.bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -92,7 +92,7 @@ async fn the_same_name_in_another_folder_is_not_taken() {
     let elsewhere = download_to(URL, Some(folder().join("elsewhere")));
     let other = fixture.engine.add(elsewhere).await.expect("add");
 
-    assert_eq!(other.name, "file.bin");
+    assert_eq!(other.source.name, "file.bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -103,8 +103,8 @@ async fn a_numbered_name_stays_within_the_byte_limit() {
 
     let numbered = fixture.engine.add(download_to(&long, None)).await.expect("add");
 
-    assert_eq!(numbered.name.len(), 255);
-    assert!(numbered.name.ends_with(" (1).bin"), "{}", numbered.name);
+    assert_eq!(numbered.source.name.len(), 255);
+    assert!(numbered.source.name.ends_with(" (1).bin"), "{}", numbered.source.name);
 }
 
 #[tokio::test(start_paused = true)]
@@ -132,7 +132,7 @@ async fn add_running(fixture: &Fixture, urls: &[String]) -> Vec<JobRecord> {
     let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
     let mut running = Vec::new();
     for job in &added.jobs {
-        running.push(fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await);
+        running.push(fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await);
     }
     running
 }
@@ -145,7 +145,7 @@ async fn complete_all(fixture: &Fixture, jobs: &[JobRecord]) {
 }
 
 fn sorted_names(jobs: &[JobRecord]) -> Vec<String> {
-    let mut names: Vec<String> = jobs.iter().map(|job| job.name.clone()).collect();
+    let mut names: Vec<String> = jobs.iter().map(|job| job.source.name.clone()).collect();
     names.sort();
     names
 }
@@ -187,7 +187,7 @@ async fn a_resumed_job_keeps_the_name_it_has() {
     let job = fixture.engine.add(download_to(&url, None)).await.expect("add");
     fixture
         .wait_for(job.id, |job| {
-            job.name == "first.bin" && job.completed_bytes >= BLOCK
+            job.source.name == "first.bin" && job.content.completed_bytes >= BLOCK
         })
         .await;
     fixture.engine.pause(job.id).await.expect("pause");
@@ -197,7 +197,7 @@ async fn a_resumed_job_keeps_the_name_it_has() {
     fixture.protocol.release();
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "first.bin");
+    assert_eq!(done.source.name, "first.bin");
 }
 
 /// Picks of `file.bin` that are not serialized overlap every time;
@@ -251,7 +251,7 @@ async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
     let both = async { tokio::join!(adding, release_when_idle(&fixture)) };
     let (added, ()) = within(both).await.expect("the add ends");
 
-    assert_eq!(added.expect("add").name, "file (1).bin");
+    assert_eq!(added.expect("add").source.name, "file (1).bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -269,7 +269,7 @@ async fn a_name_given_at_add_outlasts_the_one_the_server_suggests() {
     let id = fixture.engine.add(new).await.expect("add").id;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.name, "chosen.bin");
+    assert_eq!(done.source.name, "chosen.bin");
     let placed = fixture.storage.file(&folder().join("chosen.bin"));
     assert_eq!(placed.as_deref(), Some(&body()[..]));
 }

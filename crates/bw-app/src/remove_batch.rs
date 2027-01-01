@@ -165,9 +165,9 @@ impl Engine {
         let mut records = Vec::with_capacity(kept.len());
         let mut taken = Vec::with_capacity(kept.len());
         for (job, belongings) in kept.into_iter().zip(belongings) {
-            let is_complete = job.state == State::Complete;
+            let is_complete = job.status.state == State::Complete;
             let target = if is_complete {
-                shared.target(&job, &job.name)?
+                shared.target(&job, &job.source.name)?
             } else {
                 shared.target_of(&job, &belongings.resources)?
             };
@@ -183,10 +183,10 @@ impl Engine {
             let placed = crate::torrent::data_of(&self.core.shared, job, torrent)?;
             return Ok(Work::Torrent(TorrentWork::of(job, placed, data)));
         }
-        let is_complete = job.state == State::Complete;
+        let is_complete = job.status.state == State::Complete;
         let work = match (is_complete, data) {
-            (true, Data::Delete) if !job.is_file_replaced => {
-                Work::Trash(self.core.shared.target(job, &job.name)?)
+            (true, Data::Delete) if !job.placement.is_file_replaced => {
+                Work::Trash(self.core.shared.target(job, &job.source.name)?)
             }
             (false, Data::KeepFinished | Data::Delete) => Work::Discard(self.part_of(job, belongings)?),
             _ => Work::Nothing,

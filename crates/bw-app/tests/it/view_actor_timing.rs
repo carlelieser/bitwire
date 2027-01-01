@@ -25,8 +25,8 @@ async fn third_selected() -> Viewed {
 
 async fn progress(viewed: &Viewed, completed: u64) {
     let mut job = third(viewed).await;
-    job.total_bytes = Some(100);
-    job.completed_bytes = completed;
+    job.content.total_bytes = Some(100);
+    job.content.completed_bytes = completed;
     viewed.put(vec![job]).await;
     viewed.tell(DomainEvent::JobProgress {
         job: id(3),
@@ -51,7 +51,7 @@ async fn first_resized(viewed: &Viewed) {
         .await
         .expect("a read")
         .expect("job a");
-    job.total_bytes = Some(7);
+    job.content.total_bytes = Some(7);
     viewed.change(job).await;
 }
 

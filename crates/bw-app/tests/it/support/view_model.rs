@@ -104,9 +104,9 @@ impl Model {
         let name = self.name();
         let mut record = job(self.next, &name);
         self.next += 1;
-        record.state = state(self.rng.usize(..));
-        record.total_bytes = self.rng.bool().then(|| self.size());
-        record.position = self.rng.i64(0..20);
+        record.status.state = state(self.rng.usize(..));
+        record.content.total_bytes = self.rng.bool().then(|| self.size());
+        record.scheduling.position = self.rng.i64(0..20);
         let id = record.id;
         let reading = self.reading();
         self.jobs.put(record, reading);

@@ -12,7 +12,7 @@ fn a_queued_record_holds_what_it_was_given_and_the_default_options() {
 
     let queued = JobRecord::queued(id, queue, input.clone());
 
-    assert_eq!((queued.id, queued.queue, queued.input), (id, queue, input));
-    assert_eq!(queued.swarm, SwarmOptions::default());
-    assert_eq!(queued.conflict, JobConflict::default());
+    assert_eq!((queued.id, queued.queue, queued.source.input), (id, queue, input));
+    assert_eq!(queued.torrent.swarm, SwarmOptions::default());
+    assert_eq!(queued.placement.conflict, JobConflict::default());
 }

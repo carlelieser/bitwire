@@ -7,7 +7,9 @@ use bw_app::{AddJob, AppError, BATCH, Data, Group, NewQueue, Refused, Removal, S
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobRecord, StatePort, StateWrite, StorageErrorKind};
+use bw_core::ports::{
+    DomainEvent, JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite, StorageErrorKind,
+};
 use bw_testkit::fakes::MemoryState;
 
 fn skipped(job: JobId, reason: Skip) -> Skipped {
@@ -17,9 +19,18 @@ fn skipped(job: JobId, reason: Skip) -> Skipped {
 async fn seeded(fixture: &Fixture, queue: QueueId, states: &[State]) -> Vec<JobId> {
     let records = states.iter().zip(1_u64..).map(|(state, n)| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
-        name: format!("file-{n}.bin"),
-        position: i64::try_from(n).expect("small"),
-        state: *state,
+        source: JobSource {
+            name: format!("file-{n}.bin"),
+            ..active_job(queue).source
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..active_job(queue).scheduling
+        },
+        status: JobStatus {
+            state: *state,
+            ..active_job(queue).status
+        },
         ..active_job(queue)
     });
     let ids = records.clone().map(|job| job.id).collect();

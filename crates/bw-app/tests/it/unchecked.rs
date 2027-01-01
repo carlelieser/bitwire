@@ -39,11 +39,11 @@ async fn a_response_paused_before_its_end_counts_none_of_its_bytes() {
 
     fixture.engine.pause(id).await.expect("pause");
     let paused = fixture.engine.job(id).await.expect("job");
-    assert_eq!(paused.completed_bytes, 0, "unchecked bytes were kept");
+    assert_eq!(paused.content.completed_bytes, 0, "unchecked bytes were kept");
 
     protocol.gate.send_replace(true);
     fixture.engine.resume(id).await.expect("resume");
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
 
@@ -65,7 +65,7 @@ async fn a_response_cut_by_an_engine_stop_is_fetched_again_by_the_next_engine() 
     })
     .await;
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(protocol.opens(), [0], "the next engine trusted unchecked bytes");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
@@ -84,12 +84,12 @@ async fn a_response_under_check_is_not_split() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
     reached(&protocol).await;
-    fixture.until(id, |job| job.completed_bytes == 4 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes == 4 * UNIT).await;
     idle().await;
     assert_eq!(protocol.opens(), [0, 4 * UNIT], "the checked response was split");
 
     protocol.gate.send_replace(true);
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
@@ -107,7 +107,7 @@ async fn the_bytes_of_a_raced_response_that_never_finishes_are_fetched_again() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let raced = protocol.opens().iter().filter(|at| **at == 0).count();
     assert_eq!(raced, 2, "the raced response's bytes were not fetched again");
     assert_eq!(protocol.probes(), 1, "the attempt ended short and was retried");
@@ -129,14 +129,14 @@ async fn digests_of_more_than_the_range_asked_for_twice_are_ignored() {
     let id = fixture.add().await;
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
-    assert!(done.ignores_content_digest);
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
+    assert!(done.content.ignores_content_digest);
     let ignored = done
-        .checksums
+        .content.checksums
         .iter()
         .find(|checksum| checksum.scope != ChecksumScope::WholeFile);
     let is_recorded = ignored.is_some_and(|ignored| ignored.scope == ChecksumScope::Range(0..8 * UNIT));
-    assert!(is_recorded, "{:?}", done.checksums);
+    assert!(is_recorded, "{:?}", done.content.checksums);
     assert_eq!(protocol.probes(), 1, "the attempt ended");
     let mut opens = protocol.opens();
     opens.sort_unstable();
@@ -166,7 +166,7 @@ async fn ignoring_digests_that_cover_more_than_asked_ends_piece_requests() {
     let fixture = Fixture::start(setup).await;
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert_eq!(protocol.opens(), [0, 0, UNIT], "pieces went on after the ignore");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
@@ -189,6 +189,6 @@ async fn a_response_ending_before_its_digest_does_is_fetched_again() {
 
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }

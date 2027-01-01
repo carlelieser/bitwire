@@ -122,8 +122,8 @@ impl Attempt<'_> {
             progress: Box::new(tally.progress.clone()),
         };
         let record = |job: &mut bw_core::ports::JobRecord| {
-            job.completed_bytes = completed;
-            job.total_bytes = Some(total);
+            job.content.completed_bytes = completed;
+            job.content.total_bytes = Some(total);
         };
         let jobs = &self.shared.jobs;
         jobs.update(self.id, record, vec![write])

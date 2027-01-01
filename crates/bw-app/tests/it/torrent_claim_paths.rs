@@ -23,7 +23,7 @@ async fn a_name_in_its_folder_spelled_in_another_case_is_numbered() {
     let second = download("a", Some(placed("downloads/ALBUM")));
     let job = fixture.engine.add(second).await.expect("added");
 
-    assert_eq!(job.name, "a (1)");
+    assert_eq!(job.source.name, "a (1)");
 }
 
 #[tokio::test(start_paused = true)]
@@ -61,7 +61,7 @@ async fn a_folder_whose_name_starts_with_a_torrents_is_not_inside_it() {
         .await
         .expect("added");
 
-    assert_eq!(job.name, "b");
+    assert_eq!(job.source.name, "b");
 }
 
 #[tokio::test(start_paused = true)]
@@ -69,7 +69,7 @@ async fn a_finished_torrent_still_holds_its_folder() {
     let fixture = SwarmFixture::beside_http(under(settings())).await;
     let torrent = add_album(&fixture).await;
     fixture
-        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .wait_for(torrent.id, |job| job.status.state == State::Complete)
         .await;
 
     let refused = fixture.engine.add(download("b", Some(placed("album")))).await;
@@ -113,13 +113,13 @@ async fn renamed_single_file(fixture: &SwarmFixture) -> JobRecord {
     let bytes = fixture.seed(&builder, &[data], failing_once);
     let torrent = fixture.add(TorrentSource::File(bytes)).await;
     fixture
-        .wait_for(torrent.id, |job| job.state == State::Waiting)
+        .wait_for(torrent.id, |job| job.status.state == State::Waiting)
         .await;
     // The retry waits an hour of paused time, which passes only once every
     // task waits, so the file is there before the retry looks.
     fixture.storage.put_file(placed("file.bin"), b"theirs");
     fixture
-        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .wait_for(torrent.id, |job| job.status.state == State::Complete)
         .await
 }
 
@@ -137,9 +137,9 @@ async fn a_download_onto_a_torrents_file_outside_its_folder_is_numbered() {
 
     let http = add_over_renamed_file(&fixture).await;
 
-    assert_ne!(http.name, "file (1).bin");
+    assert_ne!(http.source.name, "file (1).bin");
     let kept = fixture.engine.job(torrent.id).await.expect("job");
-    assert!(!kept.is_file_replaced, "the download took the torrent's file");
+    assert!(!kept.placement.is_file_replaced, "the download took the torrent's file");
 }
 
 #[tokio::test(start_paused = true)]
@@ -155,7 +155,7 @@ async fn a_removed_torrents_file_outside_its_folder_is_held_while_undo_can_bring
 
     let http = add_over_renamed_file(&fixture).await;
 
-    assert_ne!(http.name, "file (1).bin");
+    assert_ne!(http.source.name, "file (1).bin");
 }
 
 /// Only the finish's own check stands between the two, so the download
@@ -174,13 +174,13 @@ async fn a_download_finishing_over_a_torrents_renamed_file_marks_the_torrent_rep
     let bytes = fixture.seed(&builder, &[data], failing_once);
     let torrent = fixture.add(TorrentSource::File(bytes)).await;
     fixture
-        .wait_for(torrent.id, |job| job.state == State::Waiting)
+        .wait_for(torrent.id, |job| job.status.state == State::Waiting)
         .await;
     let http = add_over_renamed_file(&fixture).await;
     fixture.engine.pause(http.id).await.expect("paused");
     fixture.storage.put_file(placed("file.bin"), b"theirs");
     fixture
-        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .wait_for(torrent.id, |job| job.status.state == State::Complete)
         .await;
     assert!(
         fixture.storage.file(&placed("file (1).bin")).is_some(),
@@ -189,9 +189,9 @@ async fn a_download_finishing_over_a_torrents_renamed_file_marks_the_torrent_rep
 
     fixture.engine.resume(http.id).await.expect("resumed");
     fixture
-        .wait_for(http.id, |job| job.state == State::Complete)
+        .wait_for(http.id, |job| job.status.state == State::Complete)
         .await;
 
     let torrent = fixture.engine.job(torrent.id).await.expect("job");
-    assert!(torrent.is_file_replaced, "the torrent still owns the file");
+    assert!(torrent.placement.is_file_replaced, "the torrent still owns the file");
 }

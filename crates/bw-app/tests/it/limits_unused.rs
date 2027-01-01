@@ -61,16 +61,16 @@ async fn a_download_paused_while_it_waits_for_the_limit_owes_nothing_after() {
 
     let id = fixture.add(A, None).await;
     // A paused download keeps whole blocks only.
-    fixture.until(id, |job| job.completed_bytes >= 3 * BLOCK).await;
+    fixture.until(id, |job| job.content.completed_bytes >= 3 * BLOCK).await;
     let mut kept = 0;
     for _ in 0..4 {
         let delivered = *fixture.protocol.delivered().borrow();
         fixture.delivered(delivered + CHUNK).await;
         fixture.engine.pause(id).await.expect("pause");
         let paused = fixture
-            .until(id, |job| matches!(job.state, State::Paused { .. }))
+            .until(id, |job| matches!(job.status.state, State::Paused { .. }))
             .await;
-        kept = paused.completed_bytes;
+        kept = paused.content.completed_bytes;
         fixture.engine.resume(id).await.expect("resume");
     }
     let resumed = Instant::now();

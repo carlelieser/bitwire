@@ -5,7 +5,7 @@ use crate::support::{Running, Setup};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StateWrite};
+use bw_core::ports::{JobContent, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StateWrite};
 use serde_json::Value;
 
 const NIGHT: QueueId = QueueId::from_parts(7, 1);
@@ -17,11 +17,43 @@ fn id(n: u64) -> JobId {
 
 fn job(n: u64, name: &str, state: State) -> JobRecord {
     JobRecord {
-        name: name.to_owned(),
-        state,
-        total_bytes: Some(2048),
-        completed_bytes: 1024,
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: name.to_owned(),
+            ..JobRecord::queued(
+                id(n),
+                NIGHT,
+                Locator::parse(&format!("https://example.com/{name}")).expect("test URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: state,
+            ..JobRecord::queued(
+                id(n),
+                NIGHT,
+                Locator::parse(&format!("https://example.com/{name}")).expect("test URL"),
+            )
+            .status
+        },
+        content: JobContent {
+            total_bytes: Some(2048),
+            completed_bytes: 1024,
+            ..JobRecord::queued(
+                id(n),
+                NIGHT,
+                Locator::parse(&format!("https://example.com/{name}")).expect("test URL"),
+            )
+            .content
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                id(n),
+                NIGHT,
+                Locator::parse(&format!("https://example.com/{name}")).expect("test URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             id(n),
             NIGHT,

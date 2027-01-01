@@ -2,7 +2,7 @@ use crate::support::records::record;
 use bw_core::api::job::JobView;
 use bw_core::bounded::Label;
 use bw_core::job::{PauseReason, State};
-use bw_core::ports::{DiskFull, JobRecord};
+use bw_core::ports::{DiskFull, JobErrors, JobRecord};
 use serde_json::{Value, json};
 
 fn full(disk_full: DiskFull) -> Value {
@@ -11,7 +11,10 @@ fn full(disk_full: DiskFull) -> Value {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(disk_full),
+        errors: JobErrors {
+            disk_full: Some(disk_full),
+            ..record(paused).errors
+        },
         ..record(paused)
     };
     let wire = serde_json::to_value(JobView::new(&job, |_| true)).expect("serializes");

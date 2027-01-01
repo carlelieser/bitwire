@@ -171,8 +171,8 @@ fn is_listed_name(oracle: &Oracle, path: &Path) -> bool {
     let key = oracle.fold(path);
     let part = oracle.fold(&part_of(path));
     oracle.rows.jobs.values().any(|job| {
-        let resource = oracle.rows.part(job.id).unwrap_or(&job.name);
-        let files = [spec::path_in(job, &job.name), spec::path_in(job, resource)];
+        let resource = oracle.rows.part(job.id).unwrap_or(&job.source.name);
+        let files = [spec::path_in(job, &job.source.name), spec::path_in(job, resource)];
         let names = files
             .iter()
             .flat_map(|file| [oracle.fold(file), oracle.fold(&part_of(file))]);

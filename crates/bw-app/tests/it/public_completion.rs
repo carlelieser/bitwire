@@ -5,7 +5,10 @@ use bw_app::AddJob;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    DomainEvent, JobPlacement, JobRecord, JobRetention, JobSource, JobStatus, QueueRecord, StatePort,
+    StateWrite,
+};
 use bw_testkit::fakes::MemoryState;
 
 const HOST: &str = "https://example.com:443";
@@ -26,7 +29,7 @@ async fn a_public_job_keeps_its_row_and_place_once_complete() {
     fixture.wait_for_state(id, State::Complete).await;
 
     let job = fixture.engine.job(id).await.expect("the row stays");
-    assert_eq!(job.completion, Some(1));
+    assert_eq!(job.retention.completion, Some(1));
     let is_removed = |event: &DomainEvent| matches!(event, DomainEvent::JobRemoved { job } if *job == id);
     assert!(!fixture.events.events().iter().any(is_removed));
 }
@@ -58,10 +61,42 @@ async fn planted(state: &MemoryState, job: JobRecord) {
 
 fn complete(n: u64) -> JobRecord {
     JobRecord {
-        state: State::Complete,
-        name: "file.bin".to_owned(),
-        category: bw_core::category::OTHER.to_owned(),
-        completion: Some(n),
+        status: JobStatus {
+            state: State::Complete,
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .status
+        },
+        source: JobSource {
+            name: "file.bin".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .source
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .placement
+        },
+        retention: JobRetention {
+            completion: Some(n),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .retention
+        },
         ..JobRecord::queued(
             JobId::from_parts(n, u128::from(n)),
             QueueId::from_parts(1, 1),
@@ -79,5 +114,5 @@ async fn a_complete_public_job_stays_through_a_start() {
     let fixture = Fixture::start_on(state, GatedProtocol::held()).await;
 
     let kept = fixture.engine.job(job.id).await.expect("kept");
-    assert_eq!(kept.state, State::Complete);
+    assert_eq!(kept.status.state, State::Complete);
 }

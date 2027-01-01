@@ -45,7 +45,7 @@ impl Jobs {
                     return Err(error);
                 }
             };
-            job.completed_bytes = completed_bytes;
+            job.content.completed_bytes = completed_bytes;
             writes.push(StateWrite::put_job(job));
             writes.extend(extra);
             let waiting = Waiting::take(Some(Arc::clone(&progress)));

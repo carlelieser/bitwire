@@ -50,7 +50,7 @@ async fn kept(state: Arc<MemoryState>, protocol: GatedProtocol) -> (Fixture, Arc
 }
 
 fn is_progress(write: &StateWrite) -> bool {
-    matches!(write, StateWrite::PutJob(job) if job.state == State::Active && job.completed_bytes > 0)
+    matches!(write, StateWrite::PutJob(job) if job.status.state == State::Active && job.content.completed_bytes > 0)
 }
 
 /// Held paused in memory, while the store still has it running.
@@ -80,9 +80,9 @@ async fn a_progress_write_the_store_has_no_room_for_pauses_for_the_data_folder()
     let id = fixture.engine.add(add()).await.expect("add").id;
 
     let paused = fixture.wait_for_state(id, FULL).await;
-    assert_eq!(paused.disk_full, Some(data_folder_full()));
-    assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), None);
-    assert_eq!(stored(&fixture, id).await.state, FULL);
+    assert_eq!(paused.errors.disk_full, Some(data_folder_full()));
+    assert_eq!(paused.errors.disk_full.and_then(|full| full.needed_bytes), None);
+    assert_eq!(stored(&fixture, id).await.status.state, FULL);
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,11 +91,11 @@ async fn a_pause_the_store_has_no_room_for_is_held_with_no_transfer() {
     idle().await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!((job.state, job.disk_full), (FULL, Some(data_folder_full())));
-    assert_eq!(stored(&fixture, id).await.state, State::Active);
+    assert_eq!((job.status.state, job.errors.disk_full), (FULL, Some(data_folder_full())));
+    assert_eq!(stored(&fixture, id).await.status.state, State::Active);
     assert_eq!(fixture.protocol.live(URL), 0);
     let listed = fixture.engine.jobs().await.expect("jobs");
-    assert_eq!(listed.iter().map(|job| job.state).collect::<Vec<_>>(), [FULL]);
+    assert_eq!(listed.iter().map(|job| job.status.state).collect::<Vec<_>>(), [FULL]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -106,8 +106,8 @@ async fn once_the_store_has_room_the_held_pause_lands_and_the_job_resumes() {
     fixture.engine.resume(id).await.expect("resume");
 
     let done = fixture.wait_for_state(id, State::Complete).await;
-    assert_eq!(done.disk_full, None);
-    assert_eq!(stored(&fixture, id).await.state, State::Complete);
+    assert_eq!(done.errors.disk_full, None);
+    assert_eq!(stored(&fixture, id).await.status.state, State::Complete);
 }
 
 #[tokio::test(start_paused = true)]
@@ -150,12 +150,12 @@ async fn a_progress_write_that_fails_on_disk_still_fails_the_job() {
     let id = fixture.engine.add(add()).await.expect("add").id;
 
     let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     assert!(
-        matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::Storage),
+        matches!(failed.status.state, State::Failed(failure) if failure.kind == JobErrorKind::Storage),
         "{:?}",
-        failed.state
+        failed.status.state
     );
-    assert_eq!(failed.disk_full, None);
+    assert_eq!(failed.errors.disk_full, None);
 }

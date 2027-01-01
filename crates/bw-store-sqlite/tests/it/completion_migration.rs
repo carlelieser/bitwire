@@ -74,16 +74,16 @@ async fn jobs_stored_before_the_order_are_placed_as_stored_and_not_yet_ageing() 
     for (n, _, completed_at) in STORED {
         let job = store.job(id(n)).await.expect("read").expect("kept");
         assert_eq!(
-            job.ages_from, None,
+            job.retention.ages_from, None,
             "job {n} starts ageing at the first trusted pass"
         );
-        assert_eq!(job.ageing_at, None, "job {n} has no believed ageing start");
+        assert_eq!(job.retention.ageing_at, None, "job {n} has no believed ageing start");
         assert_eq!(
-            job.completed_at,
+            job.status.completed_at,
             completed_at.map(Timestamp),
             "job {n} shows its time"
         );
-        placed.push(job.completion);
+        placed.push(job.retention.completion);
     }
     assert_eq!(placed, [Some(1), Some(2), None, Some(3), Some(4)]);
     let unaged = store.history(HistoryCut::Unaged).await.expect("history");

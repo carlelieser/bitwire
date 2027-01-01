@@ -97,7 +97,7 @@ pub async fn after_waits(fixture: &Fixture, id: JobId, count: usize) -> JobRecor
     let look = async || {
         let job = fixture.engine.job(id).await.expect("job");
         let waits = retry_waits(&fixture.logged(id).await);
-        if waits >= count && job.state == State::Waiting {
+        if waits >= count && job.status.state == State::Waiting {
             Ok(job)
         } else {
             Err(format!("{waits} waits: {job:?}"))

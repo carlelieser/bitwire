@@ -2,7 +2,7 @@ use crate::support::records::record;
 use bw_core::api::job::{JobErrorView, JobView};
 use bw_core::bounded::Message;
 use bw_core::job::{Failure, JobErrorKind, State};
-use bw_core::ports::{FailureDetail, JobRecord, RecordedFailure};
+use bw_core::ports::{FailureDetail, JobErrors, JobRecord, JobScheduling, RecordedFailure};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
@@ -10,12 +10,18 @@ const NOT_SET: &str = "the manual proxy has no host or port";
 
 fn holding(state: State, retry_at: Option<Timestamp>, kind: Option<JobErrorKind>) -> JobRecord {
     JobRecord {
-        failure: Some(RecordedFailure {
-            detail: Some(FailureDetail::ProxyNotSet),
-            retry_kind: kind,
-            ..RecordedFailure::said(Message::cut(NOT_SET))
-        }),
-        retry_at,
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                detail: Some(FailureDetail::ProxyNotSet),
+                retry_kind: kind,
+                ..RecordedFailure::said(Message::cut(NOT_SET))
+            }),
+            ..record(state).errors
+        },
+        scheduling: JobScheduling {
+            retry_at: retry_at,
+            ..record(state).scheduling
+        },
         ..record(state)
     }
 }

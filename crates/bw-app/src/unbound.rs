@@ -15,10 +15,10 @@ impl Shared {
         };
         let _editing = self.contexts.editing.lock().await;
         let current = self.jobs.get(job.id).await?;
-        if current.context_revision != job.context_revision {
+        if current.source.context_revision != job.source.context_revision {
             return Ok(());
         }
-        let stored = |record: &mut JobRecord| record.context_revision = revision;
+        let stored = |record: &mut JobRecord| record.source.context_revision = revision;
         self.jobs.update(job.id, stored, vec![write]).await?;
         Ok(())
     }

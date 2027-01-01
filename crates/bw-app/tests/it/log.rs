@@ -100,7 +100,7 @@ async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
         .await;
     fixture.protocol.release();
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
 
     let logged = events(&fixture, id).await;
@@ -132,9 +132,9 @@ async fn a_job_and_its_log_are_read_as_one_change_left_them() {
     let (job, log) = read.await.expect("read").expect("job and log");
     resumed.await.expect("resume").expect("resumed");
     let last = log.entries.last().expect("entries").entry.event.clone();
-    let is_paused = matches!(job.state, State::Paused { .. });
+    let is_paused = matches!(job.status.state, State::Paused { .. });
     let logs_paused = matches!(last, LogEvent::Paused { .. });
-    assert_eq!(is_paused, logs_paused, "{:?} with {last:?} last", job.state);
+    assert_eq!(is_paused, logs_paused, "{:?} with {last:?} last", job.status.state);
 }
 
 #[tokio::test(start_paused = true)]
@@ -156,11 +156,11 @@ async fn a_checkpoint_goes_ahead_while_a_log_read_waits() {
     let read = tokio::spawn(async move { engine.job_and_log(id, None).await });
     idle().await;
 
-    let stored = fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+    let stored = fixture.wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK).await;
 
     held.open_log_reads();
     read.await.expect("read").expect("job and log");
-    assert!(stored.completed_bytes >= 2 * BLOCK);
+    assert!(stored.content.completed_bytes >= 2 * BLOCK);
 }
 
 #[tokio::test(start_paused = true)]
@@ -249,6 +249,6 @@ async fn a_change_is_logged_at_the_time_it_is_stamped_with() {
         let found = log.entries.iter().find(|logged| &logged.entry.event == event);
         found.map(|logged| logged.entry.at)
     };
-    assert_eq!(at(&LogEvent::Added), Some(job.created_at));
-    assert_eq!(at(&LogEvent::Completed), job.completed_at);
+    assert_eq!(at(&LogEvent::Added), Some(job.status.created_at));
+    assert_eq!(at(&LogEvent::Completed), job.status.completed_at);
 }

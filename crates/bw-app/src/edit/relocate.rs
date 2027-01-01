@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, ResourceId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{JobPlacement, JobRecord, ResourceRecord, StateWrite};
 use bw_core::scheduler::holds_slot;
 
 use super::{COMMAND, JobChange};
@@ -24,9 +24,17 @@ impl Engine {
     pub(super) async fn planned_move(&self, job: &JobRecord, change: &JobChange) -> Result<Move, AppError> {
         let shared = &self.core.shared;
         let resource = shared.jobs.state.resources(job.id).await?.into_iter().next();
-        let current = resource.as_ref().map_or(&job.name, |resource| &resource.name);
+        let current = resource
+            .as_ref()
+            .map_or(&job.source.name, |resource| &resource.name);
         let destination = JobRecord {
-            directory: change.directory.clone().or_else(|| job.directory.clone()),
+            placement: JobPlacement {
+                directory: change
+                    .directory
+                    .clone()
+                    .or_else(|| job.placement.directory.clone()),
+                ..job.clone().placement
+            },
             ..job.clone()
         };
         let planned = Move {
@@ -48,7 +56,7 @@ impl Engine {
         planned: Move,
     ) -> Result<(), AppError> {
         let shared = &self.core.shared;
-        let is_active = holds_slot(job.state);
+        let is_active = holds_slot(job.status.state);
         if is_active {
             let pause = Event::Pause(PauseReason::User);
             shared.jobs.apply(job.id, pause, COMMAND).await?;

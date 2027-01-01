@@ -66,7 +66,10 @@ impl SeenTorrents {
 /// torrents: their links share no hash, as a link that took one hash from
 /// each of two torrents finds both.
 fn are_two_torrents(jobs: &[JobRecord]) -> bool {
-    let hashes: Vec<InfoHashes> = jobs.iter().filter_map(|job| hashes_of(&job.input)).collect();
+    let hashes: Vec<InfoHashes> = jobs
+        .iter()
+        .filter_map(|job| hashes_of(&job.source.input))
+        .collect();
     let is_apart = |one: &InfoHashes| hashes.iter().any(|other| !one.shares_a_hash(other));
     hashes.iter().any(is_apart)
 }
@@ -104,12 +107,14 @@ impl Engine {
         answered: &HashSet<JobId>,
     ) -> Result<Vec<JobRecord>, AppError> {
         let held = |record: &JobRecord| {
-            let jobs = existing.get(&record.input)?;
+            let jobs = existing.get(&record.source.input)?;
             jobs.iter().find(|job| answered.contains(&job.id)).cloned()
         };
         let skipped: Vec<JobRecord> = records.iter().filter_map(held).collect();
         records.retain(|record| held(record).is_none());
-        let replaced = records.iter().filter_map(|record| existing.get(&record.input));
+        let replaced = records
+            .iter()
+            .filter_map(|record| existing.get(&record.source.input));
         let replaced: Vec<JobId> = replaced.flatten().map(|job| job.id).collect();
         for id in replaced {
             self.remove_for_good(id).await?;
@@ -133,8 +138,8 @@ impl Engine {
         let others: Vec<Locator> = others.into_iter().cloned().collect();
         let mut existing: HashMap<Locator, Vec<JobRecord>> = HashMap::new();
         for job in state.jobs_with_inputs(&others).await? {
-            if wanted.contains(&job.input) {
-                existing.entry(job.input.clone()).or_default().push(job);
+            if wanted.contains(&job.source.input) {
+                existing.entry(job.source.input.clone()).or_default().push(job);
             }
         }
         if torrents.is_empty() {
@@ -142,7 +147,10 @@ impl Engine {
         }
         let hashes: Vec<InfoHashes> = torrents.iter().filter_map(|input| hashes_of(input)).collect();
         for job in state.jobs_sharing_hashes(&hashes).await? {
-            for input in torrents.iter().filter(|input| is_same_input(input, &job.input)) {
+            for input in torrents
+                .iter()
+                .filter(|input| is_same_input(input, &job.source.input))
+            {
                 existing.entry((*input).clone()).or_default().push(job.clone());
             }
         }
@@ -162,17 +170,19 @@ impl Engine {
         on_duplicate: OnDuplicate,
         answered: &HashSet<JobId>,
     ) -> Result<Vec<JobRecord>, AppError> {
-        let mut earlier = earlier_rows(records.iter().map(|record| &record.input)).into_iter();
+        let mut earlier = earlier_rows(records.iter().map(|record| &record.source.input)).into_iter();
         records.retain(|_| earlier.next().is_some_and(|row| row.is_none()));
-        let inputs: Vec<Locator> = records.iter().map(|record| record.input.clone()).collect();
+        let inputs: Vec<Locator> = records.iter().map(|record| record.source.input.clone()).collect();
         let existing = self.jobs_with_inputs(&inputs).await?;
-        let matches = records.iter().filter_map(|record| existing.get(&record.input));
+        let matches = records
+            .iter()
+            .filter_map(|record| existing.get(&record.source.input));
         let first = matches.clone().next().and_then(|jobs| jobs.first());
         match (on_duplicate, first) {
             (OnDuplicate::Error, Some(job)) => Err(AppError::Duplicate(job.id)),
             (OnDuplicate::Skip, Some(_)) => {
                 let skipped = matches.filter_map(|jobs| jobs.first().cloned()).collect();
-                records.retain(|record| !existing.contains_key(&record.input));
+                records.retain(|record| !existing.contains_key(&record.source.input));
                 Ok(skipped)
             }
             (OnDuplicate::Replace, Some(_)) => self.replace_existing(records, &existing, answered).await,

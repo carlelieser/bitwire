@@ -1,7 +1,7 @@
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobSource, JobStatus, StatePort, StateWrite};
 use serde_json::{Value, json};
 
 use crate::support::{Peer, URL};
@@ -16,8 +16,14 @@ async fn torrent_named(peer: &Peer, name: &str) -> JobId {
     let id = TORRENT.parse::<JobId>().expect("a job id");
     let input = Locator::parse(MAGNET).expect("a magnet link");
     let record = JobRecord {
-        name: name.to_owned(),
-        state: State::Complete,
+        source: JobSource {
+            name: name.to_owned(),
+            ..JobRecord::queued(id, queue, input.clone()).source
+        },
+        status: JobStatus {
+            state: State::Complete,
+            ..JobRecord::queued(id, queue, input.clone()).status
+        },
         ..JobRecord::queued(id, queue, input)
     };
     peer.state

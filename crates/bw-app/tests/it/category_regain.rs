@@ -74,7 +74,7 @@ async fn sorted_into_isos(state: &Arc<MemoryState>) -> JobId {
     };
     let first = start(state, layers).await;
     let job = first.engine.add(ubuntu()).await.expect("add");
-    assert_eq!(job.category, "isos");
+    assert_eq!(job.placement.category, "isos");
     first.engine.stop().await;
     job.id
 }
@@ -87,7 +87,7 @@ async fn a_category_gone_with_its_flag_hands_its_jobs_back_at_start() {
     let second = start(&state, Layers::default()).await;
 
     let job = second.engine.job(id).await.expect("job");
-    assert_eq!(job.category, "disk_images");
+    assert_eq!(job.placement.category, "disk_images");
     let counts = second.engine.job_counts().await.expect("counts");
     assert_eq!(
         counts.categories.into_iter().collect::<Vec<_>>(),
@@ -123,7 +123,7 @@ async fn a_stored_category_the_policy_overrides_hands_its_jobs_back_at_start() {
     let second = start(&state, layers).await;
 
     let job = second.engine.job(id).await.expect("job");
-    assert_eq!(job.category, "disk_images");
+    assert_eq!(job.placement.category, "disk_images");
 }
 
 #[tokio::test(start_paused = true)]
@@ -142,8 +142,8 @@ async fn a_job_undo_puts_back_after_its_category_went_takes_one_from_the_rules()
 
     let restored = engine.restore(removal).await.expect("restore");
 
-    assert_eq!(restored.jobs[0].category, "disk_images");
-    assert_eq!(engine.job(id).await.expect("job").category, "disk_images");
+    assert_eq!(restored.jobs[0].placement.category, "disk_images");
+    assert_eq!(engine.job(id).await.expect("job").placement.category, "disk_images");
 }
 
 #[tokio::test(start_paused = true)]
@@ -174,6 +174,6 @@ async fn a_category_removed_while_a_job_is_added_is_not_stored_on_it() {
     patched.expect("patch");
     let added = added.expect("add");
     assert_eq!(fixture.storage.rendezvous_arrivals(), 1);
-    assert_eq!(added.category, "disk_images");
-    assert_eq!(engine.job(added.id).await.expect("job").category, "disk_images");
+    assert_eq!(added.placement.category, "disk_images");
+    assert_eq!(engine.job(added.id).await.expect("job").placement.category, "disk_images");
 }

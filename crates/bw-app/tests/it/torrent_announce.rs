@@ -25,7 +25,7 @@ async fn a_private_torrent_announces_started_then_completed_and_stopped_and_gets
     );
 
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     let announced = fixture.tracker.announced();
     let events: Vec<_> = announced.iter().map(|sent| sent.announce.event).collect();
@@ -60,7 +60,7 @@ async fn nothing_is_announced_while_the_swarm_listens_on_no_port() {
         answer(Duration::from_secs(1800), &[FakeSwarm::PEER]),
     );
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Active).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Active).await;
 
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
     assert_eq!(fixture.tracker.announced(), []);
@@ -68,7 +68,7 @@ async fn nothing_is_announced_while_the_swarm_listens_on_no_port() {
 
     let announced = fixture.announces(1).await;
     assert_eq!(announced[0].announce.port, FakeSwarm::LISTEN_PORT);
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -108,7 +108,7 @@ async fn announces_again_on_the_interval_never_sooner_than_the_minimum_and_withi
     assert_eq!(last - at[2], MAX_INTERVAL, "30 days is cut to a day");
     assert_eq!(announced[3].announce.event, AnnounceEvent::Regular);
     let job = fixture.engine.job(job.id).await.unwrap();
-    assert_eq!(job.state, State::Active);
+    assert_eq!(job.status.state, State::Active);
 }
 
 #[tokio::test(start_paused = true)]
@@ -129,7 +129,7 @@ async fn a_hybrid_announces_both_of_its_hashes() {
             .iter()
             .all(|sent| sent.announce.event == AnnounceEvent::Started)
     );
-    assert_eq!(fixture.engine.job(job.id).await.unwrap().state, State::Active);
+    assert_eq!(fixture.engine.job(job.id).await.unwrap().status.state, State::Active);
 }
 
 #[tokio::test(start_paused = true)]

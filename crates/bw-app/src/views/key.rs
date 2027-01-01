@@ -81,7 +81,7 @@ impl Entry {
             ViewSort::Stored(order) => return Self::Stored(JobCursor::after(job, order)),
             ViewSort::Live(live) => live,
         };
-        let (added, id) = (job.created_at, job.id);
+        let (added, id) = (job.status.created_at, job.id);
         match live.by.value(member) {
             Some(value) => Self::Known { value, added, id },
             None => Self::Unknown { added, id },
@@ -115,8 +115,8 @@ impl LiveBy {
             Self::Speed => reading.map(|reading| reading.bytes_per_second),
             Self::Eta => {
                 let speed = reading?.bytes_per_second;
-                let size = job.total_bytes?;
-                let left = size - job.completed_bytes.min(size);
+                let size = job.content.total_bytes?;
+                let left = size - job.content.completed_bytes.min(size);
                 let has_left = left > 0;
                 (has_left && speed > 0).then(|| left / speed)
             }
@@ -127,12 +127,12 @@ impl LiveBy {
 
 /// A size of 0 is none until the job completes and the whole once it has.
 fn progress(job: &JobRecord) -> Option<u64> {
-    let size = u128::from(job.total_bytes?);
-    let is_complete = matches!(job.state, State::Complete);
+    let size = u128::from(job.content.total_bytes?);
+    let is_complete = matches!(job.status.state, State::Complete);
     let parts = match (size, is_complete) {
         (0, true) => PPM,
         (0, false) => 0,
-        _ => u128::from(job.completed_bytes).min(size) * PPM / size,
+        _ => u128::from(job.content.completed_bytes).min(size) * PPM / size,
     };
     Some(u64::try_from(parts).expect("at most a million"))
 }

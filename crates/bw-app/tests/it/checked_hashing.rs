@@ -94,8 +94,8 @@ async fn hashing_during_the_transfer_waits_for_a_response_to_pass_its_check() {
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    assert_eq!(done.mismatch_restarts, 0, "judged on dropped bytes");
+    assert_eq!(done.status.state, State::Complete);
+    assert_eq!(done.content.mismatch_restarts, 0, "judged on dropped bytes");
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }

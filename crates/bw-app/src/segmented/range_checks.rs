@@ -39,13 +39,14 @@ pub(crate) struct Learned {
 impl RangeChecks {
     pub fn new(job: &JobRecord, size: Option<u64>) -> Self {
         let whole_file = job
+            .content
             .checksums
             .iter()
             .filter(|checksum| checksum.scope == ChecksumScope::WholeFile)
             .map(|checksum| (checksum.algorithm.clone(), checksum.expected.clone()))
             .collect();
         let found = Found {
-            is_ignored: job.ignores_content_digest,
+            is_ignored: job.content.ignores_content_digest,
             ..Found::default()
         };
         Self {
@@ -124,8 +125,8 @@ impl RangeChecks {
     pub fn learned(&self, job: &JobRecord) -> Option<Learned> {
         let found = self.lock();
         let has_seen_digests = self.has_seen_digests();
-        let is_new = found.is_ignored != job.ignores_content_digest
-            || has_seen_digests != job.has_seen_content_digest
+        let is_new = found.is_ignored != job.content.ignores_content_digest
+            || has_seen_digests != job.content.has_seen_content_digest
             || !found.pieces.is_empty();
         is_new.then(|| Learned {
             is_ignored: found.is_ignored,
@@ -138,8 +139,8 @@ impl RangeChecks {
 /// A digest of the whole file says nothing of responses.
 fn is_expecting_digests(job: &JobRecord) -> bool {
     let is_piece = |checksum: &Checksum| matches!(checksum.scope, ChecksumScope::Range(_));
-    let is_known = job.has_seen_content_digest || job.checksums.iter().any(is_piece);
-    !job.ignores_content_digest && is_known
+    let is_known = job.content.has_seen_content_digest || job.content.checksums.iter().any(is_piece);
+    !job.content.ignores_content_digest && is_known
 }
 
 pub(crate) fn piece(mismatch: &Mismatch) -> Checksum {

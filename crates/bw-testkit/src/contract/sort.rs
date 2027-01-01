@@ -56,9 +56,9 @@ impl Sorted {
     fn at(self, added: i64, state: State) -> JobRecord {
         let Self(n, name, total_bytes) = self;
         let mut sorted = job(n, SORTED, name, "https://example.com/sorted");
-        sorted.total_bytes = total_bytes;
-        sorted.created_at = Timestamp(added);
-        sorted.state = state;
+        sorted.content.total_bytes = total_bytes;
+        sorted.status.created_at = Timestamp(added);
+        sorted.status.state = state;
         sorted
     }
 }
@@ -81,21 +81,21 @@ fn sorted_jobs() -> Vec<JobRecord> {
         Sorted(804, "Échelle.iso", Some(1 << 40)).at(3, State::Complete),
     ];
     for (job, position) in jobs.iter_mut().zip([7, 2, 9, -1, 7]) {
-        job.position = position;
+        job.scheduling.position = position;
     }
-    jobs[0].checksums = vec![checksum("cd")];
+    jobs[0].content.checksums = vec![checksum("cd")];
     let mut piece = checksum("ab");
     piece.scope = ChecksumScope::Range(0..10);
-    jobs[2].checksums = vec![piece];
-    jobs[2].ignores_content_digest = true;
+    jobs[2].content.checksums = vec![piece];
+    jobs[2].content.ignores_content_digest = true;
     let mut mismatch = checksum("ef");
     mismatch.actual = Digest::from_hex(&"00".repeat(32));
     mismatch.verified_at = Some(Timestamp(9));
-    jobs[3].checksums = vec![checksum("cd"), mismatch];
+    jobs[3].content.checksums = vec![checksum("cd"), mismatch];
     let mut verified = checksum("12");
     verified.actual = Some(verified.expected.clone());
     verified.verified_at = Some(Timestamp(9));
-    jobs[4].checksums = vec![verified];
+    jobs[4].content.checksums = vec![verified];
     jobs
 }
 
@@ -105,7 +105,7 @@ async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
     writes.extend(jobs.iter().map(|job| StateWrite::put_job(job.clone())));
     writes.extend(jobs.iter().map(|job| StateWrite::PutChecksums {
         job: job.id,
-        checksums: job.checksums.clone(),
+        checksums: job.content.checksums.clone(),
     }));
     commit(state, writes).await;
     jobs
@@ -221,7 +221,11 @@ async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecor
 
     for job in jobs {
         let read = found.iter().find(|read| read.id == job.id).expect("every job");
-        assert_eq!(read.checksums, job.checksums, "{}", job.name);
+        assert_eq!(
+            read.content.checksums, job.content.checksums,
+            "{}",
+            job.source.name
+        );
     }
 }
 

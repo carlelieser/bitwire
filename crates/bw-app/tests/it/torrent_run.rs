@@ -18,7 +18,7 @@ async fn each_version_completes_with_the_torrent_bytes_in_its_files() {
         let bytes = fixture.seed(&builder, &contents, Script::default());
 
         let job = fixture.add(TorrentSource::File(bytes)).await;
-        let done = fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+        let done = fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
         assert_eq!(
             fixture.storage.file(&placed("album/a.bin")),
@@ -28,7 +28,7 @@ async fn each_version_completes_with_the_torrent_bytes_in_its_files() {
             fixture.storage.file(&placed("album/b.bin")),
             Some(contents[1].clone())
         );
-        assert_eq!((done.completed_bytes, done.total_bytes), (70_000, Some(70_000)));
+        assert_eq!((done.content.completed_bytes, done.content.total_bytes), (70_000, Some(70_000)));
         let progress = fixture.state.torrent_progress(job.id).await.unwrap().unwrap();
         assert!(progress.have.is_full(), "{version:?}");
         assert!(!fixture.swarm.told(job.id).is_live, "{version:?} left the swarm");
@@ -46,7 +46,7 @@ async fn a_skipped_file_is_never_written() {
     };
 
     let job = fixture.add_new(new).await;
-    let done = fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    let done = fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     assert_eq!(
         fixture.storage.file(&placed("album/a.bin")),
@@ -54,7 +54,7 @@ async fn a_skipped_file_is_never_written() {
     );
     assert_eq!(fixture.storage.file(&placed("album/b.bin")), None);
     assert_eq!(part_of(&fixture.storage, "album/b.bin").await, None);
-    assert_eq!(done.completed_bytes, 40_000);
+    assert_eq!(done.content.completed_bytes, 40_000);
 }
 
 #[tokio::test(start_paused = true)]
@@ -68,7 +68,7 @@ async fn a_corrupt_piece_is_fetched_again_and_never_recorded_wrong() {
     let bytes = fixture.seed(&builder, &contents, script);
 
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     assert_eq!(
         fixture.storage.file(&placed("album/a.bin")),
@@ -91,7 +91,7 @@ async fn each_attempt_resumes_from_the_pieces_already_verified() {
     let bytes = fixture.seed(&builder, &contents, script);
 
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Complete).await;
 
     // 70,000 bytes in 16 KiB pieces: five pieces, one a session.
     assert_eq!(fixture.swarm.told(job.id).joins, 5);
@@ -118,18 +118,18 @@ async fn a_paused_job_resumes_from_its_verified_pieces() {
     };
     let bytes = fixture.seed(&builder, &contents, script);
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
 
     fixture.engine.pause(job.id).await.unwrap();
-    let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let paused = fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
 
     assert!(!fixture.swarm.told(job.id).is_live);
     let progress = fixture.state.torrent_progress(job.id).await.unwrap().unwrap();
     assert_eq!(progress.have.count(), 2);
-    assert!(paused.completed_bytes > 0);
+    assert!(paused.content.completed_bytes > 0);
     fixture.engine.resume(job.id).await.unwrap();
     // The next session fails after two more pieces, the four on disk.
-    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Waiting).await;
     let progress = fixture.state.torrent_progress(job.id).await.unwrap().unwrap();
     assert_eq!(progress.have.count(), 4);
     assert_eq!(fixture.swarm.told(job.id).joins, 2);
@@ -142,7 +142,7 @@ async fn pause_leaves_the_swarm_and_resume_joins_again() {
     let (builder, contents) = two_files(Version::V1);
     let bytes = fixture.seed(&builder.private(), &contents, Script::default());
     let job = fixture.add(TorrentSource::File(bytes)).await;
-    fixture.wait_for(job.id, |job| job.state == State::Active).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Active).await;
     let swarm = std::sync::Arc::clone(&fixture.swarm);
     fixture
         .until("the session joined", async || {
@@ -156,11 +156,11 @@ async fn pause_leaves_the_swarm_and_resume_joins_again() {
         .await;
 
     fixture.engine.pause(job.id).await.unwrap();
-    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    fixture.wait_for(job.id, |job| is_paused(job.status.state)).await;
     assert!(!fixture.swarm.told(job.id).is_live);
 
     fixture.engine.resume(job.id).await.unwrap();
-    fixture.wait_for(job.id, |job| job.state == State::Active).await;
+    fixture.wait_for(job.id, |job| job.status.state == State::Active).await;
     fixture
         .until("the session joined again", async || {
             let told = swarm.told(job.id);
@@ -193,5 +193,5 @@ async fn a_torrent_job_keeps_its_name_and_folder() {
         assert_eq!(refused, Err(AppError::Torrent(TorrentRefusal::PlaceFixed)));
     }
     let kept = fixture.engine.job(job.id).await.expect("job");
-    assert_eq!((kept.name, kept.directory), (job.name, job.directory));
+    assert_eq!((kept.source.name, kept.placement.directory), (job.source.name, job.placement.directory));
 }

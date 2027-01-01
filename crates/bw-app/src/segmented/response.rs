@@ -149,8 +149,8 @@ async fn ignore(fetch: &Fetch, mismatch: &Mismatch) -> Result<bool, Halt> {
     let keep = |job: &mut JobRecord| {
         is_ignored = has_whole_file_check(job, &fetch.verifiers);
         if is_ignored {
-            job.ignores_content_digest = true;
-            job.checksums = with_pieces(&job.checksums, vec![piece]);
+            job.content.ignores_content_digest = true;
+            job.content.checksums = with_pieces(&job.content.checksums, vec![piece]);
         }
     };
     fetch
@@ -167,7 +167,7 @@ async fn ignore(fetch: &Fetch, mismatch: &Mismatch) -> Result<bool, Halt> {
 }
 
 fn has_whole_file_check(job: &JobRecord, verifiers: &[Arc<dyn VerifyPort>]) -> bool {
-    job.checksums.iter().any(|checksum| {
+    job.content.checksums.iter().any(|checksum| {
         checksum.scope == ChecksumScope::WholeFile && computing(verifiers, &checksum.algorithm).is_some()
     })
 }

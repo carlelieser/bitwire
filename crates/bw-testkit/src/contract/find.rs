@@ -30,37 +30,38 @@ fn searched_jobs() -> Vec<JobRecord> {
         "Ubuntu Desktop.iso",
         "https://releases.ubuntu.com/24.04/d.iso",
     );
-    complete.state = State::Complete;
-    complete.total_bytes = Some(5_000);
-    complete.position = 9;
-    complete.category = "disk_images".to_owned();
-    complete.checksums = vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
+    complete.status.state = State::Complete;
+    complete.content.total_bytes = Some(5_000);
+    complete.scheduling.position = 9;
+    complete.placement.category = "disk_images".to_owned();
+    complete.content.checksums =
+        vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
     let mut failed = job(
         601,
         SEARCHED,
         "Café Ελληνικά ПРИВЕТ.mkv",
         "https://cdn.example.org/v/1",
     );
-    failed.state = State::Failed(Failure {
+    failed.status.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    failed.total_bytes = None;
-    failed.category = "video".to_owned();
+    failed.content.total_bytes = None;
+    failed.placement.category = "video".to_owned();
     let mut paused = job(
         602,
         SEARCHED,
         "Tiếng Việt notes.txt",
         "https://files.example.net/n",
     );
-    paused.state = State::Paused {
+    paused.status.state = State::Paused {
         reason: PauseReason::User,
         resume_step: None,
     };
-    paused.total_bytes = Some(10_000);
+    paused.content.total_bytes = Some(10_000);
     let mut aside = job(603, ASIDE, "ubuntu server.iso", "https://cdimage.example.org/s");
-    aside.total_bytes = Some(5_000);
-    aside.category = "disk_images".to_owned();
+    aside.content.total_bytes = Some(5_000);
+    aside.placement.category = "disk_images".to_owned();
     vec![complete, failed, paused, aside]
 }
 
@@ -73,7 +74,7 @@ async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
     writes.extend(jobs.iter().map(|job| StateWrite::put_job(job.clone())));
     writes.push(StateWrite::PutChecksums {
         job: jobs[0].id,
-        checksums: jobs[0].checksums.clone(),
+        checksums: jobs[0].content.checksums.clone(),
     });
     commit(state, writes).await;
     jobs
@@ -163,7 +164,7 @@ async fn query_syntax_is_read_as_words(state: &dyn StatePort, jobs: &[JobRecord]
 }
 
 async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord]) {
-    let at = |pick: usize| Some(jobs[pick].created_at);
+    let at = |pick: usize| Some(jobs[pick].status.created_at);
     let size = |min, max| SizeRange { min, max };
     let cases: [(JobMatch, &[usize]); 10] = [
         (states(&[JobState::Complete]), &[0]),

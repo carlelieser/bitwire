@@ -12,7 +12,7 @@ async fn events_while_a_view_waits_its_turn_are_covered_by_its_read() {
     let (first, _holding) = turns_held(1_024).await;
     let mut waiting = first.beside(by_name(), (0, 3), 8).await;
     let mut second = first.stored(id(2)).await;
-    "zz".clone_into(&mut second.name);
+    "zz".clone_into(&mut second.source.name);
     first.put(vec![second]).await;
     tell_updated(&first, 2, 20);
     let reads = (first.state.member_reads(), first.state.match_reads());
@@ -89,7 +89,7 @@ async fn a_job_an_update_leaves_out_is_read_again_after_its_turn() {
     let _held = held(&viewed).await;
     viewed.ask(2, ViewOp::Update(only_of(&[1, 2]))).await;
     let mut job = viewed.stored(id(3)).await;
-    job.total_bytes = Some(50);
+    job.content.total_bytes = Some(50);
     viewed.change(job).await;
     viewed.state.release();
     let ViewOutbound::Reset(reset) = viewed.recv().await else {

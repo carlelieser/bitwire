@@ -4,7 +4,7 @@ use crate::support::Draw;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobPlacement, JobRecord, JobStatus, StatePort, StateWrite};
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
 
@@ -48,10 +48,10 @@ fn link(n: usize) -> Locator {
 fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     let id = JobId::from_parts(draw.below(1_000) as u64, u128::from(n));
     let mut job = support::job(id, *draw.pick(&QUEUES));
-    job.input = link(draw.below(LINKS));
-    job.state = state(draw);
-    job.category = (*draw.pick(&CATEGORIES)).to_owned();
-    job.position = i64::try_from(draw.below(50)).expect("small");
+    job.source.input = link(draw.below(LINKS));
+    job.status.state = state(draw);
+    job.placement.category = (*draw.pick(&CATEGORIES)).to_owned();
+    job.scheduling.position = i64::try_from(draw.below(50)).expect("small");
     job
 }
 
@@ -68,8 +68,14 @@ async fn sqlite_and_the_memory_fake_count_and_look_up_the_same_jobs() {
         .filter_map(|job| match draw.below(4) {
             0 => Some(StateWrite::DeleteJob(job.id)),
             1 => Some(StateWrite::put_job(JobRecord {
-                state: state(&mut draw),
-                category: (*draw.pick(&CATEGORIES)).to_owned(),
+                status: JobStatus {
+                    state: state(&mut draw),
+                    ..job.clone().status
+                },
+                placement: JobPlacement {
+                    category: (*draw.pick(&CATEGORIES)).to_owned(),
+                    ..job.clone().placement
+                },
                 ..job.clone()
             })),
             _ => None,

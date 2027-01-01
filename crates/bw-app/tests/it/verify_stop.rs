@@ -31,7 +31,7 @@ async fn held_catching_up() -> (Fixture, JobId) {
     .await;
     fixture.held().await;
     resumed.gate.send_replace(true);
-    fixture.until(id, |job| job.state == State::Verifying).await;
+    fixture.until(id, |job| job.status.state == State::Verifying).await;
     (fixture, id)
 }
 
@@ -49,7 +49,7 @@ async fn pausing_while_hashing_catches_up_lets_go_of_the_part() {
         "the attempt still holds the part"
     );
     assert!(matches!(
-        fixture.engine.job(id).await.expect("job").state,
+        fixture.engine.job(id).await.expect("job").status.state,
         State::Paused { .. }
     ));
 }
@@ -76,7 +76,7 @@ async fn verifying_reports_progress_from_where_hashing_during_the_transfer_got()
     fixture.reads.release();
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     let verified = fixture.events.verified_bytes();
     assert_eq!(
         verified[verified.len().saturating_sub(2)..],
@@ -102,7 +102,7 @@ async fn held_verifying(
     })
     .await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.state == State::Verifying).await;
+    fixture.until(id, |job| job.status.state == State::Verifying).await;
     fixture.held().await;
     (fixture, id, protocol)
 }
@@ -117,7 +117,7 @@ async fn a_job_paused_while_verifying_resumes_by_verifying_without_probing_again
     fixture.engine.resume(id).await.expect("resume");
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(protocol.probes(), 1, "the resumed job probed the server again");
     assert_eq!(protocol.downloads(), 1);
     assert_eq!(fixture.storage.file(&fixture.target()), Some(body(UNIT).to_vec()));
@@ -142,7 +142,7 @@ async fn a_job_the_engine_stopped_while_verifying_is_verified_by_the_next_engine
     .await;
     let done = second.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(expired.probes(), 0, "the next engine probed the server again");
-    assert!(done.checksums[0].is_verified());
+    assert!(done.content.checksums[0].is_verified());
 }

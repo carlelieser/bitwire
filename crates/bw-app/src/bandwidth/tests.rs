@@ -6,7 +6,10 @@ use async_trait::async_trait;
 use bw_core::ids::{AdapterId, JobId, QueueId, ResourceId, SourceId};
 use bw_core::job::State;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, ClockPort, ContentDigests, JobRecord, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{
+    ByteStream, ClockPort, ContentDigests, JobContent, JobLimits, JobPlacement, JobRecord, JobSource,
+    JobStatus, Probe, ProtocolError, ProtocolPort,
+};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::PausedClock;
@@ -102,13 +105,53 @@ impl ByteStream for Chunks {
 
 fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
     JobRecord {
-        name: format!("{n}.bin"),
-        state: State::Active,
-        total_bytes: Some(LENGTH),
-        created_at: Timestamp(1),
-        has_ranges: Some(true),
-        download_limit,
-        category: "other".to_owned(),
+        source: JobSource {
+            name: format!("{n}.bin"),
+            ..JobRecord::queued(
+                JobId::from_parts(n, 1),
+                queue,
+                Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: State::Active,
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(n, 1),
+                queue,
+                Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+            )
+            .status
+        },
+        content: JobContent {
+            total_bytes: Some(LENGTH),
+            has_ranges: Some(true),
+            ..JobRecord::queued(
+                JobId::from_parts(n, 1),
+                queue,
+                Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+            )
+            .content
+        },
+        limits: JobLimits {
+            download_limit: download_limit,
+            ..JobRecord::queued(
+                JobId::from_parts(n, 1),
+                queue,
+                Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+            )
+            .limits
+        },
+        placement: JobPlacement {
+            category: "other".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, 1),
+                queue,
+                Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(n, 1),
             queue,
@@ -184,7 +227,7 @@ async fn run(a_queue: QueueId, is_changing: bool) -> (Duration, u64) {
     let b = Paced::new(&bandwidth, &record(2, b_queue, None), gateway);
     let caps = ConnectionCaps::new(&Settings::new(std::env::temp_dir()), clock.clone());
     let mut permit = caps
-        .for_source(&source(&a.input))
+        .for_source(&source(&a.source.input))
         .try_acquire()
         .expect("a free cap");
     let mut response = b.open(&mut permit, whole()).await.expect("open");

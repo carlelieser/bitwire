@@ -4,7 +4,7 @@ use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobPage, JobQuery, JobRecord
 use bw_core::search::job_words;
 
 pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
-    let is_in_state = filter.states.is_empty() || filter.states.contains(&JobState::from(job.state));
+    let is_in_state = filter.states.is_empty() || filter.states.contains(&JobState::from(job.status.state));
     let is_in_queue = filter.queue.is_none_or(|queue| job.queue == queue);
     let is_named = filter.ids.is_empty() || filter.ids.contains(&job.id);
     let has_prefix = filter
@@ -12,16 +12,17 @@ pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
         .as_ref()
         .is_none_or(|prefix| prefix.matches(&job.id));
     let is_listed = is_in_state && is_in_queue && is_named && has_prefix;
-    let is_in_ranges = filter.added.contains(job.created_at) && filter.size.contains(job.total_bytes);
+    let is_in_ranges =
+        filter.added.contains(job.status.created_at) && filter.size.contains(job.content.total_bytes);
     let is_in_category = filter
         .category
         .as_ref()
-        .is_none_or(|category| job.category == *category);
+        .is_none_or(|category| job.placement.category == *category);
     let is_kept = is_in_ranges && is_in_category;
     let is_found = filter
         .text
         .as_ref()
-        .is_none_or(|text| text.is_found_in(&job_words(&job.name, &job.input)));
+        .is_none_or(|text| text.is_found_in(&job_words(&job.source.name, &job.source.input)));
     is_listed && is_kept && is_found
 }
 

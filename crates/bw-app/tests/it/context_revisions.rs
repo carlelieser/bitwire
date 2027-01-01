@@ -88,7 +88,7 @@ async fn a_row_from_before_an_update_does_not_open() {
     let first = stored(&fixture, id).await.expect("sealed");
     update(&fixture, id, cookies(Some("s=2"))).await.expect("update");
     let second = stored(&fixture, id).await.expect("sealed");
-    assert_eq!(fixture.engine.job(id).await.expect("job").context_revision, 2);
+    assert_eq!(fixture.engine.job(id).await.expect("job").source.context_revision, 2);
 
     for older in [added, first] {
         put_back(&fixture, id, older).await;
@@ -96,9 +96,9 @@ async fn a_row_from_before_an_update_does_not_open() {
     }
     resume(&fixture).await;
     let failed = fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
-    assert!(matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::Storage));
+    assert!(matches!(failed.status.state, State::Failed(failure) if failure.kind == JobErrorKind::Storage));
     assert_eq!(
         failed.failure_detail(),
         Some(FailureDetail::CredentialsUnreadable)
@@ -125,10 +125,10 @@ async fn the_attempt_after_an_update_opens_the_new_revision() {
     resume(&fixture).await;
 
     let running = fixture
-        .wait_for(id, |job| matches!(job.state, State::Active | State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Active | State::Failed(_)))
         .await;
-    assert_eq!(running.state, State::Active, "{:?}", running.failure_detail());
-    assert_eq!(running.context_revision, 1, "read back after the restart");
+    assert_eq!(running.status.state, State::Active, "{:?}", running.failure_detail());
+    assert_eq!(running.source.context_revision, 1, "read back after the restart");
 }
 
 #[tokio::test(start_paused = true)]
@@ -182,5 +182,5 @@ async fn a_change_after_a_lost_key_seals_under_a_new_one_and_never_its_name() {
     assert!(unreadable(fixture.engine.request_context(other).await));
     let context = fixture.engine.request_context(id).await.expect("opens");
     assert_eq!(context.cookies, Some(Secret::new("s=1")));
-    assert_eq!(fixture.engine.job(id).await.expect("job").context_revision, 2);
+    assert_eq!(fixture.engine.job(id).await.expect("job").source.context_revision, 2);
 }

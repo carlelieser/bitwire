@@ -41,16 +41,16 @@ async fn a_body_of_unknown_size_paused_and_resumed_completes() {
     fixture.engine.resume(id).await.expect("resume");
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert_eq!(protocol.opens(), [0, 2 * UNIT], "the body did not resume");
     let whole = done
-        .checksums
+        .content.checksums
         .iter()
         .find(|checksum| checksum.scope == ChecksumScope::WholeFile);
     assert!(
         whole.is_some_and(|whole| whole.is_verified()),
         "{:?}",
-        done.checksums
+        done.content.checksums
     );
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
@@ -72,8 +72,8 @@ async fn a_resumed_body_is_checked_against_the_first_bodys_digest() {
     fixture.engine.resume(id).await.expect("resume");
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
-    assert_eq!(done.mismatch_restarts, 1, "the spoiled file was not caught");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
+    assert_eq!(done.content.mismatch_restarts, 1, "the spoiled file was not caught");
     assert_eq!(protocol.opens(), [0, 2 * UNIT, 0]);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
@@ -88,7 +88,7 @@ async fn a_body_of_unknown_size_dropped_mid_way_completes() {
     let id = fixture.add().await;
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert_eq!(protocol.opens(), [0, 2 * UNIT], "the body did not resume");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }

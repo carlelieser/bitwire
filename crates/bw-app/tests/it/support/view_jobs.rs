@@ -42,9 +42,9 @@ pub fn state(pick: usize) -> State {
 pub fn job(number: u64, name: &str) -> JobRecord {
     let mut job = active_job(QUEUE);
     job.id = id(number);
-    job.name = name.to_owned();
-    job.state = State::Queued;
-    job.created_at = Timestamp(i64::try_from(number % 7).expect("small"));
+    job.source.name = name.to_owned();
+    job.status.state = State::Queued;
+    job.status.created_at = Timestamp(i64::try_from(number % 7).expect("small"));
     job
 }
 

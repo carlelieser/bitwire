@@ -37,10 +37,10 @@ impl Attempt<'_> {
                 // stored mismatch, says this one was the restart. The file
                 // failed, so a server digest it ignored may have been right
                 // and is checked again.
-                job.checksums = checksums.into_iter().filter_map(unchecked).collect();
-                job.ignores_content_digest = false;
-                job.mismatch_restarts += 1;
-                job.completed_bytes = 0;
+                job.content.checksums = checksums.into_iter().filter_map(unchecked).collect();
+                job.content.ignores_content_digest = false;
+                job.content.mismatch_restarts += 1;
+                job.content.completed_bytes = 0;
             },
             extra: empty_map.into_iter().collect(),
             notes: mismatch.into_iter().collect(),
@@ -65,8 +65,8 @@ impl Attempt<'_> {
             event: Event::DigestMismatch { has_restarted: true },
             command: COMMAND,
             edit: |job: &mut JobRecord| {
-                job.checksums = checksums;
-                job.failure = message.map(RecordedFailure::said);
+                job.content.checksums = checksums;
+                job.errors.failure = message.map(RecordedFailure::said);
             },
             extra: Vec::new(),
             notes: Vec::new(),

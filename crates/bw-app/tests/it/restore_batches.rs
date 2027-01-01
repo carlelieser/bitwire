@@ -7,7 +7,7 @@ use bw_app::{AddJob, AppError, BATCH, Data, Removal};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 const KEEP: Removal = Removal {
@@ -35,13 +35,22 @@ async fn seeded(fixture: &Fixture, queue: QueueId, count: u64) -> Vec<JobId> {
     };
     let records = (1..=count).map(|n| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
-        name: if n == 1 {
-            "file.bin".to_owned()
-        } else {
-            format!("file-{n}.bin")
+        source: JobSource {
+            name: if n == 1 {
+                "file.bin".to_owned()
+            } else {
+                format!("file-{n}.bin")
+            },
+            ..active_job(queue).source
         },
-        position: i64::try_from(n).expect("small"),
-        state: paused,
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..active_job(queue).scheduling
+        },
+        status: JobStatus {
+            state: paused,
+            ..active_job(queue).status
+        },
         ..active_job(queue)
     });
     let ids = records.clone().map(|job| job.id).collect();
@@ -112,7 +121,7 @@ async fn the_jobs_a_failed_restore_left_out_keep_their_names() {
 
     assert_eq!((partly.jobs.len(), partly.remaining), (BATCH, BATCH));
     assert_eq!(
-        added.name, "file (1).bin",
+        added.source.name, "file (1).bin",
         "the name was free while its job was held"
     );
 }
@@ -201,5 +210,5 @@ async fn a_call_dropped_before_its_batch_commits_keeps_the_names_it_removed() {
         1,
         "only the new job"
     );
-    assert_eq!(added.name, "file (1).bin", "the removed job kept its name");
+    assert_eq!(added.source.name, "file (1).bin", "the removed job kept its name");
 }

@@ -42,8 +42,8 @@ fn theirs_kept(fixture: &Fixture) -> bool {
 }
 
 async fn stopped(fixture: &Fixture, job: &JobRecord) -> (State, Option<FailureDetail>) {
-    let done = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
-    (done.state, done.failure_detail())
+    let done = fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await;
+    (done.status.state, done.failure_detail())
 }
 
 fn file_exists(detail: FailureDetail) -> (State, Option<FailureDetail>) {
@@ -103,14 +103,14 @@ async fn skip_stops_fetching_once_a_file_takes_the_name_mid_download() {
         .await
         .expect("trash");
     let job = fixture.engine.add(download(None)).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     fixture.storage.put_file(folder().join("file.bin"), THEIRS);
 
     let stop = stopped(&fixture, &job).await;
 
     assert_eq!(stop, file_exists(FailureDetail::ConflictSkip));
     let failed = fixture.engine.job(job.id).await.expect("job");
-    assert!(failed.completed_bytes <= 2 * BLOCK, "{}", failed.completed_bytes);
+    assert!(failed.content.completed_bytes <= 2 * BLOCK, "{}", failed.content.completed_bytes);
     assert_eq!(fixture.protocol.live(URL), 0, "a stream is still open");
     assert!(theirs_kept(&fixture));
 }
@@ -133,7 +133,7 @@ async fn a_retry_checks_the_name_again() {
     fixture.engine.retry(job.id, false).await.expect("retry");
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.source.name, "file.bin");
     assert_eq!(
         fixture.storage.file(&folder().join("file.bin")).as_deref(),
         Some(&body()[..])

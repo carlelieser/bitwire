@@ -133,7 +133,7 @@ async fn migrating_to_schema_two_keeps_the_order_jobs_were_added_in() {
     let store = SqliteStore::open(&path).expect("migrate");
 
     let jobs = store.jobs(None).await.expect("jobs");
-    let order: Vec<(JobId, i64)> = jobs.iter().map(|job| (job.id, job.position)).collect();
+    let order: Vec<(JobId, i64)> = jobs.iter().map(|job| (job.id, job.scheduling.position)).collect();
     assert_eq!(order, vec![(added[0], 0), (added[1], 1), (added[2], 2)]);
 }
 

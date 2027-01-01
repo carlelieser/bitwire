@@ -192,7 +192,7 @@ impl Jobs {
 
     pub async fn next_position(&self) -> Result<i64, AppError> {
         let jobs = self.state.jobs(None).await?;
-        Ok(jobs.last().map_or(0, |job| job.position + 1))
+        Ok(jobs.last().map_or(0, |job| job.scheduling.position + 1))
     }
 }
 
@@ -200,10 +200,10 @@ impl Jobs {
 /// differ from `before`, so a change that leaves them alone never rewrites them.
 pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
     let mut writes = vec![StateWrite::put_job(job.clone())];
-    if job.checksums != before {
+    if job.content.checksums != before {
         writes.push(StateWrite::PutChecksums {
             job: job.id,
-            checksums: job.checksums.clone(),
+            checksums: job.content.checksums.clone(),
         });
     }
     writes
@@ -214,38 +214,38 @@ pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
 fn forget_the_last_state(job: &mut JobRecord, current: State) {
     let is_retried_attempt = job.retry_kind().is_some() && holds_slot(current);
     if !is_retried_attempt {
-        job.failure = None;
+        job.errors.failure = None;
     }
-    job.disk_full = None;
-    job.retry_at = None;
+    job.errors.disk_full = None;
+    job.scheduling.retry_at = None;
 }
 
 fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
-    if job.state == State::Complete {
-        job.completed_at = Some(at);
+    if job.status.state == State::Complete {
+        job.status.completed_at = Some(at);
     }
-    match (holds_slot(previous), holds_slot(job.state)) {
-        (false, true) => job.started_at = Some(at),
+    match (holds_slot(previous), holds_slot(job.status.state)) {
+        (false, true) => job.status.started_at = Some(at),
         (true, false) => {
-            let run = job.started_at.take().map_or(0, |start| at.0 - start.0);
-            job.elapsed_seconds += u64::try_from(run).unwrap_or(0);
+            let run = job.status.started_at.take().map_or(0, |start| at.0 - start.0);
+            job.status.elapsed_seconds += u64::try_from(run).unwrap_or(0);
         }
         _ => {}
     }
 }
 
 pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> Result<State, AppError> {
-    transition(job.state, event)
+    transition(job.status.state, event)
         .map(|(current, _effects)| current)
         .map_err(|_| AppError::NotAllowed {
             job: job.id,
-            state: job.state,
+            state: job.status.state,
             command,
         })
 }
 
 fn edited(job: &mut JobRecord, edit: impl FnOnce(&mut JobRecord)) -> Vec<Checksum> {
-    let before = job.checksums.clone();
+    let before = job.content.checksums.clone();
     edit(job);
     before
 }

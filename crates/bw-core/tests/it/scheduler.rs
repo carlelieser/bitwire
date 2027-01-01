@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord};
+use bw_core::ports::{JobPlacement, JobRecord, JobScheduling, JobSource, JobStatus, QueueRecord};
 use bw_core::scheduler::admit;
 
 const MAIN: QueueId = QueueId::from_parts(1, 1);
@@ -21,10 +21,42 @@ fn queue(id: QueueId, max_active: u16) -> QueueRecord {
 
 fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
     JobRecord {
-        name: format!("job {n}"),
-        state,
-        position: i64::try_from(n).expect("small n"),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: format!("job {n}"),
+            ..JobRecord::queued(
+                JobId::from_parts(2, n),
+                queue,
+                Locator::parse("https://example.com/file").expect("fixture URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: state,
+            ..JobRecord::queued(
+                JobId::from_parts(2, n),
+                queue,
+                Locator::parse("https://example.com/file").expect("fixture URL"),
+            )
+            .status
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small n"),
+            ..JobRecord::queued(
+                JobId::from_parts(2, n),
+                queue,
+                Locator::parse("https://example.com/file").expect("fixture URL"),
+            )
+            .scheduling
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(2, n),
+                queue,
+                Locator::parse("https://example.com/file").expect("fixture URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(2, n),
             queue,

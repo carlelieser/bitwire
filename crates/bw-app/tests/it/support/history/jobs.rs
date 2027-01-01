@@ -18,10 +18,10 @@ impl History {
         let mut job = active_job(self.fixture.engine.default_queue());
         let id = JobId::from_parts(0, u128::from(self.next.fetch_add(1, Ordering::SeqCst)));
         job.id = id;
-        job.state = state;
-        job.completed_at = completed.map(Timestamp);
-        job.completion = completed.map(|at| u64::try_from(at).expect("after 1970"));
-        job.ages_from = job.completed_at;
+        job.status.state = state;
+        job.status.completed_at = completed.map(Timestamp);
+        job.retention.completion = completed.map(|at| u64::try_from(at).expect("after 1970"));
+        job.retention.ages_from = job.status.completed_at;
         let write = StateWrite::put_job(job);
         self.fixture.state.commit(vec![write]).await.expect("seed");
         id
@@ -81,9 +81,9 @@ pub(super) async fn store_unaged(state: &dyn StatePort, completed: &[i64]) -> Ve
         .map(|(n, at)| {
             let mut job = active_job(queue.id);
             job.id = JobId::from_parts(0, u128::from(n));
-            job.state = State::Complete;
-            job.completed_at = Some(Timestamp(*at));
-            job.completion = Some(n);
+            job.status.state = State::Complete;
+            job.status.completed_at = Some(Timestamp(*at));
+            job.retention.completion = Some(n);
             job
         })
         .collect();

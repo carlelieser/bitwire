@@ -3,7 +3,7 @@
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 pub struct Draw(pub u64);
@@ -24,9 +24,33 @@ impl Draw {
 
 pub fn job(id: JobId, queue: QueueId) -> JobRecord {
     JobRecord {
-        name: "a.iso".to_owned(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "a.iso".to_owned(),
+            ..JobRecord::queued(
+                id,
+                queue,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                id,
+                queue,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                id,
+                queue,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             id,
             queue,

@@ -326,7 +326,7 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
         queue: None,
     };
     let job = fixture.engine.add(add).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes == BLOCK).await;
 
     let elsewhere = folder().join("elsewhere");
     let moved = SettingsPatch {

@@ -96,9 +96,9 @@ async fn job_reason(engine: &Engine, input: Locator) -> String {
         queue: None,
     };
     let id = engine.add(add).await.expect("add").id;
-    until(|| async { engine.job(id).await.expect("job").state.is_terminal() }).await;
+    until(|| async { engine.job(id).await.expect("job").status.state.is_terminal() }).await;
     let job = engine.job(id).await.expect("job");
-    assert!(matches!(job.state, State::Failed(_)), "{:?}", job.state);
+    assert!(matches!(job.status.state, State::Failed(_)), "{:?}", job.status.state);
     job.failure_message().map(ToString::to_string).unwrap_or_default()
 }
 

@@ -21,16 +21,16 @@ pub async fn run(state: &dyn StatePort) {
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
     let mut first = job(1, MAIN, "first.iso", "https://example.com/first.iso");
-    first.directory = Some(std::env::temp_dir().join("bitwire contract"));
+    first.placement.directory = Some(std::env::temp_dir().join("bitwire contract"));
     let mut second = job(
         2,
         OTHER,
         "second.zip",
         "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056",
     );
-    second.total_bytes = None;
-    second.completed_at = Some(Timestamp(1_800_000_000));
-    second.position = -7;
+    second.content.total_bytes = None;
+    second.status.completed_at = Some(Timestamp(1_800_000_000));
+    second.scheduling.position = -7;
     commit(
         state,
         vec![
@@ -90,37 +90,37 @@ async fn every_state_round_trips(state: &dyn StatePort) {
     ];
     for (n, expected) in (100..).zip(states) {
         let mut record = job(n, MAIN, "state", "https://example.com/state");
-        record.state = expected;
+        record.status.state = expected;
         commit(state, vec![StateWrite::put_job(record.clone())]).await;
         let stored = state.job(record.id).await.expect("job").expect("stored job");
-        assert_eq!(stored.state, expected, "state did not round-trip");
+        assert_eq!(stored.status.state, expected, "state did not round-trip");
         commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
     }
 }
 
 async fn detail_fields_read_back(state: &dyn StatePort) {
     let mut failed = job(30, MAIN, "failed.iso", "https://example.com/failed.iso");
-    failed.state = State::Failed(Failure {
+    failed.status.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    failed.failure = Some(RecordedFailure {
+    failed.errors.failure = Some(RecordedFailure {
         detail: Some(FailureDetail::CredentialsUnavailable),
         ..RecordedFailure::said(Message::cut("request to example.com failed: reset"))
     });
-    failed.mime = Some(Label::cut("application/zip"));
-    failed.has_ranges = Some(false);
-    failed.started_at = Some(Timestamp(1_700_000_500));
-    failed.elapsed_seconds = 75;
-    failed.mismatch_restarts = 1;
-    failed.max_connections = Some(32);
-    failed.download_limit = Some(100_000_000_000);
-    failed.context_revision = 3;
-    failed.ignores_content_digest = true;
-    failed.has_seen_content_digest = true;
-    failed.category = "my-isos".to_owned();
-    failed.is_category_chosen = true;
-    failed.is_folder_by_category = true;
+    failed.content.mime = Some(Label::cut("application/zip"));
+    failed.content.has_ranges = Some(false);
+    failed.status.started_at = Some(Timestamp(1_700_000_500));
+    failed.status.elapsed_seconds = 75;
+    failed.content.mismatch_restarts = 1;
+    failed.limits.max_connections = Some(32);
+    failed.limits.download_limit = Some(100_000_000_000);
+    failed.source.context_revision = 3;
+    failed.content.ignores_content_digest = true;
+    failed.content.has_seen_content_digest = true;
+    failed.placement.category = "my-isos".to_owned();
+    failed.placement.is_category_chosen = true;
+    failed.placement.is_folder_by_category = true;
     commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");
@@ -138,11 +138,11 @@ async fn a_shortfall_reads_back(state: &dyn StatePort) {
     ];
     for full in fulls {
         let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
-        paused.state = State::Paused {
+        paused.status.state = State::Paused {
             reason: PauseReason::DiskFull,
             resume_step: None,
         };
-        paused.disk_full = Some(full);
+        paused.errors.disk_full = Some(full);
         commit(state, vec![StateWrite::put_job(paused.clone())]).await;
 
         let stored = state.job(paused.id).await.expect("job");
@@ -154,8 +154,8 @@ async fn a_shortfall_reads_back(state: &dyn StatePort) {
 
 async fn a_retry_time_reads_back(state: &dyn StatePort) {
     let mut waiting = job(32, MAIN, "waiting.iso", "https://example.com/waiting.iso");
-    waiting.state = State::Waiting;
-    waiting.retry_at = Some(Timestamp(1_700_000_030));
+    waiting.status.state = State::Waiting;
+    waiting.scheduling.retry_at = Some(Timestamp(1_700_000_030));
     commit(state, vec![StateWrite::put_job(waiting.clone())]).await;
 
     let stored = state.job(waiting.id).await.expect("job");
@@ -173,8 +173,8 @@ async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
     ];
     for conflict in policies {
         let mut record = job(36, MAIN, "chosen.iso", "https://example.com/chosen.iso");
-        record.directory = Some(std::env::temp_dir().join("chosen"));
-        record.conflict = conflict.into();
+        record.placement.directory = Some(std::env::temp_dir().join("chosen"));
+        record.placement.conflict = conflict.into();
         commit(state, vec![StateWrite::put_job(record.clone())]).await;
 
         let stored = state.job(record.id).await.expect("job");
@@ -190,7 +190,7 @@ async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
 
 async fn a_kept_folder_reads_back(state: &dyn StatePort) {
     let mut kept = job(37, MAIN, "kept.pdf", "https://example.com/kept.pdf");
-    kept.folder_kept = Some(FolderKept::too_long("documents"));
+    kept.placement.folder_kept = Some(FolderKept::too_long("documents"));
     commit(state, vec![StateWrite::put_job(kept.clone())]).await;
 
     let stored = state.job(kept.id).await.expect("job");

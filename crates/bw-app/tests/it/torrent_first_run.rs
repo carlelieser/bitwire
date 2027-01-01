@@ -58,10 +58,10 @@ async fn an_add_while_a_torrent_settles_its_root_never_takes_that_root() {
     let (added, ()) = within(both).await.expect("the add ends");
 
     let done = fixture
-        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .wait_for(torrent.id, |job| job.status.state == State::Complete)
         .await;
-    assert_eq!(done.name, "album (1)");
-    assert_ne!(added.expect("added").name, "album (1)");
+    assert_eq!(done.source.name, "album (1)");
+    assert_ne!(added.expect("added").source.name, "album (1)");
 }
 
 #[tokio::test(start_paused = true)]
@@ -77,10 +77,10 @@ async fn a_torrent_whose_root_is_a_folder_already_is_numbered_under_rename() {
 
     let torrent = add_album(&fixture).await;
     let done = fixture
-        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .wait_for(torrent.id, |job| job.status.state == State::Complete)
         .await;
 
-    assert_eq!(done.name, "album (1)");
+    assert_eq!(done.source.name, "album (1)");
     let file = fixture.storage.file(&placed("album (1)/a.bin"));
     assert!(file.is_some(), "the torrent wrote outside album (1)");
 }
@@ -100,12 +100,12 @@ async fn a_torrent_whose_every_numbered_root_is_taken_fails_with_no_free_name() 
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");
     let done = fixture
-        .wait_for(torrent.id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(torrent.id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
 
     let is_file_exists =
-        matches!(&done.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
-    assert!(is_file_exists, "{:?}", done.state);
+        matches!(&done.status.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
+    assert!(is_file_exists, "{:?}", done.status.state);
     assert_eq!(done.failure_detail(), Some(FailureDetail::NamesExhausted));
     assert!(fixture.storage.file(&placed("album (10000)/a.bin")).is_none());
 }
@@ -136,7 +136,7 @@ async fn removing_a_torrent_before_it_runs_leaves_a_download_in_its_old_folder()
     let fixture = SwarmFixture::beside_http(under(sorting)).await;
     fixture.hold_queue().await;
     let torrent = add_album(&fixture).await;
-    let old = torrent.directory.clone().expect("a category folder");
+    let old = torrent.placement.directory.clone().expect("a category folder");
     let moved = SettingsPatch {
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         ..SettingsPatch::default()
@@ -144,7 +144,7 @@ async fn removing_a_torrent_before_it_runs_leaves_a_download_in_its_old_folder()
     fixture.engine.patch_settings(&moved).await.expect("patched");
     let theirs = download("album.parts", Some(old.clone()));
     let http = fixture.engine.add(theirs).await.expect("added");
-    assert_eq!(http.name, "album.parts");
+    assert_eq!(http.source.name, "album.parts");
     let part = target(old.join("album.parts"));
     put_part(&fixture.storage, &part).await;
 

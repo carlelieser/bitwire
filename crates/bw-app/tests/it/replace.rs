@@ -191,8 +191,8 @@ async fn until_written(replacing: &Replacing, id: JobId, range: Range<u64>) {
 async fn until_terminal(replacing: &Replacing, id: JobId) -> State {
     let look = async || {
         let job = replacing.engine.job(id).await.expect("job");
-        if job.state.is_terminal() {
-            Ok(job.state)
+        if job.status.state.is_terminal() {
+            Ok(job.status.state)
         } else {
             Err(format!("{job:?}"))
         }

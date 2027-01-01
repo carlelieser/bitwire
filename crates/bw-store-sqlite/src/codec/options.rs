@@ -11,21 +11,21 @@ use crate::option_keys as key;
 /// is refused.
 pub fn encode_options(job: &JobRecord) -> rusqlite::Result<String> {
     let mut options = serde_json::Map::new();
-    if let Some(directory) = &job.directory {
+    if let Some(directory) = &job.placement.directory {
         let text = super::path_text(directory)?.to_owned();
         options.insert(key::DIRECTORY.to_owned(), serde_json::Value::String(text));
     }
-    if let Some(count) = job.max_connections {
+    if let Some(count) = job.limits.max_connections {
         options.insert(key::MAX_CONNECTIONS.to_owned(), serde_json::Value::from(count));
     }
-    if let Some(limit) = job.download_limit {
+    if let Some(limit) = job.limits.download_limit {
         options.insert(key::DOWNLOAD_LIMIT.to_owned(), serde_json::Value::from(limit));
     }
-    options.insert(key::CONFLICT.to_owned(), encode_conflict(&job.conflict));
-    if job.is_file_replaced {
+    options.insert(key::CONFLICT.to_owned(), encode_conflict(&job.placement.conflict));
+    if job.placement.is_file_replaced {
         options.insert(key::FILE_REPLACED.to_owned(), serde_json::Value::Bool(true));
     }
-    if let Some(kept) = &job.folder_kept {
+    if let Some(kept) = &job.placement.folder_kept {
         let kept = serde_json::to_value(kept).expect("a kept folder is JSON");
         options.insert(key::FOLDER_KEPT.to_owned(), kept);
     }

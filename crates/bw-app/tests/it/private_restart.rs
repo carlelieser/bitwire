@@ -6,7 +6,10 @@ use bw_core::api::add::AddStart;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, QueueRecord, Retry, StatePort, StateWrite};
+use bw_core::ports::{
+    AdapterFailure, DomainEvent, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, Retry,
+    StatePort, StateWrite,
+};
 use bw_testkit::fakes::MemoryState;
 
 fn private() -> NewJob {
@@ -33,13 +36,13 @@ async fn a_failed_private_job_is_private_after_a_restart_and_retry_finishes_it()
     first.protocol.fail_next_probe(refused);
     let id = first.engine.add(private()).await.expect("add").id;
     first
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     first.engine.stop().await;
 
     let restarted = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
 
-    assert!(stored(&state, id).await.is_private_download);
+    assert!(stored(&state, id).await.placement.is_private_download);
     restarted.engine.retry(id, false).await.expect("retry");
     let is_removed = |event: &DomainEvent| matches!(event, DomainEvent::JobRemoved { job } if *job == id);
     let events = &restarted.events;
@@ -69,7 +72,7 @@ async fn paused_and_queued_private_jobs_are_private_after_a_restart() {
 
     for id in [paused.jobs[0].id, queued] {
         assert!(
-            stored(&state, id).await.is_private_download,
+            stored(&state, id).await.placement.is_private_download,
             "{id} is ordinary now"
         );
     }
@@ -93,10 +96,34 @@ async fn planted(state: &MemoryState, jobs: &[JobRecord]) {
 
 fn complete(n: u64, is_private: bool) -> JobRecord {
     JobRecord {
-        state: State::Complete,
-        name: "file.bin".to_owned(),
-        category: bw_core::category::OTHER.to_owned(),
-        is_private_download: is_private,
+        status: JobStatus {
+            state: State::Complete,
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .status
+        },
+        source: JobSource {
+            name: "file.bin".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .source
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            is_private_download: is_private,
+            ..JobRecord::queued(
+                JobId::from_parts(n, u128::from(n)),
+                QueueId::from_parts(1, 1),
+                Locator::parse(URL).expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(n, u128::from(n)),
             QueueId::from_parts(1, 1),
@@ -118,6 +145,6 @@ async fn a_finished_private_row_is_deleted_as_the_engine_starts() {
         None,
         "the row outlived the start"
     );
-    assert_eq!(stored(&state, kept.id).await.state, State::Complete);
+    assert_eq!(stored(&state, kept.id).await.status.state, State::Complete);
     drop(fixture);
 }

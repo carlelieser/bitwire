@@ -78,7 +78,7 @@ async fn a_job_moved_to_a_folder_that_is_not_unicode_is_refused_and_stays() {
 
     assert!(is_refused(&refused, ErrorField::Directory), "{refused:?}");
     let kept = fixture.engine.job(job.id).await.expect("job");
-    assert_eq!(kept.directory, Some(folder()));
+    assert_eq!(kept.placement.directory, Some(folder()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -107,7 +107,7 @@ async fn an_add_with_its_own_folder_still_works_when_the_system_one_is_not_unico
 
     let job = fixture.engine.add(add(Some(folder()))).await.expect("add");
 
-    assert_eq!(job.directory, Some(folder()));
+    assert_eq!(job.placement.directory, Some(folder()));
 }
 
 #[tokio::test(start_paused = true)]

@@ -5,7 +5,9 @@
 use crate::support;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StatePort};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, JobSource, SortBy, StatePort,
+};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
 
@@ -13,7 +15,10 @@ const QUEUE: QueueId = QueueId::from_parts(1, 1);
 
 fn named(n: u64, name: &str) -> JobRecord {
     JobRecord {
-        name: name.to_owned(),
+        source: JobSource {
+            name: name.to_owned(),
+            ..support::job(JobId::from_parts(n, 1), QUEUE).source
+        },
         ..support::job(JobId::from_parts(n, 1), QUEUE)
     }
 }

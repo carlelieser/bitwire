@@ -190,7 +190,7 @@ async fn a_refused_commit_moves_no_file_to_the_trash() {
     assert_eq!(fixture.storage.trashed(&file), None, "nothing went to the Trash");
     assert!(fixture.storage.file(&file).is_some(), "the file is where it was");
     assert_eq!(
-        fixture.engine.job(id).await.map(|job| job.state),
+        fixture.engine.job(id).await.map(|job| job.status.state),
         Ok(State::Complete)
     );
 }

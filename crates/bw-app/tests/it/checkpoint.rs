@@ -10,7 +10,8 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    JobRecord, Preallocate, QueueRecord, ResourceRecord, StatePort, StateWrite, StoragePort,
+    JobContent, JobPlacement, JobRecord, JobSource, JobStatus, Preallocate, QueueRecord, ResourceRecord,
+    StatePort, StateWrite, StoragePort,
 };
 use bw_core::segment::SegmentMap;
 use bw_core::time::Timestamp;
@@ -38,11 +39,11 @@ async fn a_running_job_stores_its_segment_map_as_it_goes() {
         .expect("add");
 
     let running = fixture
-        .wait_for(job.id, |job| job.completed_bytes == 2 * BLOCK)
+        .wait_for(job.id, |job| job.content.completed_bytes == 2 * BLOCK)
         .await;
 
     assert_eq!(
-        running.state,
+        running.status.state,
         State::Active,
         "checkpoints come while the job runs, not when it stops"
     );
@@ -70,12 +71,44 @@ fn default_queue() -> QueueRecord {
 
 fn active_job(queue: QueueId) -> JobRecord {
     JobRecord {
-        name: "file.bin".to_owned(),
-        state: State::Active,
-        total_bytes: Some(4 * BLOCK),
-        completed_bytes: 2 * BLOCK,
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "file.bin".to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 2),
+                queue,
+                Locator::parse(URL).expect("fixture URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: State::Active,
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 2),
+                queue,
+                Locator::parse(URL).expect("fixture URL"),
+            )
+            .status
+        },
+        content: JobContent {
+            total_bytes: Some(4 * BLOCK),
+            completed_bytes: 2 * BLOCK,
+            ..JobRecord::queued(
+                JobId::from_parts(1, 2),
+                queue,
+                Locator::parse(URL).expect("fixture URL"),
+            )
+            .content
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 2),
+                queue,
+                Locator::parse(URL).expect("fixture URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(1, 2),
             queue,

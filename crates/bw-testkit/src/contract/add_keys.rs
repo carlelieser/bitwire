@@ -1,5 +1,5 @@
 use bw_core::add_key::{AddKey, Fingerprint, HeldKey};
-use bw_core::ports::{StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{JobSource, StateErrorKind, StatePort, StateWrite};
 
 use super::state::{MAIN, commit, job};
 
@@ -21,7 +21,10 @@ pub async fn run(state: &dyn StatePort) {
     );
 
     let edited = bw_core::ports::JobRecord {
-        name: "renamed.iso".to_owned(),
+        source: JobSource {
+            name: "renamed.iso".to_owned(),
+            ..holder.clone().source
+        },
         ..holder
     };
     commit(state, vec![StateWrite::put_job(edited)]).await;

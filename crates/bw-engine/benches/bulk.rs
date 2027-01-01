@@ -19,7 +19,7 @@ mod unix {
     use bw_core::ids::JobId;
     use bw_core::job::State;
     use bw_core::paths::{self, Endpoint};
-    use bw_core::ports::{JobRecord, StatePort, StateWrite};
+    use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
     use bw_engine::{Engine, EngineConfig, NoPolicy};
     use bw_store_sqlite::SqliteStore;
     use bw_testkit::bench;
@@ -73,9 +73,18 @@ mod unix {
     fn copies(template: &JobRecord) -> Vec<StateWrite> {
         let copy = |n: u64| JobRecord {
             id: JobId::from_parts(n, u128::from(n)),
-            name: format!("file-{n}.iso"),
-            position: i64::try_from(n).expect("small"),
-            state: State::Queued,
+            source: JobSource {
+                name: format!("file-{n}.iso"),
+                ..template.clone().source
+            },
+            scheduling: JobScheduling {
+                position: i64::try_from(n).expect("small"),
+                ..template.clone().scheduling
+            },
+            status: JobStatus {
+                state: State::Queued,
+                ..template.clone().status
+            },
             ..template.clone()
         };
         (1..=JOBS).map(copy).map(StateWrite::put_job).collect()

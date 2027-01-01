@@ -20,10 +20,13 @@ impl JobCounts {
         let mut states: BTreeMap<u8, (JobState, u64)> = BTreeMap::new();
         for job in jobs {
             counts.all += 1;
-            let state = JobState::from(job.state);
+            let state = JobState::from(job.status.state);
             states.entry(state.rank()).or_insert((state, 0)).1 += 1;
             *counts.queues.entry(job.queue).or_default() += 1;
-            *counts.categories.entry(job.category.clone()).or_default() += 1;
+            *counts
+                .categories
+                .entry(job.placement.category.clone())
+                .or_default() += 1;
         }
         counts.states = states.into_values().collect();
         counts

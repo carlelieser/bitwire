@@ -75,7 +75,7 @@ async fn failed_beside_a_quiet_host(
     let (fixture, breaking) = start_with(settings(), GatedProtocol::gated_at(GATE), clock).await;
     breaking.fail_next_probe_of(SAME_HOST, refused());
     let failed = add(&fixture, SAME_HOST).await;
-    fixture.wait_for(failed, |job| job.state.is_terminal()).await;
+    fixture.wait_for(failed, |job| job.status.state.is_terminal()).await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(seconds)));
     add(&fixture, URL).await;
     failure(&fixture, &breaking, 2).await;
@@ -146,7 +146,7 @@ async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
 
     protocol.gate.send_replace(true);
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let requested = protocol.requested.lock().expect("requests").clone();
     let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
     let (replied, _) = requested[busy.expect("the busy request")];
@@ -182,7 +182,7 @@ async fn a_retry_after_of_zero_holds_back_the_next_piece_for_the_retry_gap() {
 
     protocol.gate.send_replace(true);
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let requested = protocol.requested.lock().expect("requests").clone();
     let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
     let (replied, _) = requested[busy.expect("the busy request")];
@@ -240,8 +240,8 @@ async fn a_range_given_back_in_a_quiet_period_keeps_the_attempt_going() {
     idle().await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.state, State::Active, "the attempt ended");
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(job.status.state, State::Active, "the attempt ended");
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(protocol.probes(), 1, "the attempt ended");
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(12 * UNIT)[..]));

@@ -61,7 +61,7 @@ pub fn plain(link: &str) -> PathBuf {
 }
 
 fn added(oracle: &mut Oracle, (adding, job): (&Adding, &JobRecord), now: Duration) -> Result<(), String> {
-    let path = spec::path_in(job, &job.name);
+    let path = spec::path_in(job, &job.source.name);
     let held = oracle.surely_held(now);
     if let Some(one) = held
         .iter()
@@ -69,7 +69,7 @@ fn added(oracle: &mut Oracle, (adding, job): (&Adding, &JobRecord), now: Duratio
     {
         return Err(format!(
             "an add took {}, the name of {}, which Undo holds",
-            job.name,
+            job.source.name,
             one.id()
         ));
     }
@@ -79,7 +79,7 @@ fn added(oracle: &mut Oracle, (adding, job): (&Adding, &JobRecord), now: Duratio
         let wanted = adding.wanted.display();
         return Err(format!(
             "an add named its job {}, and {wanted} was free",
-            job.name
+            job.source.name
         ));
     }
     oracle.coverage.count("added again");

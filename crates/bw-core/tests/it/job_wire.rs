@@ -4,7 +4,10 @@ use bw_core::api::job::{JobState, JobView, ListParams};
 use bw_core::bounded::{Label, Message};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
-use bw_core::ports::{DiskFull, FailureDetail, JobRecord, RecordedFailure};
+use bw_core::ports::{
+    DiskFull, FailureDetail, JobContent, JobErrors, JobRecord, JobScheduling, JobSource, JobStatus,
+    RecordedFailure,
+};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
@@ -34,7 +37,10 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull::on(Label::cut("Backup"), Some(6))),
+        errors: JobErrors {
+            disk_full: Some(DiskFull::on(Label::cut("Backup"), Some(6))),
+            ..record(paused).errors
+        },
         ..record(paused)
     };
 
@@ -50,7 +56,10 @@ fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull::on(Label::cut("Backup"), None)),
+        errors: JobErrors {
+            disk_full: Some(DiskFull::on(Label::cut("Backup"), None)),
+            ..record(paused).errors
+        },
         ..record(paused)
     };
 
@@ -91,8 +100,14 @@ fn a_failed_job_carries_the_engine_message() {
         failed_step: None,
     });
     let job = JobRecord {
-        failure: Some(RecordedFailure::said(Message::cut("example.com answered 500"))),
-        context_revision: 0,
+        errors: JobErrors {
+            failure: Some(RecordedFailure::said(Message::cut("example.com answered 500"))),
+            ..record(failed).errors
+        },
+        source: JobSource {
+            context_revision: 0,
+            ..record(failed).source
+        },
         ..record(failed)
     };
 
@@ -115,11 +130,17 @@ fn a_forbidden_and_a_gone_answer_both_carry_their_http_status() {
             failed_step: None,
         });
         let job = JobRecord {
-            failure: Some(RecordedFailure {
-                http_status: Some(status),
-                ..RecordedFailure::said(Message::cut(message))
-            }),
-            context_revision: 0,
+            errors: JobErrors {
+                failure: Some(RecordedFailure {
+                    http_status: Some(status),
+                    ..RecordedFailure::said(Message::cut(message))
+                }),
+                ..record(failed).errors
+            },
+            source: JobSource {
+                context_revision: 0,
+                ..record(failed).source
+            },
             ..record(failed)
         };
 
@@ -140,10 +161,16 @@ fn a_failure_from_no_http_response_carries_no_http_status() {
         failed_step: None,
     });
     let job = JobRecord {
-        failure: Some(RecordedFailure::said(Message::cut(
-            "request to example.com failed: reset",
-        ))),
-        context_revision: 0,
+        errors: JobErrors {
+            failure: Some(RecordedFailure::said(Message::cut(
+                "request to example.com failed: reset",
+            ))),
+            ..record(failed).errors
+        },
+        source: JobSource {
+            context_revision: 0,
+            ..record(failed).source
+        },
         ..record(failed)
     };
 
@@ -163,11 +190,17 @@ fn a_failed_job_carries_the_detail_of_its_failure() {
         failed_step: None,
     });
     let job = JobRecord {
-        failure: Some(RecordedFailure {
-            detail: Some(FailureDetail::CredentialsUnavailable),
-            ..RecordedFailure::said(Message::cut("the credential store could not be reached: locked"))
-        }),
-        context_revision: 0,
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                detail: Some(FailureDetail::CredentialsUnavailable),
+                ..RecordedFailure::said(Message::cut("the credential store could not be reached: locked"))
+            }),
+            ..record(failed).errors
+        },
+        source: JobSource {
+            context_revision: 0,
+            ..record(failed).source
+        },
         ..record(failed)
     };
 
@@ -180,8 +213,11 @@ fn a_failed_job_carries_the_detail_of_its_failure() {
 #[test]
 fn a_probed_job_reports_its_type_and_range_support() {
     let job = JobRecord {
-        mime: Some(Label::cut("application/x-iso9660-image")),
-        has_ranges: Some(false),
+        content: JobContent {
+            mime: Some(Label::cut("application/x-iso9660-image")),
+            has_ranges: Some(false),
+            ..record(State::Active).content
+        },
         ..record(State::Active)
     };
 
@@ -199,8 +235,11 @@ fn a_probed_job_reports_its_type_and_range_support() {
 #[test]
 fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
     let job = JobRecord {
-        started_at: Some(Timestamp(1_700_000_100)),
-        elapsed_seconds: 42,
+        status: JobStatus {
+            started_at: Some(Timestamp(1_700_000_100)),
+            elapsed_seconds: 42,
+            ..record(State::Active).status
+        },
         ..record(State::Active)
     };
 
@@ -213,7 +252,10 @@ fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
 #[test]
 fn a_waiting_job_says_when_its_next_attempt_starts() {
     let job = JobRecord {
-        retry_at: Some(Timestamp(1_700_000_030)),
+        scheduling: JobScheduling {
+            retry_at: Some(Timestamp(1_700_000_030)),
+            ..record(State::Waiting).scheduling
+        },
         ..record(State::Waiting)
     };
 
@@ -225,7 +267,10 @@ fn a_waiting_job_says_when_its_next_attempt_starts() {
 #[test]
 fn a_job_that_is_not_waiting_has_no_retry_time() {
     let stale = JobRecord {
-        retry_at: Some(Timestamp(1_700_000_030)),
+        scheduling: JobScheduling {
+            retry_at: Some(Timestamp(1_700_000_030)),
+            ..record(State::Active).scheduling
+        },
         ..record(State::Active)
     };
 
@@ -315,7 +360,7 @@ fn piece(expected: &str, actual: &str) -> Checksum {
 #[test]
 fn a_failed_content_digest_shows_as_a_mismatch_of_its_byte_range() {
     let mut job = record(State::Queued);
-    job.checksums = vec![piece(&"0".repeat(32), &"1".repeat(32))];
+    job.content.checksums = vec![piece(&"0".repeat(32), &"1".repeat(32))];
 
     let wire = serde_json::to_value(view(&job)).expect("serializes");
 
@@ -328,8 +373,8 @@ fn a_job_that_ignores_content_digests_shows_its_pieces_as_ignored_and_the_file_a
     let mut job = record(State::Queued);
     let whole =
         Checksum::whole_file(Algorithm::Md5, &"2".repeat(32), ChecksumOrigin::User).expect("checksum");
-    job.checksums = vec![whole, piece(&"0".repeat(32), &"1".repeat(32))];
-    job.ignores_content_digest = true;
+    job.content.checksums = vec![whole, piece(&"0".repeat(32), &"1".repeat(32))];
+    job.content.ignores_content_digest = true;
 
     let wire = serde_json::to_value(view(&job)).expect("serializes");
 

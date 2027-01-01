@@ -3,7 +3,7 @@ use bw_core::api::ErrorKind;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobSource, JobStatus, StatePort, StateWrite};
 use serde_json::{Value, json};
 
 const QUEUED: &str = "01BX5ZZKBKACTAV9WEVGEMMVR1";
@@ -21,8 +21,14 @@ fn ids(page: &Value) -> Vec<String> {
 fn record(id: &str, name: &str, state: State, queue: QueueId) -> JobRecord {
     let input = Locator::parse(&format!("https://example.com/{name}")).expect("a URL");
     JobRecord {
-        name: name.to_owned(),
-        state,
+        source: JobSource {
+            name: name.to_owned(),
+            ..JobRecord::queued(id.parse::<JobId>().expect("a job id"), queue, input.clone()).source
+        },
+        status: JobStatus {
+            state: state,
+            ..JobRecord::queued(id.parse::<JobId>().expect("a job id"), queue, input.clone()).status
+        },
         ..JobRecord::queued(id.parse::<JobId>().expect("a job id"), queue, input)
     }
 }

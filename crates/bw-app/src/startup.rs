@@ -1,7 +1,7 @@
 use bw_core::ids::QueueId;
 use bw_core::job::State;
 use bw_core::log::LogEvent;
-use bw_core::ports::{JobRecord, QueueRecord, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobStatus, QueueRecord, StateWrite};
 use bw_core::scheduler::holds_slot;
 
 use crate::jobs::Jobs;
@@ -35,7 +35,8 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
 
 pub(crate) async fn sweep_finished_private(jobs: &Jobs) -> Result<(), AppError> {
     let stored = jobs.state.jobs(None).await?.into_iter();
-    let finished = stored.filter(|job| job.is_private_download && job.state == State::Complete);
+    let finished =
+        stored.filter(|job| job.placement.is_private_download && job.status.state == State::Complete);
     let writes: Vec<StateWrite> = finished.map(|job| StateWrite::DeleteJob(job.id)).collect();
     if writes.is_empty() {
         return Ok(());
@@ -51,18 +52,23 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
         .jobs(None)
         .await?
         .into_iter()
-        .filter(|job| holds_slot(job.state));
+        .filter(|job| holds_slot(job.status.state));
     let at = jobs.clock.wall();
     let mut writes = Vec::new();
     for job in interrupted {
         if !was_stopped(jobs, &job).await? {
             writes.push(log::note(job.id, at, LogEvent::Interrupted));
         }
+        // When the run ended is unknown, so it adds no time.
         writes.push(StateWrite::put_job(JobRecord {
-            state: State::Queued,
-            // When the run ended is unknown, so it adds no time.
-            started_at: None,
-            retry_at: None,
+            status: JobStatus {
+                state: State::Queued,
+                ..job.clone().status
+            },
+            scheduling: JobScheduling {
+                retry_at: None,
+                ..job.clone().scheduling
+            },
             ..job
         }));
     }

@@ -49,12 +49,13 @@ fn record(case: &Value) -> JobRecord {
         "https://example.com/case",
     );
     record.id = case["id"].as_str().expect("id").parse().expect("a job id");
-    record.created_at = Timestamp(case["addedAt"].as_i64().expect("addedAt"));
-    record.total_bytes = case["totalBytes"].as_u64();
-    record.position = case["position"].as_i64().expect("position");
-    record.state = state_of(&case["state"]);
-    record.checksums = listed(&case["checksums"]).iter().map(checksum).collect();
-    record.ignores_content_digest = record
+    record.status.created_at = Timestamp(case["addedAt"].as_i64().expect("addedAt"));
+    record.content.total_bytes = case["totalBytes"].as_u64();
+    record.scheduling.position = case["position"].as_i64().expect("position");
+    record.status.state = state_of(&case["state"]);
+    record.content.checksums = listed(&case["checksums"]).iter().map(checksum).collect();
+    record.content.ignores_content_digest = record
+        .content
         .checksums
         .iter()
         .any(|sum| sum.scope != ChecksumScope::WholeFile);
@@ -120,7 +121,7 @@ async fn seed(state: &dyn StatePort, jobs: &[JobRecord]) {
     writes.extend(jobs.iter().map(|job| StateWrite::put_job(job.clone())));
     writes.extend(jobs.iter().map(|job| StateWrite::PutChecksums {
         job: job.id,
-        checksums: job.checksums.clone(),
+        checksums: job.content.checksums.clone(),
     }));
     commit(state, writes).await;
 }
@@ -128,7 +129,7 @@ async fn seed(state: &dyn StatePort, jobs: &[JobRecord]) {
 fn names(ids: impl Iterator<Item = JobId>, jobs: &[JobRecord]) -> Vec<String> {
     ids.map(|id| {
         let job = jobs.iter().find(|job| job.id == id).expect("a case's job");
-        job.name.clone()
+        job.source.name.clone()
     })
     .collect()
 }

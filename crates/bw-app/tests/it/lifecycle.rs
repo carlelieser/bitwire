@@ -44,7 +44,7 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
     let running = add(&fixture, "running").await;
     let mine = add(&fixture, "mine").await;
     fixture.engine.pause(mine).await.expect("pause");
-    fixture.wait_for(running, |job| holds_slot(job.state)).await;
+    fixture.wait_for(running, |job| holds_slot(job.status.state)).await;
 
     let paused = fixture.engine.pause_all().await.expect("pause all");
 
@@ -54,7 +54,7 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
     );
     assert!(paused.skipped.is_empty());
     let job = fixture.engine.job(running).await.expect("job");
-    assert_eq!(reason(job.state), Some(PauseReason::All));
+    assert_eq!(reason(job.status.state), Some(PauseReason::All));
     fixture.protocol.release();
 
     let resumed = fixture.engine.resume_all().await.expect("resume all");
@@ -63,7 +63,7 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
     fixture.wait_for_state(running, State::Complete).await;
     let job = fixture.engine.job(mine).await.expect("job");
     assert_eq!(
-        reason(job.state),
+        reason(job.status.state),
         Some(PauseReason::User),
         "a job the user paused stayed paused"
     );
@@ -73,10 +73,10 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
 async fn a_job_the_user_pauses_after_pause_all_stays_paused_when_all_resume() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = add(&fixture, "after").await;
-    fixture.wait_for(id, |job| holds_slot(job.state)).await;
+    fixture.wait_for(id, |job| holds_slot(job.status.state)).await;
     fixture.engine.pause_all().await.expect("pause all");
     fixture
-        .wait_for(id, |job| reason(job.state) == Some(PauseReason::All))
+        .wait_for(id, |job| reason(job.status.state) == Some(PauseReason::All))
         .await;
 
     fixture.engine.pause(id).await.expect("pause");
@@ -84,7 +84,7 @@ async fn a_job_the_user_pauses_after_pause_all_stays_paused_when_all_resume() {
     idle().await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(reason(job.state), Some(PauseReason::User));
+    assert_eq!(reason(job.status.state), Some(PauseReason::User));
 }
 
 #[tokio::test(start_paused = true)]
@@ -98,7 +98,7 @@ async fn pause_all_leaves_a_job_the_user_paused_paused_when_all_resume() {
     idle().await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(reason(job.state), Some(PauseReason::User));
+    assert_eq!(reason(job.status.state), Some(PauseReason::User));
 }
 
 #[tokio::test(start_paused = true)]
@@ -113,7 +113,7 @@ async fn a_user_pause_that_replaced_pause_all_survives_a_restart() {
     )
     .await;
     let id = add(&first, "restart").await;
-    first.wait_for(id, |job| holds_slot(job.state)).await;
+    first.wait_for(id, |job| holds_slot(job.status.state)).await;
     first.engine.pause_all().await.expect("pause all");
     first.engine.pause(id).await.expect("pause");
     first.engine.stop().await;
@@ -124,7 +124,7 @@ async fn a_user_pause_that_replaced_pause_all_survives_a_restart() {
     idle().await;
 
     let job = second.engine.job(id).await.expect("job");
-    assert_eq!(reason(job.state), Some(PauseReason::User));
+    assert_eq!(reason(job.status.state), Some(PauseReason::User));
 }
 
 #[tokio::test(start_paused = true)]
@@ -139,13 +139,13 @@ async fn a_stopped_engine_starts_nothing_and_the_next_one_goes_on_where_it_stopp
     )
     .await;
     let id = add(&first, "stopped").await;
-    first.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+    first.wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK).await;
 
     first.engine.stop().await;
     let late = add(&first, "late").await;
     idle().await;
 
-    assert_eq!(first.engine.job(late).await.expect("job").state, State::Queued);
+    assert_eq!(first.engine.job(late).await.expect("job").status.state, State::Queued);
     drop(first);
     let second = Fixture::start_with(one_connection(state, storage), GatedProtocol::open()).await;
     second.wait_for_state(id, State::Complete).await;

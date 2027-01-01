@@ -169,7 +169,7 @@ impl Connection<'_> {
 /// Kept before any of the body's bytes count: they are written as they
 /// arrive and the file is checked when it verifies.
 async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt> {
-    let keep = |job: &mut JobRecord| job.checksums = with_added(&job.checksums, &found);
+    let keep = |job: &mut JobRecord| job.content.checksums = with_added(&job.content.checksums, &found);
     let jobs = &fetch.jobs;
     jobs.update(fetch.job, keep, Vec::new())
         .await

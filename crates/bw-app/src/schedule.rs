@@ -27,7 +27,7 @@ async fn schedule(core: &Arc<Core>) -> Result<(), AppError> {
     // A held job is scheduled by its held state, which the store lacks.
     let mut jobs = core.shared.jobs.overlaid(stored);
     // A job being removed is passed over, so the slot goes to the next.
-    jobs.retain(|job| holds_slot(job.state) || !core.shared.jobs.is_being_removed(job.id));
+    jobs.retain(|job| holds_slot(job.status.state) || !core.shared.jobs.is_being_removed(job.id));
     for id in admit(&queues, &jobs) {
         if core.is_stopping.load(Ordering::SeqCst) {
             break;

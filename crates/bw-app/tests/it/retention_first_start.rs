@@ -50,7 +50,7 @@ async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
 
     assert!(history.is_listed(old).await, "aged from the date ahead");
     assert_eq!(
-        downloaded.ages_from, None,
+        downloaded.retention.ages_from, None,
         "waits for a hold not behind the highest"
     );
     let highest: i64 = history
@@ -63,11 +63,11 @@ async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
     let history = history.restart(HOUR, 0).await;
     history.passes_until(HOUR).await;
     let job = history.fixture.state.job(downloaded.id).await.expect("read");
-    assert_eq!(job.expect("listed").ages_from, None, "still behind the highest");
+    assert_eq!(job.expect("listed").retention.ages_from, None, "still behind the highest");
     let history = history.restart(Duration::from_secs(3 * DAY as u64), 0).await;
     history.passes_until(HOUR).await;
     let job = history.fixture.state.job(downloaded.id).await.expect("read");
-    let ages_from = job.expect("listed").ages_from.expect("held");
+    let ages_from = job.expect("listed").retention.ages_from.expect("held");
     assert!(
         ages_from >= Timestamp(highest),
         "never before the highest time believed"

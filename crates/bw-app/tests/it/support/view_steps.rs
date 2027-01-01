@@ -45,8 +45,8 @@ impl Model {
         };
         let is_done = match kind {
             1 => self.remove(id),
-            2 => self.edit(id, |model, job| job.name = model.name()),
-            3 => self.edit(id, |model, job| job.state = state(model.rng.usize(..))),
+            2 => self.edit(id, |model, job| job.source.name = model.name()),
+            3 => self.edit(id, |model, job| job.status.state = state(model.rng.usize(..))),
             4 => self.size_known(id),
             5 => self.reorder(id),
             _ => self.progress(id),
@@ -79,9 +79,9 @@ impl Model {
     }
 
     fn size_known(&mut self, id: JobId) -> bool {
-        let is_unknown = self.jobs.get(id).expect("a job").total_bytes.is_none();
+        let is_unknown = self.jobs.get(id).expect("a job").content.total_bytes.is_none();
         let size = self.size();
-        self.edit(id, |_, job| job.total_bytes = Some(size));
+        self.edit(id, |_, job| job.content.total_bytes = Some(size));
         is_unknown
     }
 
@@ -89,21 +89,21 @@ impl Model {
         let place = self.rng.i64(0..20);
         let records = self.jobs.records().iter();
         let below: Vec<JobId> = records
-            .filter(|job| job.position >= place)
+            .filter(|job| job.scheduling.position >= place)
             .map(|job| job.id)
             .collect();
         for other in below {
-            self.jobs.get_mut(other).position += 1;
+            self.jobs.get_mut(other).scheduling.position += 1;
             self.refresh(other);
         }
-        self.edit(id, |_, job| job.position = place)
+        self.edit(id, |_, job| job.scheduling.position = place)
     }
 
     fn progress(&mut self, id: JobId) -> bool {
         let reading = self.reading();
         self.jobs.set_reading(id, reading);
         let done = self.rng.u64(0..10);
-        self.edit(id, |_, job| job.completed_bytes += done);
+        self.edit(id, |_, job| job.content.completed_bytes += done);
         matches!(self.view.query().sort, ViewSort::Live(_))
     }
 
@@ -144,12 +144,12 @@ impl Model {
         };
         let filter = &self.view.query().filter;
         let members = self.jobs.members(filter);
-        let has_zero = members.iter().any(|member| member.job.total_bytes == Some(0));
+        let has_zero = members.iter().any(|member| member.job.content.total_bytes == Some(0));
         let has_done = members.iter().any(|member| {
             let is_done = member
                 .job
-                .total_bytes
-                .is_some_and(|size| member.job.completed_bytes >= size);
+                .content.total_bytes
+                .is_some_and(|size| member.job.content.completed_bytes >= size);
             is_done && member.reading.is_some_and(|reading| reading.bytes_per_second > 0)
         });
         if has_zero && live.by == LiveBy::Progress {

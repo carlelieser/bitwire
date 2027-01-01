@@ -3,7 +3,10 @@ use std::time::Instant;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, ResourceRecord, StatePort,
+    StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::bench;
@@ -14,12 +17,44 @@ const MAP_LEN: usize = 4096;
 
 fn job(completed_bytes: u64) -> JobRecord {
     JobRecord {
-        name: "bench.iso".into(),
-        state: State::Active,
-        total_bytes: Some(1 << 33),
-        completed_bytes,
-        created_at: Timestamp(1_700_000_000),
-        category: bw_core::category::OTHER.to_owned(),
+        source: JobSource {
+            name: "bench.iso".into(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://example.com/bench.iso").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: State::Active,
+            created_at: Timestamp(1_700_000_000),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://example.com/bench.iso").expect("URL"),
+            )
+            .status
+        },
+        content: JobContent {
+            total_bytes: Some(1 << 33),
+            completed_bytes: completed_bytes,
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://example.com/bench.iso").expect("URL"),
+            )
+            .content
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(1, 1),
+                QueueId::from_parts(1, 1),
+                Locator::parse("https://example.com/bench.iso").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(1, 1),
             QueueId::from_parts(1, 1),

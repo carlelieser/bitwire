@@ -87,8 +87,8 @@ async fn a_link_login_move_whose_checkpoint_another_program_holds_back_is_stored
     let (opened, _) = setup.open_driven().await;
 
     let job = opened.store.job(JOB).await.expect("read").expect("the job");
-    assert!(!job.input.has_login(), "the move was not stored");
-    assert_eq!(job.context_revision, 1);
+    assert!(!job.source.input.has_login(), "the move was not stored");
+    assert_eq!(job.source.context_revision, 1);
     let owed = LoginWarning::CredentialsScrubOwed;
     assert_eq!(opened.engine.login_warnings(), vec![owed]);
     let lines = opened.lines();

@@ -137,13 +137,13 @@ impl Run {
     }
 
     async fn state(&self, id: JobId) -> State {
-        self.engine.job(id).await.expect("job").state
+        self.engine.job(id).await.expect("job").status.state
     }
 
     async fn ended(&self, id: JobId) -> Outcome {
         until(|| async { self.state(id).await.is_terminal() }).await;
         let job = self.engine.job(id).await.expect("job");
-        let kind = match job.state {
+        let kind = match job.status.state {
             State::Failed(failure) => Some(failure.kind),
             _ => None,
         };

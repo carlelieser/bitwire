@@ -18,7 +18,7 @@ async fn second_round_held(window: (usize, usize), backlog: usize) -> Viewed {
 
 async fn renamed(viewed: &Viewed, number: u64, name: &str) {
     let mut job = viewed.stored(id(number)).await;
-    name.clone_into(&mut job.name);
+    name.clone_into(&mut job.source.name);
     viewed.change(job).await;
 }
 
@@ -139,7 +139,7 @@ async fn a_select_past_10_000_touched_jobs_reads_every_round_again() {
         .expect("taken");
     viewed.state.read_held().await;
     let (mut changed, events) = progressed(&jobs, 7);
-    changed.iter_mut().for_each(|job| job.total_bytes = Some(10));
+    changed.iter_mut().for_each(|job| job.content.total_bytes = Some(10));
     viewed.put(changed).await;
     events.into_iter().for_each(|event| viewed.tell(event));
     viewed.state.release();

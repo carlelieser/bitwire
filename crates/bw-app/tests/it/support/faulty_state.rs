@@ -127,7 +127,7 @@ impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         let is_end = writes
             .iter()
-            .any(|write| matches!(write, StateWrite::PutJob(job) if job.state == State::Complete));
+            .any(|write| matches!(write, StateWrite::PutJob(job) if job.status.state == State::Complete));
         // Set by the first commit that completes a job, refusing every later one.
         let death = self.death.as_ref();
         if death.is_some_and(|died| died.fetch_or(is_end, Ordering::SeqCst)) {

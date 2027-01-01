@@ -20,9 +20,9 @@ fn jobs() -> Vec<JobRecord> {
     (1..=NAMED / EVERY)
         .map(|n| {
             let mut job = support::job(id(n * EVERY), QUEUE);
-            job.name = format!("file-{:03}.iso", (n * 7) % 101);
-            job.total_bytes = (n % 5 != 0).then_some(u64::try_from(n % 11).expect("small"));
-            job.created_at = Timestamp(i64::try_from(n % 13).expect("small"));
+            job.source.name = format!("file-{:03}.iso", (n * 7) % 101);
+            job.content.total_bytes = (n % 5 != 0).then_some(u64::try_from(n % 11).expect("small"));
+            job.status.created_at = Timestamp(i64::try_from(n % 13).expect("small"));
             job
         })
         .collect()

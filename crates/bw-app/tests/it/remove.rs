@@ -32,7 +32,7 @@ async fn finished() -> (Fixture, JobId) {
 async fn halfway() -> (Fixture, JobId) {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = added(&fixture).await;
-    fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+    fixture.wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK).await;
     (fixture, id)
 }
 
@@ -97,7 +97,7 @@ async fn a_job_waiting_to_retry_leaves_no_part() {
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = added(&fixture).await;
-    fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+    fixture.wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK).await;
     fixture.engine.pause(id).await.expect("pause");
     let reset = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
     fixture.protocol.fail_next_open(reset);

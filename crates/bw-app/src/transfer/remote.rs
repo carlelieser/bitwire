@@ -36,8 +36,8 @@ impl Attempt<'_> {
             protocol,
             source,
             context,
-            max_connections: job.max_connections.map(usize::from),
-            is_private: job.is_private_download,
+            max_connections: job.limits.max_connections.map(usize::from),
+            is_private: job.placement.is_private_download,
         })
     }
 }

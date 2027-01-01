@@ -21,7 +21,7 @@ async fn each_segment_is_asked_for_whole() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT]);
@@ -42,11 +42,11 @@ async fn a_digest_of_the_whole_file_alone_asks_for_each_segment_whole() {
     let id = fixture.add().await;
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT], "the segments were asked for in pieces");
-    assert!(done.checksums.iter().all(|checksum| checksum.is_verified()));
+    assert!(done.content.checksums.iter().all(|checksum| checksum.is_verified()));
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
@@ -62,14 +62,14 @@ async fn an_idle_connection_splits_a_range_still_waiting_for_its_headers() {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes >= 4 * UNIT).await;
     idle().await;
     let split = [0, 6 * UNIT, 5 * UNIT];
     assert_eq!(protocol.opens(), split, "the waiting range was not split");
 
     protocol.gate.send_replace(true);
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     assert_eq!(protocol.opens(), [0, 6 * UNIT, 5 * UNIT, 4 * UNIT]);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
@@ -94,7 +94,7 @@ async fn a_retry_after_holds_back_every_range_until_it_ends() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
 
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     let zero = Duration::ZERO;
     assert_eq!(
         requests(&protocol),
@@ -120,7 +120,7 @@ async fn drops_after_progress_each_use_one_try() {
     let id = fixture.add().await;
 
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(done.status.state, State::Complete, "{done:?}");
     assert_eq!(protocol.dropping.drops(), 5);
     let resumed = [0, 3 * UNIT, 6 * UNIT, 9 * UNIT, 12 * UNIT, 15 * UNIT];
     assert_eq!(protocol.opens(), resumed);

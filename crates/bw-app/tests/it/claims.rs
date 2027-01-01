@@ -57,14 +57,14 @@ async fn a_failed_jobs_name_is_refused_to_another_job() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let failed = add(&fixture, None).await;
     fixture
-        .wait_for(failed, |job| job.completed_bytes >= 2 * BLOCK)
+        .wait_for(failed, |job| job.content.completed_bytes >= 2 * BLOCK)
         .await;
     fixture.engine.pause(failed).await.expect("pause");
     let expired = AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403");
     fixture.protocol.fail_next_open(expired);
     fixture.engine.resume(failed).await.expect("resume");
     fixture
-        .wait_for(failed, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(failed, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     let waiting = renamed_aside(&fixture).await;
 

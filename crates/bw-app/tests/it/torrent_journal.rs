@@ -105,5 +105,5 @@ async fn undo_after_a_refusal_part_way_brings_back_files_one_to_three() {
         assert_eq!(fixture.storage.file(&file(n)).as_ref(), Some(bytes), "f{n}");
     }
     let back = fixture.engine.job(id).await.expect("listed again");
-    assert_eq!(back.state, State::Complete);
+    assert_eq!(back.status.state, State::Complete);
 }

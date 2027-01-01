@@ -158,8 +158,8 @@ async fn overreached(
     };
     let pieces: Vec<Checksum> = fetch.range_checks.usable(digests).iter().map(piece).collect();
     let keep = |job: &mut JobRecord| {
-        job.ignores_content_digest = true;
-        job.checksums = with_pieces(&job.checksums, pieces);
+        job.content.ignores_content_digest = true;
+        job.content.checksums = with_pieces(&job.content.checksums, pieces);
     };
     fetch
         .jobs

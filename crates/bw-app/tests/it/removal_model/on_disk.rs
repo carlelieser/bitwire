@@ -38,7 +38,7 @@ fn placed(oracle: &mut Oracle, op: &StorageOp) {
     };
     let owner = oracle.rows.jobs.values().find(|job| {
         let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
-        job.state != State::Complete && part.as_deref() == Some(op.path.as_path())
+        job.status.state != State::Complete && part.as_deref() == Some(op.path.as_path())
     });
     let Some(owner) = owner.map(|job| job.id) else {
         return;
@@ -86,7 +86,7 @@ fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
 /// a job taken while starting can be its own.
 fn halted(oracle: &mut Oracle, index: usize, operation: &str) {
     let one = &oracle.taken[index];
-    if operation != "trash" && one.record.state == bw_core::job::State::Starting {
+    if operation != "trash" && one.record.status.state == bw_core::job::State::Starting {
         return;
     }
     let batch = one.batch.clone();

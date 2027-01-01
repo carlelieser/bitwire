@@ -106,8 +106,8 @@ impl TorrentRow {
     }
 
     pub fn shape(&self, record: &mut JobRecord) {
-        record.total_bytes = self.selected;
-        record.swarm = self.options;
+        record.content.total_bytes = self.selected;
+        record.torrent.swarm = self.options;
     }
 }
 

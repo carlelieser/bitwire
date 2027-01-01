@@ -41,7 +41,7 @@ async fn a_download_during_a_watch_ages_from_the_hold_after_it() {
     assert!(history.mark(PENDING).await.is_some(), "watched");
     let ages_from = async |history: &History| {
         let job = history.fixture.state.job(downloaded).await.expect("read");
-        job.expect("listed").ages_from
+        job.expect("listed").retention.ages_from
     };
 
     let mut second_watch_first = 0;

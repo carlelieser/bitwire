@@ -121,7 +121,7 @@ async fn a_refused_change_changes_nothing_and_quotes_no_value() {
     assert!(!refusal.reason.contains("hunter2"), "{}", refusal.reason);
     assert_eq!(stored(&fixture, id).await, Some(before));
     let job = fixture.engine.job(id).await.expect("job");
-    assert_ne!(job.name, "renamed.bin", "no other field changed either");
+    assert_ne!(job.source.name, "renamed.bin", "no other field changed either");
 }
 
 #[tokio::test(start_paused = true)]
@@ -155,9 +155,9 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
     let failed = fixture
-        .wait_for(second, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(second, |job| matches!(job.status.state, State::Failed(_)))
         .await;
-    let State::Failed(failure) = failed.state else {
+    let State::Failed(failure) = failed.status.state else {
         unreachable!("waited for a failure");
     };
     assert_eq!(failure.kind, JobErrorKind::Storage);
@@ -198,5 +198,5 @@ async fn a_change_without_the_keychain_changes_nothing() {
         Some(FailureDetail::CredentialsUnavailable)
     );
     assert_eq!(stored(&restarted, id).await, Some(before));
-    assert_eq!(restarted.engine.job(id).await.expect("job").state, State::Queued);
+    assert_eq!(restarted.engine.job(id).await.expect("job").status.state, State::Queued);
 }

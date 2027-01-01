@@ -18,12 +18,12 @@ fn jobs() -> Vec<JobRecord> {
     (0..JOBS)
         .map(|n| {
             let mut job = support::job(JobId::from_parts(1, u128::from(n) + 1), QUEUE);
-            job.name = match n % 10 {
+            job.source.name = match n % 10 {
                 0 => format!("rare-{n}.iso"),
                 _ => format!("common-{n}.iso"),
             };
-            job.total_bytes = (n % 7 != 0).then_some(n % 13);
-            job.created_at = Timestamp(i64::try_from(JOBS - n).expect("small") / 3);
+            job.content.total_bytes = (n % 7 != 0).then_some(n % 13);
+            job.status.created_at = Timestamp(i64::try_from(JOBS - n).expect("small") / 3);
             job
         })
         .collect()

@@ -57,7 +57,7 @@ async fn a_trash_that_gives_nothing_back_still_returns_the_job() {
 
     assert_eq!(restored.files_not_restored, vec![id]);
     assert_eq!(
-        undo.fixture.engine.job(id).await.map(|job| job.state),
+        undo.fixture.engine.job(id).await.map(|job| job.status.state),
         Ok(State::Complete)
     );
     assert_eq!(

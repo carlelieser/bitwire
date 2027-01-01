@@ -156,7 +156,7 @@ async fn a_second_count_writes_nothing_and_counts_the_same() {
             .await
             .expect("read")
             .expect("listed")
-            .ages_from
+            .retention.ages_from
     };
     let first = engine.count_expired("1d").await.expect("count");
     let written = *history.fixture.state.commits().borrow();
@@ -218,7 +218,7 @@ async fn a_count_that_reaches_a_hold_itself_changes_nothing_when_repeated() {
             .await
             .expect("read")
             .expect("listed")
-            .ages_from
+            .retention.ages_from
     };
     let first = engine.count_expired("1d").await.expect("count");
     let aged = ages_from().await;

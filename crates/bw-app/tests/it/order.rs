@@ -63,9 +63,9 @@ async fn a_queue_starts_its_jobs_in_the_order_they_were_put_in() {
     assert_eq!(order(&fixture, queue).await, expected);
 
     engine.resume_queue(queue).await.expect("resume");
-    fixture.wait_for(ids[3], |job| holds_slot(job.state)).await;
+    fixture.wait_for(ids[3], |job| holds_slot(job.status.state)).await;
     for id in &expected[1..] {
-        assert_eq!(engine.job(*id).await.expect("job").state, State::Queued);
+        assert_eq!(engine.job(*id).await.expect("job").status.state, State::Queued);
     }
 }
 

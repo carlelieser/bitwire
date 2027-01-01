@@ -36,7 +36,7 @@ async fn a_chosen_folder_wins_over_the_queues() {
         .await
         .expect("add");
 
-    assert_eq!(job.directory, Some(chosen));
+    assert_eq!(job.placement.directory, Some(chosen));
 }
 
 #[tokio::test(start_paused = true)]
@@ -46,7 +46,7 @@ async fn a_job_in_a_queue_without_a_folder_takes_the_download_folder() {
 
     let job = fixture.engine.add(add_to(None, Some(queue))).await.expect("add");
 
-    assert_eq!(job.directory, Some(folder()));
+    assert_eq!(job.placement.directory, Some(folder()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -57,6 +57,6 @@ async fn a_name_the_server_suggests_keeps_the_folder_fixed_at_add() {
     let job = fixture.engine.add(add_to(None, None)).await.expect("add");
     let done = fixture.wait_for_state(job.id, State::Complete).await;
 
-    assert_eq!(done.directory, Some(folder()));
+    assert_eq!(done.placement.directory, Some(folder()));
     assert!(fixture.storage.file(&folder().join("report.pdf")).is_some());
 }

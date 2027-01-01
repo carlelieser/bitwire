@@ -115,7 +115,7 @@ async fn ended(setup: &Setup, engine: &Engine, id: JobId) -> State {
     let mut published = setup.events.published();
     loop {
         published.mark_unchanged();
-        let state = engine.job(id).await.expect("job").state;
+        let state = engine.job(id).await.expect("job").status.state;
         if matches!(state, State::Complete | State::Failed(_)) {
             return state;
         }
@@ -242,7 +242,7 @@ async fn run_after_restart(between: Between) -> Run {
 async fn the_kept_key_opens_the_context_after_a_restart() {
     let Run { job, requests, page } = run_after_restart(Between::Nothing).await;
 
-    assert_eq!(job.state, State::Complete);
+    assert_eq!(job.status.state, State::Complete);
     assert!(!requests.is_empty());
     assert!(
         requests
@@ -255,7 +255,7 @@ async fn the_kept_key_opens_the_context_after_a_restart() {
 async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
     let Run { job, requests, .. } = run_after_restart(Between::KeyLost).await;
 
-    let State::Failed(failure) = job.state else {
+    let State::Failed(failure) = job.status.state else {
         panic!("the job did not fail: {job:?}");
     };
     assert_eq!(failure.kind, JobErrorKind::Storage);
@@ -267,7 +267,7 @@ async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
 async fn a_data_folder_in_another_place_keeps_its_key() {
     let Run { job, requests, .. } = run_after_restart(Between::FolderMoved).await;
 
-    assert_eq!(job.state, State::Complete);
+    assert_eq!(job.status.state, State::Complete);
     assert!(!requests.is_empty());
     assert!(requests.iter().all(carries_secrets));
 }

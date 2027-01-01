@@ -5,8 +5,8 @@ use bw_core::add_key::{AddKey, Fingerprint, HeldKey};
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    FileState, FileWork, HostProfile, JobBelongings, JobRecord, QueueRecord, RemovalWork, ResourceRecord,
-    SealedContext, StateError, StateErrorKind, StateWrite,
+    FileState, FileWork, HostProfile, JobBelongings, JobContent, JobPlacement, JobRecord, QueueRecord,
+    RemovalWork, ResourceRecord, SealedContext, StateError, StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::torrent::{FilePriority, TorrentProgress, TorrentRecord};
@@ -180,12 +180,20 @@ impl Data {
             .ok_or_else(|| missing("queue"))?;
         // Checksums are stored by their own write, as on disk.
         let stored = self.jobs.get(&job.id);
-        let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
+        let checksums = stored.map(|j| j.content.checksums.clone()).unwrap_or_default();
         // Whether a job is private is its first write's alone, as on disk.
-        let is_private_download = stored.map_or(job.is_private_download, |j| j.is_private_download);
+        let is_private_download = stored.map_or(job.placement.is_private_download, |j| {
+            j.placement.is_private_download
+        });
         let kept = JobRecord {
-            checksums,
-            is_private_download,
+            content: JobContent {
+                checksums: checksums,
+                ..job.clone().content
+            },
+            placement: JobPlacement {
+                is_private_download: is_private_download,
+                ..job.clone().placement
+            },
             ..job
         };
         self.jobs.insert(job.id, Arc::new(kept));
@@ -201,7 +209,7 @@ impl Data {
                 .ok_or_else(|| missing("resource"))?;
         }
         let job = self.jobs.get_mut(&id).ok_or_else(|| missing("job"))?;
-        Arc::make_mut(job).checksums = checksums;
+        Arc::make_mut(job).content.checksums = checksums;
         Ok(())
     }
 

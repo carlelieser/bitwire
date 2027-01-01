@@ -165,7 +165,7 @@ async fn a_job_stored_before_the_bounds_is_listed_with_its_link_cut_and_marked()
     let job_id: JobId = id.as_str().expect("an id").parse().expect("a job id");
     let mut stored = state.job(job_id).await.expect("read").expect("the job");
     let long = link(4 * MAX_INPUT_BYTES);
-    stored.input = bw_core::locator::Locator::parse(&long).expect("a URL");
+    stored.source.input = bw_core::locator::Locator::parse(&long).expect("a URL");
     state
         .commit(vec![StateWrite::put_job(stored)])
         .await

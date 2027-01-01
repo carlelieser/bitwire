@@ -105,7 +105,7 @@ mod unix {
         let (_dir, store) = open();
         let queue = queue(None);
         let mut job = crate::support::job(JobId::from_parts(1, 1), queue.id);
-        job.directory = Some(unreadable(b"a\xff"));
+        job.placement.directory = Some(unreadable(b"a\xff"));
 
         refused(
             &store,

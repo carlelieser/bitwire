@@ -32,11 +32,11 @@ pub async fn run(state: &dyn StatePort) {
 
 fn completed(n: u64, order: u64, ages_from: Option<i64>) -> JobRecord {
     let mut job = job(n, AGED, "aged.bin", "https://example.com/aged.bin");
-    job.state = State::Complete;
-    job.completed_at = Some(Timestamp(5_000_000 - i64::try_from(order).expect("small")));
-    job.completion = Some(order);
-    job.ages_from = ages_from.map(Timestamp);
-    job.ageing_at = job.ages_from;
+    job.status.state = State::Complete;
+    job.status.completed_at = Some(Timestamp(5_000_000 - i64::try_from(order).expect("small")));
+    job.retention.completion = Some(order);
+    job.retention.ages_from = ages_from.map(Timestamp);
+    job.retention.ageing_at = job.retention.ages_from;
     job
 }
 
@@ -49,7 +49,7 @@ fn seeded() -> Vec<JobRecord> {
         completed(704, 7, None),
     ];
     let mut unordered = completed(706, 0, Some(50));
-    unordered.completion = None;
+    unordered.retention.completion = None;
     jobs.push(unordered);
     let others = [
         State::Queued,
@@ -70,7 +70,7 @@ fn seeded() -> Vec<JobRecord> {
     ];
     for (index, other) in (0_u64..).zip(others) {
         let mut job = completed(710 + index, 20 + index, Some(10));
-        job.state = other;
+        job.status.state = other;
         jobs.push(job);
     }
     jobs
@@ -85,8 +85,8 @@ fn entry(jobs: &[JobRecord], n: u64) -> HistoryEntry {
     let job = jobs.iter().find(|job| job.id == id).expect("seeded");
     HistoryEntry {
         job: job.id,
-        completion: job.completion.expect("ordered"),
-        ages_from: job.ages_from,
+        completion: job.retention.completion.expect("ordered"),
+        ages_from: job.retention.ages_from,
     }
 }
 
@@ -109,13 +109,13 @@ async fn cut_by_age_is_strict_and_oldest_first(state: &dyn StatePort, jobs: &[Jo
 
 async fn latest_ageing_start_is_of_complete_jobs(state: &dyn StatePort) {
     let mut failed = completed(730, 50, Some(400));
-    failed.state = State::Failed(Failure {
+    failed.status.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
     let earlier = completed(731, 2, Some(350));
     let mut ahead = completed(732, 3, Some(500));
-    ahead.ageing_at = Some(Timestamp(320));
+    ahead.retention.ageing_at = Some(Timestamp(320));
     let extra = [failed, earlier, ahead];
     commit(state, extra.iter().cloned().map(StateWrite::put_job).collect()).await;
 
@@ -161,12 +161,12 @@ async fn counts_are_of_the_jobs_listed(state: &dyn StatePort) {
 
 fn unaged() -> Vec<JobRecord> {
     let mut failed = completed(723, 33, None);
-    failed.state = State::Failed(Failure {
+    failed.status.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
     let mut unordered = completed(725, 35, None);
-    unordered.completion = None;
+    unordered.retention.completion = None;
     vec![
         completed(720, 30, None),
         completed(721, 31, None),
@@ -196,7 +196,7 @@ async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
             .await
             .expect("read");
         let job = read.expect("stored");
-        (job.ages_from, job.ageing_at)
+        (job.retention.ages_from, job.retention.ageing_at)
     };
     assert_eq!(
         ages(704).await,

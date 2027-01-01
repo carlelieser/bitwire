@@ -47,12 +47,12 @@ async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
         assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
         let done = fixture.settled(id).await;
 
-        assert_eq!(done.state, State::Complete);
+        assert_eq!(done.status.state, State::Complete);
         let mut opens = protocol.opens();
         opens.sort_unstable();
         let again = [0, UNIT, 2 * UNIT, 2 * UNIT, 3 * UNIT];
         assert_eq!(opens, again, "only the bad range again, in {order:?}");
-        assert!(done.checksums[0].is_verified(), "the whole file still verified");
+        assert!(done.content.checksums[0].is_verified(), "the whole file still verified");
         assert!(failed_blocks(&fixture, id).await.is_empty());
     }
 }
@@ -80,7 +80,7 @@ async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
 
         let failed = fixture.settled(id).await;
 
-        assert_eq!(failed.state, mismatch(), "{order:?}");
+        assert_eq!(failed.status.state, mismatch(), "{order:?}");
         assert_eq!(failed_blocks(&fixture, id).await, vec![(UNIT..2 * UNIT)]);
         let placed = fixture.storage.file(&fixture.target());
         assert_eq!(placed, None, "the file was placed");
@@ -116,7 +116,7 @@ async fn restart_after_failed_blocks(order: [u64; 2], refetched: &[u64]) {
     let first = Fixture::start(setup(&protocol)).await;
     let id = first.add().await;
     assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
-    assert_eq!(first.settled(id).await.state, mismatch());
+    assert_eq!(first.settled(id).await.status.state, mismatch());
     first.engine.stop().await;
     let again = Fixture::start(setup(&protocol)).await;
     assert_eq!(
@@ -129,7 +129,7 @@ async fn restart_after_failed_blocks(order: [u64; 2], refetched: &[u64]) {
     again.engine.retry(id, false).await.expect("retry");
     let done = again.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     let mut opened = protocol.opens()[opened_before..].to_vec();
     opened.sort_unstable();
     assert_eq!(opened, refetched, "checks ended in {order:?}");
@@ -141,12 +141,12 @@ async fn restart_after_failed_blocks(order: [u64; 2], refetched: &[u64]) {
 async fn a_redownload_forgets_the_failed_blocks() {
     for order in both_orders(0, UNIT) {
         let (_, fixture, id) = failing_second_range(order).await;
-        assert_eq!(fixture.settled(id).await.state, mismatch(), "{order:?}");
+        assert_eq!(fixture.settled(id).await.status.state, mismatch(), "{order:?}");
 
         fixture.engine.retry(id, true).await.expect("re-download");
 
         assert!(failed_blocks(&fixture, id).await.is_empty());
-        assert_eq!(fixture.settled(id).await.state, State::Complete);
+        assert_eq!(fixture.settled(id).await.status.state, State::Complete);
     }
 }
 
@@ -187,9 +187,9 @@ async fn paused_while_fetched_again(order: [u64; 2]) {
     fixture.engine.resume(id).await.expect("resume");
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    assert!(done.checksums[0].is_verified());
-    assert_eq!(done.mismatch_restarts, 0);
+    assert_eq!(done.status.state, State::Complete);
+    assert!(done.content.checksums[0].is_verified());
+    assert_eq!(done.content.mismatch_restarts, 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -208,12 +208,12 @@ async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.completed_bytes == 4 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes == 4 * UNIT).await;
 
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, cut, cut, 4 * UNIT]);
@@ -238,16 +238,16 @@ async fn the_digest_of_a_body_that_cannot_be_asked_for_in_pieces_checks_the_whol
 
     let held = fixture.engine.job(id).await.expect("job");
     let is_kept = held
-        .checksums
+        .content.checksums
         .iter()
         .any(|checksum| checksum.algorithm == *FNV1A_32 && checksum.scope == ChecksumScope::WholeFile);
     assert!(is_kept, "bytes count before their digest was kept: {held:?}");
 
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
-    assert_eq!(done.state, State::Complete);
-    assert_eq!(done.mismatch_restarts, 1, "the bad file was not fetched again");
-    assert!(done.checksums.iter().all(Checksum::is_verified));
+    assert_eq!(done.status.state, State::Complete);
+    assert_eq!(done.content.mismatch_restarts, 1, "the bad file was not fetched again");
+    assert!(done.content.checksums.iter().all(Checksum::is_verified));
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(2 * UNIT)[..]));
 }

@@ -45,7 +45,7 @@ async fn add(fixture: &SwarmFixture, builder: &TorrentBuilder, contents: &[Vec<u
 async fn run(fixture: &SwarmFixture, job: &JobRecord) -> JobRecord {
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");
-    fixture.wait_for(job.id, |job| job.state.is_terminal()).await
+    fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await
 }
 
 fn file_exists() -> State {
@@ -71,10 +71,10 @@ async fn a_link_or_a_file_at_the_folder_name_stops_it_under_every_policy() {
             let ended = run(&fixture, &job).await;
 
             let what = if is_link { "a link" } else { "a file" };
-            assert_eq!(ended.state, file_exists(), "{what} under {policy:?}");
+            assert_eq!(ended.status.state, file_exists(), "{what} under {policy:?}");
             let detail = Some(FailureDetail::FileInTheWay);
             assert_eq!(ended.failure_detail(), detail, "{what} under {policy:?}");
-            assert_eq!(ended.name, "album", "{what} under {policy:?} was numbered around");
+            assert_eq!(ended.source.name, "album", "{what} under {policy:?} was numbered around");
             assert_eq!(fixture.swarm.told(job.id).joins, 0, "{what} under {policy:?}");
         }
     }
@@ -89,7 +89,7 @@ async fn fail_stops_at_a_folder_already_there() {
 
     let ended = run(&fixture, &job).await;
 
-    assert_eq!(ended.state, file_exists());
+    assert_eq!(ended.status.state, file_exists());
     assert_eq!(ended.failure_detail(), Some(FailureDetail::ConflictFail));
     assert_eq!(
         fixture.swarm.told(job.id).joins,
@@ -107,7 +107,7 @@ async fn skip_keeps_a_folder_already_there() {
 
     let ended = run(&fixture, &job).await;
 
-    assert_eq!(ended.state, file_exists());
+    assert_eq!(ended.status.state, file_exists());
     assert_eq!(ended.failure_detail(), Some(FailureDetail::ConflictSkip));
     assert_eq!(
         fixture.swarm.told(job.id).joins,
@@ -125,8 +125,8 @@ async fn rename_numbers_around_a_folder_already_there() {
 
     let ended = run(&fixture, &job).await;
 
-    assert_eq!(ended.state, State::Complete);
-    assert_eq!(ended.name, "album (1)");
+    assert_eq!(ended.status.state, State::Complete);
+    assert_eq!(ended.source.name, "album (1)");
     let written = fixture.storage.file(&placed("album (1)/a.bin"));
     assert_eq!(written.as_deref(), Some(&contents[0][..]));
 }
@@ -142,8 +142,8 @@ async fn overwrite_writes_into_a_folder_and_keeps_what_it_does_not_place() {
 
     let ended = run(&fixture, &job).await;
 
-    assert_eq!(ended.state, State::Complete);
-    assert_eq!(ended.name, "album");
+    assert_eq!(ended.status.state, State::Complete);
+    assert_eq!(ended.source.name, "album");
     let storage = &fixture.storage;
     assert_eq!(
         storage.file(&placed("album/a.bin")).as_deref(),
@@ -175,7 +175,7 @@ async fn no_part_opens_through_a_link_below_the_folder() {
         let ended = run(&fixture, &job).await;
 
         assert!(
-            matches!(ended.state, State::Failed(_)),
+            matches!(ended.status.state, State::Failed(_)),
             "it ran through {link}: {ended:?}"
         );
         assert_eq!(fixture.swarm.told(job.id).joins, 0, "it fetched through {link}");

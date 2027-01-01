@@ -47,8 +47,8 @@ impl<'a> Attempt<'a> {
         let verifiers = &shared.verifiers;
         let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
         let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        if !digests.covers(verifiers, &job.checksums) {
-            digests = hashers_for(shared, &job.checksums).await?;
+        if !digests.covers(verifiers, &job.content.checksums) {
+            digests = hashers_for(shared, &job.content.checksums).await?;
         }
         loop {
             let hashing = hash_rest(shared, progress, digests);
@@ -57,11 +57,11 @@ impl<'a> Attempt<'a> {
             // holding this, so a stop ends the wait for it.
             let placing = self.until_stopped(shared.placing.lock()).await?;
             let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-            if is_covered(verifiers, &job.checksums, &found) {
+            if is_covered(verifiers, &job.content.checksums, &found) {
                 return Ok((verdict(job, &found, shared.jobs.clock.wall()), placing));
             }
             drop(placing);
-            digests = hashers_for(shared, &job.checksums).await?;
+            digests = hashers_for(shared, &job.content.checksums).await?;
         }
     }
 }
@@ -74,14 +74,14 @@ async fn hashers_for(shared: &Shared, checksums: &[Checksum]) -> Result<Digests,
 }
 
 fn verdict(job: JobRecord, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
-    let checksums = checked(job.checksums, found, now);
+    let checksums = checked(job.content.checksums, found, now);
     let is_mismatch = checksums
         .iter()
         .any(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch());
     Verdict {
         is_mismatch,
         checksums,
-        has_restarted: job.mismatch_restarts > 0,
+        has_restarted: job.content.mismatch_restarts > 0,
     }
 }
 

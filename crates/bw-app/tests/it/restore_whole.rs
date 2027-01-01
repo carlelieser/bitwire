@@ -6,7 +6,7 @@ use bw_app::{AddJob, AppError, BATCH, Data, Removal};
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobRecord, JobScheduling, JobSource, JobStatus, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 #[tokio::test(start_paused = true)]
@@ -49,9 +49,18 @@ async fn removed_in_two_batches(fixture: &Fixture) -> RemovalId {
     let queue = fixture.engine.default_queue();
     let records = (1..=2 * BATCH as u64).map(|n| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
-        name: format!("file-{n}.bin"),
-        position: i64::try_from(n).expect("small"),
-        state: paused,
+        source: JobSource {
+            name: format!("file-{n}.bin"),
+            ..active_job(queue).source
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..active_job(queue).scheduling
+        },
+        status: JobStatus {
+            state: paused,
+            ..active_job(queue).status
+        },
         ..active_job(queue)
     });
     let ids: Vec<JobId> = records.clone().map(|job| job.id).collect();

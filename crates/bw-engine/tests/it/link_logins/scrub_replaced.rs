@@ -13,7 +13,7 @@ async fn live_row(opened: &Opened) -> Row {
     let sealed = opened.store.request_context(JOB).await.expect("read");
     let sealed = sealed.expect("the live context");
     let job = opened.store.job(JOB).await.expect("read").expect("the job");
-    (sealed.nonce, sealed.ciphertext, job.context_revision)
+    (sealed.nonce, sealed.ciphertext, job.source.context_revision)
 }
 
 fn backup_row(folders: &Folders) -> Option<Row> {

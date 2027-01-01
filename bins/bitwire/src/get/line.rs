@@ -96,7 +96,7 @@ mod tests {
     fn view(done: u64, total: Option<u64>) -> JobView {
         let input = Locator::parse("https://example.com/big.iso").expect("a URL");
         let mut record = JobRecord::queued(JobId::from_parts(1, 1), QueueId::from_parts(1, 1), input);
-        record.name = "big.iso".to_owned();
+        record.source.name = "big.iso".to_owned();
         let mut view = JobView::new(&record, |_| true);
         view.completed_bytes = done;
         view.total_bytes = total;

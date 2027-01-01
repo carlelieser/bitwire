@@ -2,7 +2,10 @@ use bw_core::category::OTHER;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobPlacement, JobRecord, JobScheduling, JobSource, JobStatus, QueueRecord, StatePort,
+    StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use tokio::runtime::Runtime;
@@ -44,12 +47,52 @@ fn is_rare(n: u64) -> bool {
 
 pub fn job(n: u64, jobs: u64) -> JobRecord {
     JobRecord {
-        name: format!("{}-{n}.iso", word(n)),
-        state: state(n, jobs),
-        total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
-        created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
-        position: i64::try_from(n).expect("small"),
-        category: if is_rare(n) { RARE_CATEGORY } else { OTHER }.to_owned(),
+        source: JobSource {
+            name: format!("{}-{n}.iso", word(n)),
+            ..JobRecord::queued(
+                JobId::from_parts(n + 1, u128::from(n)),
+                if is_rare(n) { RARE } else { MAIN },
+                link(n),
+            )
+            .source
+        },
+        status: JobStatus {
+            state: state(n, jobs),
+            created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
+            ..JobRecord::queued(
+                JobId::from_parts(n + 1, u128::from(n)),
+                if is_rare(n) { RARE } else { MAIN },
+                link(n),
+            )
+            .status
+        },
+        content: JobContent {
+            total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
+            ..JobRecord::queued(
+                JobId::from_parts(n + 1, u128::from(n)),
+                if is_rare(n) { RARE } else { MAIN },
+                link(n),
+            )
+            .content
+        },
+        scheduling: JobScheduling {
+            position: i64::try_from(n).expect("small"),
+            ..JobRecord::queued(
+                JobId::from_parts(n + 1, u128::from(n)),
+                if is_rare(n) { RARE } else { MAIN },
+                link(n),
+            )
+            .scheduling
+        },
+        placement: JobPlacement {
+            category: if is_rare(n) { RARE_CATEGORY } else { OTHER }.to_owned(),
+            ..JobRecord::queued(
+                JobId::from_parts(n + 1, u128::from(n)),
+                if is_rare(n) { RARE } else { MAIN },
+                link(n),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JobId::from_parts(n + 1, u128::from(n)),
             if is_rare(n) { RARE } else { MAIN },

@@ -28,12 +28,12 @@ async fn a_login_the_credential_store_does_not_take_waits_for_the_next_start() {
     let lines = opened.lines();
     let is_warned = lines.iter().any(|line| line.starts_with("link_logins_not_moved"));
     assert!(is_warned, "{lines:?}");
-    assert!(opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(opened.engine.job(JOB).await.expect("job").source.input.has_login());
     opened.engine.stop().await;
     drop(opened);
     credentials.set_unavailable(false);
     let again = Opened::start(data.path(), folder.path(), &credentials).await;
-    assert!(!again.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(!again.engine.job(JOB).await.expect("job").source.input.has_login());
     assert_eq!(again.engine.login_warnings(), Vec::new());
     again.engine.stop().await;
     assert_not_stored(data.path());
@@ -71,12 +71,12 @@ async fn a_credential_store_that_does_not_answer_in_time_leaves_the_login_for_it
 
     let not_moved = LoginWarning::LinkLoginsNotMoved { count: 1 };
     assert_eq!(opened.engine.login_warnings(), vec![not_moved]);
-    assert!(opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(opened.engine.job(JOB).await.expect("job").source.input.has_login());
     assert!(server.requests().is_empty(), "nothing is sent from the link");
     credentials.set_held(false);
     opened.engine.resume(JOB).await.expect("resume");
     assert_eq!(opened.ended().await, State::Complete);
-    assert!(!opened.engine.job(JOB).await.expect("job").input.has_login());
+    assert!(!opened.engine.job(JOB).await.expect("job").source.input.has_login());
     let sent = server.requests().pop().expect("a request");
     assert!(
         sent.header("authorization").is_some(),
@@ -110,7 +110,7 @@ async fn a_restored_copy_from_before_the_migration_still_signs_in() {
 
     let restored = SqliteStore::open(&database).expect("open the restored copy");
     let job = restored.job(JOB).await.expect("read").expect("the job");
-    assert!(!job.input.has_login(), "the restored link holds no login");
+    assert!(!job.source.input.has_login(), "the restored link holds no login");
     drop(restored);
     let opened = Opened::start(data.path(), folder.path(), &credentials).await;
     opened.engine.resume(JOB).await.expect("resume");

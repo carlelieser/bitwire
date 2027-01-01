@@ -41,7 +41,7 @@ async fn a_checksum_added_while_verifying_is_checked_before_the_file_is_placed()
     let protocol = Arc::new(Served::new(body.clone(), vec![server]));
     let fixture = holding_verification(protocol.clone()).await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.state == State::Verifying).await;
+    fixture.until(id, |job| job.status.state == State::Verifying).await;
     fixture.held().await;
 
     let wrong = Digest::from_bytes(vec![0; 4]);
@@ -53,14 +53,14 @@ async fn a_checksum_added_while_verifying_is_checked_before_the_file_is_placed()
         kind: JobErrorKind::ChecksumMismatch,
         failed_step: None,
     };
-    assert_eq!(failed.state, State::Failed(mismatch));
+    assert_eq!(failed.status.state, State::Failed(mismatch));
     assert_eq!(
         fixture.storage.file(&fixture.target()),
         None,
         "the file was placed"
     );
     let user = failed
-        .checksums
+        .content.checksums
         .iter()
         .find(|checksum| checksum.origin == ChecksumOrigin::User);
     let actual = user.and_then(|checksum| checksum.actual.clone());
@@ -78,17 +78,17 @@ async fn a_checksum_corrected_while_verifying_places_the_file_without_a_restart(
     let fixture = holding_verification(protocol.clone()).await;
     let wrong = Digest::from_bytes(vec![0; 8]);
     let id = fixture.add_checked(Some(mine(FNV1A_64.clone(), &wrong))).await;
-    fixture.until(id, |job| job.state == State::Verifying).await;
+    fixture.until(id, |job| job.status.state == State::Verifying).await;
     fixture.held().await;
 
     set_checksum(&fixture, id, mine(FNV1A_64.clone(), &fnv(&body).await)).await;
     fixture.reads.release();
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(protocol.downloads(), 1, "the file was downloaded again");
-    let [verified] = done.checksums.as_slice() else {
-        panic!("one checksum: {:?}", done.checksums)
+    let [verified] = done.content.checksums.as_slice() else {
+        panic!("one checksum: {:?}", done.content.checksums)
     };
     assert_eq!(verified.expected, fnv(&body).await);
     assert!(verified.is_verified(), "the corrected checksum is not verified");
@@ -113,9 +113,9 @@ async fn a_checksum_in_another_algorithm_set_during_the_download_is_hashed_from_
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    let [verified] = done.checksums.as_slice() else {
-        panic!("one checksum: {:?}", done.checksums)
+    assert_eq!(done.status.state, State::Complete);
+    let [verified] = done.content.checksums.as_slice() else {
+        panic!("one checksum: {:?}", done.content.checksums)
     };
     assert_eq!(
         (&verified.algorithm, verified.actual.as_ref()),

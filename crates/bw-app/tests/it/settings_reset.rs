@@ -204,11 +204,11 @@ async fn a_reset_without_keys_leaves_the_stored_categories_and_their_jobs() {
         })
         .await
         .expect("add");
-    assert_eq!(job.category, "isos");
+    assert_eq!(job.placement.category, "isos");
 
     fixture.engine.reset_settings(None).await.expect("reset");
 
-    assert_eq!(fixture.engine.job(job.id).await.expect("job").category, "isos");
+    assert_eq!(fixture.engine.job(job.id).await.expect("job").placement.category, "isos");
     assert!(state.setting("categories.user").await.expect("read").is_some());
     assert!(state.setting("categories.builtin").await.expect("read").is_some());
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);

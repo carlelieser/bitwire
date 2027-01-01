@@ -37,7 +37,7 @@ async fn failing_twice(order: &[u64]) {
 
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "checks ended in {order:?}");
+    assert_eq!(failed.status.state, mismatch(), "checks ended in {order:?}");
     let tries = protocol.opens().iter().filter(|at| **at == 0).count();
     assert_eq!(
         tries, 2,
@@ -45,8 +45,8 @@ async fn failing_twice(order: &[u64]) {
     );
     assert_eq!(protocol.probes(), 1, "the job retried the attempt");
     assert_eq!(fixture.storage.file(&fixture.target()), None);
-    assert!(!failed.ignores_content_digest);
-    let piece = failed.checksums.last().expect("the failed piece");
+    assert!(!failed.content.ignores_content_digest);
+    let piece = failed.content.checksums.last().expect("the failed piece");
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
     assert!(
         piece.is_mismatch(),
@@ -75,14 +75,14 @@ async fn a_digest_the_same_bytes_fail_twice_is_ignored_and_the_file_verified() {
 
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert_eq!(protocol.opens(), [0, 0], "{done:?}");
-    assert!(done.ignores_content_digest);
+    assert!(done.content.ignores_content_digest);
     assert!(
-        done.checksums[0].is_verified(),
+        done.content.checksums[0].is_verified(),
         "the whole-file check was dropped"
     );
-    let piece = &done.checksums[1];
+    let piece = &done.content.checksums[1];
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
     assert!(
         piece.is_mismatch(),
@@ -102,12 +102,12 @@ async fn a_whole_file_mismatch_restart_checks_content_digests_again() {
 
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch());
-    assert_eq!(failed.mismatch_restarts, 1);
-    assert!(!failed.ignores_content_digest, "the ignore outlived the restart");
+    assert_eq!(failed.status.state, mismatch());
+    assert_eq!(failed.content.mismatch_restarts, 1);
+    assert!(!failed.content.ignores_content_digest, "the ignore outlived the restart");
     assert!(
         failed
-            .checksums
+            .content.checksums
             .iter()
             .all(|checksum| checksum.scope == ChecksumScope::WholeFile),
         "the ignored piece outlived the restart"
@@ -121,14 +121,14 @@ async fn a_redownload_checks_content_digests_again() {
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;
-    assert_eq!(failed.state, mismatch());
-    assert!(failed.ignores_content_digest);
+    assert_eq!(failed.status.state, mismatch());
+    assert!(failed.content.ignores_content_digest);
 
     let again = fixture.engine.retry(id, true).await.expect("re-download");
 
-    assert!(!again.ignores_content_digest);
+    assert!(!again.content.ignores_content_digest);
     let pieces = again
-        .checksums
+        .content.checksums
         .iter()
         .filter(|checksum| checksum.scope != ChecksumScope::WholeFile);
     assert_eq!(pieces.count(), 0, "the piece outlived the re-download");
@@ -152,11 +152,11 @@ async fn a_content_digest_of_part_that_equals_the_whole_file_digest_is_not_check
 
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT]);
-    assert!(!done.ignores_content_digest);
+    assert!(!done.content.ignores_content_digest);
 }
 
 #[tokio::test(start_paused = true)]
@@ -168,15 +168,15 @@ async fn a_retry_drops_the_failed_piece_and_checks_its_bytes_again() {
     });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
-    assert_eq!(fixture.settled(id).await.state, mismatch());
+    assert_eq!(fixture.settled(id).await.status.state, mismatch());
 
     let again = fixture.engine.retry(id, false).await.expect("retry");
-    assert_eq!(again.checksums.len(), 1, "the failed piece outlived the retry");
+    assert_eq!(again.content.checksums.len(), 1, "the failed piece outlived the retry");
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
+    assert_eq!(done.status.state, State::Complete);
     assert!(
-        done.checksums
+        done.content.checksums
             .iter()
             .all(|checksum| checksum.scope == ChecksumScope::WholeFile)
     );
@@ -196,9 +196,9 @@ async fn a_digest_the_same_bytes_fail_twice_fails_a_job_without_a_whole_file_che
 
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch());
-    assert!(!failed.ignores_content_digest);
-    let piece = failed.checksums.last().expect("the failed piece");
+    assert_eq!(failed.status.state, mismatch());
+    assert!(!failed.content.ignores_content_digest);
+    let piece = failed.content.checksums.last().expect("the failed piece");
     assert!(piece.is_mismatch(), "{failed:?}");
     assert_eq!(fixture.storage.file(&fixture.target()), None);
 }
@@ -220,14 +220,14 @@ async fn an_ignore_is_stored_before_the_bytes_it_lets_through_count() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
 
-    let counted = fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
+    let counted = fixture.until(id, |job| job.content.completed_bytes >= 4 * UNIT).await;
 
     assert!(
-        counted.ignores_content_digest,
+        counted.content.ignores_content_digest,
         "bytes counted before the ignore was stored"
     );
-    let piece = counted.checksums.last().expect("the ignored piece");
+    let piece = counted.content.checksums.last().expect("the ignored piece");
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
     protocol.gate.send_replace(true);
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(fixture.settled(id).await.status.state, State::Complete);
 }

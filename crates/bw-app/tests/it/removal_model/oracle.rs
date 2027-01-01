@@ -131,7 +131,7 @@ impl Oracle {
         let listed = self.rows.jobs.values().filter(|job| Some(job.id) != except);
         let is_listed = listed.into_iter().any(|job| {
             let part = self.rows.part(job.id).map(|part| super::spec::path_in(job, part));
-            is_key(&super::spec::path_in(job, &job.name)) || part.is_some_and(|part| is_key(&part))
+            is_key(&super::spec::path_in(job, &job.source.name)) || part.is_some_and(|part| is_key(&part))
         });
         // Undo holds every job a batch took until its file work is done,
         // which only the batch's reply tells.

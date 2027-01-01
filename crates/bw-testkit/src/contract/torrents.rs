@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::ids::JobId;
-use bw_core::ports::{JobRecord, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{JobContent, JobRecord, JobTorrent, StateErrorKind, StatePort, StateWrite};
 use bw_core::torrent::{
     FilePriority, PieceSet, Ratio, SeedLimit, SeedStop, Seeding, StoredMetainfo, SwarmOptions,
     TorrentProgress, TorrentRecord,
@@ -106,7 +106,10 @@ async fn read_back_and_replaced(state: &dyn StatePort, id: JobId) {
 
 async fn kept_by_job_writes(state: &dyn StatePort, owner: &JobRecord) {
     let moved = JobRecord {
-        completed_bytes: 99,
+        content: JobContent {
+            completed_bytes: 99,
+            ..owner.clone().content
+        },
         ..owner.clone()
     };
     commit(state, vec![StateWrite::put_job(moved)]).await;
@@ -174,8 +177,11 @@ async fn options_read_back(state: &dyn StatePort) {
     ];
     for (n, (swarm, seeding)) in (71..).zip(cases) {
         let record = JobRecord {
-            swarm,
-            seeding,
+            torrent: JobTorrent {
+                seeding: seeding,
+                swarm: swarm,
+                ..job(n, MAIN, "seeded", MAGNET).torrent
+            },
             ..job(n, MAIN, "seeded", MAGNET)
         };
         commit(state, vec![StateWrite::put_job(record.clone())]).await;

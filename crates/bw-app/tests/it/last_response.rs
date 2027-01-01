@@ -28,7 +28,7 @@ async fn probed() -> (Fixture, JobId) {
     protocol.answer_with(answer(206));
     let fixture = Fixture::start(protocol).await;
     let job = fixture.engine.add(add()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes == BLOCK).await;
     (fixture, job.id)
 }
 
@@ -127,7 +127,7 @@ async fn a_new_link_clears_the_response_of_the_old_one() {
     ));
     engine.resume(id).await.expect("resume");
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     assert!(engine.last_response(id).await.expect("read").is_some());
     let queue = engine.default_queue();
@@ -147,7 +147,7 @@ async fn a_login_moved_out_of_the_link_clears_the_response() {
     let id = first.engine.add(add()).await.expect("add").id;
     first.engine.stop().await;
     let mut stored = first.state.job(id).await.expect("read").expect("stored");
-    stored.input = Locator::parse("https://ann:pa55@example.com/files/file.bin").expect("URL");
+    stored.source.input = Locator::parse("https://ann:pa55@example.com/files/file.bin").expect("URL");
     let writes = vec![
         StateWrite::put_job(stored),
         StateWrite::PutLastResponse {
@@ -158,7 +158,7 @@ async fn a_login_moved_out_of_the_link_clears_the_response() {
     first.state.commit(writes).await.expect("seed");
 
     let again = Fixture::start_on(Arc::clone(&first.state), GatedProtocol::held()).await;
-    again.wait_for(id, |job| !job.input.has_login()).await;
+    again.wait_for(id, |job| !job.source.input.has_login()).await;
 
     assert_eq!(again.engine.last_response(id).await.expect("read"), None);
 }
@@ -169,7 +169,7 @@ async fn failing_probe(failure: AdapterFailure) -> (Fixture, JobId) {
     fixture.protocol.fail_next_probe(failure);
     fixture.engine.resume(id).await.expect("resume");
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
     (fixture, id)
 }

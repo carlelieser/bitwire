@@ -67,7 +67,7 @@ impl Contexts {
             Unknown::Newer => unreadable("a newer Bitwire saved it"),
             Unknown::Older => unreadable("an unreleased Bitwire saved it in an older format"),
         })?;
-        if header.revision != job.context_revision {
+        if header.revision != job.source.context_revision {
             return Err(unreadable("it is not the job's current one"));
         }
         let cipher = self.cipher_for(header.key).await?;
@@ -121,7 +121,7 @@ impl Opened {
         seal: impl FnOnce(&RequestContext, u32) -> SealedContext,
     ) -> Self {
         let is_unbound = context.origin.is_none() && context.holds_secrets();
-        let revision = job.context_revision.checked_add(1).filter(|_| is_unbound);
+        let revision = job.source.context_revision.checked_add(1).filter(|_| is_unbound);
         let Some(revision) = revision else {
             return Self { context, erase: None };
         };
@@ -141,7 +141,7 @@ impl Opened {
 
 impl Header {
     fn seal(self, cipher: &XChaCha20Poly1305, job: &JobRecord, context: &RequestContext) -> SealedContext {
-        let plain = plain::to_json(&context.clone().bound_to(&job.input));
+        let plain = plain::to_json(&context.clone().bound_to(&job.source.input));
         let nonce = XNonce::generate();
         let aad = self.aad(job.id);
         let payload = Payload {

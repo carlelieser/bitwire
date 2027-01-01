@@ -24,9 +24,9 @@ async fn a_torrent_file_is_stored_under_the_magnet_link_of_its_hashes() {
     let job = fixture.add(TorrentSource::File(Arc::clone(&bytes))).await;
 
     let expected = format!("magnet:?xt=urn:btih:{}&xt=urn:btmh:1220{}", hex(&v1), hex(&v2));
-    assert_eq!(job.input, Locator::parse(&expected).unwrap());
-    assert_eq!(job.name, "album");
-    assert_eq!(job.total_bytes, Some(70_000));
+    assert_eq!(job.source.input, Locator::parse(&expected).unwrap());
+    assert_eq!(job.source.name, "album");
+    assert_eq!(job.content.total_bytes, Some(70_000));
     let torrent = fixture
         .state
         .torrent(job.id)
@@ -70,7 +70,7 @@ async fn priorities_choose_what_downloads_and_one_file_must() {
         .add_torrents(vec![with(vec![FilePriority::Normal])], OnDuplicate::Add)
         .await;
 
-    assert_eq!(job.total_bytes, Some(30_000));
+    assert_eq!(job.content.total_bytes, Some(30_000));
     assert_eq!(none, Err(AppError::Torrent(TorrentRefusal::NothingSelected)));
     assert_eq!(short, Err(AppError::Torrent(TorrentRefusal::Priorities)));
     assert_eq!(fixture.engine.jobs().await.unwrap().len(), 1);
@@ -115,11 +115,11 @@ async fn a_magnet_link_is_kept_whole_beside_the_input_of_its_hashes() {
         .expect("magnet added");
 
     assert_eq!(
-        job.input,
+        job.source.input,
         Locator::parse(&format!("magnet:?xt=urn:btih:{hash}")).unwrap()
     );
-    assert_eq!(job.name, "Disk image");
-    assert_eq!(job.total_bytes, None);
+    assert_eq!(job.source.name, "Disk image");
+    assert_eq!(job.content.total_bytes, None);
     let torrent = fixture
         .state
         .torrent(job.id)

@@ -24,7 +24,7 @@ async fn add(fixture: &Fixture, directory: PathBuf, queue: Option<QueueId>) -> J
 
 async fn halfway(fixture: &Fixture, directory: PathBuf) -> JobId {
     let id = add(fixture, directory, None).await;
-    fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+    fixture.wait_for(id, |job| job.content.completed_bytes >= 2 * BLOCK).await;
     id
 }
 
@@ -41,7 +41,7 @@ async fn an_active_job_moves_its_partial_file_and_goes_on() {
     let updated = fixture.engine.update_job(id, change).await.expect("update");
     fixture.protocol.release();
 
-    assert_eq!(updated.name, "renamed.bin");
+    assert_eq!(updated.source.name, "renamed.bin");
     fixture.wait_for_state(id, State::Complete).await;
     let file = fixture.storage.file(&place("active-after").join("renamed.bin"));
     assert_eq!(file.as_deref(), Some(&body()[..]));
@@ -74,7 +74,7 @@ async fn a_name_chosen_before_the_start_wins_over_the_servers() {
     fixture.engine.update_job(id, change).await.expect("update");
 
     let done = fixture.wait_for_state(id, State::Complete).await;
-    assert_eq!(done.name, "chosen.bin");
+    assert_eq!(done.source.name, "chosen.bin");
     let file = fixture.storage.file(&place("chosen").join("chosen.bin"));
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
@@ -99,9 +99,9 @@ async fn a_job_whose_file_cannot_move_stays_where_it_was() {
 
     assert!(matches!(refused, Err(AppError::Storage(_))), "{refused:?}");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.directory, Some(place("stays")));
+    assert_eq!(job.placement.directory, Some(place("stays")));
     assert!(matches!(
-        job.state,
+        job.status.state,
         State::Paused {
             reason: PauseReason::User,
             ..
@@ -147,7 +147,7 @@ async fn a_queued_job_cannot_take_a_name_a_file_holds() {
     };
     assert_eq!(name, "taken.bin");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_ne!(job.name, "taken.bin");
+    assert_ne!(job.source.name, "taken.bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -164,8 +164,8 @@ async fn a_refused_rename_leaves_an_active_job_running() {
 
     assert!(matches!(refused, Err(AppError::NameTaken(_))), "{refused:?}");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.state, State::Active);
-    assert_eq!(job.directory, Some(place("running")));
+    assert_eq!(job.status.state, State::Active);
+    assert_eq!(job.placement.directory, Some(place("running")));
     fixture.protocol.release();
     fixture.wait_for_state(id, State::Complete).await;
 }
@@ -205,7 +205,7 @@ async fn a_queued_jobs_name_is_refused_to_another_job() {
     };
     assert_eq!(name, "alpha.bin");
     assert_eq!(
-        fixture.engine.job(second).await.expect("job").name,
+        fixture.engine.job(second).await.expect("job").source.name,
         "file (1).bin"
     );
 }
@@ -238,7 +238,7 @@ async fn a_job_refused_for_a_name_keeps_running() {
 
     assert!(matches!(refused, Err(AppError::NameTaken(_))), "{refused:?}");
     assert_eq!(
-        fixture.engine.job(running).await.expect("job").state,
+        fixture.engine.job(running).await.expect("job").status.state,
         State::Active
     );
 }

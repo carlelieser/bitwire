@@ -22,7 +22,7 @@ async fn a_range_failing_its_content_digest_under_a_limit_is_fetched_again() {
     let id = fixture.add().await;
     let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete, "{:?}", protocol.opens());
+    assert_eq!(done.status.state, State::Complete, "{:?}", protocol.opens());
     let again = protocol.opens().iter().filter(|start| **start == 0).count();
     assert_eq!(again, 2, "the failed range, then once more");
 }

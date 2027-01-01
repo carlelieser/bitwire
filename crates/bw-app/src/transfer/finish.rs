@@ -44,7 +44,7 @@ impl Attempt<'_> {
 
     pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        let origin = super::origin_mark(job.is_private_download, &job.input);
+        let origin = super::origin_mark(job.placement.is_private_download, &job.source.input);
         let prepared = self.prepare(plan, origin).await?;
         match self.start_hashing(&prepared.progress, checksums).await {
             Ok(prefix) => self.finish(&prepared, prefix).await,
@@ -119,29 +119,33 @@ impl Attempt<'_> {
         self.settle_size(prepared).await?;
         let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        if job.conflict.policy == ConflictPolicy::Overwrite {
+        if job.placement.conflict.policy == ConflictPolicy::Overwrite {
             self.replace(prepared).await?;
         }
         let placed = self
             .shared
             .storage
-            .finalize(progress.part, job.conflict.policy, prepared.origin.clone())
+            .finalize(
+                progress.part,
+                job.placement.conflict.policy,
+                prepared.origin.clone(),
+            )
             .await
-            .map_err(|error| not_placed(error, job.conflict.policy))?;
+            .map_err(|error| not_placed(error, job.placement.conflict.policy))?;
         let final_name = placed
             .as_path()
             .file_name()
             .and_then(|name| name.to_str())
             .map(str::to_owned);
         if let Some(final_name) = final_name {
-            jobs.update(self.id, |job| job.name = final_name, Vec::new())
+            jobs.update(self.id, |job| job.source.name = final_name, Vec::new())
                 .await
                 .map_err(app_failure)?;
         }
         let verified = Change {
             event: Event::Verified,
             command: COMMAND,
-            edit: |job: &mut JobRecord| job.checksums = checksums,
+            edit: |job: &mut JobRecord| job.content.checksums = checksums,
             extra: Vec::new(),
             notes: Vec::new(),
         };
@@ -173,7 +177,7 @@ impl Attempt<'_> {
             return Ok(());
         }
         let jobs = &self.shared.jobs;
-        let mark = |job: &mut JobRecord| job.is_file_replaced = is_replaced;
+        let mark = |job: &mut JobRecord| job.placement.is_file_replaced = is_replaced;
         jobs.update_many(owners, mark, Vec::new())
             .await
             .map_err(app_failure)?;

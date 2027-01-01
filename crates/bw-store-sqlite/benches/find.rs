@@ -242,7 +242,7 @@ fn measure_sidebar(runtime: &Runtime, store: &SqliteStore, jobs: u64, iterations
     });
     for rows in [1, 500] {
         let inputs: Vec<_> = (0..rows)
-            .map(|row| job(row * (jobs / rows), jobs).input)
+            .map(|row| job(row * (jobs / rows), jobs).source.input)
             .collect();
         bench::per_iteration(
             &format!("store/jobs_with_inputs_{rows}_{size}k"),

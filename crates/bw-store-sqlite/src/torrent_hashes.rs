@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
+use bw_core::ports::JobContent;
 use bw_core::ports::JobRecord;
 use bw_core::torrent::{InfoHashes, Magnet};
 use rusqlite::{Connection, Transaction, params};
@@ -19,7 +20,7 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<(
         .execute([&id])?;
     let mut insert =
         transaction.prepare_cached("INSERT INTO torrent_hashes (hash, job_id) VALUES (?1, ?2)")?;
-    for hash in keys(&job.input) {
+    for hash in keys(&job.source.input) {
         insert.execute(params![hash, id])?;
     }
     Ok(())
@@ -40,12 +41,18 @@ pub fn sharing(connection: &mut Connection, hashes: &[InfoHashes]) -> rusqlite::
         }
     }
     let mut found: Vec<JobRecord> = found.into_values().collect();
-    found.sort_by_key(|job| (job.position, job.id));
+    found.sort_by_key(|job| (job.scheduling.position, job.id));
     found
         .into_iter()
         .map(|job| {
             let checksums = checksums::of_job(connection, job.id)?;
-            Ok(JobRecord { checksums, ..job })
+            Ok(JobRecord {
+                content: JobContent {
+                    checksums: checksums,
+                    ..job.clone().content
+                },
+                ..job
+            })
         })
         .collect()
 }

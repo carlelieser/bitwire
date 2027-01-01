@@ -48,7 +48,7 @@ async fn a_job_opens_no_more_connections_than_its_own_limit() {
 
     assert_eq!(opened(&fixture, id).await, 2);
     assert_eq!(
-        fixture.engine.job(id).await.expect("job").max_connections,
+        fixture.engine.job(id).await.expect("job").limits.max_connections,
         Some(2)
     );
 }
@@ -91,7 +91,7 @@ async fn a_changed_limit_applies_from_the_next_attempt() {
         ..JobChange::default()
     };
     let job = fixture.engine.update_job(id, cleared).await.expect("update");
-    assert_eq!(job.max_connections, None, "back to connections.per_job");
+    assert_eq!(job.limits.max_connections, None, "back to connections.per_job");
 }
 
 #[tokio::test(start_paused = true)]
@@ -115,7 +115,7 @@ async fn a_count_outside_one_to_thirty_two_is_refused() {
     let refused = fixture.engine.update_job(id, change).await;
     assert!(matches!(refused, Err(AppError::RequestOption(_))), "{refused:?}");
     assert_eq!(
-        fixture.engine.job(id).await.expect("job").max_connections,
+        fixture.engine.job(id).await.expect("job").limits.max_connections,
         Some(3)
     );
 }

@@ -5,7 +5,9 @@ use bw_core::bounded::Label;
 use bw_core::category::FolderKept;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{JobRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    JobContent, JobLimits, JobPlacement, JobRecord, JobSource, JobTorrent, StatePort, StateWrite,
+};
 use bw_core::torrent::{Ratio, SeedLimit, Seeding, SwarmOptions};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -47,11 +49,17 @@ async fn a_key_this_version_does_not_read_outlives_a_save() {
     filled(&store, &[QUEUE], &[job(JOB, QUEUE)]).await;
     let saves = [
         JobRecord {
-            completed_bytes: 5,
+            content: JobContent {
+                completed_bytes: 5,
+                ..job(JOB, QUEUE).content
+            },
             ..job(JOB, QUEUE)
         },
         JobRecord {
-            name: "b.iso".to_owned(),
+            source: JobSource {
+                name: "b.iso".to_owned(),
+                ..job(JOB, QUEUE).source
+            },
             ..job(JOB, QUEUE)
         },
     ];
@@ -68,19 +76,31 @@ async fn a_key_this_version_does_not_read_outlives_a_save() {
 
 fn fully_set() -> JobRecord {
     JobRecord {
-        directory: Some(PathBuf::from("/downloads/isos")),
-        max_connections: Some(3),
-        download_limit: Some(64_000),
-        conflict: ConflictPolicy::Overwrite.into(),
-        is_file_replaced: true,
-        folder_kept: Some(FolderKept::too_long("documents")),
-        mime: Some(cut_mime()),
-        seeding: Some(Seeding::Active),
-        swarm: SwarmOptions {
-            seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
-            seed_time: SeedLimit::At(Duration::from_secs(60)),
-            upload_limit: Some(32_000),
-            is_sequential: true,
+        placement: JobPlacement {
+            directory: Some(PathBuf::from("/downloads/isos")),
+            folder_kept: Some(FolderKept::too_long("documents")),
+            is_file_replaced: true,
+            conflict: ConflictPolicy::Overwrite.into(),
+            ..job(JOB, QUEUE).placement
+        },
+        limits: JobLimits {
+            max_connections: Some(3),
+            download_limit: Some(64_000),
+            ..job(JOB, QUEUE).limits
+        },
+        content: JobContent {
+            mime: Some(cut_mime()),
+            ..job(JOB, QUEUE).content
+        },
+        torrent: JobTorrent {
+            seeding: Some(Seeding::Active),
+            swarm: SwarmOptions {
+                seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
+                seed_time: SeedLimit::At(Duration::from_secs(60)),
+                upload_limit: Some(32_000),
+                is_sequential: true,
+            },
+            ..job(JOB, QUEUE).torrent
         },
         ..job(JOB, QUEUE)
     }
@@ -124,9 +144,12 @@ async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let unbounded = JobRecord {
-        swarm: SwarmOptions {
-            seed_ratio: SeedLimit::At(Ratio::from_thousandths(u32::MAX)),
-            ..SwarmOptions::default()
+        torrent: JobTorrent {
+            swarm: SwarmOptions {
+                seed_ratio: SeedLimit::At(Ratio::from_thousandths(u32::MAX)),
+                ..SwarmOptions::default()
+            },
+            ..job(JOB, QUEUE).torrent
         },
         ..job(JOB, QUEUE)
     };
@@ -134,7 +157,7 @@ async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
 
-    assert_eq!(read.swarm.seed_ratio, SeedLimit::At(Ratio::MAX));
+    assert_eq!(read.torrent.swarm.seed_ratio, SeedLimit::At(Ratio::MAX));
     let connection = Connection::open(&path).expect("raw open");
     for stored in ["100001", "18446744073709551615"] {
         connection
@@ -147,7 +170,7 @@ async fn a_ratio_limit_is_stored_and_read_within_its_bound() {
         let read = store.job(JOB).await.expect("readable").expect("present");
 
         assert_eq!(
-            read.swarm.seed_ratio,
+            read.torrent.swarm.seed_ratio,
             SeedLimit::At(Ratio::MAX),
             "{stored} reads as 100"
         );
@@ -162,10 +185,16 @@ async fn an_unknown_key_outlives_a_save_that_changes_another_option() {
     filled(&store, &[QUEUE], &[job(JOB, QUEUE)]).await;
     store_later_options(&path);
     let changed = JobRecord {
-        download_limit: Some(48_000),
-        swarm: SwarmOptions {
-            upload_limit: Some(16_000),
-            ..SwarmOptions::default()
+        limits: JobLimits {
+            download_limit: Some(48_000),
+            ..job(JOB, QUEUE).limits
+        },
+        torrent: JobTorrent {
+            swarm: SwarmOptions {
+                upload_limit: Some(16_000),
+                ..SwarmOptions::default()
+            },
+            ..job(JOB, QUEUE).torrent
         },
         ..job(JOB, QUEUE)
     };

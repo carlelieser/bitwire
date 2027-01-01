@@ -1,7 +1,9 @@
 use bw_core::bounded::{Message, OriginText};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, State};
-use bw_core::ports::{AuthChallenge, AuthScheme, FailureDetail, JobRecord, RecordedFailure, StatePort};
+use bw_core::ports::{
+    AuthChallenge, AuthScheme, FailureDetail, JobErrors, JobRecord, JobStatus, RecordedFailure, StatePort,
+};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
 
@@ -15,11 +17,17 @@ async fn round_trip(failure: Option<RecordedFailure>) -> Option<RecordedFailure>
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let failed = JobRecord {
-        state: State::Failed(Failure {
-            kind: JobErrorKind::AuthRequired,
-            failed_step: None,
-        }),
-        failure,
+        status: JobStatus {
+            state: State::Failed(Failure {
+                kind: JobErrorKind::AuthRequired,
+                failed_step: None,
+            }),
+            ..support::job(JOB, QUEUE).status
+        },
+        errors: JobErrors {
+            failure: failure,
+            ..support::job(JOB, QUEUE).errors
+        },
         ..support::job(JOB, QUEUE)
     };
     support::filled(&store, &[QUEUE], &[failed]).await;
@@ -30,7 +38,7 @@ async fn round_trip(failure: Option<RecordedFailure>) -> Option<RecordedFailure>
         .await
         .expect("readable")
         .expect("present")
-        .failure
+        .errors.failure
 }
 
 #[tokio::test]
@@ -82,10 +90,13 @@ async fn a_row_with_no_message_but_a_stray_http_status_reads_with_no_failure() {
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let failed = JobRecord {
-        failure: Some(RecordedFailure {
-            http_status: Some(403),
-            ..RecordedFailure::said(Message::cut("example.com answered 403 Forbidden"))
-        }),
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                http_status: Some(403),
+                ..RecordedFailure::said(Message::cut("example.com answered 403 Forbidden"))
+            }),
+            ..support::job(JOB, QUEUE).errors
+        },
         ..support::job(JOB, QUEUE)
     };
     support::filled(&store, &[QUEUE], &[failed]).await;
@@ -99,7 +110,7 @@ async fn a_row_with_no_message_but_a_stray_http_status_reads_with_no_failure() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
 
-    assert_eq!(read.failure, None);
+    assert_eq!(read.errors.failure, None);
 }
 
 #[tokio::test]
@@ -108,10 +119,13 @@ async fn a_row_with_no_message_but_a_stray_detail_reads_with_no_failure() {
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let failed = JobRecord {
-        failure: Some(RecordedFailure {
-            detail: Some(FailureDetail::CredentialsUnavailable),
-            ..RecordedFailure::said(Message::cut("the credential store could not be reached"))
-        }),
+        errors: JobErrors {
+            failure: Some(RecordedFailure {
+                detail: Some(FailureDetail::CredentialsUnavailable),
+                ..RecordedFailure::said(Message::cut("the credential store could not be reached"))
+            }),
+            ..support::job(JOB, QUEUE).errors
+        },
         ..support::job(JOB, QUEUE)
     };
     support::filled(&store, &[QUEUE], &[failed]).await;
@@ -125,5 +139,5 @@ async fn a_row_with_no_message_but_a_stray_detail_reads_with_no_failure() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
 
-    assert_eq!(read.failure, None);
+    assert_eq!(read.errors.failure, None);
 }

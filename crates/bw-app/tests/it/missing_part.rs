@@ -27,7 +27,7 @@ async fn a_job_whose_part_is_gone_downloads_every_byte_again() {
         queue: None,
     };
     let id = fixture.engine.add(add).await.expect("add").id;
-    fixture.wait_for(id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(id, |job| job.content.completed_bytes >= BLOCK).await;
     fixture.engine.pause(id).await.expect("pause");
     // Stopping waits for the transfer to close its part.
     fixture.engine.stop().await;

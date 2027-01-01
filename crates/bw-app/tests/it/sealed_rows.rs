@@ -3,7 +3,7 @@ use bw_app::{AddJob, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{FailureDetail, JobRecord, SealedContext, StatePort, StateWrite};
+use bw_core::ports::{FailureDetail, JobRecord, JobSource, SealedContext, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -61,14 +61,14 @@ async fn restarted(fixture: Fixture) -> Fixture {
 
 async fn run_after_restart(fixture: Fixture, id: JobId) -> (Fixture, JobRecord) {
     let fixture = restarted(fixture).await;
-    let ended = |job: &JobRecord| matches!(job.state, State::Active | State::Failed(_));
+    let ended = |job: &JobRecord| matches!(job.status.state, State::Active | State::Failed(_));
     let job = fixture.wait_for(id, ended).await;
     (fixture, job)
 }
 
 fn unreadable(job: &JobRecord) -> bool {
     let is_storage = matches!(
-        job.state,
+        job.status.state,
         State::Failed(Failure {
             kind: JobErrorKind::Storage,
             ..
@@ -169,7 +169,7 @@ async fn a_row_in_a_newer_format_says_so() {
     let (_, job) = run_after_restart(fixture, id).await;
 
     assert!(unreadable(&job), "{job:?}");
-    let message = job.failure.expect("a failure").message;
+    let message = job.errors.failure.expect("a failure").message;
     assert!(message.contains("a newer Bitwire saved it"), "{message}");
 }
 
@@ -195,7 +195,7 @@ async fn a_row_sealed_before_a_field_was_added_still_opens() {
 
     let (_, job) = run_after_restart(fixture, id).await;
 
-    assert_eq!(job.state, State::Active, "{job:?}");
+    assert_eq!(job.status.state, State::Active, "{job:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -218,7 +218,10 @@ async fn a_row_opens_only_under_the_revision_its_job_stores() {
     for id in ids {
         let job = fixture.state.job(id).await.expect("read").expect("a job");
         let next = JobRecord {
-            context_revision: 1,
+            source: JobSource {
+                context_revision: 1,
+                ..job.clone().source
+            },
             ..job
         };
         fixture
@@ -246,7 +249,7 @@ async fn a_pause_ends_an_attempt_that_waits_on_the_keychain() {
     fixture.engine.pause(id).await.expect("pause");
 
     let paused = fixture
-        .wait_for(id, |job| matches!(job.state, State::Paused { .. }))
+        .wait_for(id, |job| matches!(job.status.state, State::Paused { .. }))
         .await;
     assert_eq!(paused.failure_detail(), None);
     let stopped = within(fixture.engine.stop()).await;

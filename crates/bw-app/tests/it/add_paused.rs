@@ -43,11 +43,11 @@ async fn no_job_of_a_paused_add_starts_while_its_queue_starts_the_others_at_once
     let control = fixture.engine.add(new_job(URL)).await.expect("added");
     fixture.wait_for_state(control.id, State::Complete).await;
 
-    assert!(paused.jobs.iter().all(|job| job.state == PAUSED));
+    assert!(paused.jobs.iter().all(|job| job.status.state == PAUSED));
     for job in &paused.jobs {
         let stored = fixture.engine.job(job.id).await.expect("the job");
-        assert_eq!(stored.state, PAUSED);
-        assert_eq!(stored.started_at, None);
+        assert_eq!(stored.status.state, PAUSED);
+        assert_eq!(stored.status.started_at, None);
         let reason = PauseReason::User;
         assert_eq!(
             fixture.logged(job.id).await,

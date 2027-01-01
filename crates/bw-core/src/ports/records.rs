@@ -80,43 +80,78 @@ impl DiskFull {
 pub struct JobRecord {
     pub id: JobId,
     pub queue: QueueId,
-    pub name: String,
+    pub source: JobSource,
+    pub status: JobStatus,
+    pub scheduling: JobScheduling,
+    pub retention: JobRetention,
+    pub errors: JobErrors,
+    pub content: JobContent,
+    pub placement: JobPlacement,
+    pub limits: JobLimits,
+    pub torrent: JobTorrent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobSource {
     pub input: Locator,
-    pub state: State,
-    pub failure: Option<RecordedFailure>,
+    pub name: String,
     /// Its sealed row opens only under this revision.
     pub context_revision: u32,
-    pub disk_full: Option<DiskFull>,
-    /// `None` means `storage.default_dir`.
-    pub directory: Option<PathBuf>,
-    pub total_bytes: Option<u64>,
-    pub completed_bytes: u64,
-    pub mime: Option<Label>,
-    pub has_ranges: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobStatus {
+    pub state: State,
     pub created_at: Timestamp,
+    pub started_at: Option<Timestamp>,
     /// By the wall clock, as shown to people.
     pub completed_at: Option<Timestamp>,
+    pub elapsed_seconds: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobScheduling {
+    pub retry_at: Option<Timestamp>,
+    /// Order among jobs; within a queue, lower starts first.
+    pub position: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobRetention {
     /// Only moves forward, whatever the clock reads.
     pub completion: Option<u64>,
     /// By the time the engine trusts; `None` while it trusts none.
     pub ages_from: Option<Timestamp>,
     /// Read only to rebuild a lost `history.highest`.
     pub ageing_at: Option<Timestamp>,
-    pub started_at: Option<Timestamp>,
-    pub retry_at: Option<Timestamp>,
-    pub elapsed_seconds: u64,
-    /// Order among jobs; within a queue, lower starts first.
-    pub position: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobErrors {
+    pub failure: Option<RecordedFailure>,
+    pub disk_full: Option<DiskFull>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobContent {
+    pub total_bytes: Option<u64>,
+    pub completed_bytes: u64,
+    pub mime: Option<Label>,
+    pub has_ranges: Option<bool>,
     pub checksums: Vec<Checksum>,
     /// One restart is allowed.
     pub mismatch_restarts: u32,
-    pub max_connections: Option<u16>,
-    pub download_limit: Option<u64>,
     /// The server's `Content-Digest` was found wrong, so responses are no longer
     /// checked against it.
     pub ignores_content_digest: bool,
     /// So the next attempt asks for pieces from its first request.
     pub has_seen_content_digest: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobPlacement {
+    /// `None` means `storage.default_dir`.
+    pub directory: Option<PathBuf>,
     pub category: String,
     /// The person chose it, so the job's name and type no longer change it.
     pub is_category_chosen: bool,
@@ -129,6 +164,16 @@ pub struct JobRecord {
     /// No later write changes it, and its row is deleted as it completes.
     pub is_private_download: bool,
     pub conflict: JobConflict,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobLimits {
+    pub max_connections: Option<u16>,
+    pub download_limit: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobTorrent {
     /// Seeding is not a state.
     pub seeding: Option<Seeding>,
     pub swarm: SwarmOptions,
@@ -181,23 +226,30 @@ impl RecordedFailure {
 
 impl JobRecord {
     pub fn failure_message(&self) -> Option<&Message> {
-        self.failure.as_ref().map(|failure| &failure.message)
+        self.errors.failure.as_ref().map(|failure| &failure.message)
     }
 
     pub fn failure_detail(&self) -> Option<FailureDetail> {
-        self.failure.as_ref().and_then(|failure| failure.detail)
+        self.errors.failure.as_ref().and_then(|failure| failure.detail)
     }
 
     pub fn retry_kind(&self) -> Option<JobErrorKind> {
-        self.failure.as_ref().and_then(|failure| failure.retry_kind)
+        self.errors
+            .failure
+            .as_ref()
+            .and_then(|failure| failure.retry_kind)
     }
 
     pub fn failure_http_status(&self) -> Option<u16> {
-        self.failure.as_ref().and_then(|failure| failure.http_status)
+        self.errors
+            .failure
+            .as_ref()
+            .and_then(|failure| failure.http_status)
     }
 
     pub fn failure_challenge(&self) -> Option<&AuthChallenge> {
-        self.failure
+        self.errors
+            .failure
             .as_ref()
             .and_then(|failure| failure.challenge.as_ref())
     }
@@ -209,8 +261,12 @@ impl JobRecord {
             JobText::ErrorMessage,
             self.failure_message().is_some_and(Bounded::is_cut),
         );
-        cut.note(JobText::Mime, self.mime.as_ref().is_some_and(Bounded::is_cut));
+        cut.note(
+            JobText::Mime,
+            self.content.mime.as_ref().is_some_and(Bounded::is_cut),
+        );
         let volume = self
+            .errors
             .disk_full
             .as_ref()
             .and_then(|full| full.volume.as_ref())
@@ -225,16 +281,21 @@ impl JobRecord {
 
     /// Stored texts are within bounds but may have been cut to them.
     pub fn mark_cut(&mut self, cut: &CutTexts) {
-        if let Some(failure) = &mut self.failure {
+        if let Some(failure) = &mut self.errors.failure {
             failure.message.mark(cut.contains(JobText::ErrorMessage));
             if let Some(challenge) = &mut failure.challenge {
                 challenge.origin.mark(cut.contains(JobText::Origin));
             }
         }
-        if let Some(mime) = &mut self.mime {
+        if let Some(mime) = &mut self.content.mime {
             mime.mark(cut.contains(JobText::Mime));
         }
-        if let Some(volume) = self.disk_full.as_mut().and_then(|full| full.volume.as_mut()) {
+        if let Some(volume) = self
+            .errors
+            .disk_full
+            .as_mut()
+            .and_then(|full| full.volume.as_mut())
+        {
             volume.mark(cut.contains(JobText::DiskFullVolume));
         }
     }

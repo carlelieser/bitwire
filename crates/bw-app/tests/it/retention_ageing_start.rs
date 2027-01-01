@@ -17,8 +17,8 @@ async fn a_download_never_ages_from_before_it_completed() {
 
     let downloaded = history.download().await;
 
-    assert!(downloaded.ages_from.is_some(), "ages at once");
-    assert_eq!(downloaded.ages_from, downloaded.completed_at);
+    assert!(downloaded.retention.ages_from.is_some(), "ages at once");
+    assert_eq!(downloaded.retention.ages_from, downloaded.status.completed_at);
 }
 
 /// The early download waits for the hold at two hours, so it goes two hours

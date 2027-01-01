@@ -24,7 +24,7 @@ async fn renamed(viewed: &Viewed, number: u64, name: &str) {
         .await
         .expect("a read")
         .expect("the job");
-    job.name = name.to_owned();
+    job.source.name = name.to_owned();
     viewed.change(job).await;
 }
 
@@ -157,14 +157,14 @@ async fn outside_rows_are_read_again_after_lost_events() {
     viewed.ask(1, third_only).await;
     reply_to(viewed.recv().await, 1);
     let mut third = viewed.stored(id(3)).await;
-    third.state = State::Paused {
+    third.status.state = State::Paused {
         reason: PauseReason::User,
         resume_step: None,
     };
     viewed.change(third.clone()).await;
     viewed.tick(FLUSH).await;
     assert!(matches!(viewed.recv().await, ViewOutbound::Changed(_)));
-    third.total_bytes = Some(50);
+    third.content.total_bytes = Some(50);
     viewed.change(third).await;
     renamed(&viewed, 1, "e").await;
     renamed(&viewed, 2, "f").await;

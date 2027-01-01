@@ -14,16 +14,19 @@ pub(crate) fn check(categories: &Categories, id: &str) -> Result<(), AppError> {
 }
 
 pub(crate) fn assign(job: &mut JobRecord, categories: &Categories, media_type: Option<&str>) {
-    if !job.is_category_chosen {
-        job.category = categories.assign(&job.name, media_type).to_owned();
+    if !job.placement.is_category_chosen {
+        job.placement.category = categories.assign(&job.source.name, media_type).to_owned();
     }
 }
 
 pub(crate) fn place(job: &mut JobRecord, settings: &Settings) -> Result<(), TooLong> {
-    if !job.is_folder_by_category {
+    if !job.placement.is_folder_by_category {
         return Ok(());
     }
-    let Some(folder) = settings.categories.folder(&job.category, &settings.default_dir) else {
+    let Some(folder) = settings
+        .categories
+        .folder(&job.placement.category, &settings.default_dir)
+    else {
         return Ok(());
     };
     // A folder that is not valid Unicode is none a job can keep, so the job
@@ -32,27 +35,27 @@ pub(crate) fn place(job: &mut JobRecord, settings: &Settings) -> Result<(), TooL
         return Ok(());
     };
     text_bounds::check(JobText::Directory, text)?;
-    job.directory = Some(folder);
+    job.placement.directory = Some(folder);
     Ok(())
 }
 
 pub(crate) fn place_or_keep(job: &mut JobRecord, settings: &Settings) {
-    if !job.is_folder_by_category {
+    if !job.placement.is_folder_by_category {
         return;
     }
-    job.folder_kept = match place(job, settings) {
+    job.placement.folder_kept = match place(job, settings) {
         Ok(()) => None,
-        Err(_) => Some(FolderKept::too_long(&job.category)),
+        Err(_) => Some(FolderKept::too_long(&job.placement.category)),
     };
 }
 
 impl Shared {
     pub(crate) fn placed(&self, job: &JobRecord, name: &str, probe: &Probe) -> JobRecord {
         let mut placed = job.clone();
-        if job.is_folder_by_category {
+        if job.placement.is_folder_by_category {
             let settings = self.settings.get();
             let media_type = probe.mime.as_ref().map(ToString::to_string);
-            placed.name = name.to_owned();
+            placed.source.name = name.to_owned();
             assign(&mut placed, &settings.categories, media_type.as_deref());
             place_or_keep(&mut placed, &settings);
         }
@@ -74,16 +77,16 @@ impl Engine {
         let mut has_moved = false;
         let change = |job: &mut JobRecord| {
             let settings = live.get();
-            let was_in = job.category.clone();
-            job.is_category_chosen = chosen.is_some();
+            let was_in = job.placement.category.clone();
+            job.placement.is_category_chosen = chosen.is_some();
             if let Some(category) = &chosen {
-                job.category.clone_from(category);
+                job.placement.category.clone_from(category);
             }
-            let media_type = job.mime.clone();
+            let media_type = job.content.mime.clone();
             assign(job, &settings.categories, media_type.as_deref());
             keep_known(job, &settings);
             place_or_keep(job, &settings);
-            has_moved = job.category != was_in;
+            has_moved = job.placement.category != was_in;
         };
         let jobs = &self.core.shared.jobs;
         jobs.update(id, change, Vec::new()).await?;
@@ -94,11 +97,11 @@ impl Engine {
 }
 
 pub(crate) fn keep_known(job: &mut JobRecord, settings: &Settings) -> bool {
-    if settings.categories.get(&job.category).is_some() {
+    if settings.categories.get(&job.placement.category).is_some() {
         return false;
     }
-    job.is_category_chosen = false;
-    let media_type = job.mime.clone();
+    job.placement.is_category_chosen = false;
+    let media_type = job.content.mime.clone();
     assign(job, &settings.categories, media_type.as_deref());
     place_or_keep(job, settings);
     true

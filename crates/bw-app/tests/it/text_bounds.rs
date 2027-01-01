@@ -85,8 +85,8 @@ async fn a_change_to_a_link_or_folder_past_its_bound_is_refused_and_changes_noth
         JobText::Directory,
     );
     let jobs = fixture.engine.jobs().await.expect("jobs");
-    assert_eq!(jobs[0].input, job.input);
-    assert_eq!(jobs[0].directory, job.directory);
+    assert_eq!(jobs[0].source.input, job.source.input);
+    assert_eq!(jobs[0].placement.directory, job.placement.directory);
 }
 
 fn download_folder() -> PathBuf {
@@ -127,9 +127,9 @@ async fn a_job_whose_probe_names_a_category_too_long_to_sort_into_keeps_its_fold
         .expect("added");
     let done = fixture.wait_for_state(job.id, State::Complete).await;
 
-    assert_eq!(done.category, "documents");
-    assert_eq!(done.directory, Some(downloads.join("Video")));
-    assert_eq!(done.folder_kept, Some(FolderKept::too_long("documents")));
+    assert_eq!(done.placement.category, "documents");
+    assert_eq!(done.placement.directory, Some(downloads.join("Video")));
+    assert_eq!(done.placement.folder_kept, Some(FolderKept::too_long("documents")));
 }
 
 fn change(category: Option<&str>, directory: Option<PathBuf>) -> JobChange {
@@ -164,8 +164,8 @@ async fn a_kept_folder_is_forgotten_once_sorting_places_the_job_or_a_folder_is_s
     update(change(Some("documents"), None)).await;
     let set = update(change(None, Some(folder().join("elsewhere")))).await;
 
-    assert_eq!(kept.directory, Some(downloads.join("Video")));
-    assert_eq!(kept.folder_kept, Some(FolderKept::too_long("documents")));
-    assert_eq!(placed.folder_kept, None);
-    assert_eq!(set.folder_kept, None);
+    assert_eq!(kept.placement.directory, Some(downloads.join("Video")));
+    assert_eq!(kept.placement.folder_kept, Some(FolderKept::too_long("documents")));
+    assert_eq!(placed.placement.folder_kept, None);
+    assert_eq!(set.placement.folder_kept, None);
 }

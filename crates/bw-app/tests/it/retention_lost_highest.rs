@@ -40,7 +40,7 @@ async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() 
     let history = History::start(Retention::Days(1), 100).await;
     history.passes_until(2 * HOUR).await;
     let right = history.download().await;
-    let ages_from = right.ages_from.expect("ages on the held clock");
+    let ages_from = right.retention.ages_from.expect("ages on the held clock");
     history.set_skew(-3 * DAY);
     history.passes_until(4 * HOUR).await;
     history.fixture.engine.stop().await;
@@ -52,7 +52,7 @@ async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() 
     let reports = rebuilt(&history.warnings()).len();
     history.passes_until(2 * HOUR).await;
     let behind = history.download().await;
-    assert_eq!(behind.ages_from, None, "behind the highest time believed");
+    assert_eq!(behind.retention.ages_from, None, "behind the highest time believed");
     history.set_skew(0);
     history.passes_until(4 * HOUR).await;
     assert!(
@@ -100,7 +100,7 @@ async fn a_lost_highest_is_rebuilt_from_believed_ageing_not_a_clock_ahead() {
         .await
         .expect("read")
         .expect("kept");
-    let believed = aged.ageing_at.expect("aged by a hold");
+    let believed = aged.retention.ageing_at.expect("aged by a hold");
     history.set_skew(-DAY);
     history.passes_until(7 * HOUR).await;
     history.fixture.engine.stop().await;
@@ -112,12 +112,12 @@ async fn a_lost_highest_is_rebuilt_from_believed_ageing_not_a_clock_ahead() {
     history.passes_until(2 * HOUR).await;
     let later = history.download().await;
     assert_eq!(
-        aged.ages_from, ahead.completed_at,
+        aged.retention.ages_from, ahead.status.completed_at,
         "ages from its completion ahead"
     );
-    assert!(believed < aged.ages_from.expect("ages"), "{believed:?} {aged:?}");
+    assert!(believed < aged.retention.ages_from.expect("ages"), "{believed:?} {aged:?}");
     assert_eq!(mark, Some(believed.0.to_string()), "the believed ageing start");
-    assert!(later.ages_from.is_some(), "on the right clock, ages at once");
+    assert!(later.retention.ages_from.is_some(), "on the right clock, ages at once");
 }
 
 /// The rebuilt mark is written before the start's first pass writes the

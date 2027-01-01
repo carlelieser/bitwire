@@ -45,7 +45,7 @@ async fn checksums_read_back_in_order(state: &dyn StatePort) {
 
     let stored = state.job(checked.id).await.expect("job");
     assert_eq!(
-        stored.map(|job| job.checksums),
+        stored.map(|job| job.content.checksums),
         Some(checksums.clone()),
         "checksums did not read back"
     );
@@ -59,7 +59,7 @@ async fn checksums_read_back_in_order(state: &dyn StatePort) {
     let stored = listed
         .iter()
         .find(|job| job.id == checked.id)
-        .map(|job| &job.checksums);
+        .map(|job| &job.content.checksums);
     assert_eq!(stored, Some(&checksums), "replaced checksums kept old ones");
     commit(state, vec![StateWrite::DeleteJob(checked.id)]).await;
 }
@@ -72,19 +72,23 @@ async fn a_job_write_leaves_the_checksums_alone(state: &dyn StatePort) {
     };
     commit(state, vec![StateWrite::put_job(checked.clone()), put]).await;
 
-    checked.completed_bytes += 1;
+    checked.content.completed_bytes += 1;
     commit(state, vec![StateWrite::put_job(checked.clone())]).await;
 
     let stored = state.job(checked.id).await.expect("job").expect("kept");
-    assert_eq!(stored.completed_bytes, checked.completed_bytes);
+    assert_eq!(stored.content.completed_bytes, checked.content.completed_bytes);
     assert_eq!(
-        stored.checksums,
+        stored.content.checksums,
         two_checksums(),
         "a job write rewrote its checksums"
     );
     commit(state, vec![StateWrite::DeleteJob(checked.id)]).await;
     commit(state, vec![StateWrite::put_job(checked.clone())]).await;
     let again = state.job(checked.id).await.expect("job").expect("added again");
-    assert_eq!(again.checksums, Vec::new(), "checksums outlived their job");
+    assert_eq!(
+        again.content.checksums,
+        Vec::new(),
+        "checksums outlived their job"
+    );
     commit(state, vec![StateWrite::DeleteJob(checked.id)]).await;
 }

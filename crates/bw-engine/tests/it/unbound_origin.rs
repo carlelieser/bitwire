@@ -38,14 +38,14 @@ async fn an_unbound_row_is_erased_when_its_options_are_read() {
     let id = stored.failed_job(&server, user_agent()).await;
     stored.put_unbound_row(id, UNBOUND_PLAIN).await;
     let unbound = stored.ciphertext(id).await;
-    let revision = stored.engine.job(id).await.expect("job").context_revision;
+    let revision = stored.engine.job(id).await.expect("job").source.context_revision;
 
     let context = stored.engine.request_context(id).await.expect("opens");
 
     assert_eq!((context.cookies, context.headers), (None, Vec::new()));
     assert!(!stored.holds(&unbound), "the unbound row is still on disk");
     let job = stored.engine.job(id).await.expect("job");
-    assert_eq!(job.context_revision, revision + 1);
+    assert_eq!(job.source.context_revision, revision + 1);
     let reopened = stored.engine.request_context(id).await.expect("opens");
     assert_eq!(reopened.user_agent.as_deref(), Some(AGENT));
     stored.engine.stop().await;

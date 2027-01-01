@@ -56,7 +56,7 @@ async fn a_waiting_job_a_refused_removal_leaves_keeps_its_retry() {
 
     assert!(matches!(refused, Err(AppError::State(_))), "{refused:?}");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!((job.state, job.retry_at), (State::Waiting, waiting.retry_at));
+    assert_eq!((job.status.state, job.scheduling.retry_at), (State::Waiting, waiting.scheduling.retry_at));
     assert_eq!(states_of(&fixture, id), before, "no change of state");
     tokio::time::advance(Duration::from_secs(61)).await;
     fixture.wait_for_state(id, State::Complete).await;
@@ -115,5 +115,5 @@ async fn an_update_to_a_job_being_removed_changes_nothing() {
 
     assert!(matches!(updated, Err(AppError::NotAllowed { .. })), "{updated:?}");
     assert!(matches!(checked, Err(AppError::NotAllowed { .. })), "{checked:?}");
-    assert_eq!((job.state, job.name), (State::Active, before.name));
+    assert_eq!((job.status.state, job.source.name), (State::Active, before.source.name));
 }

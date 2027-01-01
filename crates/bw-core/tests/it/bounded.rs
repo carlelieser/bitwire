@@ -56,8 +56,8 @@ fn a_log_entry_stored_before_the_bounds_is_cut_as_it_is_read_and_says_so() {
 
 /// Compiles only while every such field is a bounded type, which only its cut can make.
 fn given_texts(job: &JobRecord, full: &DiskFull, asked: &AuthChallenge, answer: &ProbeResponse) {
-    let _: Option<&Message> = job.failure.as_ref().map(|failure| &failure.message);
-    let _: &Option<Label> = &job.mime;
+    let _: Option<&Message> = job.errors.failure.as_ref().map(|failure| &failure.message);
+    let _: &Option<Label> = &job.content.mime;
     let _: &Option<Label> = &full.volume;
     let _: &OriginText = &asked.origin;
     let _: &Option<OriginText> = &answer.answered_by;

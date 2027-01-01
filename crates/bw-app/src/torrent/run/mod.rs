@@ -93,7 +93,7 @@ impl Attempt<'_> {
             self.check_root(&placed).await?;
         }
         let _naming = self.shared.naming.lock().await;
-        let root = match self.shared.free_target(&placed, &placed.name).await {
+        let root = match self.shared.free_target(&placed, &placed.source.name).await {
             Err(AppError::NamesExhausted(_)) => return Err(names_exhausted()),
             root => root.map_err(invalid_target)?,
         };
@@ -105,10 +105,10 @@ impl Attempt<'_> {
             torrent: Box::new(job.torrent.clone()),
         };
         let settle = |record: &mut JobRecord| {
-            record.name = name;
-            if record.is_folder_by_category {
-                record.directory = placed.directory;
-                record.is_folder_by_category = false;
+            record.source.name = name;
+            if record.placement.is_folder_by_category {
+                record.placement.directory = placed.placement.directory;
+                record.placement.is_folder_by_category = false;
             }
         };
         let jobs = &self.shared.jobs;
@@ -124,11 +124,11 @@ impl Attempt<'_> {
     /// selected file already exists, so no byte is fetched for a file
     /// the job would keep.
     async fn check_skip(&self, job: &Job, tally: &Tally) -> Result<(), Halt> {
-        if job.record.conflict.policy != ConflictPolicy::Skip {
+        if job.record.placement.conflict.policy != ConflictPolicy::Skip {
             return Ok(());
         }
         let storage = self.shared.storage.as_ref();
-        let root = placed_at(&job.folder, &job.record.name).map_err(invalid_target)?;
+        let root = placed_at(&job.folder, &job.record.source.name).map_err(invalid_target)?;
         let mut targets = vec![root];
         for index in tally.selected_files() {
             targets

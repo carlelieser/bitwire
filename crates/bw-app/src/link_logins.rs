@@ -85,7 +85,7 @@ async fn move_all(shared: &Shared, ends: Instant) -> Result<usize, AppError> {
 
 async fn holding(shared: &Shared) -> Result<Vec<JobId>, AppError> {
     let jobs = shared.jobs.state.jobs(None).await?;
-    let held = jobs.into_iter().filter(|job| job.input.has_login());
+    let held = jobs.into_iter().filter(|job| job.source.input.has_login());
     Ok(held.map(|job| job.id).collect())
 }
 
@@ -114,7 +114,7 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
     {
         let _editing = shared.contexts.editing.lock().await;
         let job = shared.jobs.get(id).await?;
-        if !job.input.has_login() {
+        if !job.source.input.has_login() {
             return Ok(job);
         }
         let sealed = sealed(shared, &job).await?;
@@ -131,15 +131,15 @@ struct Sealed {
 }
 
 async fn sealed(shared: &Shared, job: &JobRecord) -> Result<Sealed, AppError> {
-    let login = request_rules::take_login(job.input.clone())
+    let login = request_rules::take_login(job.source.input.clone())
         .ok()
         .and_then(|(_, login)| login);
     let mut context = stored_context(shared, job).await?;
     adopt(&mut context, login);
-    let revision = job
-        .context_revision
-        .checked_add(1)
-        .ok_or_else(|| AppError::InvalidInput("the job's request options cannot change again".to_owned()))?;
+    let revision =
+        job.source.context_revision.checked_add(1).ok_or_else(|| {
+            AppError::InvalidInput("the job's request options cannot change again".to_owned())
+        })?;
     let write = if context.is_empty() {
         StateWrite::DeleteRequestContext(job.id)
     } else {
@@ -151,10 +151,10 @@ async fn sealed(shared: &Shared, job: &JobRecord) -> Result<Sealed, AppError> {
 
 /// The bare link, the context, and the scrub's owed mark, in one commit.
 async fn commit(shared: &Shared, job: &JobRecord, sealed: Sealed) -> Result<(), AppError> {
-    let bare = job.input.without_login();
+    let bare = job.source.input.without_login();
     let change = |job: &mut JobRecord| {
-        job.input = bare;
-        job.context_revision = sealed.revision;
+        job.source.input = bare;
+        job.source.context_revision = sealed.revision;
     };
     let writes = vec![
         sealed.write,

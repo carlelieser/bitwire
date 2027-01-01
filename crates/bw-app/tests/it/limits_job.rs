@@ -136,7 +136,7 @@ async fn a_cleared_job_limit_frees_the_download_at_once() {
 
     assert_eq!(fixture.completed(id, A).await, cleared, "nothing waited after");
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.download_limit, None);
+    assert_eq!(job.limits.download_limit, None);
 }
 
 #[tokio::test(start_paused = true)]

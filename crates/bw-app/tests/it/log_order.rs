@@ -71,7 +71,7 @@ async fn a_failure_before_the_job_fails_is_logged_before_the_failure() {
 
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture
-        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .wait_for(id, |job| matches!(job.status.state, State::Failed(_)))
         .await;
 
     let logged = fixture.logged(id).await;

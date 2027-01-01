@@ -34,11 +34,11 @@ impl Staged {
     }
 
     fn is_newly_complete(&self) -> bool {
-        self.previous != State::Complete && self.job.state == State::Complete
+        self.previous != State::Complete && self.job.status.state == State::Complete
     }
 
     fn is_private_end(&self) -> bool {
-        self.is_newly_complete() && self.job.is_private_download
+        self.is_newly_complete() && self.job.placement.is_private_download
     }
 }
 
@@ -50,7 +50,7 @@ impl Jobs {
         change: Change<impl FnOnce(&mut JobRecord)>,
         now: Reading,
     ) -> Result<Staged, AppError> {
-        let (id, previous) = (job.id, job.state);
+        let (id, previous) = (job.id, job.status.state);
         if removing::is_refused(change.event, change.command) && self.is_marked_for(id, change.event) {
             return Err(AppError::NotAllowed {
                 job: id,
@@ -63,7 +63,7 @@ impl Jobs {
             forget_the_last_state(&mut job, current);
         }
         let before = edited(&mut job, change.edit);
-        job.state = current;
+        job.status.state = current;
         stamp(&mut job, previous, now.wall);
         let logged = log::transition(change.event, previous, &job);
         let waiting = Waiting::take(self.progress(id));
@@ -127,7 +127,7 @@ impl Jobs {
     ) -> Result<Vec<StateWrite>, AppError> {
         let mut completed: Vec<JobRecord> = staged
             .iter()
-            .filter(|one| one.is_newly_complete() && !one.job.is_private_download)
+            .filter(|one| one.is_newly_complete() && !one.job.placement.is_private_download)
             .map(|one| one.job.clone())
             .collect();
         let placed = self.place_completed_at(&mut completed, now).await?;
@@ -143,12 +143,12 @@ impl Jobs {
         let mut jobs = Vec::with_capacity(changed.len());
         for (job, previous) in changed {
             self.bandwidth.follow(&job);
-            if previous != job.state {
+            if previous != job.status.state {
                 let state = DomainEvent::JobState {
                     job: job.id,
-                    name: job.name.clone(),
+                    name: job.source.name.clone(),
                     previous,
-                    current: job.state,
+                    current: job.status.state,
                     error: JobErrorView::of(&job),
                     last_error: JobErrorView::retried(&job).map(Box::new),
                     at: now.wall,

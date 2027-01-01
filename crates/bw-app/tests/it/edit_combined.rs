@@ -62,10 +62,10 @@ async fn a_change_of_several_parts_applies_them_all() {
 
     let updated = fixture.engine.update_job(id, change).await.expect("update");
 
-    assert_eq!(updated.name, "renamed.bin");
+    assert_eq!(updated.source.name, "renamed.bin");
     assert_eq!(updated.queue, other);
-    assert_eq!(updated.max_connections, Some(3));
-    assert_eq!(updated.download_limit, Some(16_000));
+    assert_eq!(updated.limits.max_connections, Some(3));
+    assert_eq!(updated.limits.download_limit, Some(16_000));
     assert_eq!(fixture.engine.job(id).await.expect("job"), updated);
     assert!(updates(&fixture, id) > 0, "clients were told");
 }

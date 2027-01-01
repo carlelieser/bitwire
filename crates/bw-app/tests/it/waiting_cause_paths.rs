@@ -28,7 +28,7 @@ async fn a_wait_for_the_network_during_the_retried_attempt_keeps_no_cause() {
     fixture.net_env.set_online(false);
 
     let offline = fixture
-        .wait_for(id, |job| job.state == State::Waiting && job.retry_at.is_none())
+        .wait_for(id, |job| job.status.state == State::Waiting && job.scheduling.retry_at.is_none())
         .await;
 
     assert_eq!(cause(&waiting), not_set_cause());
@@ -60,7 +60,7 @@ async fn a_hosts_quiet_period_during_the_retried_attempt_keeps_the_cause() {
             let is_held = logged
                 .iter()
                 .any(|event| matches!(event, LogEvent::HostBusy { .. }));
-            if is_held && job.state == State::Waiting {
+            if is_held && job.status.state == State::Waiting {
                 Ok(job)
             } else {
                 Err(format!("{job:?}"))
@@ -69,7 +69,7 @@ async fn a_hosts_quiet_period_during_the_retried_attempt_keeps_the_cause() {
         .await;
 
     assert_eq!(cause(&waiting), not_set_cause());
-    assert!(held.retry_at.is_some(), "{held:?}");
+    assert!(held.scheduling.retry_at.is_some(), "{held:?}");
     assert_eq!(cause(&held), not_set_cause());
     assert_eq!(last_error(&held), Some(not_set_view()));
 }
@@ -113,6 +113,6 @@ async fn a_restored_waiting_job_comes_back_queued_without_its_cause() {
 
     assert_eq!(cause(&waiting), not_set_cause());
     let back = &restored.jobs[0];
-    assert_eq!(back.state, State::Queued);
+    assert_eq!(back.status.state, State::Queued);
     assert_eq!(cause(back), (None, None, None));
 }

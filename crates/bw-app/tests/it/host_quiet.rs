@@ -135,7 +135,7 @@ async fn a_shorter_retry_after_never_shortens_it() {
 
 fn is_paused(job: &JobRecord) -> bool {
     matches!(
-        job.state,
+        job.status.state,
         State::Paused {
             reason: PauseReason::User,
             ..
@@ -192,12 +192,12 @@ async fn a_job_waiting_for_the_host_says_when_the_quiet_period_ends() {
     let done = fixture.wait_for_state(added, State::Complete).await;
     complete(&fixture, &[busy]).await;
 
-    let retry_at = waiting.retry_at.expect("a waiting job says when it retries").0;
+    let retry_at = waiting.scheduling.retry_at.expect("a waiting job says when it retries").0;
     assert!(
         (replied + 29..=replied + 31).contains(&retry_at),
         "{retry_at} after {replied}"
     );
-    assert_eq!(done.retry_at, None);
+    assert_eq!(done.scheduling.retry_at, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -211,7 +211,7 @@ async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
     let before = fixture
         .wait_for_state(added, State::Waiting)
         .await
-        .retry_at
+        .scheduling.retry_at
         .expect("time")
         .0;
 
@@ -220,10 +220,10 @@ async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
     failure(&fixture, &breaking, 2).await;
     tokio::time::sleep_until(first + Duration::from_secs(31)).await;
     let after = fixture
-        .wait_for(added, |job| job.retry_at > Some(Timestamp(before + 60)))
+        .wait_for(added, |job| job.scheduling.retry_at > Some(Timestamp(before + 60)))
         .await;
 
-    assert_eq!(after.state, State::Waiting);
+    assert_eq!(after.status.state, State::Waiting);
     tokio::time::sleep_until(first + Duration::from_secs(140)).await;
     complete(&fixture, &[busy, added]).await;
 }

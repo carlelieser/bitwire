@@ -4,7 +4,8 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::log::{LogEntry, LogEvent};
 use bw_core::ports::{
-    JobRecord, QueueRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
@@ -25,10 +26,19 @@ fn job(id: JobId, is_private: bool) -> JobRecord {
         ("kept.iso", "https://example.com/kept.iso")
     };
     JobRecord {
-        name: name.to_owned(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
-        is_private_download: is_private,
+        source: JobSource {
+            name: name.to_owned(),
+            ..JobRecord::queued(id, QueueId::from_parts(1, 1), Locator::parse(link).expect("link")).source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(id, QueueId::from_parts(1, 1), Locator::parse(link).expect("link")).status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            is_private_download: is_private,
+            ..JobRecord::queued(id, QueueId::from_parts(1, 1), Locator::parse(link).expect("link")).placement
+        },
         ..JobRecord::queued(id, QueueId::from_parts(1, 1), Locator::parse(link).expect("link"))
     }
 }

@@ -155,8 +155,8 @@ async fn probed(name: &str, media_type: &str) -> (Fixture, JobId) {
     let link = "https://example.com/get?id=5";
     fixture.protocol.suggest_typed(link, name, media_type);
     let id = add(&fixture, link, None).await;
-    let job = fixture.wait_for(id, |job| job.completed_bytes == BLOCK).await;
-    assert_eq!(job.state, State::Active);
+    let job = fixture.wait_for(id, |job| job.content.completed_bytes == BLOCK).await;
+    assert_eq!(job.status.state, State::Active);
     (fixture, id)
 }
 
@@ -165,7 +165,7 @@ async fn a_category_the_probes_media_type_picks_says_moved() {
     let (fixture, id) = probed("get", "video/mp4").await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.category, "video");
+    assert_eq!(job.placement.category, "video");
     assert_eq!(moves(&fixture, id), [true]);
 }
 
@@ -181,7 +181,7 @@ async fn a_probe_that_leaves_the_category_says_nothing() {
     let (fixture, id) = probed("get", OCTETS).await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    assert_eq!(job.category, "other");
+    assert_eq!(job.placement.category, "other");
     assert_eq!(moves(&fixture, id), Vec::<bool>::new());
 }
 

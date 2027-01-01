@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobPlacement, JobRecord, JobSource, JobStatus, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -23,10 +23,34 @@ fn queue() -> QueueRecord {
 
 fn job() -> JobRecord {
     JobRecord {
-        name: "a.iso".into(),
-        created_at: Timestamp(1),
-        category: bw_core::category::OTHER.to_owned(),
-        conflict: ConflictPolicy::Overwrite.into(),
+        source: JobSource {
+            name: "a.iso".into(),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .source
+        },
+        status: JobStatus {
+            created_at: Timestamp(1),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .status
+        },
+        placement: JobPlacement {
+            category: bw_core::category::OTHER.to_owned(),
+            conflict: ConflictPolicy::Overwrite.into(),
+            ..JobRecord::queued(
+                JOB,
+                QUEUE,
+                Locator::parse("https://example.com/a.iso").expect("URL"),
+            )
+            .placement
+        },
         ..JobRecord::queued(
             JOB,
             QUEUE,
@@ -65,7 +89,10 @@ async fn an_unknown_stored_policy_reads_as_fail_and_is_saved_as_it_was() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
     let renamed = JobRecord {
-        name: "b.iso".into(),
+        source: JobSource {
+            name: "b.iso".into(),
+            ..read.clone().source
+        },
         ..read.clone()
     };
     store
@@ -73,7 +100,7 @@ async fn an_unknown_stored_policy_reads_as_fail_and_is_saved_as_it_was() {
         .await
         .expect("save");
 
-    assert_eq!(read.conflict.policy, ConflictPolicy::Fail);
+    assert_eq!(read.placement.conflict.policy, ConflictPolicy::Fail);
     assert_eq!(stored_options(&path), later);
 }
 
@@ -92,7 +119,7 @@ async fn a_job_stored_before_jobs_kept_a_policy_keeps_rename() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
 
-    assert_eq!(read.conflict.policy, ConflictPolicy::Rename);
+    assert_eq!(read.placement.conflict.policy, ConflictPolicy::Rename);
 }
 
 #[tokio::test]
@@ -100,7 +127,10 @@ async fn a_replaced_file_stays_replaced_and_an_older_row_has_its_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
     let replaced = JobRecord {
-        is_file_replaced: true,
+        placement: JobPlacement {
+            is_file_replaced: true,
+            ..job().placement
+        },
         ..job()
     };
     let writes = vec![StateWrite::PutQueue(queue()), StateWrite::put_job(replaced)];
@@ -113,6 +143,6 @@ async fn a_replaced_file_stays_replaced_and_an_older_row_has_its_file() {
 
     let owned = store.job(JOB).await.expect("readable").expect("present");
 
-    assert!(read.is_file_replaced);
-    assert!(!owned.is_file_replaced);
+    assert!(read.placement.is_file_replaced);
+    assert!(!owned.placement.is_file_replaced);
 }

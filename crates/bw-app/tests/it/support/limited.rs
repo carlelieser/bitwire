@@ -128,8 +128,8 @@ impl Limited {
     }
 
     pub async fn completed(&self, id: JobId, url: &str) -> Instant {
-        let job = self.until(id, |job| job.state == State::Complete).await;
-        let file = self.storage.file(&folder().join(&job.name));
+        let job = self.until(id, |job| job.status.state == State::Complete).await;
+        let file = self.storage.file(&folder().join(&job.source.name));
         assert_eq!(
             file.as_deref(),
             Some(&self.protocol.body(url)[..]),

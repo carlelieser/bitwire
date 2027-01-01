@@ -17,15 +17,15 @@ pub struct Oracle {
 /// Written apart from the view's own encoding, so the oracle checks it.
 fn value(by: LiveBy, job: &JobRecord, reading: Reading) -> Option<u64> {
     let speed = reading.bytes_per_second;
-    let is_complete = matches!(job.state, State::Complete);
-    match (by, job.total_bytes) {
+    let is_complete = matches!(job.status.state, State::Complete);
+    match (by, job.content.total_bytes) {
         (LiveBy::Progress, Some(0)) => Some(if is_complete { 1_000_000 } else { 0 }),
         (LiveBy::Progress, Some(total)) => {
-            let done = job.completed_bytes.min(total);
+            let done = job.content.completed_bytes.min(total);
             Some(u64::try_from(u128::from(done) * 1_000_000 / u128::from(total)).expect("ppm"))
         }
         (LiveBy::Eta, Some(total)) => {
-            let left = total.saturating_sub(job.completed_bytes);
+            let left = total.saturating_sub(job.content.completed_bytes);
             (left > 0 && speed > 0).then(|| left / speed)
         }
         (LiveBy::Speed, _) => Some(speed),
@@ -83,7 +83,7 @@ impl Oracle {
             }
             ViewSort::Live(live) => live,
         };
-        let newest = |job: &&JobRecord| std::cmp::Reverse((job.created_at, job.id));
+        let newest = |job: &&JobRecord| std::cmp::Reverse((job.status.created_at, job.id));
         let mut known: Vec<(u64, &JobRecord)> = Vec::new();
         let mut unknown: Vec<&JobRecord> = Vec::new();
         for job in found {

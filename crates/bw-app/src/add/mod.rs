@@ -184,7 +184,7 @@ impl Engine {
         records.retain(|record| !is_repeat(&record.id, &extras.positions, &repeat_rows));
         records
             .iter_mut()
-            .for_each(|record| record.state = record::begun(batch.start));
+            .for_each(|record| record.status.state = record::begun(batch.start));
         let skipped = self.skip_duplicates(&mut records, on_duplicate, &same).await?;
         let not_added = self.leave_out_existing(&mut records, &mut extras).await?;
         self.seal_kept(&records, &contexts, &mut extras).await?;
@@ -239,7 +239,9 @@ impl Engine {
             let Some((_, context)) = contexts.get(&record.id) else {
                 continue;
             };
-            let sealed = sealer.seal(record, record.context_revision, context).await?;
+            let sealed = sealer
+                .seal(record, record.source.context_revision, context)
+                .await?;
             extras.sealed.insert(record.id, sealed);
         }
         Ok(())
@@ -257,7 +259,7 @@ impl Engine {
         let shared = &self.core.shared;
         let jobs = &shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
-            record.position = position;
+            record.scheduling.position = position;
         }
         let held = jobs.hold().await;
         let settings = shared.settings.get();

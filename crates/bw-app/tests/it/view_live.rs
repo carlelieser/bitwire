@@ -16,8 +16,8 @@ fn query(by: LiveBy, direction: Direction) -> ViewQuery {
 
 fn sized(number: u64, size: Option<u64>, done: u64) -> JobRecord {
     let mut record = job(number, "job");
-    record.total_bytes = size;
-    record.completed_bytes = done;
+    record.content.total_bytes = size;
+    record.content.completed_bytes = done;
     record
 }
 
@@ -31,7 +31,7 @@ fn ids(numbers: &[u64]) -> Vec<JobId> {
 }
 
 fn finished(mut record: JobRecord) -> JobRecord {
-    record.state = State::Complete;
+    record.status.state = State::Complete;
     record
 }
 

@@ -38,7 +38,7 @@ async fn category_of_ubuntu(fixture: &Fixture) -> String {
         directory: None,
         queue: None,
     };
-    fixture.engine.add(add).await.expect("add").category
+    fixture.engine.add(add).await.expect("add").placement.category
 }
 
 #[tokio::test(start_paused = true)]

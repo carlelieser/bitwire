@@ -17,10 +17,10 @@ fn a_frozen_member_keeps_its_index_and_newcomers_go_first() {
     let mut view = open(&query, &jobs);
     assert_eq!(view.rows(0, 9), [id(4), id(3), id(2), id(1)]);
     jobs.set_reading(id(1), at_speed(99));
-    jobs.get_mut(id(1)).completed_bytes = 5;
+    jobs.get_mut(id(1)).content.completed_bytes = 5;
     view.refresh(jobs.seen(id(1), &query.filter));
     assert_eq!(view.take(), None);
-    jobs.get_mut(id(3)).state = state(1);
+    jobs.get_mut(id(3)).status.state = state(1);
     view.refresh(jobs.seen(id(3), &query.filter));
     for number in [5, 6] {
         jobs.put(job(number, "late"), Reading::default());
@@ -43,10 +43,10 @@ fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
     assert_eq!(view.set_window(0, 2).closed, None);
     for (number, speed) in [(3, 99), (1, 50)] {
         jobs.set_reading(id(number), at_speed(speed));
-        jobs.get_mut(id(number)).completed_bytes = 7;
+        jobs.get_mut(id(number)).content.completed_bytes = 7;
         view.refresh(jobs.seen(id(number), &query.filter));
     }
-    jobs.get_mut(id(4)).state = state(1);
+    jobs.get_mut(id(4)).status.state = state(1);
     view.refresh(jobs.seen(id(4), &query.filter));
     let expected = Emitted::Changed {
         base: 1,
@@ -156,7 +156,7 @@ fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
 }
 
 fn rename(jobs: &mut Jobs, view: &mut View, name: &str, times: usize) {
-    jobs.get_mut(id(1)).name = name.to_owned();
+    jobs.get_mut(id(1)).source.name = name.to_owned();
     for _ in 0..times {
         view.refresh(jobs.seen(id(1), &JobMatch::default()));
     }
@@ -167,7 +167,7 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
     let mut jobs = lettered(5);
     let mut view = open(&by_name(), &jobs);
     assert_eq!(view.set_window(0, 2).closed, None);
-    jobs.get_mut(id(2)).name = "z".to_owned();
+    jobs.get_mut(id(2)).source.name = "z".to_owned();
     view.refresh(jobs.seen(id(2), &JobMatch::default()));
     let expected = Emitted::Changed {
         base: 1,
@@ -182,7 +182,7 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
     assert_eq!(moved.closed, Some(expected));
     assert_eq!((moved.ids, moved.entered), (vec![id(3), id(4)], vec![id(4)]));
     assert_eq!(view.take(), None);
-    jobs.get_mut(id(4)).completed_bytes = 1;
+    jobs.get_mut(id(4)).content.completed_bytes = 1;
     view.refresh(jobs.seen(id(4), &JobMatch::default()));
     let in_place = Emitted::Changed {
         base: 2,
@@ -209,7 +209,7 @@ fn many(count: u64) -> (Jobs, View) {
 fn a_rename_among_100000_members_costs_a_root_of_their_count() {
     let (mut jobs, mut view) = many(100_000);
     let before = view.work();
-    jobs.get_mut(id(10)).name = "job 090000a".to_owned();
+    jobs.get_mut(id(10)).source.name = "job 090000a".to_owned();
     view.refresh(jobs.seen(id(10), &JobMatch::default()));
     let work = view.work() - before;
     assert!(work <= 4 * 317, "a rename took {work} steps");

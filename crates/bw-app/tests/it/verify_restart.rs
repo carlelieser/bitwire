@@ -29,7 +29,7 @@ async fn a_server_reporting_a_new_wrong_digest_each_probe_fails_after_one_restar
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch());
+    assert_eq!(failed.status.state, mismatch());
     assert_eq!(protocol.downloads(), 2, "one automatic restart");
 }
 
@@ -44,7 +44,7 @@ async fn a_digest_the_first_file_failed_stays_enforced_when_the_server_drops_it(
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch());
+    assert_eq!(failed.status.state, mismatch());
     assert_eq!(
         fixture.storage.file(&fixture.target()),
         None,
@@ -67,8 +67,8 @@ async fn the_download_after_a_restart_reads_as_not_yet_verified() {
 
     let downloading = fixture.engine.job(id).await.expect("job");
 
-    assert_eq!(downloading.checksums[0].actual, None, "still shown as a mismatch");
-    assert_eq!(downloading.mismatch_restarts, 1);
+    assert_eq!(downloading.content.checksums[0].actual, None, "still shown as a mismatch");
+    assert_eq!(downloading.content.mismatch_restarts, 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -94,6 +94,6 @@ async fn a_restart_is_remembered_across_an_engine_restart() {
     .await;
     let failed = second.settled(id).await;
 
-    assert_eq!(failed.state, mismatch());
+    assert_eq!(failed.status.state, mismatch());
     assert_eq!(open.downloads(), 0, "the new engine restarted the download again");
 }

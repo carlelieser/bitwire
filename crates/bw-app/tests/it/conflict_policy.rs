@@ -36,7 +36,7 @@ fn file(fixture: &Fixture, name: &str) -> Option<Vec<u8>> {
 }
 
 async fn settled(fixture: &Fixture, job: &JobRecord) -> JobRecord {
-    fixture.wait_for(job.id, |job| job.state.is_terminal()).await
+    fixture.wait_for(job.id, |job| job.status.state.is_terminal()).await
 }
 
 fn file_exists() -> State {
@@ -54,7 +54,7 @@ async fn overwrite_keeps_the_name_and_replaces_the_file() {
     let job = fixture.engine.add(download()).await.expect("add");
     let done = settled(&fixture, &job).await;
 
-    assert_eq!((job.name.as_str(), done.state), ("file.bin", State::Complete));
+    assert_eq!((job.source.name.as_str(), done.status.state), ("file.bin", State::Complete));
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
     assert_eq!(file(&fixture, "file (1).bin"), None);
 }
@@ -66,7 +66,7 @@ async fn overwrite_still_numbers_a_name_another_job_holds() {
 
     let second = fixture.engine.add(download()).await.expect("add");
 
-    assert_eq!(second.name, "file (1).bin");
+    assert_eq!(second.source.name, "file (1).bin");
 }
 
 #[tokio::test(start_paused = true)]
@@ -77,7 +77,7 @@ async fn skip_fails_before_fetching_and_leaves_the_file() {
     let job = fixture.engine.add(download()).await.expect("add");
     let done = settled(&fixture, &job).await;
 
-    assert_eq!((job.name.as_str(), done.state), ("file.bin", file_exists()));
+    assert_eq!((job.source.name.as_str(), done.status.state), ("file.bin", file_exists()));
     assert!(
         fixture.protocol.opens().is_empty(),
         "{:?}",
@@ -90,11 +90,11 @@ async fn skip_fails_before_fetching_and_leaves_the_file() {
 async fn fail_keeps_a_download_a_file_meets_at_finalize_and_a_retry_places_it_once_the_name_is_free() {
     let fixture = under(ConflictPolicy::Fail, GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(download()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     put_theirs(&fixture);
     fixture.protocol.release();
     let failed = settled(&fixture, &job).await;
-    assert_eq!(failed.state, file_exists());
+    assert_eq!(failed.status.state, file_exists());
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
     let fetched = fixture.protocol.opens();
     let theirs = TargetPath::new(folder().join("file.bin")).expect("absolute");
@@ -105,7 +105,7 @@ async fn fail_keeps_a_download_a_file_meets_at_finalize_and_a_retry_places_it_on
     fixture.engine.retry(job.id, false).await.expect("retry");
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.source.name, "file.bin");
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
     assert_eq!(fixture.protocol.opens(), fetched, "the bytes were fetched again");
 }
@@ -114,13 +114,13 @@ async fn fail_keeps_a_download_a_file_meets_at_finalize_and_a_retry_places_it_on
 async fn a_file_that_takes_the_name_during_the_download_is_replaced_under_overwrite() {
     let fixture = under(ConflictPolicy::Overwrite, GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(download()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     put_theirs(&fixture);
 
     fixture.protocol.release();
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.source.name, "file.bin");
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
 }
 
@@ -136,8 +136,8 @@ async fn a_jobs_own_policy_outranks_the_setting() {
     let job = fixture.engine.add(new).await.expect("add");
     let done = settled(&fixture, &job).await;
 
-    assert_eq!((done.name.as_str(), done.state), ("file.bin", State::Complete));
-    assert_eq!(done.conflict.policy, ConflictPolicy::Overwrite);
+    assert_eq!((done.source.name.as_str(), done.status.state), ("file.bin", State::Complete));
+    assert_eq!(done.placement.conflict.policy, ConflictPolicy::Overwrite);
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
 }
 
@@ -155,14 +155,14 @@ async fn a_patched_setting_applies_to_jobs_without_their_own() {
     let job = fixture.engine.add(download()).await.expect("add");
     let done = settled(&fixture, &job).await;
 
-    assert_eq!((job.name.as_str(), done.state), ("file.bin", file_exists()));
+    assert_eq!((job.source.name.as_str(), done.status.state), ("file.bin", file_exists()));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_job_keeps_the_policy_it_was_added_under_when_the_setting_changes() {
     let fixture = under(ConflictPolicy::Rename, GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(download()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     let change = SettingsPatch {
         conflict: Some(ConflictPolicy::Fail),
         ..SettingsPatch::default()
@@ -173,8 +173,8 @@ async fn a_job_keeps_the_policy_it_was_added_under_when_the_setting_changes() {
     fixture.protocol.release();
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file (1).bin");
-    assert_eq!(done.conflict.policy, ConflictPolicy::Rename);
+    assert_eq!(done.source.name, "file (1).bin");
+    assert_eq!(done.placement.conflict.policy, ConflictPolicy::Rename);
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
 }
 
@@ -191,7 +191,7 @@ async fn a_numbered_name_skips_a_file_under_every_policy() {
 
         let second = fixture.engine.add(download()).await.expect("add");
 
-        assert_eq!(second.name, "file (2).bin", "under {policy:?}");
+        assert_eq!(second.source.name, "file (2).bin", "under {policy:?}");
     }
 }
 
@@ -200,10 +200,10 @@ async fn a_kept_download_of_unknown_size_is_placed_by_a_retry_without_fetching_i
     let protocol = GatedProtocol::gated_at(BLOCK).without_size();
     let fixture = under(ConflictPolicy::Fail, protocol).await;
     let job = fixture.engine.add(download()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    fixture.wait_for(job.id, |job| job.content.completed_bytes >= BLOCK).await;
     put_theirs(&fixture);
     fixture.protocol.release();
-    assert_eq!(settled(&fixture, &job).await.state, file_exists());
+    assert_eq!(settled(&fixture, &job).await.status.state, file_exists());
     let fetched = fixture.protocol.opens();
     let theirs = TargetPath::new(folder().join("file.bin")).expect("absolute");
     StoragePort::trash(&*fixture.storage, &theirs)
@@ -213,7 +213,7 @@ async fn a_kept_download_of_unknown_size_is_placed_by_a_retry_without_fetching_i
     fixture.engine.retry(job.id, false).await.expect("retry");
 
     let done = fixture.wait_for_state(job.id, State::Complete).await;
-    assert_eq!(done.name, "file.bin");
+    assert_eq!(done.source.name, "file.bin");
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
     assert_eq!(fixture.protocol.opens(), fetched, "the bytes were fetched again");
 }

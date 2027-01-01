@@ -120,7 +120,7 @@ impl Download {
     }
 
     pub async fn state(&self, id: JobId) -> State {
-        self.engine.job(id).await.expect("job").state
+        self.engine.job(id).await.expect("job").status.state
     }
 
     pub fn ranges_asked(&self) -> Vec<Option<String>> {
@@ -169,7 +169,7 @@ impl Watched<'_> {
         let mut published = self.events.published();
         for _ in 0..MAX_LOOKS {
             published.mark_unchanged();
-            let state = self.engine.job(id).await.expect("job").state;
+            let state = self.engine.job(id).await.expect("job").status.state;
             if is_reached(state) {
                 return state;
             }

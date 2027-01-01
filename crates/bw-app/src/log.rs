@@ -39,13 +39,13 @@ pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
 /// `Stalled` and `Fatal` log nothing: their callers note why the job waits
 /// or what it failed with.
 pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Option<LogEvent> {
-    match (event, job.state) {
+    match (event, job.status.state) {
         (Event::SlotGranted, _) => Some(LogEvent::Started),
         (Event::ProbeSucceeded, _) => Some(LogEvent::Downloading {
-            total_bytes: job.total_bytes,
-            has_ranges: job.has_ranges.unwrap_or(false),
+            total_bytes: job.content.total_bytes,
+            has_ranges: job.content.has_ranges.unwrap_or(false),
         }),
-        (Event::BytesComplete, _) if !job.checksums.is_empty() => Some(LogEvent::Verifying),
+        (Event::BytesComplete, _) if !job.content.checksums.is_empty() => Some(LogEvent::Verifying),
         (Event::Verified, _) => verified(job),
         (Event::StepsSucceeded, State::Complete) => Some(LogEvent::Completed),
         (Event::Fatal(_), _) => None,
@@ -55,7 +55,7 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
             storage: None,
             detail: job.failure_detail(),
         }),
-        (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => {
+        (Event::Pause(_), State::Paused { reason, .. }) if previous != job.status.state => {
             Some(LogEvent::Paused { reason })
         }
         (Event::Resume(_), _) => Some(LogEvent::Resumed),
@@ -67,6 +67,7 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
 
 fn verified(job: &JobRecord) -> Option<LogEvent> {
     let algorithms: Vec<String> = job
+        .content
         .checksums
         .iter()
         .filter(|checksum| checksum.actual.is_some() && !checksum.is_mismatch())

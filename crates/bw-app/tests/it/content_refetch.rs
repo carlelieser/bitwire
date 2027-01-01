@@ -48,15 +48,15 @@ async fn a_range_failing_again_after_the_other_connection_ended_fails_the_job() 
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
+    fixture.until(id, |job| job.content.completed_bytes >= 4 * UNIT).await;
     idle().await;
 
     protocol.gate.send_replace(true);
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "{:?}", protocol.opens());
+    assert_eq!(failed.status.state, mismatch(), "{:?}", protocol.opens());
     assert_eq!(tries(&protocol, 0), 2, "the first fetch and one more");
-    let piece = failed.checksums.last().expect("the failed piece");
+    let piece = failed.content.checksums.last().expect("the failed piece");
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
 }
 
@@ -79,9 +79,9 @@ async fn a_failed_range_across_a_piece_boundary_is_fetched_again_whole() {
     protocol.gate.send_replace(true);
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "{:?}", protocol.opens());
+    assert_eq!(failed.status.state, mismatch(), "{:?}", protocol.opens());
     assert_eq!(tries(&protocol, 3 * UNIT), 2, "the first fetch and one more");
-    let piece = failed.checksums.last().expect("the failed piece");
+    let piece = failed.content.checksums.last().expect("the failed piece");
     assert_eq!(piece.scope, ChecksumScope::Range(3 * UNIT..6 * UNIT));
 }
 
@@ -114,8 +114,8 @@ async fn failed_piece_fetched_again(order: [u64; 2]) {
     assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "{order:?}: {:?}", protocol.opens());
-    let piece = failed.checksums.last().expect("the failed piece");
+    assert_eq!(failed.status.state, mismatch(), "{order:?}: {:?}", protocol.opens());
+    let piece = failed.content.checksums.last().expect("the failed piece");
     assert_eq!(piece.scope, ChecksumScope::Range(3 * UNIT..4 * UNIT));
 }
 
@@ -148,7 +148,7 @@ async fn bytes_a_racer_failed_failing_again_in_a_shorter_range_fail_the_job() {
     open_gate.send_replace(true);
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "{:?}", protocol.opens());
+    assert_eq!(failed.status.state, mismatch(), "{:?}", protocol.opens());
     assert_eq!(
         tries(&protocol, cut),
         1,
@@ -175,7 +175,7 @@ async fn bytes_failing_for_the_first_time_are_fetched_again_once() {
 
         let done = fixture.settled(id).await;
 
-        assert_eq!(done.state, State::Complete, "{order:?}: {:?}", protocol.opens());
+        assert_eq!(done.status.state, State::Complete, "{order:?}: {:?}", protocol.opens());
         assert_eq!(tries(&protocol, 0), 2);
         assert_eq!(tries(&protocol, 4 * UNIT), 2);
         let placed = fixture.storage.file(&fixture.target());

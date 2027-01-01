@@ -88,7 +88,7 @@ impl Jobs {
         if !self.is_being_removed(id) {
             return Ok(());
         }
-        let state = self.get(id).await?.state;
+        let state = self.get(id).await?.status.state;
         Err(AppError::NotAllowed {
             job: id,
             state,
