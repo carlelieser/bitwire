@@ -3979,7 +3979,11 @@ deltas rather than full snapshots:
   Tauri's generated context starts and joins its own thread, reads
   `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, and removes each that
   is set, empty or not, so nothing the shell starts (the engine, a browser,
-  a viewer) inherits a spent token. That is the crate's one `unsafe` call
+  a viewer) inherits a spent token. The read comes from
+  `/proc/self/environ`, a snapshot taken at exec, so a library
+  constructor that unsets `DESKTOP_STARTUP_ID` before `main` cannot hide
+  it; if `/proc` is unreadable, the live environment is read instead.
+  That is the crate's one `unsafe` call
   (`take_activation_token`, whose contract is that no other thread is
   alive; Linux debug builds assert `/proc/self/task` has one entry). GTK
   3.24 (`gdk/gdk.c`, the gtk-3-24 branch) copies `DESKTOP_STARTUP_ID` in
@@ -3992,10 +3996,7 @@ deltas rather than full snapshots:
   keeps the id on its display. On Wayland it uses that id as its
   `xdg_activation_v1` token when the window is focused or presented
   (`gdk_wayland_window_focus`, `gdk_wayland_window_set_startup_id`), not
-  when it is mapped. GTK 3.24 never reads `XDG_ACTIVATION_TOKEN`. A GTK
-  built without constructors, or a 3.24 release older than
-  `stash_startup_id`, would stash the id only at display open and so lose
-  it to this removal; either is out of scope (A-114). The test target
+  when it is mapped. GTK 3.24 never reads `XDG_ACTIVATION_TOKEN`. The test target
   `start_environment` (Linux only, without libtest, since its threads would
   break the take's contract) holds this. It re-runs itself with the
   variables set and takes the token as each process's first statement. It

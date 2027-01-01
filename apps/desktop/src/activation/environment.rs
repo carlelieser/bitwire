@@ -8,13 +8,16 @@
 
 use std::os::unix::ffi::OsStringExt as _;
 
-use super::start::{Given, taken};
+use super::start::{Given, Taken, taken};
 
 /// Reads this start's activation token and removes both variables, so
 /// nothing started later (the engine, a browser, a viewer) inherits a spent
-/// token. Removing `DESKTOP_STARTUP_ID` is safe for GTK 3.24, which copies it
-/// in a constructor before `main` and keeps the copy. `tests/start_environment.rs`
-/// holds this.
+/// token. The initial environment is read from `/proc/self/environ`, a
+/// snapshot taken at exec, so a library constructor that unsets
+/// `DESKTOP_STARTUP_ID` before `main` (GTK 3.24's `stash_startup_id` only
+/// copies it, but other builds and other toolkits may not) cannot hide it.
+/// If `/proc` is unreadable, the live environment is read instead.
+/// `tests/start_environment.rs` holds this.
 ///
 /// # Safety
 ///
@@ -28,12 +31,31 @@ pub unsafe fn take_activation_token() -> Given {
          before that code, or, if a constructor started them, report the names (ARCHITECTURE §10.1)",
         thread_names()
     );
-    let taken = taken(|name| std::env::var_os(name).map(|value| value.into_vec()));
+    let taken = match std::fs::read("/proc/self/environ") {
+        Ok(bytes) => taken_from_initial(&bytes),
+        Err(_) => taken(|name| std::env::var_os(name).map(|value| value.into_vec())),
+    };
     for name in taken.to_remove {
         // SAFETY: the caller keeps every other thread from existing.
         unsafe { std::env::remove_var(name) };
     }
     taken.given
+}
+
+fn taken_from_initial(bytes: &[u8]) -> Taken {
+    let mut values: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for entry in bytes.split(|byte| *byte == 0) {
+        let Some((name, value)) = entry.split_once(|byte| *byte == b'=') else {
+            continue;
+        };
+        values.push((name.to_vec(), value.to_vec()));
+    }
+    taken(|name| {
+        values
+            .iter()
+            .find(|(candidate, _)| candidate == name.as_bytes())
+            .map(|(_, value)| value.clone())
+    })
 }
 
 fn threads() -> usize {
@@ -52,4 +74,33 @@ fn thread_names() -> String {
         })
         .collect();
     names.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::start::Given;
+    use super::taken_from_initial;
+
+    #[test]
+    fn initial_environ_yields_desktop_startup_id() {
+        let bytes = b"PATH=/usr/bin\x00DESKTOP_STARTUP_ID=x11-id_TIME1234\x00";
+        assert_eq!(
+            taken_from_initial(bytes).given,
+            Given::Token("x11-id_TIME1234".to_owned())
+        );
+    }
+
+    #[test]
+    fn initial_environ_prefers_wayland_token() {
+        let bytes = b"XDG_ACTIVATION_TOKEN=wayland-token\x00DESKTOP_STARTUP_ID=x11-id\x00";
+        assert_eq!(
+            taken_from_initial(bytes).given,
+            Given::Token("wayland-token".to_owned())
+        );
+    }
+
+    #[test]
+    fn initial_environ_without_token_is_none() {
+        assert_eq!(taken_from_initial(b"PATH=/usr/bin\x00").given, Given::None);
+    }
 }
