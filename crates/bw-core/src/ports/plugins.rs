@@ -28,6 +28,11 @@ pub trait PluginsPort: Send + Sync {
 
     async fn list(&self) -> Result<Vec<PluginView>, PluginRefusal>;
 
+    /// Faults in the last 24 h, by plugin, omitting plugins with none.
+    /// In memory only: no fault survives a restart. The ring is bounded,
+    /// so a count can under-report for a plugin that faults very often.
+    async fn fault_counts_last_24_hours(&self) -> Result<Vec<(PluginId, u64)>, PluginRefusal>;
+
     async fn logs(&self, id: &PluginId) -> Result<PluginLogsResult, PluginRefusal>;
 }
 

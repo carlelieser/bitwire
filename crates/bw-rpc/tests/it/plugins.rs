@@ -59,6 +59,10 @@ impl PluginsPort for Accepting {
         Ok(Vec::new())
     }
 
+    async fn fault_counts_last_24_hours(&self) -> Result<Vec<(PluginId, u64)>, PluginRefusal> {
+        Ok(Vec::new())
+    }
+
     async fn logs(&self, _id: &PluginId) -> Result<PluginLogsResult, PluginRefusal> {
         Err(PluginRefusal::new(PluginRefusalKind::Store, "disk gone"))
     }

@@ -79,4 +79,7 @@ pub struct PluginFacts {
     pub id: String,
     pub version: String,
     pub is_enabled: bool,
+    /// Faults in the last 24 h, counted since the engine started:
+    /// in memory only, none survives a restart.
+    pub faults_last_24_hours: u64,
 }

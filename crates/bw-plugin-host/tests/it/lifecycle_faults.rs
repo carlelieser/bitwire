@@ -165,3 +165,22 @@ async fn a_call_to_a_plugin_that_faulted_too_often_is_refused_as_crash_looping()
 
     assert_eq!(refused.kind, FaultKind::CrashLoop, "{}", refused.message);
 }
+
+#[tokio::test]
+async fn fault_counts_last_24_hours_excludes_older_faults() {
+    use bw_plugin_host::activity::Activities;
+    use bw_testkit::fakes::ManualClock;
+    use std::sync::Arc;
+
+    let activity = Arc::new(Activities::default());
+    let clock = Arc::new(ManualClock::new(crate::support::host::NOW));
+    let plugin: PluginId = "dev.example.a".parse().expect("id");
+
+    activity.fault(&plugin, clock.now());
+    clock.advance(Duration::from_secs(23 * 60 * 60));
+    activity.fault(&plugin, clock.now());
+    assert_eq!(activity.fault_counts_24h(clock.now()), vec![(plugin.clone(), 2)]);
+
+    clock.advance(Duration::from_secs(60 * 60));
+    assert_eq!(activity.fault_counts_24h(clock.now()), vec![(plugin, 1)]);
+}

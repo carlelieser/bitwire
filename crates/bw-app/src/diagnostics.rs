@@ -25,7 +25,10 @@ impl Engine {
             },
             counts: self.diagnostics_counts().await?,
             changed_settings: shared.settings.changed(),
-            plugins: plugin_facts(shared.plugins.list().await?),
+            plugins: plugin_facts(
+                shared.plugins.list().await?,
+                shared.plugins.fault_counts_last_24_hours().await?,
+            ),
             warnings,
             warnings_dropped,
         })
@@ -54,13 +57,24 @@ impl Engine {
     }
 }
 
-fn plugin_facts(plugins: Vec<PluginView>) -> Vec<PluginFacts> {
+fn plugin_facts(
+    plugins: Vec<PluginView>,
+    fault_counts: Vec<(bw_core::plugin::PluginId, u64)>,
+) -> Vec<PluginFacts> {
+    let faults: std::collections::HashMap<&str, u64> = fault_counts
+        .iter()
+        .map(|(id, count)| (id.as_str(), *count))
+        .collect();
     let mut facts: Vec<PluginFacts> = plugins
         .into_iter()
-        .map(|plugin| PluginFacts {
-            is_enabled: plugin.status == PluginStatus::Enabled,
-            id: plugin.id,
-            version: plugin.version,
+        .map(|plugin| {
+            let faults_last_24_hours = faults.get(plugin.id.as_str()).copied().unwrap_or(0);
+            PluginFacts {
+                is_enabled: plugin.status == PluginStatus::Enabled,
+                id: plugin.id,
+                version: plugin.version,
+                faults_last_24_hours,
+            }
         })
         .collect();
     facts.sort_by(|first, second| first.id.cmp(&second.id));

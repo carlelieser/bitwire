@@ -4583,12 +4583,15 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   size, a duration or a speed is a number), a list with its count, a path
   or free text only as changed, a secret not at all, and a key the table
   lacks only as changed; each plugin's id, version and whether it is on,
-  by id; and the engine's latest 100 warnings, oldest first, with
+  by id, and the number of faults in the last 24 h; and the engine's
+  latest 100 warnings, oldest first, with
   `warningsDropped` counting the older ones. The warnings are kept in
   memory only, as typed lines, and written at the call in the
   diagnostics form: a host as `[host]`, the home folder as `~`, each cut
-  at a character to 512 bytes. Nothing in it is sent anywhere. Plugin
-  faults are not in it yet.
+  at a character to 512 bytes. Nothing in it is sent anywhere. The fault
+  count is kept in memory only on a bounded ring on the engine's clock:
+  no fault survives a restart, and the count can under-report for a
+  plugin that faults very often.
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
   panic hook of `bw-crash` (a crate of the client layer, which all three

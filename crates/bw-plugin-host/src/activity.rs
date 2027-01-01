@@ -8,6 +8,12 @@ pub const FAULT_WINDOW: Duration = Duration::from_secs(10 * 60);
 /// No call reaches a plugin turned off this way until it is enabled.
 pub const CRASH_LOOP_FAULTS: u64 = 5;
 const FAULTS_KEPT: usize = 64;
+/// Faults in the last 24 h are reported by `engine.diagnostics` (issue #506).
+/// This ring is in memory only: no fault survives a restart, and it is not
+/// cleared when a plugin is re-enabled. It keeps at most this many faults,
+/// so a count can under-report if a plugin faults more often than that.
+pub const FAULT_WINDOW_24H: Duration = Duration::from_secs(24 * 60 * 60);
+const FAULTS_KEPT_24H: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallRecord {
@@ -27,6 +33,7 @@ pub struct Summary {
 struct Activity {
     calls: u64,
     faults: VecDeque<Instant>,
+    faults_24h: VecDeque<Instant>,
     peak_memory_bytes: u64,
 }
 
@@ -36,6 +43,10 @@ impl Activity {
             self.faults.pop_front();
         }
         self.faults.push_back(at);
+        if self.faults_24h.len() == FAULTS_KEPT_24H {
+            self.faults_24h.pop_front();
+        }
+        self.faults_24h.push_back(at);
     }
 }
 
@@ -86,6 +97,23 @@ impl Activities {
             faults: u64::try_from(recent).unwrap_or(u64::MAX),
             peak_memory_bytes: activity.peak_memory_bytes,
         }
+    }
+
+    /// Fault counts in the last 24 h, by plugin, omitting plugins with
+    /// none. The 24 h ring is not cleared by `forgive`.
+    pub fn fault_counts_24h(&self, now: Instant) -> Vec<(PluginId, u64)> {
+        let by_plugin = self.by_plugin.lock().expect("plugin activity lock");
+        by_plugin
+            .iter()
+            .filter_map(|(id, activity)| {
+                let count = activity
+                    .faults_24h
+                    .iter()
+                    .filter(|at| now.saturating_duration_since(**at) < FAULT_WINDOW_24H)
+                    .count();
+                (count > 0).then(|| (id.clone(), u64::try_from(count).unwrap_or(u64::MAX)))
+            })
+            .collect()
     }
 
     pub fn clear(&self, plugin: &PluginId) {

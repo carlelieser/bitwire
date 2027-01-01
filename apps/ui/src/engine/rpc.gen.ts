@@ -1668,6 +1668,11 @@ export type PluginDone = Record<string, unknown>;
  * An installed plugin: its id, its version, and whether it is on.
  */
 export interface PluginFacts {
+  /**
+   * Faults in the last 24 h, counted since the engine started:
+   * in memory only, none survives a restart.
+   */
+  faultsLast24Hours: number;
   id: string;
   isEnabled: boolean;
   version: string;

@@ -69,6 +69,10 @@ impl PluginsPort for Listed {
         ])
     }
 
+    async fn fault_counts_last_24_hours(&self) -> Result<Vec<(PluginId, u64)>, PluginRefusal> {
+        Ok(vec![("dev.example.first".parse().expect("id"), 3)])
+    }
+
     async fn logs(&self, id: &PluginId) -> Result<PluginLogsResult, PluginRefusal> {
         self.0.logs(id).await
     }
