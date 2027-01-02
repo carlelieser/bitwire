@@ -54,6 +54,8 @@ jobs:
         run: cargo xtask release-check --tag "$GITHUB_REF_NAME"
       - name: No QA feature in the build
         run: cargo xtask check-release-features
+      - name: Bundled npm package licences are on the allowlist
+        run: cargo xtask check-npm-licenses
       - name: Every bundled binary is built and named
         run: cargo xtask check-bundled-binaries
       - name: Install WebKitGTK and packaging tools (Linux)
