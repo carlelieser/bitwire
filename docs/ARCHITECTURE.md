@@ -2999,7 +2999,10 @@ Conventions:
   holds at least one job, which a view's bound lets a message hold. A page
   of ids alone (`fields: "ids"`) is never cut for its bytes: 1,000 ids are
   under 30 KB. So a client reads every job by following `nextCursor` until
-  it is absent, never by counting a page's jobs against `limit`.
+  it is absent, never by counting a page's jobs against `limit`. A
+  `job.list` with `ids` whose page is cut short also returns `unlisted`:
+  the requested ids the page did not list, so a caller that does not
+  follow the cursor still sees which ids were left out.
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
   the first 100,000, in the order they were removed; `filesNotRestored`

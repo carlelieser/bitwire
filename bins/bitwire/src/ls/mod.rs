@@ -63,6 +63,7 @@ async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) ->
         ids: None,
         next_cursor: None,
         total: None,
+        unlisted: None,
     };
     let mut cursor: Option<String> = None;
     loop {

@@ -173,6 +173,11 @@ pub struct ListResult {
     /// `ids`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
+    /// The `ids` asked for that this page did not list. Present only
+    /// when `ids` was asked for and the page was cut short, so
+    /// `nextCursor` is present; the rest follow on the cursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlisted: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
