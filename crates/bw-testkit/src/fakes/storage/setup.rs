@@ -60,6 +60,11 @@ impl MemoryStorage {
         self.lock().folders.insert(path.into(), true);
     }
 
+    /// Takes the folder at `path` away, as another program or an unmounted drive would.
+    pub fn drop_folder(&self, path: &std::path::Path) {
+        self.lock().folders.remove(path);
+    }
+
     pub fn fill_disk(&self) {
         self.lock().is_full = true;
     }
