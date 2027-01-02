@@ -37,16 +37,7 @@ fn retry_after(headers: &HeaderMap) -> Retry {
     else {
         return Retry::Transient;
     };
-    let delay = value
-        .trim()
-        .parse::<u64>()
-        .map(Duration::from_secs)
-        .ok()
-        .or_else(|| {
-            let at = httpdate::parse_http_date(value).ok()?;
-            Some(at.duration_since(SystemTime::now()).unwrap_or_default())
-        });
-    delay.map_or(Retry::Transient, Retry::TransientAfter)
+    crate::headers::retry_after(value, SystemTime::now()).map_or(Retry::Transient, Retry::TransientAfter)
 }
 
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {

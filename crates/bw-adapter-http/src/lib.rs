@@ -6,6 +6,7 @@ mod client;
 mod dictionary;
 mod digest_headers;
 mod failure;
+pub mod fuzz;
 mod headers;
 mod patience;
 mod pools;

@@ -6,7 +6,7 @@ use bw_core::response::ProbeResponse;
 use bw_core::validator::Validator;
 
 use crate::digest_headers;
-use crate::headers::{content_range, disposition_name, http_date, text};
+use crate::headers::{content_length, content_range, disposition_name, http_date, text};
 
 /// A `206` proves range support; a `200` means the server ignores ranges.
 pub(crate) fn read(url: &Url, status: StatusCode, headers: &HeaderMap) -> Probe {
@@ -17,7 +17,7 @@ pub(crate) fn read(url: &Url, status: StatusCode, headers: &HeaderMap) -> Probe 
     let size = match (is_encoded, is_partial) {
         (true, _) => None,
         (false, true) => range.and_then(|range| range.total),
-        (false, false) => text(headers, header::CONTENT_LENGTH).and_then(|length| length.parse().ok()),
+        (false, false) => text(headers, header::CONTENT_LENGTH).and_then(content_length),
     };
     let modified = text(headers, header::LAST_MODIFIED).and_then(http_date);
     Probe {

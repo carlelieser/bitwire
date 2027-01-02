@@ -1,4 +1,4 @@
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use http::HeaderMap;
 
@@ -27,6 +27,33 @@ pub(crate) fn content_range(value: &str) -> Option<ContentRange> {
         last: last.trim().parse().ok()?,
         total,
     })
+}
+
+pub(crate) fn content_length(value: &str) -> Option<u64> {
+    value.trim().parse().ok()
+}
+
+/// A `Retry-After` delay in seconds or as an HTTP date, measured from `now`;
+/// a date in the past counts as no delay.
+pub(crate) fn retry_after(value: &str, now: SystemTime) -> Option<Duration> {
+    let value = value.trim();
+    value.parse::<u64>().map(Duration::from_secs).ok().or_else(|| {
+        httpdate::parse_http_date(value)
+            .ok()
+            .map(|at| at.duration_since(now).unwrap_or_default())
+    })
+}
+
+/// The targets of a `Link` header (RFC 8288): the text inside each `<...>`.
+/// Kept for mirror handling; nothing reads it yet.
+pub(crate) fn link_targets(value: &str) -> Vec<&str> {
+    value
+        .split(',')
+        .filter_map(|part| {
+            let target = part.trim().strip_prefix('<')?.split_once('>')?.0;
+            (!target.is_empty() && !target.contains(['<', ' ', '\t'])).then_some(target)
+        })
+        .collect()
 }
 
 pub(crate) fn http_date(value: &str) -> Option<Timestamp> {
@@ -118,5 +145,32 @@ mod tests {
     fn content_range_reads_an_unknown_total() {
         let range = content_range("bytes 5-9/*").expect("valid");
         assert_eq!((range.first, range.last, range.total), (5, 9, None));
+    }
+
+    #[test]
+    fn link_targets_skip_parameters_and_malformed_parts() {
+        let value = "</mirror/file.iso>; rel=\"alternate\", <https://example.com/x>, garbage";
+        assert_eq!(link_targets(value), ["/mirror/file.iso", "https://example.com/x"]);
+        assert_eq!(link_targets("<>"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn retry_after_reads_seconds_and_dates() {
+        assert_eq!(retry_after("30", UNIX_EPOCH), Some(Duration::from_secs(30)));
+        assert_eq!(retry_after("soon", UNIX_EPOCH), None);
+        assert!(
+            retry_after("Fri, 01 Jan 2027 00:00:00 GMT", UNIX_EPOCH).is_some_and(|delay| !delay.is_zero())
+        );
+        assert_eq!(
+            retry_after("Fri, 01 Jan 2027 00:00:00 GMT", SystemTime::now()),
+            Some(Duration::from_secs(0))
+        );
+    }
+
+    #[test]
+    fn content_length_rejects_non_numbers() {
+        assert_eq!(content_length("42"), Some(42));
+        assert_eq!(content_length("4x"), None);
+        assert_eq!(content_length("-1"), None);
     }
 }
