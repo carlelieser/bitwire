@@ -16,6 +16,8 @@ export interface RowStore {
   entries: () => Entry[];
   /** The first rows that `isWanted` keeps, up to `limit`; tracks only the rows it reads. */
   first: (isWanted: (entry: Entry) => boolean, limit: number) => Entry[];
+  /** Every row that `isWanted` keeps, in order. */
+  wanted: (isWanted: (entry: Entry) => boolean) => Entry[];
   update: (input: string, change: (entry: Entry) => Entry) => void;
   /** Applies `change` to every row; a row it returns unchanged notifies nothing. */
   updateAll: (change: (entry: Entry) => Entry) => void;
@@ -71,8 +73,18 @@ export function createRowStore(): RowStore {
     }
     return found;
   };
+  const wanted = (isWanted: (entry: Entry) => boolean) => {
+    const found: Entry[] = [];
+    for (const input of order()) {
+      const entry = row(input);
+      if (entry !== undefined && isWanted(entry)) {
+        found.push(entry);
+      }
+    }
+    return found;
+  };
   const updateAll = (change: (entry: Entry) => Entry) => batch(() => untrack(order).forEach((input) => update(input, change)));
-  return { order, row, entries, first, update, updateAll, replace };
+  return { order, row, entries, first, wanted, update, updateAll, replace };
 }
 
 export function forEachRow(rows: RowReader, watch: (input: string) => void) {

@@ -222,5 +222,5 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
   const markUnavailable = (input: string) => rows.update(input, unavailable);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { ...typed, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicates, probe, retry, markUnavailable, showing, ...rowActions(rows, cancel), ...edits };
+  return { ...typed, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, wanted: rows.wanted, rejected, duplicates, probe, retry, markUnavailable, showing, ...rowActions(rows, cancel), ...edits };
 }

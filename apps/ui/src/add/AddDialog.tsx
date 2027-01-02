@@ -15,7 +15,7 @@ import { savedFolder } from "./destination";
 import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import { createJobChanges, createNamePreview, type NameState } from "./namePreview";
-import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
+import { previewQuestion } from "./nameClash";
 import { type AddForm, createAddForm, type NothingToAdd, type PluginRows } from "./form";
 import { isToAdd } from "./model";
 import { addNotice } from "./notices";
@@ -63,7 +63,7 @@ export function AddDialog(props: AddDialogProps) {
   const jobChanges = createJobChanges(props.transport);
   const names = createNamePreview(
     props.api,
-    () => previewQuestion({ entries: form.first(isToAdd, MAX_PREVIEW_ROWS), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
+    () => previewQuestion({ entries: form.wanted(isToAdd), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
     () => [categories(), jobChanges()],
   );
   createEffect(() => form.paths.follow(names(), form.row));

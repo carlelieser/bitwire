@@ -19,13 +19,16 @@ export function previewOf(state: NameState, input: string): RowPreview | undefin
   return state.kind === "known" ? state.previews.get(input) : undefined;
 }
 
-function answered(params: JobPreviewNamesParams, names: readonly RowPreview[]): NameState {
+function answered(pages: readonly JobPreviewNamesParams[], results: readonly (readonly RowPreview[])[]): NameState {
   const previews = new Map<string, RowPreview>();
-  params.inputs.forEach((row, index) => {
-    const name = names[index];
-    if (name !== undefined) {
-      previews.set(row.input, name);
-    }
+  pages.forEach((params, pageIndex) => {
+    const names = results[pageIndex] ?? [];
+    params.inputs.forEach((row, index) => {
+      const name = names[index];
+      if (name !== undefined) {
+        previews.set(row.input, name);
+      }
+    });
   });
   return { kind: "known", previews };
 }
@@ -36,37 +39,52 @@ function isSuperseded(error: unknown): boolean {
 }
 
 interface Asked {
-  params: JobPreviewNamesParams;
+  pages: JobPreviewNamesParams[];
   ticket: number;
 }
 
-/** One question at a time, so previews never pile up on the connection ahead of an add or a pause; the newest replaces one that waits. */
+/** One question at a time, so previews never pile up on the connection ahead of an add or a pause; the newest replaces one that waits. Pages are asked in order, one after another. */
 function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, setState: (next: NameState) => void) {
   let isAsking = false;
   let waiting: Asked | undefined;
-  const send = ({ params, ticket }: Asked) => {
+  const send = async ({ pages, ticket }: Asked) => {
     isAsking = true;
-    const settle = (next: NameState) => isCurrent(ticket) && setState(next);
-    api
-      .jobPreviewNames(params)
-      .then(
-        (result) => settle(answered(params, result.names)),
-        (error: unknown) => isSuperseded(error) || settle({ kind: "unavailable", reason: reasonOf(error) }),
-      )
-      .finally(() => {
-        isAsking = false;
-        const next = waiting;
-        waiting = undefined;
-        if (next !== undefined && isCurrent(next.ticket)) {
-          send(next);
+    try {
+      const results: (readonly RowPreview[])[] = [];
+      for (const params of pages) {
+        try {
+          const result = await api.jobPreviewNames(params);
+          results.push(result.names);
+        } catch (error) {
+          if (isSuperseded(error)) {
+            return;
+          }
+          if (isCurrent(ticket)) {
+            setState({ kind: "unavailable", reason: reasonOf(error) });
+          }
+          return;
         }
-      });
+        if (!isCurrent(ticket)) {
+          return;
+        }
+      }
+      if (isCurrent(ticket)) {
+        setState(answered(pages, results));
+      }
+    } finally {
+      isAsking = false;
+      const next = waiting;
+      waiting = undefined;
+      if (next !== undefined && isCurrent(next.ticket)) {
+        void send(next);
+      }
+    }
   };
   return (asked: Asked) => {
     if (isAsking) {
       waiting = asked;
     } else {
-      send(asked);
+      void send(asked);
     }
   };
 }
@@ -96,7 +114,7 @@ export function createJobChanges(transport: Pick<EngineTransport, "listen">): Ac
  * None is shown from a change until the next answer, so no row says a name is
  * safe that a change may have freed.
  */
-export function createNamePreview(api: EngineApi, question: () => JobPreviewNamesParams | undefined, changes: () => unknown): Accessor<NameState> {
+export function createNamePreview(api: EngineApi, question: () => JobPreviewNamesParams[] | undefined, changes: () => unknown): Accessor<NameState> {
   const [state, setState] = createSignal<NameState>({ kind: "waiting" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -105,13 +123,13 @@ export function createNamePreview(api: EngineApi, question: () => JobPreviewName
   const ask = createAsker(api, (ticket) => !isDisposed && ticket === latest, setState);
   createEffect(() => {
     changes();
-    const params = JSON.parse(asked()) as JobPreviewNamesParams | null;
+    const pages = JSON.parse(asked()) as JobPreviewNamesParams[] | null;
     clearTimeout(timer);
     latest += 1;
     const ticket = latest;
     setState({ kind: "waiting" });
-    if (params !== null) {
-      timer = setTimeout(() => ask({ params, ticket }), NAME_DELAY_MS);
+    if (pages !== null) {
+      timer = setTimeout(() => ask({ pages, ticket }), NAME_DELAY_MS);
     }
   });
   onCleanup(() => {

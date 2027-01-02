@@ -40,16 +40,18 @@ describe("the question about the checked rows", () => {
   it("asks about the rows the add would make, with the folder and queue they share", () => {
     const question = previewQuestion({ entries: rows, folder: " /data ", queue: "q1" }, true);
 
-    expect(question).toEqual({ inputs: [{ input: `${LINK}?b`, suggestedName: "b.zip" }], options: { directory: "/data", queue: "q1" } });
+    expect(question).toEqual([{ inputs: [{ input: `${LINK}?b`, suggestedName: "b.zip" }], options: { directory: "/data", queue: "q1" } }]);
   });
 
-  it("asks about no more rows than one question takes, the first of them", () => {
+  it("splits more than one question's worth of rows into pages, in order", () => {
     const many = Array.from({ length: MAX_PREVIEW_ROWS + 2 }, (_, index) => ({ ...ready(`${index}.zip`), input: `${LINK}?${index}` }));
 
     const question = previewQuestion({ entries: many, folder: "" }, true);
 
-    expect(question?.inputs).toHaveLength(MAX_PREVIEW_ROWS);
-    expect(question?.inputs.at(-1)?.input).toBe(`${LINK}?${MAX_PREVIEW_ROWS - 1}`);
+    expect(question).toHaveLength(2);
+    expect(question?.[0]?.inputs).toHaveLength(MAX_PREVIEW_ROWS);
+    expect(question?.[0]?.inputs.at(-1)?.input).toBe(`${LINK}?${MAX_PREVIEW_ROWS - 1}`);
+    expect(question?.[1]?.inputs.map((input) => input.input)).toEqual([`${LINK}?${MAX_PREVIEW_ROWS}`, `${LINK}?${MAX_PREVIEW_ROWS + 1}`]);
   });
 
   it("asks nothing while no row is to be added or the folder is not a full path", () => {
