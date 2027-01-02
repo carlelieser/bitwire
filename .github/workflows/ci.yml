@@ -87,6 +87,132 @@ jobs:
         timeout-minutes: 45
         run: cargo nextest run --workspace --locked --no-fail-fast
 
+  noreplace-linux:
+    name: No-replace finalize (NFS, CIFS, FUSE, vfat)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the finalize tests
+        run: |
+          exe=$(cargo test -p bw-adapter-fs --lib --locked --no-run 2>&1 | sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p')
+          test -x "$exe" || { echo "test binary not found"; exit 1; }
+          echo "BW_TEST_BIN=$exe" >> "$GITHUB_ENV"
+      - name: Run the no-replace tests on NFS, CIFS, FUSE and vfat
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dosfstools nfs-kernel-server samba cifs-utils bindfs
+          work=$(mktemp -d)
+          run_on_mount() {
+            name=$1; mount_point=$2
+            echo "::group::$name"
+            TMPDIR="$mount_point" "$BW_TEST_BIN" \
+              finalize::tests::a_taken_target_is_never_replaced \
+              finalize::tests::a_free_target_takes_the_part --exact --test-threads=1
+            echo "::endgroup::"
+          }
+          mkdir -p "$work/vfat" "$work/nfs" "$work/cifs" "$work/fuse" "$work/fuse-src"
+          # vfat on a loopback image.
+          sudo dd if=/dev/zero of="$work/vfat.img" bs=1M count=16 status=none
+          sudo mkfs.vfat -F 32 "$work/vfat.img" >/dev/null
+          sudo mount -o loop,"uid=$(id -u),gid=$(id -g)" "$work/vfat.img" "$work/vfat"
+          run_on_mount "vfat" "$work/vfat" || { sudo umount "$work/vfat"; exit 1; }
+          sudo umount "$work/vfat"
+          # NFS served by this runner.
+          sudo mkdir -p /tmp/bw-nfs-export
+          sudo chown "$(id -u):$(id -g)" /tmp/bw-nfs-export
+          echo "/tmp/bw-nfs-export *(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports >/dev/null
+          sudo systemctl start rpcbind nfs-kernel-server
+          sudo mount -t nfs 127.0.0.1:/tmp/bw-nfs-export "$work/nfs"
+          run_on_mount "NFS" "$work/nfs" || { sudo umount "$work/nfs"; exit 1; }
+          sudo umount "$work/nfs"
+          sudo systemctl stop nfs-kernel-server rpcbind || true
+          # CIFS served by this runner.
+          sudo useradd -m -s /usr/sbin/nologin bwtest 2>/dev/null || true
+          echo 'bwtest:bwtest' | sudo chpasswd
+          printf 'bwtest:bwtest\n' | sudo smbpasswd -a -s bwtest
+          sudo cp /etc/samba/smb.conf "$work/smb.conf.bak" 2>/dev/null || true
+          printf '[global]\n   security = user\n   map to guest = Never\n\n[bitwire-test]\n   path = %s\n   browseable = No\n   read only = No\n   valid users = bwtest\n' "$work/smb-src" | sudo tee /etc/samba/smb.conf >/dev/null
+          sudo mkdir -p "$work/smb-src"
+          sudo systemctl restart smbd nmbd || sudo smbd -D
+          sudo mount -t cifs //127.0.0.1/bitwire-test "$work/cifs" \
+            -o username=bwtest,password=bwtest,vers=3.0,"uid=$(id -u),gid=$(id -g)"
+          run_on_mount "CIFS" "$work/cifs" || { sudo umount "$work/cifs"; exit 1; }
+          sudo umount "$work/cifs"
+          # FUSE via bindfs.
+          mkdir -p "$work/fuse-src"
+          sudo bindfs "$work/fuse-src" "$work/fuse"
+          run_on_mount "FUSE" "$work/fuse"
+          sudo fusermount3 -u "$work/fuse" || sudo umount "$work/fuse" || true
+
+  noreplace-windows:
+    name: No-replace finalize (FAT, SMB)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchain
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the finalize tests
+        shell: bash
+        run: |
+          exe=$(cargo test -p bw-adapter-fs --lib --locked --no-run 2>&1 | sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p')
+          test -x "$exe" || { echo "test binary not found"; exit 1; }
+          echo "BW_TEST_BIN=$exe" >> "$GITHUB_ENV"
+      - name: Run the no-replace tests on FAT and SMB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'bw-noreplace'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $exe = Join-Path $env:GITHUB_WORKSPACE $env:BW_TEST_BIN
+          function Run-NoreplaceTests([string]$Label) {
+            Write-Host "::group::$Label"
+            & $exe finalize::tests::a_taken_target_is_never_replaced finalize::tests::a_free_target_takes_the_part --exact --test-threads=1
+            if ($LASTEXITCODE -ne 0) { throw "$Label: no-replace finalize failed" }
+            Write-Host "::endgroup::"
+          }
+          # FAT: a fixed VHD formatted FAT32 and mounted by Windows.
+          New-VHD -Path (Join-Path $work 'fat.vhdx') -SizeBytes 67108864 -Fixed | Out-Null
+          $disk = Mount-DiskImage -ImagePath (Join-Path $work 'fat.vhdx') -PassThru
+          $volume = Get-DiskImage -ImagePath (Join-Path $work 'fat.vhdx') | Get-Volume
+          Format-Volume -DriveLetter $volume.DriveLetter -Filesystem FAT32 -Force -Confirm:$false | Out-Null
+          $env:TEMP = "${$volume.DriveLetter}:\"
+          $env:TMP = $env:TEMP
+          Run-NoreplaceTests 'FAT'
+          Dismount-DiskImage -ImagePath (Join-Path $work 'fat.vhdx') | Out-Null
+          # SMB: a share on this host, mounted by Windows itself.
+          $smbPath = Join-Path $work 'smb-src'
+          New-Item -ItemType Directory -Force -Path $smbPath | Out-Null
+          if (-not (Get-SmbShare -Name 'bitwire-test' -ErrorAction SilentlyContinue)) {
+            New-SmbShare -Name 'bitwire-test' -Path $smbPath -FullAccess "$($env:USERNAME)" | Out-Null
+          }
+          net use Z: \\localhost\bitwire-test
+          if ($LASTEXITCODE -ne 0) { throw 'net use failed' }
+          $env:TEMP = 'Z:\'
+          $env:TMP = $env:TEMP
+          Run-NoreplaceTests 'SMB'
+          net use Z: /delete /yes
+
   ui:
     name: Front end
     runs-on: ubuntu-24.04
