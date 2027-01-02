@@ -39,7 +39,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   void sync.start(transport).then(() => setLoaded(true));
   const queues = createQueues(api, transport, failures.report("queues"));
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
-  const liveCategories = createLiveCategories(api, transport, failures.report("categories"));
+  const { categories: liveCategories, retention } = createLiveCategories(api, transport, failures.report("categories"));
   const categoryLabels = createMemo(() => categoryNames(liveCategories().items));
   const counts = createLiveCounts(api, transport, link, failures.report("counts"));
   const viewCount = () => {
@@ -61,7 +61,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, isLoaded, onApplied, failure: failures.message, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, hasHadJobs };
+  return { api, table, refresh, isLoaded, onApplied, failure: failures.message, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, hasHadJobs, retention };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;

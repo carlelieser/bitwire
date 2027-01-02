@@ -46,7 +46,7 @@ function open() {
   const dispose = { run: () => undefined as void };
   const categories = createRoot((stop) => {
     dispose.run = stop;
-    return createLiveCategories(fake.api, fake.transport, { failed: (error) => failures.push(error), recovered: () => undefined });
+    return createLiveCategories(fake.api, fake.transport, { failed: (error) => failures.push(error), recovered: () => undefined }).categories;
   });
   const names = () => categories().items.map((item) => item.name);
   return { ...fake, categories, names, failures, dispose: dispose.run };
@@ -123,7 +123,7 @@ describe("the live category list", () => {
         return () => stops.forEach((stop) => stop());
       },
     } as EngineTransport;
-    const categories = createRoot(() => createLiveCategories(fake.api, transport));
+    const categories = createRoot(() => createLiveCategories(fake.api, transport).categories);
     fake.answers[0]?.succeed(settings(["Before"]));
     await flush();
 

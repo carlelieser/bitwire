@@ -36,6 +36,7 @@ import {
   withIdleExit,
   withLimits,
   withPolicy,
+  withRetention,
   withSidecarDiscovery,
 } from "./settings";
 import { firstRunPolicyMarkSettings, firstRunPolicySettings } from "./welcomeSettings";
@@ -99,6 +100,7 @@ export const SCENARIOS = {
   "search-filter": { ...EVERYTHING, description: "The Filter popover over the busy search scenario: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip and the engine is never read for a filter (see `bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue.", jobs: filterSearchJobs, progressEveryMs: BUSY_TICK_MS },
   "search-reconnects": { ...EVERYTHING, description: "The search scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: searchJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
+  "empty-completed-retention": { ...EVERYTHING, description: "No downloads left, with a history retention policy of 30 days: the Completed view shows the retention note.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, settings: withRetention("30d", { layer: "stored" }) },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },

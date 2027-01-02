@@ -19,8 +19,9 @@ import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
  * setting, so a read that was under way when one arrived is dropped, and a
  * change that is not newer than the last one seen is ignored.
  */
-export function createLiveCategories(api: EngineApi, transport: EngineTransport, report?: LoadReport): Accessor<LiveCategories> {
+export function createLiveCategories(api: EngineApi, transport: EngineTransport, report?: LoadReport): { categories: Accessor<LiveCategories>; retention: Accessor<string | undefined> } {
   const [categories, setCategories] = createSignal<LiveCategories>(FALLBACK_CATEGORIES);
+  const [retention, setRetention] = createSignal<string | undefined>(undefined);
   let newest = -1;
   let current = 0;
   let isStopped = false;
@@ -39,6 +40,7 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
         if (isCurrent(mine)) {
           nextRetry = createBackoff();
           setCategories(categoriesOf(settings));
+          setRetention(settings["history.retention"]);
           report?.recovered();
         }
       },
@@ -58,6 +60,7 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
         newest = event.seq;
         supersede();
         setCategories(categoriesOf(event.settings));
+        setRetention(event.settings["history.retention"]);
         report?.recovered();
       }
     } else if (notification.method === "events.resync") {
@@ -73,5 +76,5 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
     clearTimeout(timer);
   });
   read();
-  return categories;
+  return { categories, retention };
 }
