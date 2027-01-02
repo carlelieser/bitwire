@@ -44,6 +44,10 @@ export function earlierRemoved(): string {
   return message("detail-log-earlier-removed");
 }
 
+export function skippedEntries(count: number): string {
+  return message("detail-log-skipped-entries", { count });
+}
+
 const clocks = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(key: string, options: Intl.DateTimeFormatOptions, locale: string | undefined, zone: string | undefined): Intl.DateTimeFormat {

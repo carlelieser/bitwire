@@ -51,13 +51,6 @@ has decided yet.
 | Check F-7.3's private-download Accept clause that the saved file carries no origin link; it holds while no marker is written | The OS origin marker (row above) | MVP |
 | Checking on Linux whether a site's certificate was withdrawn (revocation), and showing "Certificate withdrawn" and "Certificate status unknown" there | #707 (held) | Unscheduled |
 
-## API
-
-| Item | Waiting on | Target |
-| --- | --- | --- |
-
-| log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |
-
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Sources; jobs have no source records (multi-source) yet

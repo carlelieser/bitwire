@@ -1063,6 +1063,12 @@ export interface JobLogView {
    * left out to keep this view within [`MAX_LOG_BYTES`].
    */
   hasEarlier: boolean;
+  /**
+   * Entries after `logAfter` that were dropped before the first entry
+   * returned, when `logAfter` was given and the first entry's `seq` is
+   * not `logAfter + 1`.
+   */
+  skippedCount?: number;
 }
 
 export interface JobProgress {

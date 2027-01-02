@@ -2549,6 +2549,15 @@
           "hasEarlier": {
             "description": "Older entries were dropped to keep the log within its bounds, or\nleft out to keep this view within [`MAX_LOG_BYTES`].",
             "type": "boolean"
+          },
+          "skippedCount": {
+            "description": "Entries after `logAfter` that were dropped before the first entry\nreturned, when `logAfter` was given and the first entry's `seq` is\nnot `logAfter + 1`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

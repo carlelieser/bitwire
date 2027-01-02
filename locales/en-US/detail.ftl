@@ -157,6 +157,10 @@ detail-log-storage-not-found = the folder is gone
 detail-log-storage-exists = a file of that name is in the way
 detail-log-unknown-event = An event this version doesn't know
 detail-log-earlier-removed = Earlier entries were removed.
+detail-log-skipped-entries = { $count ->
+    [one] 1 entry here wasn't kept, because the log holds only its newest entries.
+   *[other] { $count } entries here weren't kept, because the log holds only its newest entries.
+}
 detail-log-failed-detail = Failed: { $detail }
 detail-log-failed-internal = Failed: a problem in Bitwire
 detail-log-failed-internal-detail = Failed: a problem in Bitwire ({ $message })

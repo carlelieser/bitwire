@@ -86,6 +86,7 @@ fn long_log() -> JobLogView {
     JobLogView {
         entries,
         has_earlier: false,
+        skipped_count: None,
     }
 }
 
@@ -108,6 +109,7 @@ fn twin() -> JobView {
     shown.log = Some(JobLogView {
         entries: vec![entry(1, LogEvent::Added)],
         has_earlier: true,
+        skipped_count: None,
     });
     shown
 }
