@@ -133,6 +133,23 @@ async fn the_crash_report_hook_follows_a_setting_already_on_when_it_connects() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_clipboard_monitor_follows_a_setting_already_on_when_it_connects() {
+    let running = engine_with(&[("clipboard.enabled", "true"), ("clipboard.extensions", "iso")]).await;
+    let desk = Arc::new(FakeDesk::default());
+    let app = app(&desk, &running.data_dir);
+
+    connect(&app).await;
+    let learned = session::settings_learned(app.handle()).await;
+
+    assert!(learned, "connecting started no settings read");
+    assert_eq!(
+        app.state::<clipboard::Watching>().current(),
+        Some(vec!["iso".to_owned()])
+    );
+    running.engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_job_that_fails_while_nobody_looks_is_notified_once_connected() {
     let running = engine().await;
     let desk = Arc::new(FakeDesk::default());
