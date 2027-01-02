@@ -66,3 +66,16 @@ fn an_error_that_names_no_route_does_not_make_the_machine_offline() {
 fn the_system_routes_to_itself() {
     assert!(SystemRoutes.route_to(IpAddr::V4(Ipv4Addr::LOCALHOST)).is_ok());
 }
+
+// Real-network check, not part of the normal suite: with
+// BW_NETENV_OFFLINE_PROBE=1 this asserts the real `OsNetEnv` reports
+// offline. Run it only after the machine's network is really switched
+// off (e.g. macOS: `sudo ifconfig en0 down`; Linux: inside a
+// `--network none` container; Windows: no adapter enabled).
+#[test]
+fn real_os_net_env_reports_offline_with_the_network_off() {
+    if std::env::var_os("BW_NETENV_OFFLINE_PROBE").is_none() {
+        return;
+    }
+    assert!(!OsNetEnv::new().is_online());
+}
