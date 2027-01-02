@@ -1,0 +1,12 @@
+# Licences allowed for npm packages bundled into the UI (apps/ui).
+# Mirrors deny.toml for Rust crates, with OFL-1.1 added: the bundled
+# IBM Plex fonts are under it and redistribution with attribution is
+# permitted. `cargo xtask check-npm-licenses` enforces this against
+# `pnpm licenses`, and regenerates apps/ui/THIRD_PARTY_LICENSES.
+# Per-package exceptions go in [[exceptions]].
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "ISC",
+    "OFL-1.1",
+]

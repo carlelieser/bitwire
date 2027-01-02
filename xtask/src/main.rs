@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use xtask::vendor::{self, Origin, Outcome};
 use xtask::{
-    Failure, bridge_symbols, bundled_binaries, feed, fuzz_lock, fuzzing, msi, own_paths, release_features,
-    release_git, repo_root, sbom, shell_lines, test_time, version,
+    Failure, bridge_symbols, bundled_binaries, feed, fuzz_lock, fuzzing, msi, npm_licenses, own_paths,
+    release_features, release_git, repo_root, sbom, shell_lines, test_time, version,
 };
 
 mod benching;
@@ -21,6 +21,7 @@ const USAGE: &str = "usage:
   cargo xtask check-release-features
   cargo xtask check-bundled-binaries
   cargo xtask check-fuzz-lock
+  cargo xtask check-npm-licenses
   cargo xtask check-bridge-symbols [<profile folder>]
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
@@ -42,6 +43,7 @@ fn main() -> ExitCode {
         Some((task, [])) if task == "check-release-features" => run_check_release_features(),
         Some((task, [])) if task == "check-bundled-binaries" => run_check_bundled_binaries(),
         Some((task, [])) if task == "check-fuzz-lock" => run_check_fuzz_lock(),
+        Some((task, [])) if task == "check-npm-licenses" => run_check_npm_licenses(),
         Some((task, rest)) if task == "check-bridge-symbols" => run_check_bridge_symbols(rest),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
@@ -136,6 +138,12 @@ fn run_check_bundled_binaries() -> Result<(), Failure> {
 /// workspace lock does not.
 fn run_check_fuzz_lock() -> Result<(), Failure> {
     report("check-fuzz-lock", fuzz_lock::check(&repo_root()))
+}
+
+/// Fails when a bundled npm package has a licence outside the allowlist
+/// in `npm-licenses.toml`. Regenerates `apps/ui/THIRD_PARTY_LICENSES`.
+fn run_check_npm_licenses() -> Result<(), Failure> {
+    report("check-npm-licenses", npm_licenses::check(&repo_root()))
 }
 
 fn report<F: std::fmt::Display>(task: &str, found: Result<Vec<F>, String>) -> Result<(), Failure> {

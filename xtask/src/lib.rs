@@ -10,6 +10,7 @@ mod library_time;
 pub mod measure;
 mod metadata;
 pub mod msi;
+pub mod npm_licenses;
 pub mod own_paths;
 pub mod paused_sockets;
 pub mod release_features;
