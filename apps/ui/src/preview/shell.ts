@@ -182,6 +182,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       return { kind: "started" } satisfies RestoreStart;
     },
     viewShown: (key) => record(`viewShown ${key}`),
+    uiInteractive: () => record("uiInteractive"),
     setTrayPlugins: async (groups) => {
       trayGroups = groups;
       record(`setTrayPlugins ${JSON.stringify(groups)}`);

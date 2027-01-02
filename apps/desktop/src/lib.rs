@@ -30,6 +30,7 @@ pub mod settings_file;
 pub mod settings_window;
 pub mod setup_state;
 pub mod shell_settings;
+pub mod start_time;
 pub mod tray;
 pub mod tray_host;
 pub mod tray_watch;
@@ -130,6 +131,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        window::ui_interactive,
         window::show_welcome,
         setup_state::setup_state,
         login_item::system_view,
@@ -147,6 +149,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 
 /// The engine keeps running after the user quits, unless they asked to stop it.
 pub fn run() {
+    start_time::mark_start();
     #[cfg(target_os = "linux")]
     #[allow(
         unsafe_code,

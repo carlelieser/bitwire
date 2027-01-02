@@ -155,6 +155,13 @@ pub fn view_shown(app: AppHandle, key: String) {
 }
 
 #[tauri::command]
+pub fn ui_interactive() {
+    if let Some(elapsed_ms) = crate::start_time::elapsed_ms() {
+        crate::logged::interactive(elapsed_ms);
+    }
+}
+
+#[tauri::command]
 pub async fn has_tray(app: AppHandle) -> bool {
     shows_tray(&app).await
 }

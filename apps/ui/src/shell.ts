@@ -101,6 +101,8 @@ export interface Shell {
   onShowView(listener: (key: string) => void): () => void;
   /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
   viewShown(key: string): void;
+  /** The first list page has been drawn; the shell logs it with its start time (#329). Sent once per window load. */
+  uiInteractive(): void;
   /** The actions plugins place in the tray, which the shell lists under **Plugins** while the engine is connected; it checks them again, and answers with the tokens of those it kept. */
   setTrayPlugins(groups: TrayGroup[]): Promise<string[]>;
   onTrayPluginAction(listener: (token: string) => void): () => void;
@@ -171,6 +173,7 @@ export const tauriShell: Shell = {
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
   viewShown: (key) => void invoke("view_shown", { key }),
+  uiInteractive: () => void invoke("ui_interactive"),
   setTrayPlugins: (groups) => invoke<string[]>("set_tray_plugins", new TextEncoder().encode(JSON.stringify(groups))),
   onTrayPluginAction: (listener) => subscribe("plugin-action", listener),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
