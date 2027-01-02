@@ -238,7 +238,7 @@
         "type": "object"
       },
       "AddResult": {
-        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added job, for `ids`.",
+        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added or skipped job, for `ids` and\n`skippedIds`.",
         "properties": {
           "addedCount": {
             "default": 0,
@@ -305,6 +305,13 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "skippedIds": {
+            "description": "The id of every existing job `onDuplicate: \"skip\"` left in place,\nin the order of `inputs`, even past the list cap on `skipped`.\nAbsent when none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [

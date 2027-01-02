@@ -26,6 +26,7 @@ fn counted(added: &Added) -> AddResult {
         ids: added.jobs.iter().map(|job| job.id.to_string()).collect(),
         skipped: Vec::new(),
         skipped_count: count(added.skipped.len()),
+        skipped_ids: added.skipped.iter().map(|job| job.id.to_string()).collect(),
         request_options_not_applied: added
             .unapplied_contexts
             .iter()

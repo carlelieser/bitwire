@@ -34,6 +34,7 @@ fn added_up(results: Vec<(AddResult, usize)>) -> AddResult {
         ids: Vec::new(),
         skipped: Vec::new(),
         skipped_count: 0,
+        skipped_ids: Vec::new(),
         request_options_not_applied: Vec::new(),
         not_added: Vec::new(),
         same_add: Vec::new(),
@@ -46,6 +47,7 @@ fn added_up(results: Vec<(AddResult, usize)>) -> AddResult {
         all.ids.extend(result.ids);
         all.skipped.extend(result.skipped);
         all.skipped_count += result.skipped_count;
+        all.skipped_ids.extend(result.skipped_ids);
         all.request_options_not_applied
             .extend(result.request_options_not_applied.into_iter().map(shift));
         all.not_added
