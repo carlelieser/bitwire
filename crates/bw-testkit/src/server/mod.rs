@@ -262,6 +262,18 @@ impl FaultServer {
         self.lock().connections
     }
 
+    /// Waits until at least `at_least` connections have been accepted,
+    /// returning as soon as the count is seen rather than after a delay.
+    pub async fn wait_for_accepted(&self, at_least: u64) {
+        let mut changes = self.changes();
+        loop {
+            if self.connections().accepted >= at_least {
+                return;
+            }
+            changes.changed().await.expect("fault server lives");
+        }
+    }
+
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.lock().changes.subscribe()
     }
