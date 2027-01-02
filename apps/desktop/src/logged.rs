@@ -66,13 +66,22 @@ pub fn left_out_links(list: &'static str, count: usize) {
 }
 
 pub fn window_line(line: &Line) {
-    let line = format!("bitwire: {line}");
+    write_plain(&format!("bitwire: {line}"));
+}
+
+/// The `ui.interactive` mark (#329): how long after the process started the
+/// first list page was drawn. Only a number, never a name or a path.
+pub fn interactive(elapsed_ms: u64) {
+    write_plain(&format!("bitwire: ui.interactive {elapsed_ms}ms"));
+}
+
+fn write_plain(line: &str) {
     if WRITTEN_TO
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .is_some()
     {
-        write(&line);
+        write(line);
         return;
     }
     // The log file takes the line instead of stderr (#260), so a start

@@ -160,6 +160,16 @@ function Window(props: AppProps & { settings: EngineSettingsStore; engine: Engin
   const limit = createSpeedLimit(api, props.transport, () => connection().kind === "connected");
   /** Whether the window has been connected once: the list mounts then and is never built again, so a reconnect keeps what the person was doing, and what the engine owns is read again for each connection (#441). */
   const hasConnected = createMemo<boolean>((was) => was || connection().kind === "connected", false);
+  // The list mounts with hasConnected, including an empty list; the welcome flow shows instead of the list and does not count. Once per window load (#329).
+  let hasReportedInteractive = false;
+  createEffect(
+    on(hasConnected, (connected) => {
+      if (connected && !hasReportedInteractive) {
+        hasReportedInteractive = true;
+        props.shell.uiInteractive();
+      }
+    }),
+  );
   return (
     <div class="window">
       <ToastHost queue={toasts} />
