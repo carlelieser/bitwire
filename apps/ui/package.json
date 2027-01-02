@@ -10,7 +10,8 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "gen:rpc": "node scripts/gen-rpc.ts",
-    "preview:fake": "vite --port 1421 --no-strictPort"
+    "preview:fake": "vite --port 1421 --no-strictPort",
+    "locales:screenshots": "playwright test"
   },
   "dependencies": {
     "@fluent/bundle": "0.19.1",
@@ -31,6 +32,7 @@
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vite-plugin-solid": "2.11.17",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "@playwright/test": "1.66.1"
   }
 }
