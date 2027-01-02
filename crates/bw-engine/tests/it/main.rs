@@ -1,3 +1,4 @@
+mod category_folder_gone;
 mod cleared_context;
 mod client_files;
 mod closed_home;
