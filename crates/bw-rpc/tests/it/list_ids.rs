@@ -76,6 +76,50 @@ async fn an_ids_filter_keeps_only_the_jobs_named() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_cut_ids_page_returns_the_unlisted_ids() {
+    let mut peer = Peer::ready().await;
+    let added = added(&mut peer).await;
+
+    let page = peer
+        .ok("job.list", json!({ "ids": added.clone(), "limit": 1 }))
+        .await;
+    assert!(page.get("nextCursor").is_some(), "{page}");
+    let listed: Vec<Value> = page["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| job["id"].clone())
+        .collect();
+    assert_eq!(listed.len(), 1);
+    let unlisted: Vec<Value> = page["unlisted"].as_array().expect("unlisted").clone();
+    assert_eq!(unlisted.len(), 2);
+    assert!(!unlisted.contains(&listed[0]));
+    let mut accounted = unlisted.clone();
+    accounted.push(listed[0].clone());
+    accounted.sort_by(|a, b| a.as_str().unwrap_or("").cmp(b.as_str().unwrap_or("")));
+    let mut wanted = added.clone();
+    wanted.sort_by(|a, b| a.as_str().unwrap_or("").cmp(b.as_str().unwrap_or("")));
+    assert_eq!(accounted, wanted);
+
+    let ids_page = peer
+        .ok("job.list", json!({ "ids": added, "fields": "ids", "limit": 1 }))
+        .await;
+    assert!(ids_page.get("nextCursor").is_some(), "{ids_page}");
+    assert_eq!(ids_page["unlisted"].as_array().map(Vec::len), Some(2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_whole_ids_page_has_no_unlisted() {
+    let mut peer = Peer::ready().await;
+    let added = added(&mut peer).await;
+
+    let page = peer.ok("job.list", json!({ "ids": added })).await;
+
+    assert!(page.get("nextCursor").is_none(), "{page}");
+    assert!(page.get("unlisted").is_none(), "{page}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_ids_filter_out_of_bounds_is_refused() {
     let mut peer = Peer::ready().await;
     let too_many: Vec<String> = (0..1_001).map(|_| UNKNOWN.to_owned()).collect();

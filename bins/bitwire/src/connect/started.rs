@@ -111,7 +111,7 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
             | Refusal::DataFolderPathNotUnicode
             | Refusal::OthersCanChange,
         ) => "it refused its data folder",
-        Some(Refusal::Unknown) => "it refused to start",
+        Some(Refusal::MigrationFailed | Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
 }
@@ -130,6 +130,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         | Refusal::DataFolderUnkept
         | Refusal::DataFolderPathNotUnicode
         | Refusal::OthersCanChange
+        | Refusal::MigrationFailed
         | Refusal::Unknown => None,
     }
 }

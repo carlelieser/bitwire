@@ -84,6 +84,28 @@ async fn an_add_lists_the_first_views_and_gives_every_id_in_order() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_skipped_duplicate_gives_its_id_in_skipped_ids() {
+    let mut peer = Peer::ready().await;
+    let queue = held_queue(&mut peer).await;
+    let added = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": links(2), "options": { "queue": queue } }),
+        )
+        .await;
+
+    let skipped = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": links(2), "options": { "queue": queue }, "onDuplicate": "skip" }),
+        )
+        .await;
+
+    assert_eq!(skipped["skippedCount"], json!(2));
+    assert_eq!(skipped["skippedIds"], added["ids"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
     let max_bytes = 900;
     let mut peer = bounded(listing(MAX_LISTED, max_bytes)).await;

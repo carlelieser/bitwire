@@ -173,7 +173,8 @@ pub enum OnDuplicate {
 }
 
 /// `job.add`'s result. Its size does not grow with the jobs past the
-/// views it lists: about 30 bytes an added job, for `ids`.
+/// views it lists: about 30 bytes an added or skipped job, for `ids` and
+/// `skippedIds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddResult {
     /// The first added jobs, in the order of `inputs`, as every result
@@ -193,6 +194,11 @@ pub struct AddResult {
     /// How many existing jobs `onDuplicate: "skip"` left in place.
     #[serde(rename = "skippedCount", default)]
     pub skipped_count: u64,
+    /// The id of every existing job `onDuplicate: "skip"` left in place,
+    /// in the order of `inputs`, even past the list cap on `skipped`.
+    /// Absent when none.
+    #[serde(rename = "skippedIds", default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_ids: Vec<String>,
     /// The indices in `inputs` of the inputs left out as duplicates that
     /// carried request options, shared or their own, which no job took:
     /// the existing job keeps its own. Absent when none.

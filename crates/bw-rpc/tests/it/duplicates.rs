@@ -65,23 +65,27 @@ async fn rows_are_required_and_bounded() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_input_job_add_refuses_refuses_the_call_at_its_place() {
+async fn an_input_job_add_refuses_answers_invalid_in_its_place() {
     let mut peer = Peer::ready().await;
 
-    let unsupported = peer
-        .call("job.checkDuplicates", json!({ "inputs": [URL, MAGNET] }))
-        .await
-        .error
-        .expect("refused");
-    let unparsed = peer
-        .call("job.checkDuplicates", json!({ "inputs": ["not a url"] }))
-        .await
-        .error
-        .expect("refused");
-
+    let result = peer
+        .call(
+            "job.checkDuplicates",
+            json!({ "inputs": [URL, MAGNET, "not a url"] }),
+        )
+        .await;
+    assert!(result.error.is_none(), "{:?}", result.error);
+    let duplicates = result.result.expect("answered")["duplicates"]
+        .as_array()
+        .expect("duplicates answered")
+        .clone();
+    assert_eq!(duplicates[0], json!({ "kind": "fresh" }));
+    assert_eq!(duplicates[1]["kind"], "invalid");
+    assert_eq!(duplicates[1]["error"]["code"], 1201);
     assert_eq!(
-        unsupported.data,
+        duplicates[1]["error"]["data"],
         json!({ "kind": "unsupported_locator", "path": "inputs[1]" })
     );
-    assert_eq!(unparsed.data["kind"], "invalid_input");
+    assert_eq!(duplicates[2]["kind"], "invalid");
+    assert_eq!(duplicates[2]["error"]["data"]["kind"], "invalid_input");
 }

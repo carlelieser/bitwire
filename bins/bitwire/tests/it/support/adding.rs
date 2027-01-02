@@ -79,6 +79,7 @@ impl Answer {
         });
         if !self.skipped.is_empty() {
             value["skipped"] = json!(listing.first(&self.skipped).expect("views"));
+            value["skippedIds"] = json!(self.skipped.iter().map(|job| job.id.clone()).collect::<Vec<_>>());
         }
         if !self.same.is_empty() {
             value["sameAdd"] = json!(self.same);

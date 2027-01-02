@@ -238,7 +238,7 @@
         "type": "object"
       },
       "AddResult": {
-        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added job, for `ids`.",
+        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added or skipped job, for `ids` and\n`skippedIds`.",
         "properties": {
           "addedCount": {
             "default": 0,
@@ -305,6 +305,13 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "skippedIds": {
+            "description": "The id of every existing job `onDuplicate: \"skip\"` left in place,\nin the order of `inputs`, even past the list cap on `skipped`.\nAbsent when none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1393,6 +1400,23 @@
             "required": [
               "kind",
               "of"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.add` refuses the row: the refusal the whole call would have\ngiven for it, as the row's place is not needed to read it.",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              "kind": {
+                "const": "invalid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "error"
             ],
             "type": "object"
           }
@@ -3259,6 +3283,16 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "unlisted": {
+            "description": "The `ids` asked for that this page did not list. Present only\nwhen `ids` was asked for and the page was cut short, so\n`nextCursor` is present; the rest follow on the cursor.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
