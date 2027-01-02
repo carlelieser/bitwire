@@ -60,14 +60,16 @@ export function describeRefusal(error: unknown, changes: SettingsPatchParams): W
 }
 
 /** Only the folder's refusal is shown under the folder's field; every other refusal is for the alert. */
-export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
+export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean; setting?: string } {
   const folder = "storage.default_dir" in changes && isFolderRefusal(error) ? folderWords(error) : undefined;
   if (folder !== undefined) {
     return { text: plain(folder), isFolder: true };
   }
   const isEngine = engineData(error) !== undefined;
   const field = fieldRefusal(error, changes);
-  return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false };
+  const data = engineData(error);
+  const named = [data?.path, data?.field].find((name) => name !== undefined && settingLabel(name) !== undefined);
+  return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false, setting: named === undefined ? undefined : settingLabel(named) };
 }
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {

@@ -7,6 +7,8 @@ import { describeSetupRefusal, type EngineSettingsStore } from "../settings/engi
 /** An object of its own, so the same reason twice is two refusals, each announced. */
 export interface Refusal {
   text: string;
+  /** The setting the refusal is about, by its Settings label, when the engine names one. */
+  setting?: string;
   /** The connection closed before the engine answered: the write may or may not have been made. */
   isOutcomeUnknown: boolean;
 }
@@ -20,8 +22,8 @@ function createRefusals() {
     fieldRefusal,
     /** A refusal stays shown while the write is tried again, and is replaced by the next one. */
     show: (failure: unknown, changes: SettingsPatchParams) => {
-      const { text, isFolder } = describeSetupRefusal(failure, changes);
-      const refusal = { text, isOutcomeUnknown: isOutcomeUnknown(failure) };
+      const { text, isFolder, setting } = describeSetupRefusal(failure, changes);
+      const refusal = { text, setting, isOutcomeUnknown: isOutcomeUnknown(failure) };
       setError(isFolder ? undefined : refusal);
       setFieldRefusal(isFolder ? refusal : undefined);
     },

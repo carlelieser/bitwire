@@ -48,8 +48,24 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     await press("Done");
 
     expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(`Enter a whole number from 1 to 32.Setup`);
+    expect(screen.getByRole("alert").textContent).toContain(`Bitwire couldn't save your setup: Per download: Enter a whole number from 1 to 32.`);
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("names a setting identified by path, and leaves the alert unnamed for a setting with no label", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input", path: "connections.per_job" }, "connections.per_job must be from 1 to 32");
+
+    await press("Done");
+
+    expect(screen.getByRole("alert").textContent).toContain(`Bitwire couldn't save your setup: Per download: must be from 1 to 32.`);
+
+    refuse(engine, { kind: "invalid_input", path: "retry.base" }, "retry.base is too long");
+    await press("Try again");
+    expect(screen.getByRole("alert").textContent).toContain(`Bitwire couldn't save your setup: is too long.`);
+    expect(screen.getByRole("alert").textContent).not.toContain("retry.base");
   });
 
   it.each([
