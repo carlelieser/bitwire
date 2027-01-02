@@ -148,6 +148,7 @@ fn a_file_on_another_host_is_named_by_its_last_component_only() {
 fn a_file_link_names_its_last_segment_or_else_its_host() {
     for (argument, name) in [
         ("file://server/share", "share"),
+        ("file://server/share/", "share"),
         ("file://server/a/b.torrent", "b.torrent"),
         ("file://server/", "server"),
         ("file://server", "server"),
