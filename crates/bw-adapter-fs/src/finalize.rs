@@ -119,6 +119,24 @@ mod tests {
         }
     }
 
+    // Only the linked mover: on a volume without hard links its `link`
+    // failure must select the claim path. Passes on a hard-link-capable
+    // volume too, so CI runs this only on vfat, exFAT and FAT.
+    #[test]
+    fn a_linked_move_on_a_volume_without_hard_links_uses_a_claim() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let part = file(dir.path(), "a.bwpart", "part");
+        let target = dir.path().join("a.iso");
+
+        let placed = Mover::Linked
+            .place(&part, &target, ConflictPolicy::Fail)
+            .expect("linked place");
+
+        assert_eq!(placed, target);
+        assert_eq!(read(&target), "part");
+        assert!(!part.exists(), "the part was left behind");
+    }
+
     #[test]
     fn rename_takes_the_first_free_number() {
         for mover in MOVERS {

@@ -88,7 +88,7 @@ jobs:
         run: cargo nextest run --workspace --locked --no-fail-fast
 
   noreplace-linux:
-    name: No-replace finalize (NFS, CIFS, FUSE, vfat)
+    name: No-replace finalize (NFS, CIFS, FUSE, vfat, exFAT)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,13 +122,23 @@ jobs:
               finalize::tests::a_free_target_takes_the_part --exact --test-threads=1
             echo "::endgroup::"
           }
-          mkdir -p "$work/vfat" "$work/nfs" "$work/cifs" "$work/fuse" "$work/fuse-src"
-          # vfat on a loopback image.
+          mkdir -p "$work/vfat" "$work/exfat" "$work/nfs" "$work/cifs" "$work/fuse" "$work/fuse-src"
+          # vfat on a loopback image. The linked test runs only here and on
+          # exFAT: those volumes have no hard links, so it must take the
+          # claim path through a `link` error the code selects on.
           sudo dd if=/dev/zero of="$work/vfat.img" bs=1M count=16 status=none
           sudo mkfs.vfat -F 32 "$work/vfat.img" >/dev/null
           sudo mount -o loop,"uid=$(id -u),gid=$(id -g)" "$work/vfat.img" "$work/vfat"
           run_on_mount "vfat" "$work/vfat" || { sudo umount "$work/vfat"; exit 1; }
+          TMPDIR="$work/vfat" "$BW_TEST_BIN" finalize::tests::a_linked_move_on_a_volume_without_hard_links_uses_a_claim --exact --test-threads=1 || { sudo umount "$work/vfat"; exit 1; }
           sudo umount "$work/vfat"
+          # exFAT on a loopback image.
+          sudo dd if=/dev/zero of="$work/exfat.img" bs=1M count=16 status=none
+          sudo mkfs.exfat "$work/exfat.img" >/dev/null
+          sudo mount -o loop,"uid=$(id -u),gid=$(id -g)" "$work/exfat.img" "$work/exfat"
+          run_on_mount "exFAT" "$work/exfat" || { sudo umount "$work/exfat"; exit 1; }
+          TMPDIR="$work/exfat" "$BW_TEST_BIN" finalize::tests::a_linked_move_on_a_volume_without_hard_links_uses_a_claim --exact --test-threads=1 || { sudo umount "$work/exfat"; exit 1; }
+          sudo umount "$work/exfat"
           # NFS served by this runner.
           sudo mkdir -p /tmp/bw-nfs-export
           sudo chown "$(id -u):$(id -g)" /tmp/bw-nfs-export
@@ -199,6 +209,9 @@ jobs:
           $env:TEMP = "${$volume.DriveLetter}:\"
           $env:TMP = $env:TEMP
           Run-NoreplaceTests 'FAT'
+          # FAT has no hard links, so the linked mover must fall back to a claim.
+          & $exe finalize::tests::a_linked_move_on_a_volume_without_hard_links_uses_a_claim --exact --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'FAT: linked finalize did not use a claim' }
           Dismount-DiskImage -ImagePath (Join-Path $work 'fat.vhdx') | Out-Null
           # SMB: a share on this host, mounted by Windows itself.
           $smbPath = Join-Path $work 'smb-src'
