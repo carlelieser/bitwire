@@ -19,6 +19,37 @@ fn time_since_boot_is_read_from_the_system() {
     assert!(TokioClock.since_boot() > Duration::ZERO);
 }
 
+// Sleep-counting check (issue #354): only runs when BW_SLEEP_CHECK_DIR is set.
+// The harness starts this test, sees the ready file, suspends the process
+// for at least 2 s (SIGSTOP on Unix, Suspend-Process on Windows), then
+// writes the go file. The clock must have advanced by at least 1.5 s even
+// though the process was stopped for most of that time.
+#[test]
+fn since_boot_counts_while_the_process_is_suspended() {
+    let Ok(dir) = std::env::var("BW_SLEEP_CHECK_DIR") else {
+        return;
+    };
+    let before = TokioClock.since_boot();
+    std::fs::write(format!("{dir}/ready"), "").expect("write ready file");
+    let go = format!("{dir}/go");
+    for _ in 0..600 {
+        if std::path::Path::new(&go).exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        std::path::Path::new(&go).exists(),
+        "harness never wrote the go file"
+    );
+    let after = TokioClock.since_boot();
+    assert!(
+        after >= before + Duration::from_millis(1500),
+        "since_boot advanced by only {:?} across a suspension of at least 2 s",
+        after.saturating_sub(before)
+    );
+}
+
 #[test]
 fn system_random_draws_vary_within_unit_interval() {
     let first = SystemRandom.fraction();
