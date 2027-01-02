@@ -4010,10 +4010,9 @@ an answer the engine set aside for a newer question (another window's, on
 the shared connection) shows nothing and is no failure. It asks one
 question at a time: a change while one is open waits, only the newest
 waiting question is asked once the answer comes, and an answer to a
-question that changes have overtaken is dropped. One question carries at
-most the first 500 rows to be added, the most the engine takes; rows past
-them show no line, no "Path too long", and no kept-folder note, so such a
-row's path is refused at Download, on its row (TODO). A row shows nothing while its question is open, so a
+question that changes have overtaken is dropped. A question is split into
+pages of at most 500 rows, the most the engine takes in one call, asked in
+order and merged. A row shows nothing while its question is open, so a
 line never describes an earlier name. The line itself is not announced; a
 polite live region reads the edited row's line, with the row's name, once
 its answer comes. The answer is

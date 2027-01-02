@@ -23,17 +23,22 @@ export function previewInput(entry: Entry): PreviewInput {
   };
 }
 
-/** The most rows one `job.previewNames` takes (ARCHITECTURE §9.2); rows past them show no line. */
+/** The most rows one `job.previewNames` takes (ARCHITECTURE §9.2). */
 export const MAX_PREVIEW_ROWS = 500;
 
-export function previewQuestion(choices: Choices, isFolderValid: boolean): JobPreviewNamesParams | undefined {
-  const rows = toAdd(choices.entries).slice(0, MAX_PREVIEW_ROWS);
+/** The question split into pages of at most `MAX_PREVIEW_ROWS` rows, in order; each page is asked separately. */
+export function previewQuestion(choices: Choices, isFolderValid: boolean): JobPreviewNamesParams[] | undefined {
+  const rows = toAdd(choices.entries);
   if (rows.length === 0 || !isFolderValid) {
     return undefined;
   }
   const folder = choices.folder.trim();
   const options = { ...(folder === "" ? {} : { directory: folder }), ...(choices.queue === undefined ? {} : { queue: choices.queue }) };
-  return { inputs: rows.map(previewInput), options };
+  const pages: JobPreviewNamesParams[] = [];
+  for (let start = 0; start < rows.length; start += MAX_PREVIEW_ROWS) {
+    pages.push({ inputs: rows.slice(start, start + MAX_PREVIEW_ROWS).map(previewInput), options });
+  }
+  return pages;
 }
 
 export interface ClashLine {

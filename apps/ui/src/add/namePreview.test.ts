@@ -24,7 +24,7 @@ function gatedEngine() {
 }
 
 function watched(question: () => JobPreviewNamesParams | undefined, api: EngineApi, settings: () => unknown = () => undefined) {
-  return createRoot((dispose) => ({ state: createNamePreview(api, question, settings), dispose }));
+  return createRoot((dispose) => ({ state: createNamePreview(api, () => { const params = question(); return params === undefined ? undefined : [params]; }, settings), dispose }));
 }
 
 describe("the name preview", () => {
@@ -135,6 +135,26 @@ describe("the name preview and the settings", () => {
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
 
     expect(engine.asked).toEqual([row("a"), row("a")]);
+    dispose();
+  });
+});
+
+describe("a question split into pages", () => {
+  it("asks the pages in order and shows answers from both", async () => {
+    const asked: JobPreviewNamesParams[] = [];
+    const api = new EngineApi({
+      call: (_method, params) => {
+        asked.push(params as JobPreviewNamesParams);
+        const inputs = (params as JobPreviewNamesParams).inputs;
+        return Promise.resolve({ names: inputs.map((input) => ({ kind: "save_as", name: `${input.input} (1)`, numbered: true })) });
+      },
+    });
+    let dispose: () => void = () => undefined;
+    const state = createRoot((d) => { dispose = d; return createNamePreview(api, () => [{ inputs: [{ input: "https://files.example/a.zip" }] }, { inputs: [{ input: "https://files.example/b.zip" }] }], () => undefined); });
+    await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+    expect(asked).toHaveLength(2);
+    expect(previewOf(state(), "https://files.example/a.zip")).toEqual({ kind: "save_as", name: "https://files.example/a.zip (1)", numbered: true });
+    expect(previewOf(state(), "https://files.example/b.zip")).toEqual({ kind: "save_as", name: "https://files.example/b.zip (1)", numbered: true });
     dispose();
   });
 });
