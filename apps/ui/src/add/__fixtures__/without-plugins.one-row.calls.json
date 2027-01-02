@@ -25,7 +25,10 @@
     "job.add",
     {
       "inputs": [
-        "https://github.com/acme/tool/releases/tag/v2.iso"
+        {
+          "input": "https://github.com/acme/tool/releases/tag/v2.iso",
+          "key": "<add key>"
+        }
       ],
       "options": {
         "queue": "q-default"

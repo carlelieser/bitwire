@@ -22,6 +22,7 @@ export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
   /** What each job's requests carry, as `job.get` shows it; never a value. */
   private readonly requests = new Map<string, RequestView>();
+  private readonly addKeys = new Map<string, { id: string; input: string }>();
   private readonly recovering = new RecoveringKeychain();
   private readonly bus: EventBus;
   readonly defaultQueue: string;
@@ -111,6 +112,14 @@ export class FakeJobs {
     const isInFilter = (entry: JobView) => isInQueue(entry) && isInState(entry) && isInCategory(entry);
     checkCategory(filter?.category, this.categories(), "filter.category");
     return this.all().filter((entry) => isChosen(entry) && isInFilter(entry));
+  }
+
+  addKeyOf(key: string): { id: string; input: string } | undefined {
+    return this.addKeys.get(key);
+  }
+
+  recordAddKey(key: string, id: string, input: string): void {
+    this.addKeys.set(key, { id, input });
   }
 
   /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */

@@ -96,7 +96,7 @@ describe("the speed limit of each row in the add dialog", () => {
     await settleReads();
 
     const sent = calls.find(([method]) => method === "job.add")?.[1] as { inputs: unknown[] };
-    expect(sent.inputs).toEqual([FIRST, { input: CAPPED, options: { downloadLimit: 1_000_000 } }]);
+    expect(sent.inputs).toEqual([{ input: FIRST, key: expect.any(String) }, { input: CAPPED, key: expect.any(String), options: { downloadLimit: 1_000_000 } }]);
   });
 
   it("does not add on the Enter that ends an input method's composition in the number, and adds on the next Enter", async () => {

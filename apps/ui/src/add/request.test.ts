@@ -156,7 +156,7 @@ describe("adding with options", () => {
 
     expect(methods(calls, "job.add")).toEqual([
       {
-        inputs: [{ input: LINK, options: { headers: [{ name: "X-Token", value: "t" }], cookies: SECRET, userAgent: "Agent/1", referrer: "https://files.example/page", maxConnections: 6 } }],
+        inputs: [{ input: LINK, key: expect.any(String), options: { headers: [{ name: "X-Token", value: "t" }], cookies: SECRET, userAgent: "Agent/1", referrer: "https://files.example/page", maxConnections: 6 } }],
         options: {},
         onDuplicate: "skip",
       },
@@ -175,7 +175,7 @@ describe("adding with options", () => {
 
     expect(methods(calls, "job.add")).toEqual([
       {
-        inputs: [{ input: LINK, options: { cookies: "a=1" } }, { input: other, options: { cookies: "b=2", userAgent: "Two" } }, third],
+        inputs: [{ input: LINK, key: expect.any(String), options: { cookies: "a=1" } }, { input: other, key: expect.any(String), options: { cookies: "b=2", userAgent: "Two" } }, { input: third, key: expect.any(String) }],
         options: {},
         onDuplicate: "skip",
       },

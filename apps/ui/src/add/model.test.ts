@@ -77,7 +77,7 @@ describe("submit", () => {
 
     await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: " /tmp/dl ", isPaused: false });
 
-    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl" }, onDuplicate: "skip" }]]);
+    expect(calls).toEqual([["job.add", { inputs: [{ input: "https://a.example/x", key: expect.any(String) }], options: { directory: "/tmp/dl" }, onDuplicate: "skip" }]]);
   });
 
   it("lets the dialog choose the queue, beside the folder", async () => {
@@ -85,7 +85,7 @@ describe("submit", () => {
 
     await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: "/tmp/dl", queue: "q2", isPaused: false });
 
-    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl", queue: "q2" }, onDuplicate: "skip" }]]);
+    expect(calls).toEqual([["job.add", { inputs: [{ input: "https://a.example/x", key: expect.any(String) }], options: { directory: "/tmp/dl", queue: "q2" }, onDuplicate: "skip" }]]);
   });
 
   it("leaves out skipped duplicates and tells the engine about the rest", async () => {
@@ -97,9 +97,9 @@ describe("submit", () => {
     await submit(new EngineApi(caller), { entries, folder: "", isPaused: false });
 
     expect(calls.map((call) => call[1])).toEqual([
-      { inputs: ["https://a.example/new"], options: {}, onDuplicate: "skip" },
-      { inputs: ["https://a.example/r"], options: {}, onDuplicate: "replace" },
-      { inputs: ["https://a.example/a"], options: {}, onDuplicate: "add" },
+      { inputs: [{ input: "https://a.example/new", key: expect.any(String) }], options: {}, onDuplicate: "skip" },
+      { inputs: [{ input: "https://a.example/r", key: expect.any(String) }], options: {}, onDuplicate: "replace" },
+      { inputs: [{ input: "https://a.example/a", key: expect.any(String) }], options: {}, onDuplicate: "add" },
     ]);
     expect(toAdd([duplicate("https://a.example/s", "skip")])).toEqual([]);
   });
@@ -119,11 +119,11 @@ describe("submit", () => {
 
     expect(calls[0]?.[1]).toEqual({
       inputs: [
-        "https://a.example/plain",
-        "https://a.example/blank",
-        { input: "https://a.example/named", name: "mine.iso" },
-        { input: "https://a.example/summed", checksum: `sha256:${sum}` },
-        { input: "https://a.example/both", name: "b.iso", checksum: sum },
+        { input: "https://a.example/plain", key: expect.any(String) },
+        { input: "https://a.example/blank", key: expect.any(String) },
+        { input: "https://a.example/named", name: "mine.iso", key: expect.any(String) },
+        { input: "https://a.example/summed", checksum: `sha256:${sum}`, key: expect.any(String) },
+        { input: "https://a.example/both", name: "b.iso", checksum: sum, key: expect.any(String) },
       ],
       options: {},
       onDuplicate: "skip",

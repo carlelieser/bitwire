@@ -96,7 +96,7 @@ describe("the main window across a reconnect", () => {
 });
 
 describe("an add the dropped connection left unanswered", () => {
-  it("is not sent again, says it may or may not have been made, keeps the dialog's text, and the check asked again finds the download it made", async () => {
+  it("keeps the dialog open and the check asked again finds the download it made", async () => {
     const drops = { ...SCENARIOS.all, connection: { kind: "drops", afterMs: 5_000, recoversOn: 1, holdsChanges: true } } as const;
     const { engine, showAdd } = await mountMainWindow(drops);
     const checks = counted(engine, "jobCheckDuplicates");
@@ -107,7 +107,6 @@ describe("an add the dropped connection left unanswered", () => {
 
     await vi.advanceTimersByTimeAsync(5_000);
     await settleReads();
-    expect(screen.getByText(/may or may not have been added/)).toBeTruthy();
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] ?? 0);
     await settleReads();
     await redrawn();

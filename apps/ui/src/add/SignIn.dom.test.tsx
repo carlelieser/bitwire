@@ -52,7 +52,7 @@ describe("the sign-in of each row in the add dialog", () => {
     await settleReads();
 
     expect(sent(calls, "job.add")[0]).toMatchObject({
-      inputs: [{ input: FIRST, options: { credentials: { scheme: "password", userName: "ann", password: SECRET } } }, SECOND],
+      inputs: [{ input: FIRST, key: expect.any(String), options: { credentials: { scheme: "password", userName: "ann", password: SECRET } } }, { input: SECOND, key: expect.any(String) }],
     });
     expect(JSON.stringify(sent(calls, "job.probe"))).not.toContain(SECRET);
     expect(added).toHaveLength(1);
@@ -87,7 +87,7 @@ describe("the sign-in of each row in the add dialog", () => {
 
     await user.click(download());
     await settleReads();
-    expect((sent(calls, "job.add")[0] as { inputs: unknown[] }).inputs).toEqual([{ input: FIRST, options: { credentials: { scheme: "bearer", token: SECRET } } }]);
+    expect((sent(calls, "job.add")[0] as { inputs: unknown[] }).inputs).toEqual([{ input: FIRST, key: expect.any(String), options: { credentials: { scheme: "bearer", token: SECRET } } }]);
   });
 
   it("masks the password and keeps the browser from offering to save it", async () => {
