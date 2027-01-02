@@ -5,7 +5,7 @@ import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import type { FolderPicker } from "../shell";
-import { failureReason } from "../request/credentials";
+import { failureDetail, failureReason } from "../request/credentials";
 import { formatRate } from "../limits/rate";
 import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders, typedSignIn } from "../request/model";
 import { originOf } from "../request/signIn";
@@ -72,6 +72,7 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
   const [view, setView] = createSignal<RequestView>();
   const [typed, setTyped] = createSignal<Partial<RequestDraft>>({});
   const [isLoaded, setLoaded] = createSignal(false);
+  const [isUnreadable, setUnreadable] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
   const baselines = createBaselines();
   /** The site the job's link went to when the sign-in was last typed: a sign-in is for one site. */
@@ -86,7 +87,10 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
         setView(reply.request ?? {});
         setLoaded(true);
       },
-      (error: unknown) => setFailure(failureReason(error)),
+      (error: unknown) => {
+        setFailure(failureReason(error));
+        setUnreadable(failureDetail(error) === "credentials_unreadable");
+      },
     );
   }
   /** An option typed back to what is saved is untouched again, so it follows the job. */
@@ -111,14 +115,18 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
   /** The site the job's link moved to since a sign-in was typed, which that sign-in is not sent to. */
   const linkMovedTo = () => (typedSignIn(draft()) !== undefined && signInOrigin() !== origin() ? origin() : undefined);
   const update = () => {
-    const change = requestUpdate(draft(), saved());
-    if (linkMovedTo() === undefined) {
-      return change;
+    let change = requestUpdate(draft(), saved());
+    if (linkMovedTo() !== undefined) {
+      const { credentials: _unsent, ...rest } = change;
+      change = rest;
     }
-    const { credentials: _unsent, ...rest } = change;
-    return rest;
+    if (isUnreadable() && (change.headers !== undefined || change.cookies !== undefined || change.credentials !== undefined)) {
+      const { headers, cookies, credentials, ...rest } = change;
+      return { ...rest, headers: headers ?? [], cookies: cookies ?? null, credentials: credentials ?? null };
+    }
+    return change;
   };
-  return { saved, draft, isLoaded, failure, change, scrub, linkMovedTo, moved: movedOption(saved, typed, baselines), update, problem: () => draftProblem(draft()) };
+  return { saved, draft, isLoaded, isUnreadable, failure, change, scrub, linkMovedTo, moved: movedOption(saved, typed, baselines), update, problem: () => draftProblem(draft()) };
 }
 
 export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {

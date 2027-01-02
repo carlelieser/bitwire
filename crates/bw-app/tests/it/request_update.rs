@@ -170,6 +170,56 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_secret_change_replaces_an_unreadable_row() {
+    let fixture = held_queue().await;
+    let first = fixture
+        .engine
+        .add(with_context(URL, "session=first"))
+        .await
+        .expect("add")
+        .id;
+    let second = fixture
+        .engine
+        .add(with_context(OTHER, "session=second"))
+        .await
+        .expect("add")
+        .id;
+    let moved = stored(&fixture, first).await.expect("sealed");
+    fixture
+        .state
+        .commit(vec![StateWrite::PutRequestContext {
+            job: second,
+            sealed: moved,
+        }])
+        .await
+        .expect("commit");
+
+    let refused = update(
+        &fixture,
+        second,
+        RequestChange {
+            user_agent: Some(Some("Agent/2".to_owned())),
+            ..RequestChange::default()
+        },
+    )
+    .await;
+    assert_eq!(
+        credential_detail(&refused),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
+
+    let replaced = RequestChange {
+        cookies: Some(Some(Secret::new("session=new"))),
+        ..RequestChange::default()
+    };
+    update(&fixture, second, replaced).await.expect("update");
+    assert_eq!(
+        fixture.engine.request_context(second).await.expect("opens").cookies,
+        Some(Secret::new("session=new"))
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_change_without_the_keychain_changes_nothing() {
     let fixture = held_queue().await;
     let id = fixture

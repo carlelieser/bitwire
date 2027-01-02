@@ -45,6 +45,22 @@ describe("what the editor reads", () => {
     expect(form.request.isLoaded()).toBe(false);
     expect(form.request.failure()).toBe("the saved options cannot be opened");
   });
+
+  it("says saved cookies are unreadable and clears all secrets when only a cookie is entered", async () => {
+    const failing: Intercept = (method, params) =>
+      method === "job.get" && JSON.stringify(params).includes("request")
+        ? new EngineError({ code: -32603, message: "the saved options cannot be opened", data: { kind: "storage", error: { kind: "storage", detail: "credentials_unreadable" } } })
+        : undefined;
+    const { form, calls, job } = await open(EVERYTHING_SAVED, failing);
+
+    expect(form.request.isLoaded()).toBe(false);
+    expect(form.request.isUnreadable()).toBe(true);
+    expect(form.request.failure()).toBe("saved cookies unreadable");
+    form.request.change({ cookies: { kind: "set", value: "session=new" } });
+    await form.submit();
+
+    expect(updates(calls)).toEqual([{ id: job.id, headers: [], cookies: "session=new", credentials: null }]);
+  });
 });
 
 describe("saving", () => {

@@ -2,7 +2,7 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, JobSource, StateErrorKind, StateWrite};
+use bw_core::ports::{FailureDetail, JobRecord, JobSource, StateErrorKind, StateWrite};
 use bw_core::request::{Credentials, Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use bw_core::response::ProbeResponse;
@@ -130,7 +130,16 @@ impl Engine {
         job: &JobRecord,
         change: RequestChange,
     ) -> Result<(u32, StateWrite), AppError> {
-        let mut context = self.stored_context(job).await?;
+        let has_secret = change.headers.is_some() || change.cookies.is_some() || change.credentials.is_some();
+        let mut context = match self.stored_context(job).await {
+            Ok(context) => context,
+            Err(AppError::Credentials(failure))
+                if has_secret && failure.detail == Some(FailureDetail::CredentialsUnreadable) =>
+            {
+                RequestContext::default()
+            }
+            Err(error) => return Err(error),
+        };
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
         request_rules::check_sent_to(&context, &job.source.input).map_err(AppError::RequestOption)?;
