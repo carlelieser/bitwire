@@ -1,4 +1,5 @@
 mod digests;
+mod fuzz_smoke;
 mod http;
 mod http_tracker_limits;
 mod http_trackers;
