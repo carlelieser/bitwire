@@ -152,7 +152,7 @@ describe("submitting before the queues load", () => {
 
     list.resolve({ queues: [queue("q1", { isDefault: true }), queue("q2")] });
     await sent;
-    expect(added).toEqual([{ inputs: ["https://a.example/x"], options: { queue: "q2" }, onDuplicate: "skip" }]);
+    expect(added).toEqual([{ inputs: [{ input: "https://a.example/x", key: expect.any(String) }], options: { queue: "q2" }, onDuplicate: "skip" }]);
   });
 
   it("still adds, to the engine's default queue, when the list fails", async () => {
@@ -162,6 +162,6 @@ describe("submitting before the queues load", () => {
     const sent = form.send(false, queues.chosen);
     list.reject(INTERNAL);
     await sent;
-    expect(added).toEqual([{ inputs: ["https://a.example/x"], options: {}, onDuplicate: "skip" }]);
+    expect(added).toEqual([{ inputs: [{ input: "https://a.example/x", key: expect.any(String) }], options: {}, onDuplicate: "skip" }]);
   });
 });

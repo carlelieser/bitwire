@@ -128,7 +128,7 @@ describe("plugins a row names but can't show", () => {
     expect(screen.getByText(wholeText("GitHub Releases is turned off, so its options aren't used."))).toBeTruthy();
     await person().click(download());
     await settleReads();
-    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
+    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, key: expect.any(String), ...plannedWith(asked, RELEASE) }]);
   });
 
   it("sends no probed facts when the engine has no plugins, as nothing is planned", async () => {
@@ -137,7 +137,7 @@ describe("plugins a row names but can't show", () => {
     await person().click(download());
     await settleReads();
     expect(opened.gated.waiting("planSteps")).toEqual([]);
-    expect(sent(opened.calls)[0]?.inputs).toEqual([RELEASE]);
+    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, key: expect.any(String) }]);
   });
 
   it("says a running plugin's refused description leaves it at its defaults, and never that it is off", async () => {
@@ -165,7 +165,7 @@ describe("plugins a row names but can't show", () => {
 
     await user.click(download());
     await settleReads();
-    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, ...plannedWith(asked, RELEASE) }]);
+    expect(sent(opened.calls)[0]?.inputs).toEqual([{ input: RELEASE, key: expect.any(String), ...plannedWith(asked, RELEASE) }]);
   });
 
   it("stops waiting for a description when the dialog closes", async () => {

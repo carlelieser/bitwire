@@ -22,6 +22,7 @@ const links = (count: number) => Array.from({ length: count }, (_, index) => `ht
 const rowsOf = (inputs: readonly string[]) => inputs.map((input) => checking(input));
 
 const adds = (calls: Call[]) => calls.filter(([method]) => method === "job.add").map(([, params]) => params as JobAddParams);
+const inputText = (input: unknown) => (typeof input === "string" ? input : (input as { input: string }).input);
 const methods = (calls: Call[]) => calls.map(([method]) => method);
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -64,7 +65,7 @@ describe("submit over what one call takes", () => {
 
     const added = await submit(api, { entries: rowsOf(rows), folder: "", isPaused: false, limits: SMALL });
 
-    expect(adds(calls).map((call) => call.inputs)).toEqual([rows.slice(0, 3), rows.slice(3, 6), rows.slice(6)]);
+    expect(adds(calls).map((call) => call.inputs.map(inputText))).toEqual([rows.slice(0, 3), rows.slice(3, 6), rows.slice(6)]);
     expect(added.jobs.map((job) => job.input)).toEqual(rows);
     expect(added.ids).toEqual(added.jobs.map((job) => job.id));
   });
@@ -72,7 +73,7 @@ describe("submit over what one call takes", () => {
   it("sends at most so many bytes of rows a call", async () => {
     const { api, calls } = await fakeApi("empty");
     const rows = links(5);
-    const maxBytes = inputBytes(rows[0] as string) * 2;
+    const maxBytes = inputBytes(rows[0] as string) * 2 + 120;
 
     await submit(api, { entries: rowsOf(rows), folder: "", isPaused: false, limits: { ...SMALL, maxRows: 100, maxBytes } });
 
@@ -89,7 +90,7 @@ describe("submit over what one call takes", () => {
 
     await submit(api, { entries: [...entries, ...rowsOf(links(10).slice(8))], folder: "", isPaused: false, limits: SMALL });
 
-    const sent = adds(calls).map((call) => [call.onDuplicate, call.inputs]);
+    const sent = adds(calls).map((call) => [call.onDuplicate, call.inputs.map(inputText)]);
     expect(sent).toEqual([
       ["skip", ["https://files.example/8.bin", "https://files.example/9.bin"]],
       ["replace", [rows[0], rows[3], rows[5]]],
@@ -194,7 +195,7 @@ describe("a refused later call", () => {
     expect(await form.send(false, async () => undefined)).toBeUndefined();
 
     const [, refused] = adds(calls);
-    expect(refused?.inputs).toEqual(rows.slice(3, 6));
+    expect(refused?.inputs.map(inputText)).toEqual(rows.slice(3, 6));
     expect(form.entries().map((entry) => entry.input)).toEqual(rows.slice(3));
     expect(form.entries().filter((entry) => entry.status.kind === "refused").map((entry) => [entry.input, Object.keys(entry.refusals)])).toEqual([[rows[4], ["userAgent"]]]);
   });
@@ -242,7 +243,67 @@ describe("a refused later call", () => {
 
     await form.send(false, async () => undefined);
 
-    expect(adds(calls).slice(2).flatMap((call) => call.inputs)).toEqual(rows.slice(3));
+    expect(adds(calls).slice(2).flatMap((call) => call.inputs.map(inputText))).toEqual(rows.slice(3));
     expect((await api.jobCounts()).all).toBe(7);
+  });
+});
+
+describe("a lost reply", () => {
+  // The reply is thrown after the fake has taken the call, so the add has
+  // happened and only its answer is lost.
+  const makeLostFirstAdd = (): Reply => {
+    let seen = false;
+    return (call, reply) => {
+      if (call[0] !== "job.add" || seen) {
+        return reply;
+      }
+      seen = true;
+      throw new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false });
+    };
+  };
+
+  it("resends with the same key and adds a plain row once", async () => {
+    const { api, calls } = await fakeApi("empty", undefined, makeLostFirstAdd());
+
+    const added = await submit(api, { entries: rowsOf(links(1)), folder: "", isPaused: false });
+
+    expect(added.ids).toHaveLength(1);
+    expect((await api.jobCounts()).all).toBe(1);
+    const sent = adds(calls);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.inputs).toEqual(sent[1]?.inputs);
+    expect((sent[0]?.inputs[0] as { key: string }).key).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("resends a Replace row with the same key and replaces exactly once", async () => {
+    const { api, calls } = await fakeApi("empty", undefined, makeLostFirstAdd());
+    const entry: Entry = { ...checking(links(1)[0] as string), duplicate: { of: { id: "old", state: "complete" }, choice: "replace" } };
+
+    const added = await submit(api, { entries: [entry], folder: "", isPaused: false });
+
+    expect(added.ids).toHaveLength(1);
+    expect((await api.jobCounts()).all).toBe(1);
+    expect(adds(calls)).toHaveLength(2);
+  });
+
+  it("resends an Add again row with the same key and adds it once", async () => {
+    const { api, calls } = await fakeApi("empty", undefined, makeLostFirstAdd());
+    const entry: Entry = { ...checking(links(1)[0] as string), duplicate: { of: { id: "old", state: "complete" }, choice: "add" } };
+
+    const added = await submit(api, { entries: [entry], folder: "", isPaused: false });
+
+    expect(added.ids).toHaveLength(1);
+    expect((await api.jobCounts()).all).toBe(1);
+    expect(adds(calls)).toHaveLength(2);
+  });
+
+  it("resends a call with batch step options with the same key", async () => {
+    const { api, calls } = await fakeApi("empty", undefined, makeLostFirstAdd());
+
+    const added = await submit(api, { entries: rowsOf(links(1)), folder: "", isPaused: false, callFields: () => ({ stepOptions: { "plugin:dev.gh/pack": { level: 7 } } }) });
+
+    expect(added.ids).toHaveLength(1);
+    expect(adds(calls)[0]?.inputs).toEqual(adds(calls)[1]?.inputs);
+    expect(adds(calls)[0]?.options?.stepOptions).toEqual({ "plugin:dev.gh/pack": { level: 7 } });
   });
 });

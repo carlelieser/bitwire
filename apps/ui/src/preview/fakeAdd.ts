@@ -27,6 +27,9 @@ export interface AddHost {
   all(): JobView[];
   remove(ids: readonly string[]): string[];
   create(given: AddEntry, placement: Placement, plan: Planned): JobView;
+  /** The job and input a key was first sent for, or undefined for a new key. */
+  addKeyOf(key: string): { id: string; input: string } | undefined;
+  recordAddKey(key: string, id: string, input: string): void;
 }
 
 function checkRows(inputs: readonly AddInput[]): void {
@@ -60,11 +63,12 @@ interface Outcome {
   skipped: JobView[];
   notApplied: number[];
   notAdded: NotAdded[];
+  sameAdd: { index: number; id: string }[];
 }
 
-function answer({ added, skipped, notApplied, notAdded }: Outcome): AddResult {
+function answer({ added, skipped, notApplied, notAdded, sameAdd }: Outcome): AddResult {
   const skips = { ...(skipped.length === 0 ? {} : { skipped: listed(skipped), skippedIds: skipped.map((job) => job.id) }), skippedCount: skipped.length };
-  const notes = { ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
+  const notes = { ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }), ...(sameAdd.length === 0 ? {} : { sameAdd }) };
   return { jobs: listed(added), addedCount: added.length, ids: added.map((job) => job.id), ...skips, ...notes };
 }
 
@@ -106,7 +110,27 @@ function byInput(jobs: readonly JobView[]): Map<string, JobView> {
 export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictPolicy): AddResult {
   const entries = entriesOf(host, params);
   const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
-  const outcome: Outcome = { added: [], skipped: [], notApplied: [], notAdded: [] };
+  const outcome: Outcome = { added: [], skipped: [], notApplied: [], notAdded: [], sameAdd: [] };
+  const sameByIndex = new Map<number, string>();
+  const seenKeys = new Set<string>();
+  const liveIds = new Set(host.all().map((job) => job.id));
+  for (const [index, entry] of entries.entries()) {
+    if (entry.key === undefined) {
+      continue;
+    }
+    if (seenKeys.has(entry.key)) {
+      throw refused({ kind: "invalid_input", field: "key", path: `inputs[${index}].key` }, `add key ${entry.key} was sent twice in one call`);
+    }
+    seenKeys.add(entry.key);
+    const held = host.addKeyOf(entry.key);
+    if (held === undefined || !liveIds.has(held.id)) {
+      continue;
+    }
+    if (held.input !== entry.input) {
+      throw refused({ kind: "invalid_input", field: "key", path: `inputs[${index}].key` }, `add key ${entry.key} was already used for another input`);
+    }
+    sameByIndex.set(index, held.id);
+  }
   const policy = params.onDuplicate ?? "error";
   const queue = params.options?.queue ?? host.defaultQueue;
   const placed = (entry: AddEntry): Placement => ({ queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory, isPaused: params.options?.start === "paused" });
@@ -116,19 +140,31 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
   checkDirectory(host, params.options?.directory);
   checkPaths(entries, params.options?.directory);
   const existing = byInput(host.all());
+  const create = (entry: AddEntry, plan: Planned): JobView => {
+    const job = host.create(entry, placed(entry), plan);
+    if (entry.key !== undefined) {
+      host.recordAddKey(entry.key, job.id, entry.input);
+    }
+    return job;
+  };
   for (const [index, entry] of entries.entries()) {
+    const sameId = sameByIndex.get(index);
+    if (sameId !== undefined) {
+      outcome.sameAdd.push({ index, id: sameId });
+      continue;
+    }
     const found = existing.get(entry.input);
     const plan = { conflict, ...plans[index] };
     if (plan.conflict === "skip" && hasFile(host.all(), entry.name, params.options?.directory)) {
       outcome.notAdded.push({ index, reason: "file_exists" });
     } else if (found === undefined || policy === "add") {
-      outcome.added.push(host.create(entry, placed(entry), plan));
+      outcome.added.push(create(entry, plan));
     } else if (policy === "skip") {
       outcome.skipped.push(found);
       outcome.notApplied.push(...(plan.request === undefined ? [] : [index]));
     } else if (policy === "replace") {
       host.remove([found.id]);
-      outcome.added.push(host.create(entry, placed(entry), plan));
+      outcome.added.push(create(entry, plan));
     } else {
       throw refused({ kind: "duplicate", jobId: found.id }, `job ${found.id} already downloads this`);
     }

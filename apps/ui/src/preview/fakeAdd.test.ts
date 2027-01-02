@@ -19,6 +19,28 @@ describe("the fake engine's job.add folder claim", () => {
   });
 });
 
+describe("the fake engine's job.add keys", () => {
+  it("answers a resent key as the same add and adds nothing", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+    const params = { inputs: [{ input: "https://files.example/a.bin", key: "0123456789abcdef0123456789abcdef" }] };
+
+    const first = await fake.jobAdd(params);
+    const again = await fake.jobAdd(params);
+
+    expect(again.sameAdd).toEqual([{ index: 0, id: first.ids?.[0] }]);
+    expect(again.addedCount).toBe(0);
+    expect((await fake.jobCounts()).all).toBe(1);
+  });
+
+  it("refuses a key reused for another input", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+
+    await fake.jobAdd({ inputs: [{ input: "https://files.example/a.bin", key: "0123456789abcdef0123456789abcdef" }] });
+
+    await expect(fake.jobAdd({ inputs: [{ input: "https://files.example/b.bin", key: "0123456789abcdef0123456789abcdef" }] })).rejects.toMatchObject({ code: 1104, data: { kind: "invalid_input", field: "key" } });
+  });
+});
+
 describe("the fake engine's job.add bounds", () => {
   it("answers with every id and the count, and lists the views that fit", async () => {
     const fake = new FakeEngine(SCENARIOS.empty, NOW);

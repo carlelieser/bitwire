@@ -45,7 +45,8 @@ async function run(initial: string, wrap: Wrap) {
   const drawn = page();
   await user.click(screen.getByRole("button", { name: "Download" }));
   await settleReads();
-  return { drawn, calls: JSON.stringify(calls, null, 2) };
+  const withoutKeys = calls.map((call) => call[0] === "job.add" && typeof call[1] === "object" && call[1] !== null ? [call[0], { ...(call[1] as Record<string, unknown>), inputs: ((call[1] as { inputs: unknown[] }).inputs ?? []).map((input) => (typeof input === "object" && input !== null ? { ...(input as Record<string, unknown>), key: "<add key>" } : input)) }] : call);
+  return { drawn, calls: JSON.stringify(withoutKeys, null, 2) };
 }
 
 afterEach(() => {

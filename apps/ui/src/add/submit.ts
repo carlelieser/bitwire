@@ -1,3 +1,4 @@
+import { isOutcomeUnknown } from "../engine/errors";
 import type { AddInput, AddOptions, AddResult, EngineApi, JobView } from "../engine/rpc.gen";
 import { withPluginFields } from "../plugins/addFields";
 import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
@@ -80,8 +81,18 @@ class Tally {
   readonly notAdded: NotAddedRow[] = [];
 
   take(rows: readonly Entry[], result: AddResult): void {
-    this.ids.push(...(result.ids ?? result.jobs.map((job) => job.id)));
     result.jobs.forEach((job) => this.views.set(job.id, job));
+    // `ids` lists only rows that added a job on this call; a row answered as
+    // the same add was added by an earlier send of this chunk, so its id
+    // comes from `sameAdd` and lands in the same row order.
+    const same = new Map((result.sameAdd ?? []).map((entry) => [entry.index, entry.id]));
+    const fresh = [...(result.ids ?? result.jobs.map((job) => job.id))];
+    for (let index = 0; index < rows.length; index += 1) {
+      const id = same.get(index) ?? (same.has(index) ? undefined : fresh.shift());
+      if (id !== undefined) {
+        this.ids.push(id);
+      }
+    }
     this.sent.push(...rows);
     this.notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
     this.notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));
@@ -94,9 +105,18 @@ export interface Treatment {
   options: AddOptions;
 }
 
+function newKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function treatments(submission: Submission): Treatment[] {
   const limits = submission.limits ?? DEFAULT_LIMITS;
-  const inputOf = (entry: Entry): AddInput => withPluginFields(addInput(entry), submission.pluginFields?.(entry) ?? {});
+  const inputOf = (entry: Entry): AddInput => {
+    const input = withPluginFields(addInput(entry), submission.pluginFields?.(entry) ?? {});
+    const key = newKey();
+    return typeof input === "string" ? { input, key } : { ...input, key };
+  };
   const rows = toAdd(submission.entries);
   return DUPLICATE_ORDER.flatMap((onDuplicate) => {
     const own = rows.filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
@@ -109,9 +129,20 @@ async function sendTreatment(api: EngineApi, treatment: Treatment, tally: Tally)
   const { onDuplicate, options } = treatment;
   for (const chunk of treatment.chunks) {
     try {
-      tally.take(chunk.rows, await api.jobAdd({ inputs: chunk.inputs, options, onDuplicate }));
+      // A reply lost after the engine took the call is resent once with the
+      // same keys, so a row the engine already added answers as the same
+      // add instead of adding again.
+      const result = await api.jobAdd({ inputs: chunk.inputs, options, onDuplicate });
+      tally.take(chunk.rows, result);
     } catch (error: unknown) {
-      throw new AddFailure(error, chunk.rows, tally.sent, tally.ids);
+      if (!isOutcomeUnknown(error)) {
+        throw new AddFailure(error, chunk.rows, tally.sent, tally.ids);
+      }
+      try {
+        tally.take(chunk.rows, await api.jobAdd({ inputs: chunk.inputs, options, onDuplicate }));
+      } catch (retryError: unknown) {
+        throw new AddFailure(retryError, chunk.rows, tally.sent, tally.ids);
+      }
     }
   }
 }

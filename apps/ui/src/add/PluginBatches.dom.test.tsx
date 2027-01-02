@@ -38,7 +38,7 @@ describe("several rows' plugin fields", () => {
     expect(call?.inputs).toEqual([
       expect.objectContaining({ input: RELEASE, answers: { "plugin:dev.gh/releases": { quality: "720p" } } }),
       expect.objectContaining({ input: OTHER, answers: { "plugin:dev.media/clips": { subtitles: "en" } } }),
-      { input: PLAIN, ...plannedWith(asked, PLAIN) },
+      { input: PLAIN, key: expect.any(String), ...plannedWith(asked, PLAIN) },
     ]);
     expect(call?.inputs.some((input) => typeof input === "object" && input !== null && "stepOptions" in input)).toBe(false);
   });
@@ -51,7 +51,7 @@ describe("several rows' plugin fields", () => {
     const entries = sent(opened.calls)[0]?.inputs ?? [];
     expect(plannedWith(asked, PLAIN)).toHaveProperty("suggestedName");
     expect(entries[0]).toEqual(expect.objectContaining(plannedWith(asked, RELEASE)));
-    expect(entries[1]).toEqual({ input: PLAIN, ...plannedWith(asked, PLAIN) });
+    expect(entries[1]).toEqual({ input: PLAIN, key: expect.any(String), ...plannedWith(asked, PLAIN) });
   });
 
   it("shows a batch step once for each call, saying whose rows a later one has, and sends each with its call", async () => {

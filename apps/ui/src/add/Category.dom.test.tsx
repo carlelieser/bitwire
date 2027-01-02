@@ -56,7 +56,7 @@ describe("the Category field of one row", () => {
     const { calls, user } = await open(FILM);
     await user.click(screen.getByRole("button", { name: "Download" }));
     await settleReads();
-    expect(added(calls)?.inputs).toEqual([FILM]);
+    expect(added(calls)?.inputs).toEqual([{ input: FILM, key: expect.any(String) }]);
   });
 
   it("is chosen by keyboard, and the folder shown is the one the row goes to", async () => {
@@ -73,7 +73,7 @@ describe("the Category field of one row", () => {
     expect(spaceAsked(calls).at(-1)).toBe("/Users/preview/Downloads/Documents");
     await user.click(screen.getByRole("button", { name: "Download" }));
     await settleReads();
-    expect(added(calls)?.inputs).toEqual([{ input: FILM, category: "documents" }]);
+    expect(added(calls)?.inputs).toEqual([{ input: FILM, category: "documents", key: expect.any(String) }]);
     expect(added(calls)?.options?.directory).toBeUndefined();
   });
 
@@ -85,7 +85,7 @@ describe("the Category field of one row", () => {
     await user.click(screen.getByRole("button", { name: "Download" }));
     await settleReads();
 
-    expect(added(calls)?.inputs).toEqual([FILM]);
+    expect(added(calls)?.inputs).toEqual([{ input: FILM, key: expect.any(String) }]);
   });
 
   it("never replaces a folder the person typed", async () => {
@@ -134,7 +134,7 @@ describe("the Category field of several rows", () => {
     await user.click(screen.getByRole("button", { name: "Download" }));
     await settleReads();
 
-    expect(added(calls)?.inputs).toEqual([FILM, { input: REPORT, category: "retired" }]);
+    expect(added(calls)?.inputs).toEqual([{ input: FILM, key: expect.any(String) }, { input: REPORT, category: "retired", key: expect.any(String) }]);
     expect(screen.getAllByText("Category refused")).toHaveLength(1);
     expect(screen.getByText("This category no longer exists. Choose another, or Automatic.")).toBeTruthy();
     expect(isUnavailable(screen.getByRole("button", { name: "Download" }))).toBe(true);

@@ -32,8 +32,14 @@
     "job.add",
     {
       "inputs": [
-        "https://github.com/acme/tool/releases/tag/v2.iso",
-        "https://files.example/plain.zip"
+        {
+          "input": "https://github.com/acme/tool/releases/tag/v2.iso",
+          "key": "<add key>"
+        },
+        {
+          "input": "https://files.example/plain.zip",
+          "key": "<add key>"
+        }
       ],
       "options": {
         "queue": "q-default"
