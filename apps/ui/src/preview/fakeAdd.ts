@@ -63,7 +63,7 @@ interface Outcome {
 }
 
 function answer({ added, skipped, notApplied, notAdded }: Outcome): AddResult {
-  const skips = { ...(skipped.length === 0 ? {} : { skipped: listed(skipped) }), skippedCount: skipped.length };
+  const skips = { ...(skipped.length === 0 ? {} : { skipped: listed(skipped), skippedIds: skipped.map((job) => job.id) }), skippedCount: skipped.length };
   const notes = { ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
   return { jobs: listed(added), addedCount: added.length, ids: added.map((job) => job.id), ...skips, ...notes };
 }

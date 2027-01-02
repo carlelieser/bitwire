@@ -147,7 +147,8 @@ export interface AddOptions {
 
 /**
  * `job.add`'s result. Its size does not grow with the jobs past the
- * views it lists: about 30 bytes an added job, for `ids`.
+ * views it lists: about 30 bytes an added or skipped job, for `ids` and
+ * `skippedIds`.
  */
 export interface AddResult {
   /**
@@ -196,6 +197,12 @@ export interface AddResult {
    * How many existing jobs `onDuplicate: "skip"` left in place.
    */
   skippedCount?: number;
+  /**
+   * The id of every existing job `onDuplicate: "skip"` left in place,
+   * in the order of `inputs`, even past the list cap on `skipped`.
+   * Absent when none.
+   */
+  skippedIds?: string[];
 }
 
 /**

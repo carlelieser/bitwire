@@ -109,6 +109,14 @@ fn entries(result: &AddResult) -> Vec<Entry> {
         entries.insert(at, Entry::Repeat(id.clone()));
     }
     entries.extend(result.skipped.iter().map(|job| Entry::Skipped(job.id.clone())));
+    let listed: HashSet<&str> = result.skipped.iter().map(|job| job.id.as_str()).collect();
+    entries.extend(
+        result
+            .skipped_ids
+            .iter()
+            .filter(|id| !listed.contains(id.as_str()))
+            .map(|id| Entry::Skipped(id.clone())),
+    );
     entries
 }
 
@@ -196,7 +204,11 @@ fn unlisted(results: &[AddResult]) -> Option<String> {
     let count = |len: usize| u64::try_from(len).unwrap_or(u64::MAX);
     let unlisted: u64 = results
         .iter()
-        .map(|result| result.skipped_count.saturating_sub(count(result.skipped.len())))
+        .map(|result| {
+            let mut known: HashSet<&str> = result.skipped.iter().map(|job| job.id.as_str()).collect();
+            known.extend(result.skipped_ids.iter().map(String::as_str));
+            result.skipped_count.saturating_sub(count(known.len()))
+        })
         .sum();
     (unlisted > 0).then(|| format!("{unlisted} more were already in downloads, and are not listed."))
 }

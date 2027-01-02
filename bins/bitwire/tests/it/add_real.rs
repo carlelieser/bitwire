@@ -95,6 +95,46 @@ async fn a_call_that_adds_more_than_the_engine_lists_prints_every_id_in_the_orde
 }
 
 #[tokio::test]
+async fn adding_more_than_a_thousand_duplicates_prints_a_line_for_each() {
+    let server = engine().await;
+    let links: Vec<String> = (0..1_203)
+        .map(|n| format!("https://example.com/dup{n:04}.iso"))
+        .collect();
+    let args: Vec<&str> = ["add", "--queue", "night"]
+        .into_iter()
+        .chain(links.iter().map(String::as_str))
+        .collect();
+
+    let added = server.bitwire(&args).await;
+    assert_eq!((added.code, added.err.as_str()), (0, ""));
+    let original_ids = ids(&added.out);
+    assert_eq!(original_ids.len(), 1_203, "{}", added.out);
+
+    let again = server.bitwire(&args).await;
+
+    assert_eq!((again.code, again.err.as_str()), (0, ""));
+    let skipped: Vec<String> = again
+        .out
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("Skipped ")?
+                .rsplit_once("(already ")?
+                .1
+                .strip_suffix(')')
+                .map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(skipped.len(), 1_203, "{}", again.out);
+    for (shown, original) in skipped.iter().zip(&original_ids) {
+        assert!(
+            original.starts_with(shown.as_str()),
+            "{shown} is not a prefix of {original}"
+        );
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn links_so_long_that_the_engine_lists_fewer_than_a_thousand_print_every_id() {
     let server = engine().await;
     let padding = "x".repeat(60_000);
