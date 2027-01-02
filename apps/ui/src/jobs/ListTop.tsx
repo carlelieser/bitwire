@@ -64,7 +64,7 @@ export function ListTop(props: ListTopProps) {
         <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} isFiltered={search.isFiltered()} refusal={search.refusalText()} onClear={clear} onClearFilters={clearFilters} />
       </Show>
       <Show when={isEmptyViewShown()}>
-        <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />
+        <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} retention={data.retention()} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />
       </Show>
     </>
   );

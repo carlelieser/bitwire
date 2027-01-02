@@ -247,6 +247,11 @@ jobs-view-empty-queued = Queue is empty
 jobs-view-empty-waiting = No downloads waiting to retry
 jobs-view-empty-paused = No paused downloads
 jobs-view-empty-completed = No completed downloads
+jobs-view-empty-completed-retention-days = Completed downloads are removed automatically after { $count ->
+    [one] { $count } day
+   *[other] { $count } days
+}.
+jobs-view-empty-completed-retention-items = Completed downloads are removed automatically once the number of completed downloads kept exceeds { $count }.
 jobs-view-empty-failed = No failed downloads
 jobs-view-empty-none = No downloads
 jobs-view-empty-none-yet = No downloads yet

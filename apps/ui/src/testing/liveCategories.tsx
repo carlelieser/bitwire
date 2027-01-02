@@ -8,6 +8,6 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 
 export function LiveCategoriesWindow(props: { api: EngineApi; transport: EngineTransport; children: JSX.Element }) {
-  const categories = createLiveCategories(props.api, props.transport);
+  const { categories } = createLiveCategories(props.api, props.transport);
   return <CategoriesProvider value={categories}>{props.children}</CategoriesProvider>;
 }

@@ -49,7 +49,7 @@ export function AddWindow(props: AddWindowProps) {
 
 function StandaloneDialog(props: AddWindowProps) {
   const api = new EngineApi(props.transport);
-  const categories = createLiveCategories(api, props.transport);
+  const { categories } = createLiveCategories(api, props.transport);
   const added = createAddSession();
   receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
   const isDropOver = createDropTarget(added.offer);
