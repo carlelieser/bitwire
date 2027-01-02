@@ -46,8 +46,13 @@ fn calls(link: &str) -> [(&'static str, Value, &'static str); 6] {
 async fn refusals(peer: &mut Peer, link: &str) -> Vec<(String, Value)> {
     let mut answers = Vec::new();
     for (method, params, path) in calls(link) {
-        let error = peer.call(method, params).await.error;
-        let data = error.map(|error| error.data).unwrap_or_default();
+        let response = peer.call(method, params).await;
+        // `job.checkDuplicates` answers a bad row in place instead of refusing the call.
+        let data = if method == "job.checkDuplicates" {
+            response.result.expect("answered")["duplicates"][0]["error"]["data"].clone()
+        } else {
+            response.error.map(|error| error.data).unwrap_or_default()
+        };
         answers.push((format!("{method} at {path}"), data));
     }
     answers

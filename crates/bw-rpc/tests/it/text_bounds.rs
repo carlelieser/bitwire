@@ -115,7 +115,16 @@ async fn every_call_that_takes_a_link_refuses_one_too_long_where_it_is() {
 
     LINK.assert_refused(refreshed);
     LINK.assert_refused(probed);
-    LINK.at("inputs[1]").assert_refused(checked);
+    // `job.checkDuplicates` answers a bad row in place instead of refusing the call.
+    assert!(checked.error.is_none(), "{:?}", checked.error);
+    let invalid = &checked.result.expect("answered")["duplicates"][1]["error"];
+    assert_eq!(invalid["code"], ErrorKind::InvalidInput.code());
+    assert_eq!(invalid["data"]["field"], "input");
+    assert_eq!(invalid["data"]["path"], "inputs[1]");
+    assert_eq!(
+        invalid["data"]["size"],
+        json!({ "bytes": LINK.bytes, "maxBytes": LINK.max_bytes })
+    );
     LINK.at("inputs[0].input").assert_refused(previewed);
 }
 
