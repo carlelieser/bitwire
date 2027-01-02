@@ -115,6 +115,10 @@ impl Package {
         &self.update.version
     }
 
+    pub fn notes(&self) -> Option<String> {
+        self.update.body.clone()
+    }
+
     /// Only through the checked handle; the data folder is the engine's to
     /// make, so a missing or failing one keeps nothing (ARCHITECTURE §9.1, #489).
     pub fn save(&self, data_dir: &Path) -> std::io::Result<()> {

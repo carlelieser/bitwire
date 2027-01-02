@@ -17,3 +17,4 @@ update-ready-notice = Bitwire { $version } is ready.
 # $cause (the shell's reason) Without its closing period: the message ends the sentence.
 update-not-ready = Bitwire wasn't updated: { $cause }.
 update-restart-to-update = Restart to update
+update-full-release-notes = Full release notes

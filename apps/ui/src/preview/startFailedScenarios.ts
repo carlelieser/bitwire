@@ -12,7 +12,7 @@ export function startFailedScenarios(base: Scenario) {
       ...base,
       description: "The data is newer than this version; checking for updates finds one.",
       connection: { kind: "refused", cause: "This version is older than your data. Update Bitwire.", reason: "newerData" },
-      updateResult: { kind: "ready", version: "0.2.0" },
+      updateResult: { kind: "ready", version: "0.2.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v0.2.0" },
     },
     "start-failed-config": {
       ...base,

@@ -83,6 +83,8 @@ async fn showing(stopper: Box<dyn StopEngine>, before: Status) -> (App<MockRunti
 fn ready() -> Status {
     Status::Ready {
         version: "1.1.0".to_owned(),
+        notes: None,
+        release_url: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0".to_owned(),
     }
 }
 

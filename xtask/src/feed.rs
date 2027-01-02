@@ -34,7 +34,7 @@ pub fn channels(version: &str) -> &'static [&'static str] {
     }
 }
 
-pub fn feed(version: &str, url: &str, packages: &[Package]) -> Result<Value, String> {
+pub fn feed(version: &str, url: &str, packages: &[Package], notes: Option<&str>) -> Result<Value, String> {
     let mut platforms = Map::new();
     for package in packages {
         let name = &package.name;
@@ -47,7 +47,11 @@ pub fn feed(version: &str, url: &str, packages: &[Package]) -> Result<Value, Str
     if platforms.is_empty() {
         return Err("there are no signed packages".into());
     }
-    Ok(json!({ "version": version, "platforms": platforms }))
+    let mut feed = json!({ "version": version, "platforms": platforms });
+    if let Some(notes) = notes.map(str::trim).filter(|notes| !notes.is_empty()) {
+        feed["notes"] = json!(notes);
+    }
+    Ok(feed)
 }
 
 pub fn signed_packages(folder: &Path) -> std::io::Result<Vec<Package>> {

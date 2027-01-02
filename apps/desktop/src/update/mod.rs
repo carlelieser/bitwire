@@ -45,6 +45,8 @@ pub enum Status {
     },
     Ready {
         version: String,
+        notes: Option<String>,
+        release_url: String,
     },
     Failed {
         cause: String,
@@ -168,7 +170,11 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
     set(
         app,
         match found {
-            Ok(Some(version)) => Status::Ready { version },
+            Ok(Some(Found { version, notes })) => Status::Ready {
+                release_url: format!("{}/releases/tag/v{version}", env!("CARGO_PKG_REPOSITORY")),
+                notes: notes.filter(|notes| !notes.trim().is_empty()),
+                version,
+            },
             Ok(None) => Status::UpToDate,
             Err(cause) => Status::Failed { cause },
         },
@@ -205,7 +211,12 @@ async fn resolve_proxy(app: &AppHandle, feed: &url::Url) -> Result<ProxyChoice, 
     }
 }
 
-async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
+pub struct Found {
+    pub version: String,
+    pub notes: Option<String>,
+}
+
+async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<Found>, String> {
     let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
     // Nothing is read or removed in a data folder that does not pass the
     // shell's own check.
@@ -219,8 +230,13 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &data).is_ok_and(|kept| kept.version() == version) {
-        return Ok(Some(version));
+    if let Ok(kept) = Package::restore(app, &data) {
+        if kept.version() == version {
+            return Ok(Some(Found {
+                notes: kept.notes(),
+                version,
+            }));
+        }
     }
     drop(data);
     downloading(
@@ -232,8 +248,9 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         },
     );
     let package = release::download(update, |progress| downloading(app, &version, progress)).await?;
+    let notes = package.notes();
     package.save(&data_dir).map_err(|error| cannot_keep(&error))?;
-    Ok(Some(version))
+    Ok(Some(Found { notes, version }))
 }
 
 fn downloading(app: &AppHandle, version: &str, progress: Progress) {

@@ -20,11 +20,11 @@ const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("updates", () => {
   it("shows what an earlier check left, then follows the shell", async () => {
-    const subject = shell({ kind: "ready", version: "1.1.0" });
+    const subject = shell({ kind: "ready", version: "1.1.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0" });
     const updates = createRoot(() => createUpdates(subject));
 
     await settled();
-    expect(updates.status()).toEqual({ kind: "ready", version: "1.1.0" });
+    expect(updates.status()).toEqual({ kind: "ready", version: "1.1.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0" });
     subject.tell({ kind: "failed", cause: "No network." });
     expect(updates.problem()).toBe("No network.");
     subject.tell({ kind: "upToDate" });
@@ -42,7 +42,7 @@ describe("updates", () => {
   });
 
   it("says why an install did not happen", async () => {
-    const updates = createRoot(() => createUpdates(shell({ kind: "ready", version: "1.1.0" }, "The engine didn't stop in time.")));
+    const updates = createRoot(() => createUpdates(shell({ kind: "ready", version: "1.1.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0" }, "The engine didn't stop in time.")));
 
     await updates.install();
 
