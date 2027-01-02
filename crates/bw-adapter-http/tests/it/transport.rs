@@ -69,6 +69,35 @@ fn quarters(len: u64) -> Vec<Range<u64>> {
     (0..4).map(|part| part * len / 4..(part + 1) * len / 4).collect()
 }
 
+/// Fetches after holding every range until all of them have arrived, so
+/// the overlap cannot depend on task scheduling.
+async fn fetch_all_held(
+    server: &FaultServer,
+    port: &HttpProtocol,
+    source: &SourceRef,
+    ranges: Vec<Range<u64>>,
+) -> Vec<Vec<u8>> {
+    let gates: Vec<Gate> = (0..ranges.len()).map(|_| Gate::new()).collect();
+    for gate in &gates {
+        server.inject(
+            PATH,
+            Fault::Held {
+                after: 0,
+                gate: gate.clone(),
+            },
+        );
+    }
+    let fetching = tokio::spawn({
+        let (port, source) = (port.clone(), source.clone());
+        async move { fetch_all(&port, &source, &ranges).await }
+    });
+    for gate in &gates {
+        gate.held().await;
+    }
+    gates.iter().for_each(Gate::open);
+    fetching.await.expect("fetch task")
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn https_ranges_share_one_http2_connection() {
     let server = FaultServer::start_tls().await;
@@ -84,7 +113,7 @@ async fn https_ranges_share_one_http2_connection() {
         .await
         .expect("probe connects");
 
-    let parts = fetch_all(&port, &source, &quarters(data.len() as u64)).await;
+    let parts = fetch_all_held(&server, &port, &source, quarters(data.len() as u64)).await;
 
     assert_eq!(parts.concat(), data.to_vec());
     let requests = server.requests();
@@ -94,6 +123,7 @@ async fn https_ranges_share_one_http2_connection() {
             .all(|request| request.version == http::Version::HTTP_2),
         "{requests:?}"
     );
+    server.wait_for_accepted(1).await;
     let connections = server.connections();
     assert_eq!(
         connections.accepted, 1,

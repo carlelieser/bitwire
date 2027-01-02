@@ -95,6 +95,7 @@ async fn a_listed_host_redirecting_to_an_unlisted_self_signed_one_fails_there() 
 
     assert_eq!(refused.kind, JobErrorKind::Tls, "{}", refused.message);
     assert_eq!(start.requests().len(), 1, "the listed host was reached");
+    target.wait_for_accepted(1).await;
     assert_eq!(
         target.connections().accepted,
         1,

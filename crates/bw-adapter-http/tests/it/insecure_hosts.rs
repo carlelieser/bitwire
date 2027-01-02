@@ -101,6 +101,7 @@ async fn a_connection_made_without_checks_is_not_reused_once_the_host_is_removed
     )
     .await
     .expect("a listed host answers the probe");
+    server.wait_for_accepted(1).await;
     assert_eq!(server.connections().accepted, 1);
 
     let removed = read(&port, whole(server.url(PATH), RequestOptions::default()))
@@ -108,6 +109,7 @@ async fn a_connection_made_without_checks_is_not_reused_once_the_host_is_removed
         .expect_err("the host is no longer listed");
 
     assert_eq!(removed.kind, JobErrorKind::Tls, "{}", removed.message);
+    server.wait_for_accepted(2).await;
     assert_eq!(server.connections().accepted, 2, "a new connection was checked");
 }
 
@@ -124,6 +126,7 @@ async fn a_checked_connection_is_not_reused_for_a_listed_host() {
 
     assert_eq!(read(&port, checked()).await.expect("trusted CA"), BODY);
     assert_eq!(read(&port, unchecked()).await.expect("listed host"), BODY);
+    server.wait_for_accepted(2).await;
     assert_eq!(
         server.connections().accepted,
         2,
@@ -132,6 +135,7 @@ async fn a_checked_connection_is_not_reused_for_a_listed_host() {
     assert_eq!(read(&port, checked()).await.expect("trusted CA"), BODY);
     assert_eq!(read(&port, unchecked()).await.expect("listed host"), BODY);
 
+    server.wait_for_accepted(2).await;
     assert_eq!(
         server.connections().accepted,
         2,
