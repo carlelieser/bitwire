@@ -659,6 +659,9 @@ export type DuplicateRow = {
 } | {
   kind: "repeat";
   of: number;
+} | {
+  error: RpcError;
+  kind: "invalid";
 };
 
 /**

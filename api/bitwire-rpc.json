@@ -1402,6 +1402,23 @@
               "of"
             ],
             "type": "object"
+          },
+          {
+            "description": "`job.add` refuses the row: the refusal the whole call would have\ngiven for it, as the row's place is not needed to read it.",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              "kind": {
+                "const": "invalid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "error"
+            ],
+            "type": "object"
           }
         ]
       },

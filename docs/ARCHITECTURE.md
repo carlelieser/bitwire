@@ -3450,14 +3450,16 @@ Conventions:
   `duplicates[]`, one for each input in order, each tagged by `kind`:
   `fresh`, `existing { job, state }` (a job has the input: the first by
   its place in the list, with its state), or `repeat { of }` (the row at
-  `of`, before this one, has the same input). It is the rule of `job.add`
+  `of`, before this one, has the same input), or `invalid { error }` (the
+  add refuses the input, such as `unsupported_locator`, or a login that
+  could not be sent, with the refusal the whole call would have given).
+  It is the rule of `job.add`
   with `onDuplicate` `skip`, `replace`, or `error` (`Engine::settle_duplicates`),
   asked before the add: links compare as the engine stores them, without
   the login either holds, and only the first row of a link is kept; with
   `add` the rows jobs have are added, and a repeat is left out all the same
-  (P-98: one add makes one download of a link). An input the add refuses
-  (`unsupported_locator`, or a login that could not be sent, with
-  `data.path` `inputs[N]`) refuses the whole call as the add does. The
+  (P-98: one add makes one download of a link). An invalid row is not
+  looked up, and a row after it is not a repeat of it. The
   scope is `read`: it says only which jobs exist, as `job.list` does. The
   answer is advice, as `job.previewNames` is: nothing is reserved, and the
   add decides again by what exists then. A job added between the check and
