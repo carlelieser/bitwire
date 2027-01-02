@@ -9,14 +9,15 @@ import { message } from "../i18n";
 import type { LogEntryView } from "../engine/rpc.gen";
 import { createFollower } from "./follow";
 import { LEVEL_ICONS } from "./logIcons";
-import { dayHeader, levelName } from "./logModel";
-import { clockTime, describe, earlierRemoved, type Wording } from "./logWording";
+import { dayHeader, levelName, type LogGap } from "./logModel";
+import { clockTime, describe, earlierRemoved, skippedEntries, type Wording } from "./logWording";
 
 export interface LogListProps {
   /** The job the entries belong to; a new one starts at its latest entry. */
   jobId: string;
   entries: readonly LogEntryView[];
   hasEarlier: boolean;
+  gaps: readonly LogGap[];
   wording: Wording;
   emptyText: string | undefined;
   announcement: string;
@@ -45,7 +46,7 @@ export function LogList(props: LogListProps) {
             <Show when={props.hasEarlier}>
               <li class="log-note">{earlierRemoved()}</li>
             </Show>
-            <For each={props.entries}>{(entry, index) => <Entry entry={entry} previous={props.entries[index() - 1]} wording={props.wording} />}</For>
+            <For each={props.entries}>{(entry, index) => <Item entry={entry} previous={props.entries[index() - 1]} wording={props.wording} gap={props.gaps.find((each) => each.seq === entry.seq)} />}</For>
           </ol>
         </Show>
         <Show when={props.emptyText}>{(text) => <p class="detail-muted">{text()}</p>}</Show>
@@ -62,6 +63,17 @@ export function LogList(props: LogListProps) {
         {props.announcement}
       </p>
     </div>
+  );
+}
+
+function Item(props: { entry: LogEntryView; previous: LogEntryView | undefined; wording: Wording; gap: LogGap | undefined }) {
+  return (
+    <>
+      <Show when={props.gap}>
+        {(gap) => <li class="log-note">{skippedEntries(gap().count)}</li>}
+      </Show>
+      <Entry entry={props.entry} previous={props.previous} wording={props.wording} />
+    </>
   );
 }
 

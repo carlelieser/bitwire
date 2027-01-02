@@ -1,7 +1,7 @@
 // The Log tab's entries: what a read adds, which levels show, how they copy.
 
 import type { JobLogView, LogEntryView, LogLevel } from "../engine/rpc.gen";
-import { dayKey, dayLabel, clockTime, describe, earlierRemoved, type Wording } from "./logWording";
+import { dayKey, dayLabel, clockTime, describe, earlierRemoved, skippedEntries, type Wording } from "./logWording";
 import { message } from "../i18n";
 
 /** A job keeps its newest entries up to this many (ARCHITECTURE §8.1); the tab holds no more. */
@@ -14,12 +14,19 @@ export function levelName(level: LogLevel): string {
   return message(LEVEL_NAME_IDS[level]);
 }
 
+/** A run of entries dropped between two reads, before the entry with `seq`. */
+export interface LogGap {
+  seq: number;
+  count: number;
+}
+
 export interface LogState {
   entries: readonly LogEntryView[];
   hasEarlier: boolean;
+  gaps: readonly LogGap[];
 }
 
-export const EMPTY_LOG: LogState = { entries: [], hasEarlier: false };
+export const EMPTY_LOG: LogState = { entries: [], hasEarlier: false, gaps: [] };
 
 /** The entries the state does not have yet, in seq order, from a read that may repeat some (ARCHITECTURE §9.2). */
 export function newEntries(state: LogState, reply: JobLogView): LogEntryView[] {
@@ -37,9 +44,21 @@ function withEntry(entries: LogEntryView[], entry: LogEntryView): LogEntryView[]
 }
 
 export function mergeLog(state: LogState, reply: JobLogView): LogState {
-  const entries = newEntries(state, reply).reduce(withEntry, [...state.entries]);
+  const fresh = newEntries(state, reply);
+  const entries = fresh.reduce(withEntry, [...state.entries]);
   const isTrimmed = entries.length > LOG_LIMIT;
-  return { entries: isTrimmed ? entries.slice(-LOG_LIMIT) : entries, hasEarlier: reply.hasEarlier || isTrimmed };
+  const kept = isTrimmed ? entries.slice(-LOG_LIMIT) : entries;
+  const first = fresh[0];
+  const skipped = reply.skippedCount;
+  const hasGap = skipped !== undefined && skipped > 0 && first !== undefined && !replacesNewest(state.entries.at(-1), first);
+  const gaps = hasGap && first !== undefined && !state.gaps.some((gap) => gap.seq === first.seq)
+    ? [...state.gaps, { seq: first.seq, count: skipped }]
+    : [...state.gaps];
+  return {
+    entries: kept,
+    hasEarlier: reply.hasEarlier || isTrimmed,
+    gaps: gaps.filter((gap) => kept.some((entry) => entry.seq === gap.seq)),
+  };
 }
 
 export function filterLevels(entries: readonly LogEntryView[], shown: ReadonlySet<LogLevel>): LogEntryView[] {
@@ -51,8 +70,18 @@ export function dayHeader(previous: LogEntryView | undefined, entry: LogEntryVie
   return isNewDay ? dayLabel(entry.at, wording.zone, wording.locale) : undefined;
 }
 
-export function logText(entries: readonly LogEntryView[], hasEarlier: boolean, wording: Wording): string {
-  const lines = entries.map((entry) => `${dayKey(entry.at, wording.zone)} ${clockTime(entry.at, wording.zone)} ${entry.level} ${describe(entry, wording)}`);
+export function logText(entries: readonly LogEntryView[], hasEarlier: boolean, gaps: readonly LogGap[], wording: Wording): string {
+  const lines: string[] = [];
+  const shownGaps = new Set<number>();
+  for (const entry of entries) {
+    for (const gap of gaps) {
+      if (gap.seq <= entry.seq && !shownGaps.has(gap.seq)) {
+        lines.push(skippedEntries(gap.count));
+        shownGaps.add(gap.seq);
+      }
+    }
+    lines.push(`${dayKey(entry.at, wording.zone)} ${clockTime(entry.at, wording.zone)} ${entry.level} ${describe(entry, wording)}`);
+  }
   return (hasEarlier ? [earlierRemoved(), ...lines] : lines).join("\n");
 }
 

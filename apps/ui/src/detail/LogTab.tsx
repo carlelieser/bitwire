@@ -53,12 +53,13 @@ export function LogTab(props: LogTabProps) {
   };
   return (
     <div class="log-tab">
-      <LogToolbar shown={shown()} onToggle={toggle} isCopyDisabled={entries().length === 0} onCopy={() => void copyText(logText(entries(), live.log().hasEarlier, wording()), "log")} />
+      <LogToolbar shown={shown()} onToggle={toggle} isCopyDisabled={entries().length === 0} onCopy={() => void copyText(logText(entries(), live.log().hasEarlier, live.log().gaps, wording()), "log")} />
       <Show when={live.failure()}>{(failure) => <InlineAlert severity="danger">{message("detail-log-load-failed", { reason: reasonOf(failure()) })}</InlineAlert>}</Show>
       <LogList
         jobId={jobId()}
         entries={entries()}
         hasEarlier={live.log().hasEarlier}
+        gaps={live.log().gaps}
         wording={wording()}
         emptyText={emptyText()}
         announcement={announcer.text()}

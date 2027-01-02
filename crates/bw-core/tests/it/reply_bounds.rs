@@ -214,7 +214,7 @@ fn worst_log() -> JobLog {
 fn a_jobs_log_shows_its_newest_entries_within_its_bound() {
     let log = worst_log();
 
-    let view = JobLogView::from(&log);
+    let view = JobLogView::from_log(&log, None);
 
     assert!(
         encoded_len(&view) <= MAX_LOG_BYTES,
@@ -223,6 +223,37 @@ fn a_jobs_log_shows_its_newest_entries_within_its_bound() {
     );
     assert_eq!(view.entries.last().map(|entry| entry.seq), Some(ENTRIES_PER_JOB));
     assert!(view.has_earlier, "the entries left out are said to be");
+}
+
+#[test]
+fn a_log_after_gap_reports_the_exact_number_dropped() {
+    // `first` is the first surviving entry after the cursor; the store and
+    // the view bound may both have dropped entries before it.
+    let make_log = |first: u64| JobLog {
+        entries: (first..=10)
+            .map(|seq| LoggedEntry {
+                seq,
+                entry: LogEntry::connection_failed(Timestamp(0), JobErrorKind::Network, "x".to_owned()),
+            })
+            .collect(),
+        has_earlier: false,
+    };
+
+    assert_eq!(
+        JobLogView::from_log(&make_log(5), Some(4)).skipped_count,
+        None,
+        "the next entry is not a gap"
+    );
+    assert_eq!(
+        JobLogView::from_log(&make_log(5), Some(2)).skipped_count,
+        Some(2),
+        "entries 3 and 4 are in between"
+    );
+    assert_eq!(
+        JobLogView::from_log(&make_log(5), Some(0)).skipped_count,
+        Some(4)
+    );
+    assert_eq!(JobLogView::from_log(&make_log(5), None).skipped_count, None);
 }
 
 #[test]

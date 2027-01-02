@@ -90,7 +90,13 @@ export class FakeLogs {
 
   get(job: JobView, after: number | undefined): JobLogView {
     const log = this.logs.get(job.id) ?? this.start(job);
-    return { hasEarlier: log.hasEarlier, entries: log.entries.filter((entry) => after === undefined || entry.seq > after) };
+    const entries = log.entries.filter((entry) => after === undefined || entry.seq > after);
+    const first = entries[0];
+    return {
+      hasEarlier: log.hasEarlier,
+      entries,
+      ...(after !== undefined && first !== undefined && first.seq > after + 1 ? { skippedCount: first.seq - after - 1 } : {}),
+    };
   }
 
   tick(now: number): void {

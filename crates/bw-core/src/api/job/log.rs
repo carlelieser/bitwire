@@ -14,6 +14,11 @@ pub struct JobLogView {
     /// Older entries were dropped to keep the log within its bounds, or
     /// left out to keep this view within [`MAX_LOG_BYTES`].
     pub has_earlier: bool,
+    /// Entries after `logAfter` that were dropped before the first entry
+    /// returned, when `logAfter` was given and the first entry's `seq` is
+    /// not `logAfter + 1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_count: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -38,8 +43,8 @@ impl From<&LoggedEntry> for LogEntryView {
     }
 }
 
-impl From<&JobLog> for JobLogView {
-    fn from(log: &JobLog) -> Self {
+impl JobLogView {
+    pub fn from_log(log: &JobLog, log_after: Option<u64>) -> Self {
         let mut room = MAX_LOG_BYTES;
         let mut entries = Vec::new();
         for logged in log.entries.iter().rev() {
@@ -52,9 +57,14 @@ impl From<&JobLog> for JobLogView {
             entries.push(entry);
         }
         entries.reverse();
+        let skipped_count = match (log_after, entries.first()) {
+            (Some(after), Some(first)) if first.seq > after + 1 => Some(first.seq - after - 1),
+            _ => None,
+        };
         Self {
             has_earlier: log.has_earlier || entries.len() < log.entries.len(),
             entries,
+            skipped_count,
         }
     }
 }

@@ -26,11 +26,24 @@ describe("mergeLog", () => {
 
   it("takes the engine's word on earlier entries", () => {
     expect(mergeLog(EMPTY_LOG, reply(301, 303, true)).hasEarlier).toBe(true);
-    expect(mergeLog({ entries: [entry(1)], hasEarlier: false }, reply(2, 2, false)).hasEarlier).toBe(false);
+    expect(mergeLog({ entries: [entry(1)], hasEarlier: false, gaps: [] }, reply(2, 2, false)).hasEarlier).toBe(false);
   });
 
   it("keeps an empty log's word that earlier entries were removed", () => {
-    expect(mergeLog(EMPTY_LOG, { entries: [], hasEarlier: true })).toEqual({ entries: [], hasEarlier: true });
+    expect(mergeLog(EMPTY_LOG, { entries: [], hasEarlier: true })).toEqual({ entries: [], hasEarlier: true, gaps: [] });
+  });
+
+  it("records a gap when a read reports dropped entries, and keeps it across later reads", () => {
+    const held = mergeLog(EMPTY_LOG, reply(1, 3));
+    const gapped = mergeLog(held, { hasEarlier: false, skippedCount: 2, entries: [entry(6)] });
+    expect(gapped.gaps).toEqual([{ seq: 6, count: 2 }]);
+    expect(mergeLog(gapped, reply(7, 7)).gaps).toEqual([{ seq: 6, count: 2 }]);
+  });
+
+  it("does not record a gap for a read with no dropped entries", () => {
+    const held = mergeLog(EMPTY_LOG, reply(1, 3));
+    expect(mergeLog(held, reply(4, 4)).gaps).toEqual([]);
+    expect(mergeLog(held, { hasEarlier: false, skippedCount: 0, entries: [entry(4)] }).gaps).toEqual([]);
   });
 
   it("keeps the newest entries within the limit and says earlier ones went", () => {
@@ -144,11 +157,16 @@ describe("logText", () => {
   ];
 
   it("writes a line for each entry shown", () => {
-    expect(logText(entries, false, WORDING)).toBe("2026-12-21 12:00:00 info Started\n2026-12-21 12:00:05 warning A connection failed: cdn1 reset the connection. Retrying it.");
+    expect(logText(entries, false, [], WORDING)).toBe("2026-12-21 12:00:00 info Started\n2026-12-21 12:00:05 warning A connection failed: cdn1 reset the connection. Retrying it.");
   });
 
   it("starts with the notice when earlier entries were removed", () => {
-    expect(logText(entries.slice(0, 1), true, WORDING)).toBe("Earlier entries were removed.\n2026-12-21 12:00:00 info Started");
+    expect(logText(entries.slice(0, 1), true, [], WORDING)).toBe("Earlier entries were removed.\n2026-12-21 12:00:00 info Started");
+  });
+
+  it("inserts a dropped-entries line at the gap when copying", () => {
+    expect(logText(entries, false, [{ seq: 2, count: 3 }], WORDING)).toContain("3 entries here weren't kept, because the log holds only its newest entries.");
+    expect(logText(entries, false, [{ seq: 2, count: 1 }], WORDING)).toContain("1 entry here wasn't kept, because the log holds only its newest entries.");
   });
 });
 

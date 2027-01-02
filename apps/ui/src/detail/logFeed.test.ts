@@ -98,14 +98,14 @@ describe("watchLog", () => {
     fake.waiting[0]?.resolve({ log: { hasEarlier: true, entries: [] } });
     await vi.advanceTimersByTimeAsync(250);
 
-    expect(heard.onLog).toHaveBeenCalledWith({ entries: [], hasEarlier: true }, []);
+    expect(heard.onLog).toHaveBeenCalledWith({ entries: [], hasEarlier: true, gaps: [] }, []);
     expect(fake.calls[1]).toEqual(["job.get", { id: "j1", include: ["log"] }]);
     stop();
   });
 
   it("goes on from what the tab already shows", async () => {
     const fake = engine();
-    const from = { entries: log(1, 3).entries, hasEarlier: false };
+    const from = { entries: log(1, 3).entries, hasEarlier: false, gaps: [] };
     watchLog(fake.api, { id: "j1", everyMs: null, from }, listener());
 
     expect(fake.calls).toEqual([["job.get", { id: "j1", include: ["log"], logAfter: 3 }]]);

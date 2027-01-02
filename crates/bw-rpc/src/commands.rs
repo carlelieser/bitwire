@@ -53,7 +53,7 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         (engine.job(id).await.map_err(app_error)?, None)
     };
     let mut view = job_view(engine, &job);
-    view.log = log.as_ref().map(JobLogView::from);
+    view.log = log.as_ref().map(|log| JobLogView::from_log(log, params.log_after));
     if params.include.contains(&Include::Segments) {
         view.segments = Some(segments(engine, id).await?);
     }
