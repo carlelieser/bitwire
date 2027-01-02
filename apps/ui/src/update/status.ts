@@ -10,7 +10,7 @@ import type { Shell } from "../shell";
 export type UpdateStatus =
   | { kind: "idle" | "unavailable" | "checking" | "upToDate" }
   | { kind: "downloading"; version: string; received: number; total: number | null }
-  | { kind: "ready"; version: string }
+  | { kind: "ready"; version: string; notes: string | null; releaseUrl: string }
   | { kind: "failed"; cause: string };
 
 /** The result text under **Check now**; `undefined` before any check. */

@@ -12,6 +12,8 @@ import { settleReads } from "../testing/user";
 import { UpdateNotice } from "./UpdateNotice";
 import type { UpdateStatus } from "./status";
 
+const openedLinks: string[] = [];
+
 function shell(first: UpdateStatus) {
   let tell: (status: UpdateStatus) => void = () => undefined;
   const subject = {
@@ -19,11 +21,17 @@ function shell(first: UpdateStatus) {
     onUpdateStatus: (listener: typeof tell) => ((tell = listener), () => undefined),
     checkForUpdate: () => Promise.resolve(),
     installUpdate: () => Promise.resolve(),
+    openWebLink: (url: string) => (openedLinks.push(url), Promise.resolve()),
   };
   return { shell: subject as unknown as Shell, tell: (status: UpdateStatus) => tell(status) };
 }
 
-const READY: UpdateStatus = { kind: "ready", version: "1.1.0" };
+const READY: UpdateStatus = { kind: "ready", version: "1.1.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0" };
+const RELEASE_URL = "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0";
+
+function readyWithNotes(notes: string | null): UpdateStatus {
+  return { kind: "ready", version: "1.1.0", notes, releaseUrl: RELEASE_URL };
+}
 const restart = () => screen.queryByRole("button", { name: "Restart to update" });
 const checkNow = () => screen.queryByRole("button", { name: "Check now" });
 
@@ -62,6 +70,25 @@ describe("Restart to update", () => {
 
     expect([restart() !== null, checkNow() !== null]).toEqual([false, true]);
     expect(screen.getByText("The downloaded update was damaged. Check again.")).not.toBeNull();
+  });
+
+  it("shows the first 12 lines of release notes and opens the release page", async () => {
+    const notes = Array.from({ length: 15 }, (_, index) => `line ${index}`).join("\n");
+    const { shell: subject } = shell(readyWithNotes(notes));
+    render(() => <UpdateNotice shell={subject} />);
+    await settleReads();
+    expect(screen.getByText(/line 0/)).not.toBeNull();
+    expect(screen.queryByText(/line 12/)).toBeNull();
+    await screen.findByRole("button", { name: "Full release notes" }).then((button) => button.click());
+    expect(openedLinks).toEqual([RELEASE_URL]);
+  });
+
+  it("shows only the link when the version has no notes", async () => {
+    const { shell: subject } = shell(readyWithNotes(null));
+    render(() => <UpdateNotice shell={subject} />);
+    await settleReads();
+    expect(screen.getByRole("button", { name: "Full release notes" })).not.toBeNull();
+    expect(screen.queryByText(/line/)).toBeNull();
   });
 
   it("gives way to Check now in Settings when nothing was kept and the status was ready", async () => {

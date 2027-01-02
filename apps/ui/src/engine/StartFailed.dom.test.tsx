@@ -63,7 +63,7 @@ describe("the Start failed screen", () => {
 
   it.each(["start-failed", "start-failed-config", "start-failed-newer", "start-failed-policy", "start-failed-foreign-link"] as const)("takes every word but the engine's cause from the catalogue in %s", async (name) => {
     startLocale({ locale: "en-XA", region: "en-US" }, document.documentElement);
-    render(() => <StartFailed failure={failureIn(name)} shell={shellFinding({ kind: "ready", version: "1.1.0" })} onRestart={() => undefined} />);
+    render(() => <StartFailed failure={failureIn(name)} shell={shellFinding({ kind: "ready", version: "1.1.0", notes: null, releaseUrl: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0" })} onRestart={() => undefined} />);
     await settleReads();
 
     const texts = textOutsideValues(screen.getByRole("alert"));

@@ -68,6 +68,8 @@ async fn connecting_while_a_check_holds_the_turn_leaves_the_kept_update_alone() 
     std::fs::write(folder.join("package"), "not a package").expect("package");
     let ready = Status::Ready {
         version: "1.1.0".to_owned(),
+        notes: None,
+        release_url: "https://github.com/carlelieser/bitwire/releases/tag/v1.1.0".to_owned(),
     };
     update::set(app.handle(), ready.clone());
     let updates = app.state::<Updates>();

@@ -29,7 +29,7 @@ const USAGE: &str = "usage:
   cargo xtask bench <p1|p3|idle|p9>   (Unix only; see cargo xtask bench --help)
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask sbom
-  cargo xtask update-feed <packages> <output> [--url <base>]
+  cargo xtask update-feed <packages> <output> [--url <base>] [--notes <file>]
   cargo xtask vendor-torrent [--from <folder>]
   cargo xtask soak <r2|r3|s1>   (Unix only; needs built bitwired and bw-bench-server)
   cargo xtask targets [--milestone <name>]";
@@ -256,14 +256,24 @@ fn run_wix_config() -> Result<(), Failure> {
 fn run_update_feed(args: &[String]) -> Result<(), Failure> {
     let version = env!("CARGO_PKG_VERSION");
     let release = format!("{}/releases/download/v{version}", env!("CARGO_PKG_REPOSITORY"));
-    let (packages, output, url) = match args {
-        [packages, output] => (packages, output, &release),
-        [packages, output, flag, url] if flag == "--url" => (packages, output, url),
+    let (packages, output, mut url, mut notes) = match args {
+        [packages, output] => (packages, output, release, None),
         _ => return Err(Failure::Usage),
     };
+    let mut rest = args.iter().skip(2).peekable();
+    while let Some(flag) = rest.next() {
+        let value = rest.next().ok_or(Failure::Usage)?;
+        match flag.as_str() {
+            "--url" => url = value.clone(),
+            "--notes" => {
+                notes = Some(std::fs::read_to_string(value).map_err(|error| format!("read {value}: {error}"))?);
+            }
+            _ => return Err(Failure::Usage),
+        }
+    }
     let signed =
         feed::signed_packages(Path::new(packages)).map_err(|error| format!("read {packages}: {error}"))?;
-    let feed = feed::feed(version, url, &signed).map_err(|error| format!("update-feed: {error}"))?;
+    let feed = feed::feed(version, &url, &signed, notes.as_deref()).map_err(|error| format!("update-feed: {error}"))?;
     let json = serde_json::to_string_pretty(&feed).expect("feeds serialize") + "\n";
     std::fs::create_dir_all(output).map_err(|error| format!("create {output}: {error}"))?;
     for channel in feed::channels(version) {
