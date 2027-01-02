@@ -33,6 +33,7 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
         .map(|text| cursor::decode(text, order))
         .transpose()?;
     let fields = params.fields;
+    let requested_ids = params.ids.clone().unwrap_or_default();
     let filter = job_match(engine, params).await?;
     let query = JobQuery {
         filter,
@@ -41,11 +42,12 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
         limit,
     };
     if fields == Some(ListFields::Ids) {
-        return reply(&ids_page(engine, &query).await?);
+        return reply(&ids_page(engine, &query, &requested_ids).await?);
     }
     let shown = Shown {
         listing,
         has_prefix: fields == Some(ListFields::WithPrefix),
+        requested_ids,
     };
     jobs_page(engine, query, shown).await
 }
@@ -53,6 +55,7 @@ pub async fn list(engine: &Engine, params: Value, listing: Listing) -> Outcome {
 struct Shown {
     listing: Listing,
     has_prefix: bool,
+    requested_ids: Vec<String>,
 }
 
 async fn views_of(engine: &Engine, jobs: &[JobRecord], has_prefix: bool) -> Result<Vec<JobView>, RpcError> {
@@ -87,11 +90,18 @@ async fn jobs_page(engine: &Engine, mut query: JobQuery, shown: Shown) -> Outcom
                 .collect::<Result<_, _>>()
                 .map_err(encoding)?;
         }
+        let next = next_cursor(page.next.as_ref(), &query);
+        let listed_ids: Vec<String> = listed
+            .iter()
+            .filter_map(|value| value.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        let unlisted = unlisted(&shown.requested_ids, next.is_some(), &listed_ids);
         let result = ListResult {
             jobs: Vec::new(),
             ids: None,
-            next_cursor: next_cursor(page.next.as_ref(), &query),
+            next_cursor: next,
             total: page.total,
+            unlisted,
         };
         let mut result = reply(&result)?;
         result["jobs"] = Value::Array(listed);
@@ -106,15 +116,37 @@ fn encoding(error: serde_json::Error) -> RpcError {
     )
 }
 
-async fn ids_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
+async fn ids_page(
+    engine: &Engine,
+    query: &JobQuery,
+    requested_ids: &[String],
+) -> Result<ListResult, RpcError> {
     let page = engine.list_job_ids(query).await.map_err(app_error)?;
-    let ids = page.items.iter().map(|cursor| cursor.id.to_string()).collect();
+    let ids: Vec<String> = page.items.iter().map(|cursor| cursor.id.to_string()).collect();
+    let next = next_cursor(page.next.as_ref(), query);
+    let unlisted = unlisted(requested_ids, next.is_some(), &ids);
     Ok(ListResult {
         jobs: Vec::new(),
         ids: Some(ids),
-        next_cursor: next_cursor(page.next.as_ref(), query),
+        next_cursor: next,
         total: page.total,
+        unlisted,
     })
+}
+
+/// The requested ids this page did not list, only when the page is cut
+/// short (`nextCursor` present). A request without `ids`, and a whole
+/// page, carry no `unlisted`.
+fn unlisted(requested: &[String], cut: bool, listed: &[String]) -> Option<Vec<String>> {
+    if !cut || requested.is_empty() {
+        return None;
+    }
+    let unlisted: Vec<String> = requested
+        .iter()
+        .filter(|id| !listed.contains(id))
+        .cloned()
+        .collect();
+    if unlisted.is_empty() { None } else { Some(unlisted) }
 }
 
 fn next_cursor(next: Option<&JobCursor>, query: &JobQuery) -> Option<String> {

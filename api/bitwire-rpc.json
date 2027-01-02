@@ -3261,6 +3261,16 @@
               "integer",
               "null"
             ]
+          },
+          "unlisted": {
+            "description": "The `ids` asked for that this page did not list. Present only\nwhen `ids` was asked for and the page was cut short, so\n`nextCursor` is present; the rest follow on the cursor.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [

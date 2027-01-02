@@ -783,6 +783,10 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
+   * `too_large`: the frame limit in bytes, which the reply would pass.
+   */
+  max?: number;
+  /**
    * `invalid_params`: the most rows one `job.add`, `job.previewNames`,
    * or `job.checkDuplicates` takes, when `inputs` held more.
    */
@@ -855,7 +859,7 @@ export type ErrorField = "download" | "downloadLimit" | "limits.download" | "lim
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
-export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "connections_in_use" | "host_busy";
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "too_large" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded" | "connections_in_use" | "host_busy";
 
 export type ExtensionKindName = "resolver" | "protocol" | "signer" | "verifier" | "postProcessor" | "notifier" | "events" | "scheduled" | "ui";
 
@@ -974,6 +978,13 @@ export interface IgnoredSetting {
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
+
+/**
+ * The job's stored link, exactly as it was given.
+ */
+export interface InputResult {
+  input: string;
+}
 
 /**
  * Why a call failed as `internal`, when a client can do better than say so.
@@ -1405,6 +1416,12 @@ export interface ListResult {
    * `ids`.
    */
   total?: number;
+  /**
+   * The `ids` asked for that this page did not list. Present only
+   * when `ids` was asked for and the page was cut short, so
+   * `nextCursor` is present; the rest follow on the cursor.
+   */
+  unlisted?: string[];
 }
 
 /**
@@ -2731,6 +2748,13 @@ export interface JobGetParams {
 }
 
 /**
+ * `job.input` params.
+ */
+export interface JobInputParams {
+  id: string;
+}
+
+/**
  * `job.list` params.
  */
 export interface JobListParams {
@@ -3487,6 +3511,13 @@ export class EngineApi {
    */
   jobGet(params: JobGetParams): Promise<JobView> {
     return this.caller.call("job.get", params) as Promise<JobView>;
+  }
+
+  /**
+   * The job's stored link, exactly as it was given.
+   */
+  jobInput(params: JobInputParams): Promise<InputResult> {
+    return this.caller.call("job.input", params) as Promise<InputResult>;
   }
 
   /**
