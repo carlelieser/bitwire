@@ -32,8 +32,8 @@ pub fn job(id: &str, name: &str, state: State) -> JobView {
         QueueId::from_parts(1, 1),
         input,
     );
-    record.name = name.to_owned();
-    record.state = state;
+    record.source.name = name.to_owned();
+    record.status.state = state;
     JobView::new(&record, |_| true)
 }
 
