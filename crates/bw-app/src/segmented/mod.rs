@@ -195,22 +195,19 @@ impl Connections {
         let due = self.next_due(self.clock.now());
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
-        let (acquiring, pressure) = (&mut self.acquiring, &mut self.pressure);
-        // Biased, so that one order of turns replays the same way.
-        tokio::select! {
-            biased;
-            () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
-            () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
-            permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
-                Some(Turn::Permitted(permit))
-            }
-            Some(joined) = self.tasks.join_next_with_id(), if has_tasks => {
-                // Tasks are only cancelled by `close`, so an error here is a panic; it propagates.
-                let (id, outcome) = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
-                Some(Turn::Ended(id, outcome))
-            }
-            else => None,
-        }
+        let (tasks, acquiring, pressure) = (&mut self.tasks, &mut self.acquiring, &mut self.pressure);
+        select_turn(Wait {
+            tasks,
+            acquiring,
+            pressure,
+            clock,
+            backoff,
+            due,
+            has_tasks,
+            is_acquiring,
+            is_pressed,
+        })
+        .await
     }
 
     /// Stops every connection and waits until none can still write.
@@ -241,5 +238,101 @@ impl Connections {
 
     fn running(&self) -> usize {
         self.active().count()
+    }
+}
+
+struct Wait<'a> {
+    tasks: &'a mut JoinSet<Result<(), Halt>>,
+    acquiring: &'a mut Option<Acquiring>,
+    pressure: &'a mut Pressure,
+    clock: Arc<dyn ClockPort>,
+    backoff: Option<Duration>,
+    due: Option<Instant>,
+    has_tasks: bool,
+    is_acquiring: bool,
+    is_pressed: bool,
+}
+
+async fn select_turn(wait: Wait<'_>) -> Option<Turn> {
+    let Wait {
+        tasks,
+        acquiring,
+        pressure,
+        clock,
+        backoff,
+        due,
+        has_tasks,
+        is_acquiring,
+        is_pressed,
+    } = wait;
+    // Biased, and pressure last: it is fed from outside, so a steady
+    // stream of changes could otherwise starve the other branches.
+    tokio::select! {
+        biased;
+        Some(joined) = tasks.join_next_with_id(), if has_tasks => {
+            // Tasks are only cancelled by `close`, so an error here is a panic; it propagates.
+            let (id, outcome) = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+            Some(Turn::Ended(id, outcome))
+        }
+        permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
+            Some(Turn::Permitted(permit))
+        }
+        () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
+        () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
+        else => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use bw_core::ids::{JobId, ResourceId, SourceId};
+    use bw_core::locator::Locator;
+    use bw_core::request::SourceRef;
+    use bw_testkit::fakes::PausedClock;
+    use tokio::task::JoinSet;
+
+    use super::{Wait, select_turn};
+    use crate::Settings;
+    use crate::caps::ConnectionCaps;
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ended_connection_wins_over_ready_pressure() {
+        let clock: Arc<dyn bw_core::ports::ClockPort> = Arc::new(PausedClock::default());
+        let settings = Settings::new(std::path::PathBuf::from("/tmp"));
+        let caps = ConnectionCaps::new(&settings, Arc::clone(&clock));
+        let locator = Locator::parse("https://example.com/file.bin").expect("fixture URL");
+        let source = SourceRef {
+            id: SourceId::from_parts(0, 0),
+            resource: ResourceId::from_parts(0, 0),
+            locator,
+            state: None,
+        };
+        let job = JobId::from_parts(0, 0);
+        let host_caps = caps.for_job(&source, job);
+        let mut pressure = host_caps.pressure();
+        let mut tasks: JoinSet<Result<(), crate::actor::Halt>> = JoinSet::new();
+        tasks.spawn(async { Ok(()) });
+        // Let the task finish, but not join it: the join is what the
+        // select polls. Then bump pressure, so both branches are
+        // ready when the select runs.
+        tokio::task::yield_now().await;
+        let claim = host_caps.claim().expect("job owns the caps");
+        let mut acquiring: Option<crate::caps::Acquiring> = None;
+        let result = select_turn(Wait {
+            tasks: &mut tasks,
+            acquiring: &mut acquiring,
+            pressure: &mut pressure,
+            clock: Arc::clone(&clock),
+            backoff: None,
+            due: None,
+            has_tasks: true,
+            is_acquiring: false,
+            is_pressed: true,
+        })
+        .await;
+        drop(claim);
+        assert!(matches!(result, Some(super::Turn::Ended(_, Ok(())))));
     }
 }
